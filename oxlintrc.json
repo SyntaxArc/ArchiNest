@@ -12,7 +12,7 @@
   },
   "overrides": [
     {
-      "files": ["**/configs/env-loader.ts"],
+      "files": ["**/configs/env-loader.ts", "**/observability/src/register.ts"],
       "rules": { "node/no-process-env": "off" }
     },
     {
