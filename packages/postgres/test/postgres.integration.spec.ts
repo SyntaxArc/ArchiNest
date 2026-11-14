@@ -61,7 +61,8 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
 
   beforeAll(async () => {
     const generated = '../test/fixtures/generated/client.js';
-    const { PrismaClient } = (await import(/* @vite-ignore */ new URL(generated, import.meta.url).href)) as {
+    const href = new URL(generated, import.meta.url).href;
+    const { PrismaClient } = (await import(href)) as {
       PrismaClient: new (options: unknown) => ItemClient;
     };
     const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl as string }) });
