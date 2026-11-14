@@ -1,6 +1,6 @@
 # ArchiNest starter
 
-A NestJS 12 application laid out the way ArchiPy lays out a Python service: layer-first, with one-way imports, a unit of work on logics, and the architecture enforced by the linter. It consumes `@archinest/core`, `@archinest/postgres` and `@archinest/lint-config`.
+A NestJS 12 application laid out the way ArchiPy lays out a Python service: layer-first, with one-way imports, a unit of work on logics, and the architecture enforced by the linter. It consumes `@archinest/core`, `@archinest/postgres-prisma` and `@archinest/lint-config`.
 
 ## Is this for you
 
@@ -24,7 +24,7 @@ The library is not published yet. `package.json` consumes it through `file:` dep
 
 ```
 "@archinest/core": "file:../archinest/packages/core"
-"@archinest/postgres": "file:../archinest/packages/postgres"
+"@archinest/postgres-prisma": "file:../archinest/packages/postgres-prisma"
 "@archinest/lint-config": "file:../archinest/packages/lint-config"
 ```
 

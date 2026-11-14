@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PostgresAdapter } from '@archinest/postgres';
+import { PostgresAdapter } from '@archinest/postgres-prisma';
 import { User } from '@/models/entities/user/user.entity.js';
 import { UserAlreadyExistsError } from '@/models/errors/user.errors.js';
 import { Prisma } from '../../../generated/client.js';

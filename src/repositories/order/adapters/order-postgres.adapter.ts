@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PostgresAdapter } from '@archinest/postgres';
+import { PostgresAdapter } from '@archinest/postgres-prisma';
 import { Order } from '@/models/entities/order/order.entity.js';
 import { OrderStatus } from '@/models/types/order.types.js';
 import type { PrismaClient } from '../../../generated/client.js';

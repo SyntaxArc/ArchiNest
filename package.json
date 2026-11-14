@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@archinest/core": "file:../archinest/packages/core",
-    "@archinest/postgres": "file:../archinest/packages/postgres",
+    "@archinest/postgres-prisma": "file:../archinest/packages/postgres-prisma",
     "@nestjs-cls/transactional": "4.0.2",
     "@nestjs-cls/transactional-adapter-prisma": "2.0.2",
     "@nestjs/common": "12.5.0",

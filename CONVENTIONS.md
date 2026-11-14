@@ -23,7 +23,7 @@ The DTO suffix is `Dto`, not `DTO`. DTO files hold a whole family, not one class
 2. Controllers import logics, never repositories or adapters.
 3. A logic imports its own domain's repository and other domains' logics. Never another domain's repository.
 4. Repositories import neither logics nor controllers, nor another domain's repositories.
-5. Only `repositories/*/adapters/` and `configs/` use Prisma or `@archinest/postgres` as values. Type imports are fine anywhere.
+5. Only `repositories/*/adapters/` and `configs/` use Prisma or `@archinest/postgres-prisma` as values. Type imports are fine anywhere.
 6. Logics import no HTTP exceptions, transport decorators or platform packages. They throw domain errors.
 7. Helpers are pure: no I/O and no adapters.
 8. `process.env` is read only through `buildConfig`.

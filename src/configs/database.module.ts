@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PostgresModule, buildPostgresUrl } from '@archinest/postgres';
+import { PostgresModule, buildPostgresUrl } from '@archinest/postgres-prisma';
 import { PrismaClient } from '../generated/client.js';
 import { AppConfig } from './app.config.js';
 import { AppConfigModule } from './config.module.js';

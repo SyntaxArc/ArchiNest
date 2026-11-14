@@ -1,5 +1,5 @@
 import { BaseConfig, buildConfig } from '@archinest/core';
-import { buildPostgresUrl } from '@archinest/postgres';
+import { buildPostgresUrl } from '@archinest/postgres-prisma';
 import { defineConfig } from 'prisma/config';
 
 class PrismaCliConfig extends BaseConfig {}

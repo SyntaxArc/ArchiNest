@@ -75,7 +75,7 @@ The order domain skips the REST DTO because its body maps one-to-one onto `Creat
 
 ## Database wiring
 
-`configs/database.module.ts` builds the Prisma client with the `@prisma/adapter-pg` driver adapter and passes it to `PostgresModule.forRootAsync`. `PostgresModule` is global and registers `ClsModule`, so the application registers no `ClsModule` of its own. The wiring lives in `configs/` rather than in `app.module.ts` because the preset allows Prisma and `@archinest/postgres` value imports only in adapters and `configs/`.
+`configs/database.module.ts` builds the Prisma client with the `@prisma/adapter-pg` driver adapter and passes it to `PostgresModule.forRootAsync`. `PostgresModule` is global and registers `ClsModule`, so the application registers no `ClsModule` of its own. The wiring lives in `configs/` rather than in `app.module.ts` because the preset allows Prisma and `@archinest/postgres-prisma` value imports only in adapters and `configs/`.
 
 ## Schema layout
 
