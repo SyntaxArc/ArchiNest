@@ -1,0 +1,5 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": "src", "outDir": "../../.esm-build", "declaration": false, "declarationMap": false, "sourceMap": false },
+  "include": ["src"]
+}
