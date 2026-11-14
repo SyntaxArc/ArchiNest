@@ -65,3 +65,4 @@ export type {
 } from './rate-limit/rate-limit.decorator.js';
 export { RateLimitInterceptor } from './rate-limit/rate-limit.interceptor.js';
 export type { RateLimitInterceptorOptions } from './rate-limit/rate-limit.interceptor.js';
+export { keySlot } from './internal/key-slot.js';

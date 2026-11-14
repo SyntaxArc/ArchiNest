@@ -21,7 +21,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "test:integration": "vitest run --root ../.. packages/redis/test"
+    "test:integration": "vitest run --root ../.. --no-file-parallelism packages/redis/test"
   },
   "dependencies": {
     "@archinest/core": "0.1.0",

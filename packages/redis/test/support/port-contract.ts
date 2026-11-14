@@ -152,6 +152,20 @@ export function describePortContract(label: string, target: () => ContractTarget
         expect([...new Set(seen)].sort()).toEqual(expected);
       });
 
+      it('visits every key even when keys are deleted during the scan', async () => {
+        const expected = Array.from({ length: 60 }, (_, index) => `del:${String(index).padStart(2, '0')}`);
+        await redis.mset(Object.fromEntries(expected.map((key) => [key, '1'])));
+        const seen: string[] = [];
+
+        for await (const key of redis.scanIter({ match: 'del:*', count: 7 })) {
+          seen.push(key);
+          await redis.delete(key);
+        }
+
+        expect(seen.sort()).toEqual(expected);
+        expect(await redis.keys('del:*')).toEqual([]);
+      });
+
       it('filters scan by type', async () => {
         await redis.set('str', '1');
         await redis.rpush('lst', 'a');

@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { RedisConfigSection, RedisMode } from '../config/redis.section.js';
 import {
+  CacheAuthenticationError,
   CacheError,
   CacheUnavailableError,
   CacheWrongTypeError,
@@ -369,5 +370,23 @@ describe('RedisAdapter in cluster mode', () => {
 
     expect(await adapter.clusterInfo()).toBeNull();
     expect(await adapter.clusterKeySlot('k')).toBeNull();
+  });
+});
+
+describe('RedisAdapter startup failures', () => {
+  it('reports the server reply behind a generic closed connection', async () => {
+    const listeners: ((error: Error) => void)[] = [];
+    const waiting = fake({
+      connect: async () => {
+        for (const listener of listeners) listener(replyError('WRONGPASS invalid username-password pair'));
+        throw new Error('Connection is closed.');
+      },
+    });
+    Object.assign(waiting, { status: 'wait', on: (event: string, listener: (error: Error) => void) => event === 'error' && listeners.push(listener) });
+    const adapter = adapterOver(waiting);
+
+    const caught = await adapter.connect().catch((error: unknown) => error);
+
+    expect(caught).toBeInstanceOf(CacheAuthenticationError);
   });
 });

@@ -85,6 +85,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   private readonly logger = new Logger(RedisAdapter.name);
   private readonly subscribers = new Set<Redis | Cluster>();
   private readonly clients: RedisClients;
+  private lastClientError: Error | undefined;
 
   constructor(
     readonly config: RedisConfigSection,
@@ -94,7 +95,10 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.clients = clients;
     for (const client of this.uniqueClients()) {
       this.defineScripts(client);
-      client.on('error', (error: Error) => this.logger.warn(`Redis client error: ${describeError(error)}`));
+      client.on('error', (error: Error) => {
+        this.lastClientError = error;
+        this.logger.warn(`Redis client error: ${describeError(error)}`);
+      });
     }
   }
 
@@ -138,13 +142,21 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   }
 
   async connect(): Promise<void> {
-    await guarded(async () => {
+    this.lastClientError = undefined;
+    try {
       await Promise.all(
         this.uniqueClients()
           .filter((client) => client.status === 'wait')
           .map((client) => client.connect()),
       );
-    });
+    } catch (error) {
+      throw toCacheError(this.moreSpecific(error));
+    }
+  }
+
+  private moreSpecific(error: unknown): unknown {
+    const generic = error instanceof Error && /connection is closed/i.test(error.message);
+    return generic && this.lastClientError !== undefined ? this.lastClientError : error;
   }
 
   async close(): Promise<void> {

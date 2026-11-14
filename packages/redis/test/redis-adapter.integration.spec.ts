@@ -28,6 +28,30 @@ describe.skipIf(redisUrl === undefined)('RedisAdapter against a real server', ()
 
   describePortContract('RedisAdapter', () => ({ port: holder.adapter as RedisAdapter }));
 
+  describe('with RESP2', () => {
+    const resp2: { adapter?: RedisAdapter } = {};
+
+    beforeAll(async () => {
+      const config = configFor(redisUrl as string);
+      config.PROTOCOL = 2;
+      config.CLIENT_NAME = 'archinest-resp2';
+      resp2.adapter = new RedisAdapter(config);
+      await resp2.adapter.connect();
+    });
+
+    afterAll(async () => {
+      await resp2.adapter?.close();
+    });
+
+    describePortContract('RedisAdapter (RESP2)', () => ({ port: resp2.adapter as RedisAdapter }));
+
+    it('names the connection', async () => {
+      const reply = await (resp2.adapter as RedisAdapter).client.call('CLIENT', 'GETNAME');
+
+      expect(reply).toBe('archinest-resp2');
+    });
+  });
+
   it('reports a down health check for an unreachable server', async () => {
     const config = configFor(redisUrl as string);
     config.PORT = 1;
