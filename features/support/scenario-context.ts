@@ -1,9 +1,13 @@
 import { Client } from 'pg';
+import type { RedisPort } from '@archinest/redis';
 
 export class ScenarioContext {
   private readonly values = new Map<string, unknown>();
 
-  constructor(private readonly connectionUri: string) {}
+  constructor(
+    private readonly connectionUri: string,
+    private readonly redis: RedisPort,
+  ) {}
 
   set<T>(key: string, value: T): T {
     this.values.set(key, value);
@@ -17,6 +21,7 @@ export class ScenarioContext {
 
   async cleanup(): Promise<void> {
     this.values.clear();
+    await this.redis.flushDb();
     const client = new Client({ connectionString: this.connectionUri });
     await client.connect();
     try {

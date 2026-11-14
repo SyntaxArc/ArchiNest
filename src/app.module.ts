@@ -2,6 +2,7 @@ import { Module, ValidationPipe } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { DTO_VALIDATION_DEFAULTS, DomainExceptionFilter } from '@archinest/core';
+import { CachingModule } from '@/configs/caching.module.js';
 import { AppConfigModule } from '@/configs/config.module.js';
 import { AuthModule } from '@/configs/containers/auth.module.js';
 import { OrderModule } from '@/configs/containers/order.module.js';
@@ -15,6 +16,7 @@ import { ResponseTimeInterceptor } from '@/helpers/interceptors/response-time.in
 export interface AppModuleOptions {
   driver?: PersistenceDriver;
   identity?: DynamicModule;
+  cache?: DynamicModule;
 }
 
 @Module({})
@@ -26,6 +28,7 @@ export class AppModule {
       imports: [
         AppConfigModule,
         DatabaseModule.register(driver),
+        CachingModule.register(options.cache),
         IdentityModule.register(options.identity),
         AuthModule,
         UserModule.register(driver),

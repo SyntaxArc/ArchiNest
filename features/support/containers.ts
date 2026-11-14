@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import type { StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { RedisContainer } from '@testcontainers/redis';
+import type { StartedRedisContainer } from '@testcontainers/redis';
 
 const run = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -41,6 +43,27 @@ export class PostgresContainer {
     await run(process.execPath, [prisma, 'migrate', 'deploy'], {
       env: { ...process.env, ...this.environment },
     });
+  }
+
+  async stop(): Promise<void> {
+    await this.started.stop();
+  }
+}
+
+export interface CacheEnvironment {
+  REDIS__HOST: string;
+  REDIS__PORT: string;
+}
+
+export class RedisServer {
+  private constructor(private readonly started: StartedRedisContainer) {}
+
+  static async start(): Promise<RedisServer> {
+    return new RedisServer(await new RedisContainer('redis:7.4-alpine').start());
+  }
+
+  get environment(): CacheEnvironment {
+    return { REDIS__HOST: this.started.getHost(), REDIS__PORT: String(this.started.getPort()) };
   }
 
   async stop(): Promise<void> {

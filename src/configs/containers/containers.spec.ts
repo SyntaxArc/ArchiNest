@@ -4,6 +4,7 @@ import type { DynamicModule } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { AtomicRunner } from '@archinest/core';
+import { RedisModule } from '@archinest/redis';
 import { UserLogic } from '@/logics/user/user.logic.js';
 import { OrderPersistencePort } from '@/repositories/order/adapters/order-persistence.port.js';
 import { OrderPostgresAdapter } from '@/repositories/order/adapters/order-postgres.adapter.js';
@@ -40,7 +41,7 @@ function consumerOf(driver: PersistenceDriver, consumer: new (...args: never[]) 
 }
 
 function compile(imports: DynamicModule[]) {
-  return Test.createTestingModule({ imports: [FakeAtomicModule, ...imports] })
+  return Test.createTestingModule({ imports: [FakeAtomicModule, RedisModule.forTesting(), ...imports] })
     .overrideProvider(UserPersistencePort)
     .useValue({})
     .compile();
