@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { RedisMock, RedisModule } from '@archinest/redis';
 import { UserResponseDto } from '@/models/dtos/user/user-repository.dto.js';
 import { UserCacheAdapter } from './user-cache.adapter.js';
@@ -13,11 +14,11 @@ const user = UserResponseDto.from({ uuid: UUID, email: 'ada@example.com', userna
 
 let redis: RedisMock;
 let adapter: UserCacheAdapter;
-let load: ReturnType<typeof vi.fn>;
+let load: Mock<() => Promise<UserResponseDto | null>>;
 
 beforeEach(async () => {
   redis = new RedisMock();
-  load = vi.fn().mockResolvedValue(user);
+  load = vi.fn<() => Promise<UserResponseDto | null>>().mockResolvedValue(user);
   const moduleRef = await Test.createTestingModule({
     imports: [RedisModule.forTesting({ mock: redis, cache: { keyPrefix: 'test:', defaultTtlSeconds: 60 } })],
     providers: [UserCacheAdapter],
