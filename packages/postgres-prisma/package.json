@@ -1,7 +1,7 @@
 {
-  "name": "@archinest/typeorm",
+  "name": "@archinest/postgres-prisma",
   "version": "0.1.0",
-  "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmAtomicRunner, entity bases and error mapping.",
+  "description": "Postgres extra for ArchiNest: PrismaService, PostgresAdapter, PostgresModule and the AtomicRunner implementation.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -21,29 +21,31 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
-    "test:esm": "node test/esm/run.mjs"
+    "test:prepare": "prisma generate --config test/fixtures/prisma.config.ts && prisma db push --config test/fixtures/prisma.config.ts"
   },
   "dependencies": {
     "@archinest/core": "0.1.0",
     "@nestjs-cls/transactional": "4.0.2",
-    "@nestjs-cls/transactional-adapter-typeorm": "2.0.2",
+    "@nestjs-cls/transactional-adapter-prisma": "2.0.2",
     "nestjs-cls": "7.0.2"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",
     "@nestjs/core": "^12.0.0",
+    "@prisma/client": ">=7.10.0 <8",
     "reflect-metadata": "^0.2.0",
-    "rxjs": "^7.1.0",
-    "typeorm": ">=1.1.0 <2"
+    "rxjs": "^7.1.0"
   },
   "devDependencies": {
     "@nestjs/common": "12.5.0",
     "@nestjs/core": "12.5.0",
+    "@nestjs/platform-express": "12.5.0",
     "@nestjs/testing": "12.5.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@types/pg": "*",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2",
-    "typeorm": "1.1.3"
+    "rxjs": "7.8.2"
   }
 }

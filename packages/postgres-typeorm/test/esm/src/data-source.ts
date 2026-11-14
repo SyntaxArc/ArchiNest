@@ -1,5 +1,5 @@
 import { buildConfig } from '@archinest/core';
-import { TypeOrmConfigSection, createCliDataSource } from '@archinest/typeorm';
+import { TypeOrmConfigSection, createCliDataSource } from '@archinest/postgres-typeorm';
 
 class AppConfig {
   POSTGRES = new TypeOrmConfigSection();

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import { Atomic, buildConfig } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
-import { TypeOrmAdapter, TypeOrmConfigSection, TypeOrmModule } from '@archinest/typeorm';
+import { TypeOrmAdapter, TypeOrmConfigSection, TypeOrmModule } from '@archinest/postgres-typeorm';
 import { Widget } from './widget.entity.js';
 
 class AppConfig {

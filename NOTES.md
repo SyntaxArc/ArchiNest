@@ -32,7 +32,7 @@ Run first, against a real Postgres 17 container, before any package code. A thro
 | Transactional context outside an HTTP request | Works when wrapped in `ClsService.run`; `PostgresAtomicRunner` does this itself when no context is active |
 | `oxlint --type-aware` with TypeScript 6 | Works with `oxlint-tsgolint` 7.0.2007; floating promises are reported |
 
-The spike was removed once the same assertions existed as `packages/postgres/test/postgres.integration.spec.ts`.
+The spike was removed once the same assertions existed as `packages/postgres-prisma/test/postgres.integration.spec.ts`.
 
 ## Deviations from the proposal
 
@@ -48,7 +48,7 @@ The spike was removed once the same assertions existed as `packages/postgres/tes
 10. **Override globs in the preset are `**/src/...`.** oxlint resolves `overrides[].files` relative to the config file, so a bare `src/...` glob in a preset inside `node_modules` never matched. This was a silent failure found while building the fixtures.
 11. **Adapter element is listed first with `exclusive`.** In `eslint-plugin-boundaries` 7.2 descriptor matches accumulate and the adapter path also matches the repository pattern. Listing the adapter first with `exclusive: true` stops evaluation. The proposal's ordering (non-domain elements first) is kept, and adapter is added to it.
 12. **Element `mode` is not used.** It is deprecated in 7.x. `partialMatch: false` is used instead and patterns carry the capture groups as `(*)`. Entry files (`src/*.ts`) are a `boundaries/files` category rather than an element.
-13. **R5 uses `no-restricted-imports` instead of a boundaries module policy.** The module selector (`origin: external`, `dependency: { kind: value }`) did not fire in 7.2.0 under oxlint, tried with several shapes. `no-restricted-imports` with `allowTypeImports` gives the intended value-only restriction. `configs/` is exempt because the application wires the client there, and `@archinest/postgres` is imported by `app.module` and container modules.
+13. **R5 uses `no-restricted-imports` instead of a boundaries module policy.** The module selector (`origin: external`, `dependency: { kind: value }`) did not fire in 7.2.0 under oxlint, tried with several shapes. `no-restricted-imports` with `allowTypeImports` gives the intended value-only restriction. `configs/` is exempt because the application wires the client there, and `@archinest/postgres-prisma` is imported by `app.module` and container modules.
 14. **R9 and R11 are import-based.** `@Atomic` is blocked by import name outside logics, `ModuleRef` by import name outside adapters. Both can be defeated by aliasing through a re-export; the fixtures document the covered cases.
 15. **`typescript/consistent-type-imports` is not enabled.** With `emitDecoratorMetadata`, constructor parameter types must be value imports and that rule reports them. `verbatimModuleSyntax` plus `import-order/consistent-type-specifier-style` cover the intent.
 16. **No rule enforces explicit return types or relative-within-layer imports.** Both are listed in section 11. oxlint 1.93 has no rule for the first that is usable without false positives on Nest classes, and the second has no reliable static definition of a layer boundary beyond what boundaries already checks. They remain conventions.
@@ -97,9 +97,9 @@ None. The root `lint` script and `scripts/check-no-comments.mjs` gained the `pac
 
 Everything under "Not in v0.1" in the proposal, plus the starter application, which is a separate repository.
 
-## @archinest/typeorm
+## @archinest/postgres-typeorm
 
-TypeORM alternative to `@archinest/postgres`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
+TypeORM alternative to `@archinest/postgres-prisma`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
 ## Observability (`@archinest/observability`)
 
 Built from ArchiPy's observability and health-check tutorials. OpenTelemetry providers come from the `OTEL__*` config section, not from SDK environment auto-configuration. The SDK's own `OTEL_*` variables are honoured only with `OTEL__USE_STANDARD_ENV=true`, and only for settings still at their defaults.
@@ -114,7 +114,7 @@ Built from ArchiPy's observability and health-check tutorials. OpenTelemetry pro
 
 ### Verified by execution
 
-Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:esm -w @archinest/typeorm`.
+Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:esm -w @archinest/postgres-typeorm`.
 
 | Question | Result |
 | --- | --- |
@@ -139,7 +139,7 @@ Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:es
 10. **Health `check()` returns `{ [key]: { status, latencyMs, code?, message? } }` and never throws.** It is shaped for a `@nestjs/terminus` indicator but does not depend on terminus. It runs on its own query runner. Messages are fixed strings so a failed health endpoint cannot leak host names or credentials.
 11. **`TypeOrmModule` is global and registers `ClsModule`,** for the same reason as `PostgresModule` (deviation 5 above). An application cannot import both modules; they both provide `AtomicRunner`.
 12. **The data source is initialized in the provider factory,** not in `onModuleInit`, so providers that use the database in their own init hooks cannot run before the connection exists. The service still destroys it in `onApplicationShutdown`.
-13. **Root workspace edits** were limited to adding `packages/typeorm` to `workspaces`, the lint and no-comments targets, and a `test:integration:typeorm` script.
+13. **Root workspace edits** were limited to adding `packages/postgres-typeorm` to `workspaces`, the lint and no-comments targets, and a `test:integration:typeorm` script.
 ## @archinest/redis
 
 Mirrors ArchiPy's Redis adapter and its cache helpers. Verified against Redis 7.4 in standalone, a one node cluster, sentinel with a replica, and TLS with mutual authentication, plus the full port contract over both RESP2 and RESP3.
@@ -173,7 +173,7 @@ Needed in core (not done, out of scope): none required. A shared 429 and 503 err
 | OTLP exporters (grpc, http, proto; traces, metrics, logs), `exporter-prometheus`, `instrumentation`, `instrumentation-http` | 0.301.2 | |
 | `instrumentation-pg` / `-ioredis` / `-redis` / `-undici` / `-nestjs-core` / `-typeorm` | 0.78.0 / 0.73.0 / 0.73.0 / 0.35.1 / 0.72.1 / 0.25.0 | `typeorm` and `@prisma/instrumentation` 7.10.1 are optional peers loaded with `require` when present |
 | `pino` / `pino-pretty` | 10.4.0 / 13.2.0 | `pino-pretty` optional |
-| `nestjs-cls` | 7.0.2 | Same version as `@archinest/postgres` |
+| `nestjs-cls` | 7.0.2 | Same version as `@archinest/postgres-prisma` |
 | `@grpc/grpc-js` | 1.14.7 | Needed to build gRPC metadata from configured headers |
 
 ### Deviations and decisions

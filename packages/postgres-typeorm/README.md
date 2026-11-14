@@ -1,13 +1,13 @@
-# @archinest/typeorm
+# @archinest/postgres-typeorm
 
-The TypeORM alternative to `@archinest/postgres`. An application picks Prisma or TypeORM beneath the same architecture: logics keep using `@Atomic()` from `@archinest/core`, errors stay the core taxonomy, configuration stays `SECTION__FIELD`.
+The TypeORM alternative to `@archinest/postgres-prisma`. An application picks Prisma or TypeORM beneath the same architecture: logics keep using `@Atomic()` from `@archinest/core`, errors stay the core taxonomy, configuration stays `SECTION__FIELD`.
 
 The rule behind it is the same as everywhere in ArchiNest: if Nest or the library already does it, configure it. Transactions are `@nestjs-cls/transactional` with its TypeORM adapter. Queries are TypeORM. This package only wires them, maps errors and adds the ArchiPy-style helpers.
 
 ## Install
 
 ```
-npm install @archinest/typeorm typeorm pg
+npm install @archinest/postgres-typeorm typeorm pg
 ```
 
 Peers: `@nestjs/common`, `@nestjs/core` 12, `reflect-metadata`, `rxjs`, `typeorm` 1.1. Install the TypeORM driver you use (`pg` for Postgres).
@@ -16,7 +16,7 @@ Peers: `@nestjs/common`, `@nestjs/core` 12, `reflect-metadata`, `rxjs`, `typeorm
 
 ```ts
 import { BaseConfig } from '@archinest/core';
-import { TypeOrmConfigSection, TypeOrmModule } from '@archinest/typeorm';
+import { TypeOrmConfigSection, TypeOrmModule } from '@archinest/postgres-typeorm';
 
 export class AppConfig extends BaseConfig {
   override POSTGRES = new TypeOrmConfigSection();
@@ -217,4 +217,4 @@ docker run -d --rm -p 54329:5432 -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=archines
 ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration:typeorm
 ```
 
-It proves nested `@Atomic()` reuse (same `pg_current_xact_id()`), rollback of both writes, `requires-new`, savepoints, mandatory and never, error mapping against real SQLSTATEs, soft delete, search with joins, planner-estimate totals, health, migrations, and a native-ESM run. The ESM step (`npm run test:esm -w @archinest/typeorm`) compiles a small app with `tsc` to ES modules, runs `typeorm migration:run` against its data source with the TypeORM CLI, boots it with `NestFactory`, and reverts.
+It proves nested `@Atomic()` reuse (same `pg_current_xact_id()`), rollback of both writes, `requires-new`, savepoints, mandatory and never, error mapping against real SQLSTATEs, soft delete, search with joins, planner-estimate totals, health, migrations, and a native-ESM run. The ESM step (`npm run test:esm -w @archinest/postgres-typeorm`) compiles a small app with `tsc` to ES modules, runs `typeorm migration:run` against its data source with the TypeORM CLI, boots it with `NestFactory`, and reverts.

@@ -5,10 +5,10 @@ import ts from 'typescript';
 const root = process.cwd();
 const targets = [
   'packages/core/src',
-  'packages/postgres/src',
-  'packages/postgres/test',
-  'packages/typeorm/src',
-  'packages/typeorm/test',
+  'packages/postgres-prisma/src',
+  'packages/postgres-prisma/test',
+  'packages/postgres-typeorm/src',
+  'packages/postgres-typeorm/test',
   'packages/redis/src',
   'packages/redis/test',
   'packages/observability/src',

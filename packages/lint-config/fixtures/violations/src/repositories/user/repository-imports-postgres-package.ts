@@ -1,3 +1,3 @@
-import { PostgresAdapter } from '@archinest/postgres';
+import { PostgresAdapter } from '@archinest/postgres-prisma';
 
 export const infrastructure = PostgresAdapter;

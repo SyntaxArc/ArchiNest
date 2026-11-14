@@ -7,8 +7,11 @@ This repository is the library. It is an npm workspaces monorepo.
 | Package | Role |
 | --- | --- |
 | `@archinest/core` | Config, entity bases, error taxonomy, exception filter, `@Atomic()` contract, `BaseDto`. No ORM dependency. |
-| `@archinest/postgres` | `PrismaService`, `PostgresAdapter`, `PostgresModule` and the `AtomicRunner` implementation, built on `@nestjs-cls/transactional`. |
-| `@archinest/typeorm` | The TypeORM alternative to `@archinest/postgres`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmAtomicRunner`, entity bases, error mapping and migration helpers. See `packages/typeorm/README.md`. |
+| `@archinest/postgres-prisma` | `PrismaService`, `PostgresAdapter`, `PostgresModule` and the `AtomicRunner` implementation, built on `@nestjs-cls/transactional`. |
+| `@archinest/postgres-typeorm` | The TypeORM alternative to `@archinest/postgres-prisma`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmAtomicRunner`, entity bases, error mapping and migration helpers. See `packages/postgres-typeorm/README.md`. |
+| `@archinest/redis` | `RedisAdapter` on ioredis, `RedisMock`, cache decorators, distributed locks and rate limiting. See `packages/redis/README.md`. |
+| `@archinest/observability` | OpenTelemetry traces, metrics and logs over OTLP, a structured logger with trace correlation, `@Traced()` and health endpoints. See `packages/observability/README.md`. |
+| `@archinest/keycloak` | Keycloak adapter and admin API, JWT verification, auth guards, `@Roles()` and `@CurrentUser()`, and JWT, password and TOTP utilities. See `packages/keycloak/README.md`. |
 | `@archinest/lint-config` | oxlint preset carrying the architecture policies, plus fixtures that prove the rules still fire. |
 
 ## Is this for you
@@ -25,7 +28,7 @@ Node 22 or newer. NestJS 12, TypeScript 6, Prisma 7.10.x. See `NOTES.md` for the
 
 ```ts
 import { Atomic, AlreadyExistsError, DeletableEntity, buildConfig, BaseConfig } from '@archinest/core';
-import { PostgresAdapter, PostgresModule } from '@archinest/postgres';
+import { PostgresAdapter, PostgresModule } from '@archinest/postgres-prisma';
 ```
 
 Configuration is a class with sections. Environment variables use `SECTION__FIELD`.
