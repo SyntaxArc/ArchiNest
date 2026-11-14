@@ -1,0 +1,77 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "extends": [
+    "node_modules/@archinest/lint-config/oxlintrc.base.json"
+  ],
+  "ignorePatterns": [
+    "src/generated/**"
+  ],
+  "settings": {
+    "boundaries/elements": [
+      {
+        "type": "adapter",
+        "pattern": "src/repositories/(*)/adapters/**",
+        "capture": [
+          "domain"
+        ],
+        "exclusive": true,
+        "partialMatch": false
+      },
+      {
+        "type": "config",
+        "pattern": "src/configs/**",
+        "partialMatch": false
+      },
+      {
+        "type": "model",
+        "pattern": "src/models/**",
+        "partialMatch": false
+      },
+      {
+        "type": "helper",
+        "pattern": "src/helpers/**",
+        "partialMatch": false
+      },
+      {
+        "type": "controller",
+        "pattern": "src/controllers/(*)/**",
+        "capture": [
+          "domain"
+        ],
+        "partialMatch": false
+      },
+      {
+        "type": "logic",
+        "pattern": "src/logics/(*)/**",
+        "capture": [
+          "domain"
+        ],
+        "partialMatch": false
+      },
+      {
+        "type": "repository",
+        "pattern": "src/repositories/(*)/**",
+        "capture": [
+          "domain"
+        ],
+        "partialMatch": false
+      }
+    ],
+    "import/resolver": {
+      "typescript": {
+        "alwaysTryTypes": true
+      }
+    },
+    "boundaries/files": [
+      {
+        "category": "entry",
+        "pattern": "src/*.ts"
+      }
+    ]
+  },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/no-misused-promises": "error"
+  }
+}
