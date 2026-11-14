@@ -11,6 +11,8 @@ const targets = [
   'packages/typeorm/test',
   'packages/redis/src',
   'packages/redis/test',
+  'packages/observability/src',
+  'packages/observability/test',
   'packages/lint-config/rules',
   'packages/lint-config/scripts',
   'packages/lint-config/fixtures',

@@ -62,6 +62,9 @@ Everything under "Not in v0.1" in the proposal, plus the starter application, wh
 ## @archinest/typeorm
 
 TypeORM alternative to `@archinest/postgres`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
+## Observability (`@archinest/observability`)
+
+Built from ArchiPy's observability and health-check tutorials. OpenTelemetry providers come from the `OTEL__*` config section, not from SDK environment auto-configuration. The SDK's own `OTEL_*` variables are honoured only with `OTEL__USE_STANDARD_ENV=true`, and only for settings still at their defaults.
 
 ### Versions
 
@@ -125,3 +128,34 @@ Deviations from ArchiPy and from the brief:
 13. **Root files touched.** `package.json` (workspace entry, lint paths) and `scripts/check-no-comments.mjs` (target paths) list the new package, which is the only way the shared lint and comment gates see it.
 
 Needed in core (not done, out of scope): none required. A shared 429 and 503 error in the taxonomy would let the package drop item 6, and `BaseConfig` could carry a `REDIS` field if the maintainers want it by default (applications add it today with `REDIS = new RedisConfigSection()`).
+| `@opentelemetry/api` | 1.10.0 | Peer dependency. Includes the logs API, so `@opentelemetry/api-logs` is not used |
+| `@opentelemetry/sdk-node` | 0.301.2 | `NodeSDK`, always given explicit span processors, metric readers and log processors so it never auto-configures from env |
+| `@opentelemetry/sdk-trace` | 3.1.1 | Replaces `sdk-trace-base` / `sdk-trace-node` in this release line |
+| `@opentelemetry/sdk-metrics`, `sdk-logs`, `resources`, `core`, `propagator-b3` | 3.1.1 | |
+| OTLP exporters (grpc, http, proto; traces, metrics, logs), `exporter-prometheus`, `instrumentation`, `instrumentation-http` | 0.301.2 | |
+| `instrumentation-pg` / `-ioredis` / `-redis` / `-undici` / `-nestjs-core` / `-typeorm` | 0.78.0 / 0.73.0 / 0.73.0 / 0.35.1 / 0.72.1 / 0.25.0 | `typeorm` and `@prisma/instrumentation` 7.10.1 are optional peers loaded with `require` when present |
+| `pino` / `pino-pretty` | 10.4.0 / 13.2.0 | `pino-pretty` optional |
+| `nestjs-cls` | 7.0.2 | Same version as `@archinest/postgres` |
+| `@grpc/grpc-js` | 1.14.7 | Needed to build gRPC metadata from configured headers |
+
+### Deviations and decisions
+
+1. **Individual instrumentations instead of `@opentelemetry/auto-instrumentations-node`.** The meta package pulls in dozens of instrumentations. The config lists what to enable (`OTEL__INSTRUMENTATIONS`), and typeorm and prisma are picked up only if installed.
+2. **`instrumentation-nestjs-core` does nothing on Nest 12.** Its declared range is `>=4 <12`. `TracingInterceptor` creates the handler span instead. Verified by running a Nest 12.5 app through `register` with debug logging: no patch is applied for `@nestjs/core`, while http, pg and undici are.
+3. **Sentry, Elastic APM, Grafana and Jaeger are reached through OTLP only.** `SENTRY_DSN` is turned into Sentry's OTLP intake URL and `x-sentry-auth` header for traces and logs (the documented format, checked against docs.sentry.io). Sentry has no OTLP metrics intake, so metrics are not exported to it. No `@sentry/node` dependency; exception capture and releases remain a Sentry SDK concern.
+4. **Pushgateway metrics exporter, batch-size tuning, per-signal TLS files and attribute limits from ArchiPy's config are not ported.** `METRICS_EXPORTER` is `otlp` or `pull`. `StartObservabilityOptions` accepts custom processors and readers for anything else.
+5. **`LOGS_EXPORTER` keeps ArchiPy's meaning.** `console` is stdout only (pino always writes there), `otlp` additionally emits OpenTelemetry log records from the same call, so redaction and level handling are shared and nothing is exported twice.
+6. **No custom CLS id plumbing.** The request id is the `nestjs-cls` id (`ClsService.getId()`), set by a small middleware that also creates the context when none is active, so it works both with the module's own `ClsModule` and with the one `PostgresModule` registers (`registerCls: false`). A middleware is used instead of `ClsModule`'s `generateId` because the latter cannot be configured from outside when another module owns `ClsModule`.
+7. **Health probes are not built on `@nestjs/terminus`.** The brief asked for an abstract `HealthIndicator` token and a controller factory, and the probes are about thirty lines. 503 responses use Nest's `ServiceUnavailableException` carrying the report, because `toErrorBody` in core strips `details` and rewrites the message of every status of 500 or above.
+8. **No 503 domain error.** Core's taxonomy has no unavailable class, so probes throw Nest's `ServiceUnavailableException`. A core `UnavailableError` (`UNAVAILABLE`, 503) would let readiness failures flow through `DomainExceptionFilter`, but `toErrorBody` would still hide the report.
+9. **Own errors.** `ObservabilityError` and `ObservabilityStartError` extend core's `InternalError` and keep the cause. SDK start failures are wrapped; exporter failures at runtime are not thrown, they go to the OpenTelemetry diagnostics channel.
+10. **Gauge = synchronous `Gauge` instrument.** `GaugeMetric.set` uses `meter.createGauge`; `observableGauge` is available for callback style.
+11. **Span status follows ArchiPy.** `BaseError` and `HttpException` below 500 are recorded (exception event, `error.type`) but leave the status unset.
+12. **`oxlintrc.json` has one override.** `node/no-process-env` is off for `packages/observability/src/register.ts`, the only file that reads `process.env`; the lint and no-comments scripts also list the new package.
+13. **ESM ordering.** `import '@archinest/observability/register'` as the first import works for CJS libraries (Nest, Express, pg, ioredis). Builtins and ESM-only libraries imported statically from the entry module are linked before `register` runs; use `node --import @archinest/observability/register` for those. Both paths are exercised by `test/otlp-wire.spec.ts`.
+
+### Tests
+
+- Unit tests use in-memory span, metric and log exporters through `@archinest/observability/testing`.
+- `test/otlp-wire.spec.ts` runs a local OTLP receiver and child processes through the real `register` entry (needs `dist`).
+- `test/collector.integration.spec.ts` ran against `otel/opentelemetry-collector-contrib` in Docker with a file exporter, over gRPC, `http/protobuf` and `http/json`, all three signals. `npm run test:integration -w @archinest/observability` starts and stops the container.
