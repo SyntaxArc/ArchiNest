@@ -1,0 +1,49 @@
+{
+  "name": "@archinest/typeorm",
+  "version": "0.1.0",
+  "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmAtomicRunner, entity bases and error mapping.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "test:esm": "node test/esm/run.mjs"
+  },
+  "dependencies": {
+    "@archinest/core": "0.1.0",
+    "@nestjs-cls/transactional": "4.0.2",
+    "@nestjs-cls/transactional-adapter-typeorm": "2.0.2",
+    "nestjs-cls": "7.0.2"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.1.0",
+    "typeorm": ">=1.1.0 <2"
+  },
+  "devDependencies": {
+    "@nestjs/common": "12.5.0",
+    "@nestjs/core": "12.5.0",
+    "@nestjs/testing": "12.5.0",
+    "@types/pg": "*",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "typeorm": "1.1.3"
+  }
+}

@@ -7,6 +7,8 @@ const targets = [
   'packages/core/src',
   'packages/postgres/src',
   'packages/postgres/test',
+  'packages/typeorm/src',
+  'packages/typeorm/test',
   'packages/lint-config/rules',
   'packages/lint-config/scripts',
   'packages/lint-config/fixtures',
