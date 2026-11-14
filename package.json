@@ -1,0 +1,69 @@
+{
+  "name": "archinest-starter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ArchiNest starter application: ArchiPy's layer-first architecture on NestJS 12.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prisma:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate deploy",
+    "db:migration:diff": "prisma migrate diff --from-empty --to-schema src/models --script",
+    "build": "npm run prisma:generate && tsc -p tsconfig.build.json && tsc-alias -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "start:dev": "node --watch --env-file-if-exists=.env dist/main.js",
+    "lint": "oxlint --type-aware src && node scripts/check-no-comments.mjs",
+    "lint:violations": "node scripts/check-violations.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:features": "vitest run -c vitest.config.features.ts",
+    "verify": "npm run build && npm run lint && npm run lint:violations && npm run typecheck && npm test && npm run test:features"
+  },
+  "dependencies": {
+    "@archinest/core": "file:../archinest/packages/core",
+    "@archinest/postgres": "file:../archinest/packages/postgres",
+    "@nestjs-cls/transactional": "4.0.2",
+    "@nestjs-cls/transactional-adapter-prisma": "2.0.2",
+    "@nestjs/common": "12.5.0",
+    "@nestjs/config": "12.1.1",
+    "@nestjs/core": "12.5.0",
+    "@nestjs/platform-express": "12.5.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "nestjs-cls": "7.0.2",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  },
+  "devDependencies": {
+    "@archinest/lint-config": "file:../archinest/packages/lint-config",
+    "@nestjs/testing": "12.5.0",
+    "@swc/core": "1.16.22",
+    "@testcontainers/postgresql": "12.2.1",
+    "@types/node": "22.20.5",
+    "@types/pg": "8.23.1",
+    "@types/supertest": "7.2.1",
+    "eslint": "9.39.5",
+    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-plugin-boundaries": "7.2.0",
+    "eslint-plugin-import-x": "4.18.1",
+    "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "prisma": "7.10.1",
+    "supertest": "7.3.2",
+    "testcontainers": "12.2.1",
+    "tsc-alias": "1.9.10",
+    "typescript": "6.0.3",
+    "unplugin-swc": "2.0.0",
+    "vitest": "5.1.0"
+  },
+  "overrides": {
+    "@archinest/core": "file:../archinest/packages/core"
+  }
+}
