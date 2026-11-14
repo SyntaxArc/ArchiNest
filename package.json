@@ -16,7 +16,8 @@
     "clean": "npm run clean --workspaces --if-present",
     "test": "vitest run",
     "lint": "oxlint -c oxlintrc.json packages/core/src packages/postgres/src && npm run check --workspace @archinest/lint-config",
-    "typecheck": "tsc -p tsconfig.test.json --noEmit"
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test:integration": "npm run test:prepare -w @archinest/postgres && vitest run packages/postgres/test"
   },
   "devDependencies": {
     "@swc/core": "1.16.22",
