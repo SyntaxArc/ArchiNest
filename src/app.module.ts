@@ -3,15 +3,18 @@ import type { DynamicModule } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { DTO_VALIDATION_DEFAULTS, DomainExceptionFilter } from '@archinest/core';
 import { AppConfigModule } from '@/configs/config.module.js';
+import { AuthModule } from '@/configs/containers/auth.module.js';
 import { OrderModule } from '@/configs/containers/order.module.js';
 import { UserModule } from '@/configs/containers/user.module.js';
 import { DatabaseModule } from '@/configs/database.module.js';
+import { IdentityModule } from '@/configs/identity.module.js';
 import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import type { PersistenceDriver } from '@/configs/persistence.section.js';
 import { ResponseTimeInterceptor } from '@/helpers/interceptors/response-time.interceptor.js';
 
 export interface AppModuleOptions {
   driver?: PersistenceDriver;
+  identity?: DynamicModule;
 }
 
 @Module({})
@@ -23,6 +26,8 @@ export class AppModule {
       imports: [
         AppConfigModule,
         DatabaseModule.register(driver),
+        IdentityModule.register(options.identity),
+        AuthModule,
         UserModule.register(driver),
         OrderModule.register(driver),
       ],

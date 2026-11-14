@@ -4,6 +4,8 @@ import { AppHarness } from './support/app-harness.js';
 import type { ScenarioContext } from './support/scenario-context.js';
 
 const ACTOR = 'actor-42';
+const USER_TOKEN = { sub: ACTOR, username: 'regular', realmRoles: ['user'] };
+const ADMIN_TOKEN = { sub: 'admin-1', username: 'root', realmRoles: ['admin'] };
 const registration = { email: 'ada@example.com', username: 'ada_l', password: 'correct horse battery' };
 
 function driverName(): string {
@@ -30,7 +32,10 @@ afterEach(async () => {
 });
 
 async function registerUser(body: object = registration): Promise<{ status: number; body: Record<string, unknown> }> {
-  const response = await harness.http.post('/v1/users').set('x-actor-id', ACTOR).send(body);
+  const response = await harness.http
+    .post('/v1/users')
+    .set('authorization', await harness.bearer(USER_TOKEN))
+    .send(body);
   return { status: response.status, body: response.body as Record<string, unknown> };
 }
 
@@ -54,7 +59,9 @@ describe(`Feature: user registration [${driverName()}]`, () => {
   it('reads a registered user back without sensitive fields', async () => {
     const created = scenario.set('created', (await registerUser()).body);
 
-    const response = await harness.http.get(`/v1/users/${String(created['uuid'])}`);
+    const response = await harness.http
+      .get(`/v1/users/${String(created['uuid'])}`)
+      .set('authorization', await harness.bearer(USER_TOKEN));
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual(created);
@@ -86,30 +93,80 @@ describe(`Feature: user registration [${driverName()}]`, () => {
     expect(response.status).toBe(400);
   });
 
-  it('requires the actor identity from the request context', async () => {
+  it('requires a bearer token', async () => {
     const response = await harness.http.post('/v1/users').send(registration);
 
     expect(response.status).toBe(401);
-    expect(response.body).toMatchObject({ code: 'UNAUTHENTICATED' });
+    expect(response.body).toMatchObject({ statusCode: 401, code: 'KEYCLOAK_MISSING_TOKEN' });
+  });
+
+  it('rejects an expired token', async () => {
+    const expired = await harness.bearer({ ...USER_TOKEN, expiresInSeconds: -60 });
+
+    const response = await harness.http.post('/v1/users').set('authorization', expired).send(registration);
+
+    expect(response.status).toBe(401);
+    expect(response.body).toMatchObject({ code: 'KEYCLOAK_TOKEN_EXPIRED' });
+  });
+
+  it('rejects a token that is not a bearer access token', async () => {
+    const refresh = await harness.bearer({ ...USER_TOKEN, type: 'Refresh' });
+
+    const response = await harness.http.post('/v1/users').set('authorization', refresh).send(registration);
+
+    expect(response.status).toBe(401);
   });
 
   it('answers 404 with a stable code for an unknown user', async () => {
-    const response = await harness.http.get('/v1/users/6f1b0d2e-3c4a-4b5d-8e9f-0a1b2c3d4e5f');
+    const response = await harness.http
+      .get('/v1/users/6f1b0d2e-3c4a-4b5d-8e9f-0a1b2c3d4e5f')
+      .set('authorization', await harness.bearer(USER_TOKEN));
 
     expect(response.status).toBe(404);
     expect(response.body).toMatchObject({ code: 'USER_NOT_FOUND' });
   });
 
-  it('hides a deleted user but keeps the email reserved', async () => {
-    const created = (await registerUser()).body;
-    const removal = await harness.http.delete(`/v1/users/${String(created['uuid'])}`).set('x-actor-id', ACTOR);
+  it('registers exactly one of two concurrent identical registrations', async () => {
+    const [first, second] = await Promise.all([registerUser(), registerUser()]);
 
-    const afterwards = await harness.http.get(`/v1/users/${String(created['uuid'])}`);
+    expect([first.status, second.status].sort()).toEqual([201, 409]);
+    expect(await scenario.query('SELECT 1 FROM users')).toHaveLength(1);
+  });
+
+  it('lets an admin delete a user, hides it, and keeps the email reserved', async () => {
+    const created = (await registerUser()).body;
+    const removal = await harness.http
+      .delete(`/v1/users/${String(created['uuid'])}`)
+      .set('authorization', await harness.bearer(ADMIN_TOKEN));
+
+    const afterwards = await harness.http
+      .get(`/v1/users/${String(created['uuid'])}`)
+      .set('authorization', await harness.bearer(USER_TOKEN));
     const again = await registerUser();
 
     expect(removal.status).toBe(204);
     expect(afterwards.status).toBe(404);
     expect(again.status).toBe(409);
+  });
+
+  it('refuses deletion by a caller without the admin role and keeps the user', async () => {
+    const created = (await registerUser()).body;
+
+    const removal = await harness.http
+      .delete(`/v1/users/${String(created['uuid'])}`)
+      .set('authorization', await harness.bearer(USER_TOKEN));
+
+    expect(removal.status).toBe(403);
+    expect(removal.body).toMatchObject({ code: 'KEYCLOAK_INSUFFICIENT_PERMISSIONS' });
+    expect(await scenario.query('SELECT 1 FROM users WHERE deleted_at IS NULL')).toHaveLength(1);
+  });
+
+  it('refuses deletion without a token', async () => {
+    const created = (await registerUser()).body;
+
+    const removal = await harness.http.delete(`/v1/users/${String(created['uuid'])}`);
+
+    expect(removal.status).toBe(401);
   });
 });
 
@@ -117,7 +174,10 @@ describe(`Feature: placing an order [${driverName()}]`, () => {
   it('places an order for an existing user and reports the owner email', async () => {
     const user = (await registerUser()).body;
 
-    const response = await harness.http.post('/v1/orders').send({ userUuid: user['uuid'], totalCents: 2500 });
+    const response = await harness.http
+      .post('/v1/orders')
+      .set('authorization', await harness.bearer(USER_TOKEN))
+      .send({ userUuid: user['uuid'], totalCents: 2500 });
 
     expect(response.status).toBe(201);
     expect(response.body).toMatchObject({
@@ -126,13 +186,16 @@ describe(`Feature: placing an order [${driverName()}]`, () => {
       totalCents: 2500,
       status: 'PLACED',
     });
-    const fetched = await harness.http.get(`/v1/orders/${String(response.body.uuid)}`);
+    const fetched = await harness.http
+      .get(`/v1/orders/${String(response.body.uuid)}`)
+      .set('authorization', await harness.bearer(USER_TOKEN));
     expect(fetched.body).toEqual(response.body);
   });
 
   it('refuses an order for an unknown user and stores nothing', async () => {
     const response = await harness.http
       .post('/v1/orders')
+      .set('authorization', await harness.bearer(USER_TOKEN))
       .send({ userUuid: '6f1b0d2e-3c4a-4b5d-8e9f-0a1b2c3d4e5f', totalCents: 100 });
 
     expect(response.status).toBe(404);
@@ -143,8 +206,17 @@ describe(`Feature: placing an order [${driverName()}]`, () => {
   it('rejects a non-positive total', async () => {
     const user = (await registerUser()).body;
 
-    const response = await harness.http.post('/v1/orders').send({ userUuid: user['uuid'], totalCents: 0 });
+    const response = await harness.http
+      .post('/v1/orders')
+      .set('authorization', await harness.bearer(USER_TOKEN))
+      .send({ userUuid: user['uuid'], totalCents: 0 });
 
     expect(response.status).toBe(400);
+  });
+
+  it('requires a token to place an order', async () => {
+    const response = await harness.http.post('/v1/orders').send({ userUuid: 'x', totalCents: 100 });
+
+    expect(response.status).toBe(401);
   });
 });

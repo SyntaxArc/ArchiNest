@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { KeycloakMock, KeycloakModule } from '@archinest/keycloak';
+import type { IssueTokenOptions } from '@archinest/keycloak';
 import request from 'supertest';
 import type TestAgent from 'supertest/lib/agent.js';
 import { AppModule } from '@/app.module.js';
@@ -14,16 +16,19 @@ export class AppHarness {
   private constructor(
     private readonly database: PostgresContainer,
     private readonly app: INestApplication,
+    readonly keycloak: KeycloakMock,
   ) {}
 
   static async start(): Promise<AppHarness> {
     const database = await PostgresContainer.start();
     await database.migrate();
     Object.assign(process.env, database.environment);
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule.register()] }).compile();
+    const keycloak = new KeycloakMock();
+    const identity = KeycloakModule.forTesting({ mock: keycloak, registerGuards: true });
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule.register({ identity })] }).compile();
     const app = configureApp(moduleRef.createNestApplication());
     await app.init();
-    return new AppHarness(database, app);
+    return new AppHarness(database, app, keycloak);
   }
 
   get driver(): PersistenceDriver {
@@ -32,6 +37,10 @@ export class AppHarness {
 
   get http(): TestAgent {
     return request(this.app.getHttpServer());
+  }
+
+  bearer(options: IssueTokenOptions = {}): Promise<string> {
+    return this.keycloak.issueToken(options).then((token) => `Bearer ${token}`);
   }
 
   newScenario(): ScenarioContext {
