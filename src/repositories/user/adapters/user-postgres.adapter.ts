@@ -4,15 +4,19 @@ import { User } from '@/models/entities/user/user.entity.js';
 import { UserAlreadyExistsError } from '@/models/errors/user.errors.js';
 import { Prisma } from '../../../generated/client.js';
 import type { PrismaClient } from '../../../generated/client.js';
+import { UserPersistencePort } from './user-persistence.port.js';
+import type { NewUserData } from './user-persistence.port.js';
 
 const HIDDEN_FIELDS = { passwordHash: true } as const;
 const UNIQUE_VIOLATION = 'P2002';
 
 @Injectable()
-export class UserPostgresAdapter {
-  constructor(private readonly postgres: PostgresAdapter<PrismaClient>) {}
+export class UserPostgresAdapter extends UserPersistencePort {
+  constructor(private readonly postgres: PostgresAdapter<PrismaClient>) {
+    super();
+  }
 
-  async insert(data: { email: string; username: string; passwordHash: string }): Promise<User> {
+  async insert(data: NewUserData): Promise<User> {
     try {
       const row = await this.postgres.client.user.create({ data, omit: HIDDEN_FIELDS });
       return User.fromRow(row);

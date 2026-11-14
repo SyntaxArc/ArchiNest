@@ -1,9 +1,14 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import { AppHarness } from './support/app-harness.js';
 import type { ScenarioContext } from './support/scenario-context.js';
 
 const ACTOR = 'actor-42';
 const registration = { email: 'ada@example.com', username: 'ada_l', password: 'correct horse battery' };
+
+function driverName(): string {
+  return selectPersistenceDriver();
+}
 
 let harness: AppHarness;
 let scenario: ScenarioContext;
@@ -29,7 +34,7 @@ async function registerUser(body: object = registration): Promise<{ status: numb
   return { status: response.status, body: response.body as Record<string, unknown> };
 }
 
-describe('Feature: user registration', () => {
+describe(`Feature: user registration [${driverName()}]`, () => {
   it('registers a user and never returns the password or its hash', async () => {
     const { status, body } = await registerUser();
 
@@ -108,7 +113,7 @@ describe('Feature: user registration', () => {
   });
 });
 
-describe('Feature: placing an order', () => {
+describe(`Feature: placing an order [${driverName()}]`, () => {
   it('places an order for an existing user and reports the owner email', async () => {
     const user = (await registerUser()).body;
 

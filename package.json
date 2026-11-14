@@ -21,7 +21,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:features": "vitest run -c vitest.config.features.ts",
-    "verify": "npm run build && npm run lint && npm run lint:violations && npm run typecheck && npm test && npm run test:features"
+    "test:features:typeorm": "vitest run -c vitest.config.features.ts --mode typeorm",
+    "verify": "npm run build && npm run lint && npm run lint:violations && npm run typecheck && npm test && npm run test:features && npm run test:features:typeorm"
   },
   "dependencies": {
     "@archinest/core": "file:../archinest/packages/core",

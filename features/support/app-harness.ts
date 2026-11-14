@@ -5,6 +5,8 @@ import request from 'supertest';
 import type TestAgent from 'supertest/lib/agent.js';
 import { AppModule } from '@/app.module.js';
 import { configureApp } from '@/configs/app.setup.js';
+import { selectPersistenceDriver } from '@/configs/persistence.section.js';
+import type { PersistenceDriver } from '@/configs/persistence.section.js';
 import { PostgresContainer } from './containers.js';
 import { ScenarioContext } from './scenario-context.js';
 
@@ -18,10 +20,14 @@ export class AppHarness {
     const database = await PostgresContainer.start();
     await database.migrate();
     Object.assign(process.env, database.environment);
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule.register()] }).compile();
     const app = configureApp(moduleRef.createNestApplication());
     await app.init();
     return new AppHarness(database, app);
+  }
+
+  get driver(): PersistenceDriver {
+    return selectPersistenceDriver();
   }
 
   get http(): TestAgent {

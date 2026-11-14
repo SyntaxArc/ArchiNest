@@ -118,5 +118,35 @@
       "boundaries(dependencies)",
       "R2"
     ]
+  ],
+  "src/repositories/user/repository-imports-typeorm-package.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/repositories/user/repository-imports-typeorm.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/repositories/user/repository-imports-redis-package.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/logics/user/logic-imports-redis.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/models/entities/user/model-imports-typeorm-decorators.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
   ]
 }
