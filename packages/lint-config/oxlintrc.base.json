@@ -310,6 +310,26 @@
             "name": "@prisma/adapter-pg",
             "allowTypeImports": true,
             "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+          },
+          {
+            "name": "typeorm",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+          },
+          {
+            "name": "@archinest/typeorm",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+          },
+          {
+            "name": "ioredis",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+          },
+          {
+            "name": "@archinest/redis",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
           }
         ],
         "patterns": [
@@ -426,6 +446,26 @@
                 "name": "@prisma/adapter-pg",
                 "allowTypeImports": true,
                 "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "typeorm",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+              },
+              {
+                "name": "@archinest/typeorm",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+              },
+              {
+                "name": "ioredis",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+              },
+              {
+                "name": "@archinest/redis",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
               }
             ],
             "patterns": [
@@ -500,6 +540,26 @@
                 "name": "@prisma/adapter-pg",
                 "allowTypeImports": true,
                 "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "typeorm",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+              },
+              {
+                "name": "@archinest/typeorm",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+              },
+              {
+                "name": "ioredis",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
+              },
+              {
+                "name": "@archinest/redis",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma, TypeORM, ioredis or @archinest/postgres|typeorm|redis as a value."
               }
             ],
             "patterns": [
