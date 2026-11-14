@@ -48,3 +48,15 @@ export class InternalError extends BaseError {
     super({ code: 'INTERNAL', httpStatus: 500, message: 'Internal error' }, details, options);
   }
 }
+
+export class RateLimitedError extends BaseError {
+  constructor(details?: ErrorDetails, options?: ErrorOptions) {
+    super({ code: 'RATE_LIMITED', httpStatus: 429, message: 'Too many requests' }, details, options);
+  }
+}
+
+export class UnavailableError extends BaseError {
+  constructor(details?: ErrorDetails, options?: ErrorOptions) {
+    super({ code: 'UNAVAILABLE', httpStatus: 503, message: 'Service unavailable' }, details, options);
+  }
+}

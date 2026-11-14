@@ -8,6 +8,8 @@ import {
   InvalidArgumentError,
   NotFoundError,
   PermissionDeniedError,
+  RateLimitedError,
+  UnavailableError,
   UnauthenticatedError,
 } from './index.js';
 
@@ -21,6 +23,8 @@ describe('error taxonomy', () => {
     [UnauthenticatedError, 'UNAUTHENTICATED', 401],
     [PermissionDeniedError, 'PERMISSION_DENIED', 403],
     [InternalError, 'INTERNAL', 500],
+    [RateLimitedError, 'RATE_LIMITED', 429],
+    [UnavailableError, 'UNAVAILABLE', 503],
   ])('%o carries a stable code and status', (ErrorClass, code, status) => {
     const error = new ErrorClass();
 

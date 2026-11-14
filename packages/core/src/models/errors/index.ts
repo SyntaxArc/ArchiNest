@@ -8,5 +8,7 @@ export {
   InvalidArgumentError,
   NotFoundError,
   PermissionDeniedError,
+  RateLimitedError,
+  UnavailableError,
   UnauthenticatedError,
 } from './errors.js';
