@@ -50,6 +50,14 @@ export class AppHarness {
     return new ScenarioContext(this.database.connectionUri, this.redis);
   }
 
+  stopDatabase(): Promise<void> {
+    return this.database.stop();
+  }
+
+  stopCache(): Promise<void> {
+    return this.cacheServer.stop();
+  }
+
   async stop(): Promise<void> {
     await this.app.close();
     await Promise.all([this.database.stop(), this.cacheServer.stop()]);

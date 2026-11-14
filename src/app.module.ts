@@ -7,6 +7,8 @@ import { AppConfigModule } from '@/configs/config.module.js';
 import { AuthModule } from '@/configs/containers/auth.module.js';
 import { OrderModule } from '@/configs/containers/order.module.js';
 import { UserModule } from '@/configs/containers/user.module.js';
+import { ProbesModule } from '@/configs/probes.module.js';
+import { TelemetryModule } from '@/configs/telemetry.module.js';
 import { DatabaseModule } from '@/configs/database.module.js';
 import { IdentityModule } from '@/configs/identity.module.js';
 import { selectPersistenceDriver } from '@/configs/persistence.section.js';
@@ -17,6 +19,7 @@ export interface AppModuleOptions {
   driver?: PersistenceDriver;
   identity?: DynamicModule;
   cache?: DynamicModule;
+  telemetry?: DynamicModule;
 }
 
 @Module({})
@@ -29,7 +32,9 @@ export class AppModule {
         AppConfigModule,
         DatabaseModule.register(driver),
         CachingModule.register(options.cache),
+        TelemetryModule.register(options.telemetry),
         IdentityModule.register(options.identity),
+        ProbesModule.register(driver),
         AuthModule,
         UserModule.register(driver),
         OrderModule.register(driver),

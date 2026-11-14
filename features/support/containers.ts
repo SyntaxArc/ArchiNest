@@ -18,6 +18,8 @@ export interface DatabaseEnvironment {
 }
 
 export class PostgresContainer {
+  private running = true;
+
   private constructor(private readonly started: StartedPostgreSqlContainer) {}
 
   static async start(): Promise<PostgresContainer> {
@@ -46,6 +48,8 @@ export class PostgresContainer {
   }
 
   async stop(): Promise<void> {
+    if (!this.running) return;
+    this.running = false;
     await this.started.stop();
   }
 }
@@ -56,6 +60,8 @@ export interface CacheEnvironment {
 }
 
 export class RedisServer {
+  private running = true;
+
   private constructor(private readonly started: StartedRedisContainer) {}
 
   static async start(): Promise<RedisServer> {
@@ -67,6 +73,8 @@ export class RedisServer {
   }
 
   async stop(): Promise<void> {
+    if (!this.running) return;
+    this.running = false;
     await this.started.stop();
   }
 }
