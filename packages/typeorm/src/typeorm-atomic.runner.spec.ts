@@ -1,0 +1,102 @@
+import { AlreadyExistsError, InternalError } from '@archinest/core';
+import { Propagation } from '@nestjs-cls/transactional';
+import type { TransactionHost } from '@nestjs-cls/transactional';
+import type { ClsService } from 'nestjs-cls';
+import { QueryFailedError } from 'typeorm';
+import { describe, expect, it } from 'vitest';
+import { TypeOrmAtomicRunner } from './typeorm-atomic.runner.js';
+
+function build(active: boolean): { runner: TypeOrmAtomicRunner; propagations: unknown[]; clsRuns: number[] } {
+  const propagations: unknown[] = [];
+  const clsRuns: number[] = [];
+  const host = {
+    withTransaction: (propagation: unknown, work: () => Promise<unknown>) => {
+      propagations.push(propagation);
+      return work();
+    },
+  } as unknown as TransactionHost;
+  const cls = {
+    isActive: () => active,
+    run: (fn: () => unknown) => {
+      clsRuns.push(1);
+      return fn();
+    },
+  } as unknown as ClsService;
+  return { runner: new TypeOrmAtomicRunner(host, cls), propagations, clsRuns };
+}
+
+describe('TypeOrmAtomicRunner', () => {
+  it('defaults to Required propagation and returns the result', async () => {
+    const { runner, propagations } = build(true);
+
+    expect(await runner.run(async () => 7)).toBe(7);
+    expect(propagations).toEqual([Propagation.Required]);
+  });
+
+  it.each([
+    ['required', Propagation.Required],
+    ['requires-new', Propagation.RequiresNew],
+    ['not-supported', Propagation.NotSupported],
+    ['mandatory', Propagation.Mandatory],
+    ['never', Propagation.Never],
+    ['supports', Propagation.Supports],
+    ['nested', Propagation.Nested],
+  ] as const)('maps %s to the matching propagation', async (name, expected) => {
+    const { runner, propagations } = build(true);
+
+    await runner.run(async () => undefined, { propagation: name });
+
+    expect(propagations).toEqual([expected]);
+  });
+
+  it('opens a context when none is active', async () => {
+    const { runner, clsRuns } = build(false);
+
+    await runner.run(async () => undefined);
+
+    expect(clsRuns).toHaveLength(1);
+  });
+
+  it('reuses the active context', async () => {
+    const { runner, clsRuns } = build(true);
+
+    await runner.run(async () => undefined);
+
+    expect(clsRuns).toHaveLength(0);
+  });
+
+  it('maps driver errors escaping the unit of work', async () => {
+    const { runner } = build(true);
+    const driver = Object.assign(new Error('dup'), { code: '23505' });
+
+    const failure = await runner
+      .run(async () => {
+        throw new QueryFailedError('INSERT', [], driver);
+      })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(AlreadyExistsError);
+  });
+
+  it('maps errors raised at commit time', async () => {
+    const host = {
+      withTransaction: async () => {
+        throw Object.assign(new Error('deferred'), { code: '23503', severity: 'ERROR' });
+      },
+    } as unknown as TransactionHost;
+    const cls = { isActive: () => true } as unknown as ClsService;
+
+    const failure = await new TypeOrmAtomicRunner(host, cls).run(async () => 1).catch((error: unknown) => error);
+
+    expect((failure as Error).name).toBe('ConflictError');
+  });
+
+  it('does not touch domain or unrelated errors', async () => {
+    const { runner } = build(true);
+    const domain = new InternalError();
+    const plain = new Error('boom');
+
+    await expect(runner.run(async () => Promise.reject(domain))).rejects.toBe(domain);
+    await expect(runner.run(async () => Promise.reject(plain))).rejects.toBe(plain);
+  });
+});
