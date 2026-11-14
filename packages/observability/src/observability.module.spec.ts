@@ -16,6 +16,7 @@ import { StructuredLogger } from './logging/structured-logger.js';
 import { CountCalls } from './metrics/metric-decorators.js';
 import { Metrics } from './metrics/metrics.js';
 import { ObservabilityModule } from './observability.module.js';
+import { ObservabilityHealthIndicator } from './observability.health.js';
 import { ObservabilityService } from './observability.service.js';
 import { InMemoryTelemetry } from './testing/index.js';
 import { Traced } from './tracing/traced.decorator.js';
@@ -203,6 +204,15 @@ describe('ObservabilityModule request flow', () => {
     expect(harness.telemetry.spans.some((span) => span.name === 'IgnoredController.ok')).toBe(false);
     const duration = await harness.telemetry.metric('app.http.server.request.duration');
     expect(duration?.dataPoints.map((point) => point.attributes['http.route'])).toEqual(['/orders/:id']);
+  });
+
+  it('reports its own state through a health indicator usable by HealthModule', async () => {
+    harness = await boot();
+    const indicator = harness.app.get(ObservabilityHealthIndicator);
+
+    expect(indicator.check()).toMatchObject({ status: 'up', details: { enabled: true, started: true } });
+    await shutdownObservability();
+    expect(indicator.check().status).toBe('down');
   });
 
   it('flushes and reports status through the service', async () => {

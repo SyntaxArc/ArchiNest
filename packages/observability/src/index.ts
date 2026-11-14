@@ -60,3 +60,4 @@ export type {
 } from './observability.options.js';
 export { ObservabilityService } from './observability.service.js';
 export type { ObservabilityStatus } from './observability.service.js';
+export { ObservabilityHealthIndicator } from './observability.health.js';

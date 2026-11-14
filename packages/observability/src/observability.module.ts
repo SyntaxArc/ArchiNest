@@ -15,6 +15,7 @@ import type {
   ObservabilityModuleForRootOptions,
   ObservabilityModuleOptions,
 } from './observability.options.js';
+import { ObservabilityHealthIndicator } from './observability.health.js';
 import { ObservabilityService } from './observability.service.js';
 import { resolveService } from './sdk/resource.js';
 import { TracingInterceptor } from './tracing/tracing.interceptor.js';
@@ -68,13 +69,14 @@ export class ObservabilityModule implements NestModule {
       RequestContextMiddleware,
       Metrics,
       ObservabilityService,
+      ObservabilityHealthIndicator,
       {
         provide: StructuredLogger,
         useFactory: buildLogger,
         inject: [OBSERVABILITY_OPTIONS],
       },
     ];
-    const exported: DynamicModule['exports'] = [OBSERVABILITY_OPTIONS, RequestContext, Metrics, ObservabilityService, StructuredLogger];
+    const exported: DynamicModule['exports'] = [OBSERVABILITY_OPTIONS, RequestContext, Metrics, ObservabilityService, ObservabilityHealthIndicator, StructuredLogger];
     if (features.tracingInterceptor !== false) {
       providers.push(TracingInterceptor, { provide: APP_INTERCEPTOR, useExisting: TracingInterceptor });
     }

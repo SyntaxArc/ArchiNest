@@ -1,4 +1,4 @@
-import { BaseError, InternalError } from '@archinest/core';
+import { InternalError } from '@archinest/core';
 import type { ErrorDetails, ErrorOptions } from '@archinest/core';
 
 export class ObservabilityError extends InternalError {
@@ -10,12 +10,6 @@ export class ObservabilityError extends InternalError {
 export class ObservabilityStartError extends ObservabilityError {
   constructor(details?: ErrorDetails, options?: ErrorOptions) {
     super(details, { message: 'Observability SDK failed to start', code: 'OBSERVABILITY_START_FAILED', ...options });
-  }
-}
-
-export class HealthCheckFailedError extends BaseError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super({ code: 'HEALTH_CHECK_FAILED', httpStatus: 503, message: 'Service is not ready' }, details, options);
   }
 }
 
