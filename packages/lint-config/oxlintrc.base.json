@@ -1,0 +1,564 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "import",
+    "node",
+    "oxc"
+  ],
+  "jsPlugins": [
+    "eslint-plugin-boundaries",
+    "./rules/no-string-di-token.js",
+    {
+      "name": "import-order",
+      "specifier": "eslint-plugin-import-x"
+    }
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "settings": {
+    "boundaries/elements": [
+      {
+        "type": "adapter",
+        "pattern": "src/repositories/(*)/adapters/**",
+        "capture": [
+          "domain"
+        ],
+        "exclusive": true,
+        "partialMatch": false
+      },
+      {
+        "type": "config",
+        "pattern": "src/configs/**",
+        "partialMatch": false
+      },
+      {
+        "type": "model",
+        "pattern": "src/models/**",
+        "partialMatch": false
+      },
+      {
+        "type": "helper",
+        "pattern": "src/helpers/**",
+        "partialMatch": false
+      },
+      {
+        "type": "controller",
+        "pattern": "src/controllers/(*)/**",
+        "capture": [
+          "domain"
+        ],
+        "partialMatch": false
+      },
+      {
+        "type": "logic",
+        "pattern": "src/logics/(*)/**",
+        "capture": [
+          "domain"
+        ],
+        "partialMatch": false
+      },
+      {
+        "type": "repository",
+        "pattern": "src/repositories/(*)/**",
+        "capture": [
+          "domain"
+        ],
+        "partialMatch": false
+      }
+    ],
+    "import/resolver": {
+      "typescript": {
+        "alwaysTryTypes": true
+      }
+    },
+    "boundaries/files": [
+      {
+        "category": "entry",
+        "pattern": "src/*.ts"
+      }
+    ]
+  },
+  "rules": {
+    "boundaries/no-unknown-files": "error",
+    "boundaries/dependencies": [
+      "error",
+      {
+        "default": "allow",
+        "policies": [
+          {
+            "from": {
+              "element": {
+                "type": "model"
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": [
+                    "repository",
+                    "adapter",
+                    "logic",
+                    "controller"
+                  ]
+                }
+              }
+            },
+            "message": "R1: models/ must not import repositories/, logics/ or controllers/."
+          },
+          {
+            "from": {
+              "element": {
+                "type": "controller"
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": [
+                    "repository",
+                    "adapter"
+                  ]
+                }
+              }
+            },
+            "message": "R2: controllers/ call logics/, never repositories/."
+          },
+          {
+            "from": {
+              "element": {
+                "type": "logic"
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": "adapter"
+                }
+              }
+            },
+            "message": "R3: logics/ must not reach adapters; use the repository of the same domain."
+          },
+          {
+            "from": {
+              "element": {
+                "type": "logic",
+                "captured": {
+                  "domain": "*"
+                }
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": "repository",
+                  "captured": {
+                    "domain": "!{{ from.element.captured.domain }}"
+                  }
+                }
+              }
+            },
+            "message": "R3: domain '{{from.element.captured.domain}}' must not reach into '{{to.element.captured.domain}}' repositories; call its logic instead."
+          },
+          {
+            "from": {
+              "element": {
+                "type": [
+                  "repository",
+                  "adapter"
+                ]
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": [
+                    "logic",
+                    "controller"
+                  ]
+                }
+              }
+            },
+            "message": "R4: repositories/ must not import logics/ or controllers/."
+          },
+          {
+            "from": {
+              "element": {
+                "type": [
+                  "repository",
+                  "adapter"
+                ],
+                "captured": {
+                  "domain": "*"
+                }
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": [
+                    "repository",
+                    "adapter"
+                  ],
+                  "captured": {
+                    "domain": "!{{ from.element.captured.domain }}"
+                  }
+                }
+              }
+            },
+            "message": "R4: repositories of domain '{{from.element.captured.domain}}' must not import repositories of '{{to.element.captured.domain}}'."
+          },
+          {
+            "from": {
+              "element": {
+                "type": "logic"
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": "controller"
+                }
+              }
+            },
+            "message": "logics/ must not import controllers/."
+          },
+          {
+            "from": {
+              "element": {
+                "type": "controller"
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": "controller",
+                  "captured": {
+                    "domain": "!{{ from.element.captured.domain }}"
+                  }
+                }
+              }
+            },
+            "message": "controllers/ of one domain must not import controllers/ of another."
+          },
+          {
+            "from": {
+              "element": {
+                "type": "helper"
+              }
+            },
+            "disallow": {
+              "to": {
+                "element": {
+                  "type": [
+                    "repository",
+                    "adapter",
+                    "logic",
+                    "controller"
+                  ]
+                }
+              }
+            },
+            "message": "R7: helpers/ are pure and must not depend on repositories/, logics/ or controllers/."
+          }
+        ]
+      }
+    ],
+    "import/no-cycle": [
+      "error",
+      {
+        "ignoreTypes": false
+      }
+    ],
+    "node/no-process-env": "error",
+    "archinest/no-string-di-token": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@archinest/core",
+            "importNames": [
+              "Atomic"
+            ],
+            "message": "R9: @Atomic() belongs on logics only."
+          },
+          {
+            "name": "@nestjs/core",
+            "importNames": [
+              "ModuleRef"
+            ],
+            "message": "R11: ModuleRef lookups hide dependencies; only adapters may use them."
+          },
+          {
+            "name": "@prisma/client",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+          },
+          {
+            "name": "@archinest/postgres",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+          },
+          {
+            "name": "pg",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+          },
+          {
+            "name": "@prisma/adapter-pg",
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+          }
+        ],
+        "patterns": [
+          {
+            "group": [
+              "@prisma/*",
+              "**/generated/client*",
+              "**/generated/prisma*"
+            ],
+            "allowTypeImports": true,
+            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+          }
+        ]
+      }
+    ],
+    "import-order/order": [
+      "error",
+      {
+        "groups": [
+          "builtin",
+          "external",
+          "internal",
+          [
+            "parent",
+            "sibling",
+            "index"
+          ]
+        ],
+        "pathGroups": [
+          {
+            "pattern": "@archinest/**",
+            "group": "external",
+            "position": "after"
+          },
+          {
+            "pattern": "@/**",
+            "group": "internal"
+          }
+        ],
+        "pathGroupsExcludedImportTypes": [
+          "builtin"
+        ],
+        "newlines-between": "never"
+      }
+    ],
+    "import-order/consistent-type-specifier-style": [
+      "error",
+      "prefer-top-level"
+    ],
+    "import-order/no-duplicates": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/src/configs/**"
+      ],
+      "rules": {
+        "node/no-process-env": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@archinest/core",
+                "importNames": [
+                  "Atomic"
+                ],
+                "message": "R9: @Atomic() belongs on logics only."
+              },
+              {
+                "name": "@nestjs/core",
+                "importNames": [
+                  "ModuleRef"
+                ],
+                "message": "R11: ModuleRef lookups hide dependencies; only adapters may use them."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/src/logics/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@nestjs/core",
+                "importNames": [
+                  "ModuleRef"
+                ],
+                "message": "R11: ModuleRef lookups hide dependencies; only adapters may use them."
+              },
+              {
+                "name": "@prisma/client",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "@archinest/postgres",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "pg",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "@prisma/adapter-pg",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@prisma/*",
+                  "**/generated/client*",
+                  "**/generated/prisma*"
+                ],
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "group": [
+                  "@nestjs/common"
+                ],
+                "importNamePattern": "^(Http.*|.*Exception|Controller|Get|Post|Put|Patch|Delete|Req|Res|Request|Response|Body|Param|Query|Headers|UseGuards|UseFilters|UseInterceptors|UsePipes|HttpCode|Header|Redirect|Version)$",
+                "message": "R6: logics/ are framework-agnostic and must not use HTTP exceptions or transport decorators. Throw a domain error."
+              },
+              {
+                "group": [
+                  "@nestjs/platform-*",
+                  "express",
+                  "fastify"
+                ],
+                "message": "R6: logics/ must not import transport libraries."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/src/helpers/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@archinest/core",
+                "importNames": [
+                  "Atomic"
+                ],
+                "message": "R9: @Atomic() belongs on logics only."
+              },
+              {
+                "name": "@nestjs/core",
+                "importNames": [
+                  "ModuleRef"
+                ],
+                "message": "R11: ModuleRef lookups hide dependencies; only adapters may use them."
+              },
+              {
+                "name": "@prisma/client",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "@archinest/postgres",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "pg",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "name": "@prisma/adapter-pg",
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@prisma/*",
+                  "**/generated/client*",
+                  "**/generated/prisma*"
+                ],
+                "allowTypeImports": true,
+                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres as a value."
+              },
+              {
+                "group": [
+                  "node:fs",
+                  "node:fs/*",
+                  "fs",
+                  "fs/*",
+                  "node:net",
+                  "net",
+                  "node:http",
+                  "node:https",
+                  "http",
+                  "https",
+                  "node:child_process",
+                  "child_process",
+                  "node:dgram",
+                  "node:dns",
+                  "axios",
+                  "undici"
+                ],
+                "message": "R7: helpers/ perform no I/O."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/src/repositories/*/adapters/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@archinest/core",
+                "importNames": [
+                  "Atomic"
+                ],
+                "message": "R9: @Atomic() belongs on logics only."
+              }
+            ]
+          }
+        ],
+        "archinest/no-string-di-token": "off"
+      }
+    }
+  ]
+}
