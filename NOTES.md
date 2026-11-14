@@ -55,6 +55,44 @@ The spike was removed once the same assertions existed as `packages/postgres/tes
 17. **Violations fixture lives in `packages/lint-config/fixtures/violations`** as in the library tree, alongside a `clean` fixture that must pass.
 18. **Integration test is gated.** It needs Postgres and a generated client, so it runs only when `ARCHINEST_TEST_DATABASE_URL` is set. `npm run test:integration` prepares the client and schema first.
 
+## @archinest/keycloak
+
+Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.2.17. No Keycloak SDK.
+
+| Question | Result |
+| --- | --- |
+| Plain HTTP over a Keycloak SDK | Yes. `node:http` and `node:https` cover form and JSON bodies, TLS options and timeouts; an SDK would add no capability and a heavy dependency |
+| Integration run against a real server | Yes. 29 tests against Keycloak 26.8.2 passed; the container was stopped afterwards |
+| Admin API with a realm-issued service account token | Only with the `kc-admin-api` client scope on the admin client. Without it every call is 401 (`Token is missing the required admin API scope` in the server log). Found by running it |
+| Introspection | Needs the introspecting client in the token audience |
+
+### Deviations and decisions
+
+1. **One package carries the adapter and the auth utilities.** `JwtUtils`, `PasswordUtils` and `TotpUtils` plus `AuthConfigSection` ship in `@archinest/keycloak` because the brief paired them with the adapter. They do not depend on Keycloak and can move to core or their own package.
+2. **`KeycloakConfigSection` and `AuthConfigSection` are not added to core's `BaseConfig`.** Core stays dependency free and unaware of extras. The application adds `KEYCLOAK = new KeycloakConfigSection()` as a field of its own config class; env loading and validation work unchanged. Same pattern as `POSTGRES` would suit an eventual core move.
+3. **Admin client settings are separate from the application client.** `ADMIN_REALM`, `ADMIN_CLIENT_ID`, `ADMIN_CLIENT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, with a fallback to the application client's service account. ArchiPy uses one client.
+4. **TLS is expressed as `VERIFY_SSL` plus `CA_FILE`**, where ArchiPy overloads `VERIFY_SSL` with a path. Config coercion is by default type, so a boolean cannot also hold a path.
+5. **`TIMEOUT_SECONDS`** replaces ArchiPy's `TIMEOUT`, naming the unit. There is no proxy or pool option: Nest applications set proxies through the runtime environment, and keep-alive agents are always on.
+6. **The issuer is enforced by default**, derived from `SERVER_URL` and `REALM`. ArchiPy only warns when no expected issuer is configured. Set `VERIFY_ISSUER=false` or `EXPECTED_ISSUER` behind a proxy with another public hostname. `typ` must be `Bearer` always, which rejects ID and refresh tokens.
+7. **Only asymmetric algorithms are accepted for Keycloak tokens**, so `alg=none` and HS256 key confusion are impossible.
+8. **Two errors beyond the five named in the brief.** `KeycloakBadRequestError` extends core `InvalidArgumentError` for 400 and unknown audiences; `KeycloakResourceExistsError` extends `AlreadyExistsError` for 409 on create, while other 409s use `ConflictError`.
+9. **429 and 503 map to `InternalError` (HTTP 500)** with codes `KEYCLOAK_RATE_LIMITED` and `KEYCLOAK_UNAVAILABLE`. Core has no rate limit or service unavailable error. See needed core changes below.
+10. **Not ported from ArchiPy**: client scopes and mappers, organizations, identity providers, authentication flows, UMA and authorization services, AuthZEN, components, realm import and export, initial access tokens, cache clearing, JWT bearer grant. The brief named users, roles, groups, sessions, required actions, email actions, clients and realm basics. The adapter also has no sync/async split, no gRPC guard, and no `AuthContextManager`: `request.user` and `@CurrentUser()` take its place.
+11. **No result DTO layer.** Responses are typed interfaces with an index signature so unknown Keycloak fields are kept. ArchiPy wraps each in a pydantic DTO and returns create, update, delete and assign result DTOs; here writes return `void` or the new id.
+12. **No response caching of users or roles.** Only the JWKS, the client uuid lookup and optional introspection results are cached. ArchiPy caches user details for five minutes.
+13. **Guards are HTTP only** and fail closed on other context types.
+14. **`KeycloakMock` stores passwords in plain text** and validates tokens with the production verifier. `introspectToken` reports inactive for revoked tokens and ended sessions, which the local verifier does not notice, matching real behaviour.
+15. **Unit tests use a fake HTTP server, not mocked fetch.** The adapter runs its real transport in them.
+
+### Needed core changes
+
+- A rate limit error (429) and a service unavailable error (503) in the taxonomy, so Keycloak 429 and 503 stop mapping to a generic 500. Until then the `KEYCLOAK_RATE_LIMITED` and `KEYCLOAK_UNAVAILABLE` codes carry the distinction.
+- Optionally `KEYCLOAK` and `AUTH` fields on `BaseConfig` if the project wants them in every app.
+
+### Needed lint changes
+
+None. The root `lint` script and `scripts/check-no-comments.mjs` gained the `packages/keycloak` paths, and the root `package.json` gained the workspace and `test:integration:keycloak`.
+
 ## Not done, by scope
 
 Everything under "Not in v0.1" in the proposal, plus the starter application, which is a separate repository.

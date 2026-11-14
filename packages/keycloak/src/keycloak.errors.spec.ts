@@ -1,0 +1,124 @@
+import {
+  AlreadyExistsError,
+  BaseError,
+  ConflictError,
+  InternalError,
+  InvalidArgumentError,
+  NotFoundError,
+  PermissionDeniedError,
+  toErrorBody,
+  UnauthenticatedError,
+} from '@archinest/core';
+import { describe, expect, it } from 'vitest';
+import {
+  KeycloakBadRequestError,
+  KeycloakConflictError,
+  KeycloakHttpFailure,
+  KeycloakInsufficientPermissionsError,
+  KeycloakInternalError,
+  KeycloakInvalidCredentialsError,
+  KeycloakInvalidTokenError,
+  KeycloakNetworkFailure,
+  KeycloakRateLimitedError,
+  KeycloakResourceExistsError,
+  KeycloakResourceNotFoundError,
+  KeycloakUnavailableError,
+  mapKeycloakFailure,
+} from './keycloak.errors.js';
+import type { KeycloakFailure } from './keycloak.errors.js';
+
+function failure(overrides: Partial<KeycloakFailure>): KeycloakHttpFailure {
+  return new KeycloakHttpFailure({ status: 500, body: undefined, kind: 'admin', method: 'GET', path: '/x', ...overrides });
+}
+
+describe('mapKeycloakFailure', () => {
+  it.each([
+    [{ status: 400, kind: 'admin' as const }, KeycloakBadRequestError, InvalidArgumentError, 'KEYCLOAK_BAD_REQUEST'],
+    [{ status: 401, kind: 'other' as const }, KeycloakInvalidTokenError, UnauthenticatedError, 'KEYCLOAK_INVALID_TOKEN'],
+    [{ status: 403 }, KeycloakInsufficientPermissionsError, PermissionDeniedError, 'KEYCLOAK_INSUFFICIENT_PERMISSIONS'],
+    [{ status: 404 }, KeycloakResourceNotFoundError, NotFoundError, 'KEYCLOAK_RESOURCE_NOT_FOUND'],
+    [{ status: 409 }, KeycloakConflictError, ConflictError, 'KEYCLOAK_CONFLICT'],
+    [{ status: 409, creating: true }, KeycloakResourceExistsError, AlreadyExistsError, 'KEYCLOAK_RESOURCE_EXISTS'],
+    [{ status: 429 }, KeycloakRateLimitedError, InternalError, 'KEYCLOAK_RATE_LIMITED'],
+    [{ status: 502 }, KeycloakUnavailableError, InternalError, 'KEYCLOAK_UNAVAILABLE'],
+    [{ status: 503 }, KeycloakUnavailableError, InternalError, 'KEYCLOAK_UNAVAILABLE'],
+    [{ status: 504 }, KeycloakUnavailableError, InternalError, 'KEYCLOAK_UNAVAILABLE'],
+    [{ status: 500 }, KeycloakInternalError, InternalError, 'KEYCLOAK_ERROR'],
+    [{ status: 418 }, KeycloakBadRequestError, InvalidArgumentError, 'KEYCLOAK_BAD_REQUEST'],
+  ])('maps %o', (input, Specific, Base, code) => {
+    const source = failure(input);
+    const mapped = mapKeycloakFailure(source);
+
+    expect(mapped).toBeInstanceOf(Specific);
+    expect(mapped).toBeInstanceOf(Base);
+    expect(mapped).toBeInstanceOf(BaseError);
+    expect(mapped.code).toBe(code);
+    expect(mapped.cause).toBe(source);
+  });
+
+  it('exposes the Keycloak message only for client errors', () => {
+    const client = mapKeycloakFailure(failure({ status: 400, body: { errorMessage: 'Password policy not met' } }));
+    const server = mapKeycloakFailure(failure({ status: 500, body: { errorMessage: 'stack trace here' } }));
+
+    expect(client.message).toBe('Password policy not met');
+    expect(client.details).toEqual({ status: 400, reason: 'Password policy not met' });
+    expect(server.details).toEqual({ status: 500 });
+    expect(toErrorBody(server).message).toBe('Internal server error');
+  });
+
+  it('maps token endpoint failures by their OAuth error', () => {
+    const grant = mapKeycloakFailure(
+      failure({ status: 400, kind: 'token', body: { error: 'invalid_grant', error_description: 'Invalid user credentials' } }),
+    );
+    const client = mapKeycloakFailure(
+      failure({ status: 401, kind: 'token', body: { error: 'invalid_client', error_description: 'Invalid client secret' } }),
+    );
+    const request = mapKeycloakFailure(
+      failure({ status: 400, kind: 'token', body: { error: 'invalid_request', error_description: 'Missing parameter' } }),
+    );
+    const scope = mapKeycloakFailure(failure({ status: 400, kind: 'token', body: { error: 'invalid_scope' } }));
+    const audience = mapKeycloakFailure(
+      failure({ status: 400, kind: 'token', body: { error: 'invalid_client', error_description: 'Audience not found' } }),
+    );
+
+    expect(grant).toBeInstanceOf(KeycloakInvalidCredentialsError);
+    expect(grant.message).toBe('Invalid credentials');
+    expect(client).toBeInstanceOf(KeycloakInternalError);
+    expect(client.httpStatus).toBe(500);
+    expect(request).toBeInstanceOf(KeycloakBadRequestError);
+    expect(request.message).toBe('Missing parameter');
+    expect(scope).toBeInstanceOf(KeycloakBadRequestError);
+    expect(audience).toBeInstanceOf(KeycloakBadRequestError);
+  });
+
+  it('treats a rejected userinfo call as an invalid token', () => {
+    expect(mapKeycloakFailure(failure({ status: 401, kind: 'userinfo' }))).toBeInstanceOf(KeycloakInvalidTokenError);
+  });
+
+  it('treats rejected admin credentials as an internal failure', () => {
+    const mapped = mapKeycloakFailure(failure({ status: 401, kind: 'admin' }));
+
+    expect(mapped).toBeInstanceOf(KeycloakInternalError);
+    expect(mapped.details).toEqual({ status: 401, reason: 'admin credentials rejected' });
+  });
+
+  it('maps network failures and timeouts to unavailable with the cause kept', () => {
+    const cause = new Error('ECONNREFUSED');
+    const network = new KeycloakNetworkFailure('GET', '/x', false, cause);
+    const timeout = new KeycloakNetworkFailure('GET', '/x', true, cause);
+
+    const mappedNetwork = mapKeycloakFailure(network);
+    const mappedTimeout = mapKeycloakFailure(timeout);
+
+    expect(mappedNetwork).toBeInstanceOf(KeycloakUnavailableError);
+    expect(mappedNetwork.details).toEqual({ reason: 'network' });
+    expect(mappedNetwork.cause).toBe(network);
+    expect(network.cause).toBe(cause);
+    expect(mappedTimeout.details).toEqual({ reason: 'timeout' });
+  });
+
+  it('falls back to alternate message fields', () => {
+    expect(mapKeycloakFailure(failure({ status: 400, body: { error: 'oops' } })).message).toBe('oops');
+    expect(mapKeycloakFailure(failure({ status: 400, body: 'plain text' })).message).toBe('Invalid argument');
+  });
+});

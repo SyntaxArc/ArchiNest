@@ -13,6 +13,8 @@ const targets = [
   'packages/redis/test',
   'packages/observability/src',
   'packages/observability/test',
+  'packages/keycloak/src',
+  'packages/keycloak/test',
   'packages/lint-config/rules',
   'packages/lint-config/scripts',
   'packages/lint-config/fixtures',
