@@ -2,12 +2,13 @@
 
 ArchiPy's layer-first architecture, vocabulary and unit of work, carried into NestJS by extending the framework's own primitives instead of replacing them.
 
-This repository is the library. It is an npm workspaces monorepo with three packages.
+This repository is the library. It is an npm workspaces monorepo.
 
 | Package | Role |
 | --- | --- |
 | `@archinest/core` | Config, entity bases, error taxonomy, exception filter, `@Atomic()` contract, `BaseDto`. No ORM dependency. |
 | `@archinest/postgres` | `PrismaService`, `PostgresAdapter`, `PostgresModule` and the `AtomicRunner` implementation, built on `@nestjs-cls/transactional`. |
+| `@archinest/typeorm` | The TypeORM alternative to `@archinest/postgres`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmAtomicRunner`, entity bases, error mapping and migration helpers. See `packages/typeorm/README.md`. |
 | `@archinest/lint-config` | oxlint preset carrying the architecture policies, plus fixtures that prove the rules still fire. |
 
 ## Is this for you
@@ -133,6 +134,8 @@ Integration tests need a real Postgres. Point `ARCHINEST_TEST_DATABASE_URL` at o
 docker run -d --rm -p 54329:5432 -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=archinest_test postgres:17-alpine
 ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration
 ```
+
+The TypeORM package has its own gated suite: set the same variable and run `npm run test:integration:typeorm`.
 
 `npm run verify` runs build, lint, typecheck and tests in order.
 

@@ -58,3 +58,44 @@ The spike was removed once the same assertions existed as `packages/postgres/tes
 ## Not done, by scope
 
 Everything under "Not in v0.1" in the proposal, plus the starter application, which is a separate repository.
+
+## @archinest/typeorm
+
+TypeORM alternative to `@archinest/postgres`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
+
+### Versions
+
+| Component | Installed | Note |
+| --- | --- | --- |
+| `typeorm` | 1.1.3 | Peer `>=1.1.0 <2`. 1.x ships an ES module build (`index.mjs`) next to CommonJS |
+| `@nestjs-cls/transactional-adapter-typeorm` | 2.0.2 | Peers: typeorm `^0.3.2 \|\| ^1.0.0`. CommonJS only |
+| `pg` | 8.23.1 | Dev dependency, the user installs the driver |
+
+### Verified by execution
+
+Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:esm -w @archinest/typeorm`.
+
+| Question | Result |
+| --- | --- |
+| Nested `@Atomic()` reuses the outer transaction | Yes. Outer and inner read the same `pg_current_xact_id()`; `requires-new` reads a different one |
+| Rollback of the outer method undoes the nested write | Yes. Count 0 after failure, 2 after success |
+| Propagation modes against a real database | `requires-new` survives an outer rollback, `nested` rolls back only its savepoint, `mandatory` and `never` throw |
+| ESM works | Yes. A small app compiled by `tsc` (nodenext, legacy decorators) boots under plain Node 22 ESM, and TypeORM's own CLI (`migration:run`, `migration:revert`) loads its compiled ES module data source with entity and migration globs |
+| Vitest with `unplugin-swc` handles decorated TypeORM entities | Yes, no extra config |
+| Mixing the ESM `typeorm` build with the CommonJS transactional adapter | Works. The adapter holds a second copy of `typeorm` but only calls methods on the data source it is given, so no class identity is shared. The error mapper therefore recognises `QueryFailedError` and `EntityNotFoundError` by name and by shape, not only by `instanceof` |
+
+### Deviations and decisions
+
+1. **Entity bases extend core's classes, with a placeholder `super` call.** Core's constructors are `protected` and require props, but TypeORM instantiates `new Entity()` with no arguments. The TypeORM bases pass an empty object to `super` and redeclare each field as `override x: T = undefined as never`, so a new instance has every managed field unset and the database fills them. The initializer is required by TypeScript (`TS2612`) and keeps behaviour identical with and without class-field define semantics. A core change that makes the props optional would remove the cast.
+2. **`timestamptz` columns.** The bases are Postgres and CockroachDB only. Other drivers need their own base. TypeORM has no portable "timestamp with time zone" type and a plain `timestamp` on Postgres silently depends on server time zone.
+3. **UUIDs come from the database** (`gen_random_uuid()`, with `uuidExtension: 'pgcrypto'` set by the options builder) rather than from the application as in ArchiPy. A preset primary key makes `save()` issue a `SELECT` first, and `create` here is a plain `INSERT` anyway, but generated keys keep `bulkCreate` to one statement.
+4. **Column names are TypeORM defaults** (property names, camelCase). ArchiPy uses snake case. A naming strategy can be supplied through `overrides`; none ships, so a dependency is not added for one class.
+5. **`create` is `INSERT`, not `save`.** `save` on an entity with a key would upsert and hide a duplicate. The adapter's contract is that a duplicate is `AlreadyExistsError`. `update` is load, merge, save, to keep `updatedAt` and subscribers.
+6. **Count threshold as a bounded count.** ArchiPy returns the planner estimate above `COUNT_THRESHOLD`. Here a `COUNT(*)` over the key query limited to `threshold + 1` decides whether the total is exact, and only then is `EXPLAIN (FORMAT JSON)` read for the estimate. Postgres family only; other drivers count exactly. ArchiPy's in-process count cache is not ported.
+7. **Filters are declarative and the field is checked against entity metadata.** ArchiPy builds conditions from SQLAlchemy columns in the caller's code. In Nest the field usually arrives as a string from a request, so it is resolved through `metadata.findColumnWithPropertyPath` and rejected when unknown.
+8. **`TypeOrmAdapterPort` is the narrow contract,** not the whole adapter. Query builders, raw SQL and the manager stay on `TypeOrmAdapter`, because an in-memory fake of a query builder would be a second ORM.
+9. **The runner maps errors** that escape the unit of work, which is the only place a deferred constraint violation at `COMMIT` can be caught. Only errors recognised as database errors are converted. Network codes without a driver marker (`ECONNRESET`, `EPERM`) are left alone there but mapped inside `guard`.
+10. **Health `check()` returns `{ [key]: { status, latencyMs, code?, message? } }` and never throws.** It is shaped for a `@nestjs/terminus` indicator but does not depend on terminus. It runs on its own query runner. Messages are fixed strings so a failed health endpoint cannot leak host names or credentials.
+11. **`TypeOrmModule` is global and registers `ClsModule`,** for the same reason as `PostgresModule` (deviation 5 above). An application cannot import both modules; they both provide `AtomicRunner`.
+12. **The data source is initialized in the provider factory,** not in `onModuleInit`, so providers that use the database in their own init hooks cannot run before the connection exists. The service still destroys it in `onApplicationShutdown`.
+13. **Root workspace edits** were limited to adding `packages/typeorm` to `workspaces`, the lint and no-comments targets, and a `test:integration:typeorm` script.
