@@ -1,6 +1,7 @@
 import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { RedisConfigSection, RedisMode } from '../config/redis.section.js';
 import {
   CacheError,
@@ -11,6 +12,10 @@ import { keySlot } from '../internal/key-slot.js';
 import { RedisAdapter } from './redis.adapter.js';
 
 type Handler = (...args: any[]) => unknown;
+
+function spy(client: object, name: string): Mock {
+  return (client as unknown as Record<string, Mock>)[name] as Mock;
+}
 
 function fake(overrides: Record<string, Handler> = {}): Redis {
   const base: Record<string, unknown> = {
@@ -50,7 +55,7 @@ describe('RedisAdapter command mapping', () => {
     const adapter = adapterOver(writer);
 
     expect(await adapter.set('k', 5, { ex: 10, nx: true })).toBe(true);
-    expect(writer.call).toHaveBeenCalledWith('SET', 'k', '5', 'EX', 10, 'NX');
+    expect(spy(writer, 'call')).toHaveBeenCalledWith('SET', 'k', '5', 'EX', 10, 'NX');
   });
 
   it('reports a failed NX as false', async () => {
@@ -66,7 +71,7 @@ describe('RedisAdapter command mapping', () => {
 
     expect(await adapter.get('k')).toBe('from-replica');
     expect(await adapter.incrBy('n', 2)).toBe(2);
-    expect(writer.incrby).toHaveBeenCalledWith('n', 2);
+    expect(spy(writer, 'incrby')).toHaveBeenCalledWith('n', 2);
     expect(adapter.client).toBe(writer);
     expect(adapter.readOnlyClient).toBe(reader);
   });
@@ -78,8 +83,8 @@ describe('RedisAdapter command mapping', () => {
     await adapter.hset('h', 'f', 3);
     await adapter.hset('h', { a: 1, b: 'x' });
 
-    expect(writer.hset).toHaveBeenNthCalledWith(1, 'h', 'f', '3');
-    expect(writer.hset).toHaveBeenNthCalledWith(2, 'h', { a: '1', b: 'x' });
+    expect(spy(writer, 'hset')).toHaveBeenNthCalledWith(1, 'h', 'f', '3');
+    expect(spy(writer, 'hset')).toHaveBeenNthCalledWith(2, 'h', { a: '1', b: 'x' });
   });
 
   it('builds ZADD flags and score member pairs', async () => {
@@ -87,7 +92,7 @@ describe('RedisAdapter command mapping', () => {
     const adapter = adapterOver(writer);
 
     expect(await adapter.zadd('z', { a: 1, b: 2.5 }, { nx: true, ch: true })).toBe(2);
-    expect(writer.call).toHaveBeenCalledWith('ZADD', 'z', 'NX', 'CH', '1', 'a', '2.5', 'b');
+    expect(spy(writer, 'call')).toHaveBeenCalledWith('ZADD', 'z', 'NX', 'CH', '1', 'a', '2.5', 'b');
     expect(await adapter.zadd('z', {})).toBe(0);
   });
 
@@ -101,11 +106,11 @@ describe('RedisAdapter command mapping', () => {
       { member: 'a', score: 1 },
       { member: 'b', score: 2 },
     ]);
-    expect(reader.call).toHaveBeenCalledWith('ZRANGE', 'z', '0', '-1', 'REV', 'LIMIT', '1', '5', 'WITHSCORES');
+    expect(spy(reader, 'call')).toHaveBeenCalledWith('ZRANGE', 'z', '0', '-1', 'REV', 'LIMIT', '1', '5', 'WITHSCORES');
     await adapter.zrangebyscore('z', '-inf', '(3', { offset: 0, count: 2 });
-    expect(reader.call).toHaveBeenLastCalledWith('ZRANGE', 'z', '-inf', '(3', 'BYSCORE', 'LIMIT', '0', '2');
+    expect(spy(reader, 'call')).toHaveBeenLastCalledWith('ZRANGE', 'z', '-inf', '(3', 'BYSCORE', 'LIMIT', '0', '2');
     await adapter.zrevrange('z', 0, 1);
-    expect(reader.call).toHaveBeenLastCalledWith('ZRANGE', 'z', '0', '1', 'REV');
+    expect(spy(reader, 'call')).toHaveBeenLastCalledWith('ZRANGE', 'z', '0', '1', 'REV');
   });
 
   it('builds ZUNION with weights and aggregate', async () => {
@@ -115,8 +120,8 @@ describe('RedisAdapter command mapping', () => {
     await adapter.zunion({ a: 2, b: 3 }, { aggregate: 'MAX', withScores: true });
     await adapter.zinter(['a', 'b']);
 
-    expect(reader.call).toHaveBeenNthCalledWith(1, 'ZUNION', '2', 'a', 'b', 'WEIGHTS', '2', '3', 'AGGREGATE', 'MAX', 'WITHSCORES');
-    expect(reader.call).toHaveBeenNthCalledWith(2, 'ZINTER', '2', 'a', 'b');
+    expect(spy(reader, 'call')).toHaveBeenNthCalledWith(1, 'ZUNION', '2', 'a', 'b', 'WEIGHTS', '2', '3', 'AGGREGATE', 'MAX', 'WITHSCORES');
+    expect(spy(reader, 'call')).toHaveBeenNthCalledWith(2, 'ZINTER', '2', 'a', 'b');
   });
 
   it('passes scan options', async () => {
@@ -124,7 +129,7 @@ describe('RedisAdapter command mapping', () => {
     const adapter = adapterOver(reader);
 
     expect(await adapter.scan('5', { match: 'x:*', count: 50, type: 'hash' })).toEqual({ cursor: '17', items: ['a', 'b'] });
-    expect(reader.call).toHaveBeenCalledWith('SCAN', '5', 'MATCH', 'x:*', 'COUNT', '50', 'TYPE', 'hash');
+    expect(spy(reader, 'call')).toHaveBeenCalledWith('SCAN', '5', 'MATCH', 'x:*', 'COUNT', '50', 'TYPE', 'hash');
   });
 
   it('runs scripts through the defined commands', async () => {
@@ -136,10 +141,10 @@ describe('RedisAdapter command mapping', () => {
     const adapter = adapterOver(writer);
 
     expect(await adapter.increx('k', { uBound: 3, px: 100, enx: true })).toEqual([3, 1]);
-    expect(writer.archinestIncrex).toHaveBeenCalledWith('k', '1', '', '3', '0', 'PX', '100', '1');
+    expect(spy(writer, 'archinestIncrex')).toHaveBeenCalledWith('k', '1', '', '3', '0', 'PX', '100', '1');
     expect(await adapter.deleteIfEquals('k', 't')).toBe(true);
     expect(await adapter.pexpireIfEquals('k', 't', 50)).toBe(false);
-    expect(writer.archinestPexpireIfEquals).toHaveBeenCalledWith('k', 't', '50');
+    expect(spy(writer, 'archinestPexpireIfEquals')).toHaveBeenCalledWith('k', 't', '50');
   });
 
   it('registers its scripts on every distinct client once', () => {
@@ -149,8 +154,8 @@ describe('RedisAdapter command mapping', () => {
     adapterOver(writer, reader);
     adapterOver(writer);
 
-    expect(reader.defineCommand).toHaveBeenCalledTimes(3);
-    expect(writer.defineCommand).toHaveBeenCalledTimes(6);
+    expect(spy(reader, 'defineCommand')).toHaveBeenCalledTimes(3);
+    expect(spy(writer, 'defineCommand')).toHaveBeenCalledTimes(6);
   });
 
   it('skips empty multi argument calls', async () => {
@@ -246,14 +251,14 @@ describe('RedisAdapter health and lifecycle', () => {
     const waiting = fake();
     Object.assign(waiting, { status: 'wait' });
     await adapterOver(waiting).onModuleInit();
-    expect(waiting.connect).toHaveBeenCalledTimes(1);
+    expect(spy(waiting, 'connect')).toHaveBeenCalledTimes(1);
 
     const lazy = fake();
     Object.assign(lazy, { status: 'wait' });
     const config = new RedisConfigSection();
     config.LAZY_CONNECT = true;
     await adapterOver(lazy, lazy, config).onModuleInit();
-    expect(lazy.connect).not.toHaveBeenCalled();
+    expect(spy(lazy, 'connect')).not.toHaveBeenCalled();
   });
 
   it('maps a failed startup connection', async () => {
@@ -278,9 +283,9 @@ describe('RedisAdapter health and lifecycle', () => {
 
     await adapter.onApplicationShutdown();
 
-    expect(writer.quit).toHaveBeenCalledTimes(1);
-    expect(reader.quit).toHaveBeenCalledTimes(1);
-    expect(reader.disconnect).toHaveBeenCalledTimes(1);
+    expect(spy(writer, 'quit')).toHaveBeenCalledTimes(1);
+    expect(spy(reader, 'quit')).toHaveBeenCalledTimes(1);
+    expect(spy(reader, 'disconnect')).toHaveBeenCalledTimes(1);
   });
 
   it('does not touch clients that already ended', async () => {
@@ -289,7 +294,7 @@ describe('RedisAdapter health and lifecycle', () => {
 
     await adapterOver(writer).close();
 
-    expect(writer.quit).not.toHaveBeenCalled();
+    expect(spy(writer, 'quit')).not.toHaveBeenCalled();
   });
 });
 
@@ -307,8 +312,8 @@ describe('RedisAdapter in cluster mode', () => {
     expect(await adapter.mget(...keys)).toEqual(['v:{a}1', 'v:{b}1', 'v:{a}2', 'v:{b}2']);
     expect(await adapter.delete(...keys)).toBe(4);
     expect(await adapter.exists(...keys)).toBe(4);
-    expect(cluster.del).toHaveBeenCalledTimes(2);
-    expect(cluster.del).toHaveBeenCalledWith('{a}1', '{a}2');
+    expect(spy(cluster, 'del')).toHaveBeenCalledTimes(2);
+    expect(spy(cluster, 'del')).toHaveBeenCalledWith('{a}1', '{a}2');
   });
 
   it('answers cluster admin calls through a master node', async () => {
@@ -356,7 +361,7 @@ describe('RedisAdapter in cluster mode', () => {
 
     expect(await adapter.keys('*')).toEqual(['a', 'b']);
     expect(await adapter.flushDb(true)).toBe(true);
-    expect(nodes[0]?.flushdb).toHaveBeenCalledWith('ASYNC');
+    expect(spy(nodes[0] as object, 'flushdb')).toHaveBeenCalledWith('ASYNC');
   });
 
   it('returns null cluster data outside cluster mode', async () => {

@@ -469,12 +469,14 @@ export class RedisMock extends RedisPort {
 
   private page(items: string[], cursor: string, options: ScanOptions): ScanPage {
     const size = options.count ?? 10;
-    const start = Number(cursor);
-    const slice = items.slice(start, start + size);
-    const next = start + size;
+    const ordered = [...items].sort();
+    const after = cursor === '0' ? undefined : Buffer.from(cursor.slice(1), 'base64url').toString('utf8');
+    const remaining = after === undefined ? ordered : ordered.filter((item) => item > after);
+    const slice = remaining.slice(0, size);
+    const last = slice[slice.length - 1];
     const matches = options.match === undefined ? undefined : globMatcher(options.match);
     return {
-      cursor: next >= items.length ? '0' : String(next),
+      cursor: remaining.length <= size || last === undefined ? '0' : `c${Buffer.from(last, 'utf8').toString('base64url')}`,
       items: matches === undefined ? slice : slice.filter(matches),
     };
   }

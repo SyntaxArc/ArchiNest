@@ -96,7 +96,7 @@ describe('buildTlsOptions', () => {
       expect(tls?.rejectUnauthorized).toBe(true);
       expect(tls?.ca?.toString()).toBe('CA');
       expect(tls?.cert?.toString()).toBe('CERT');
-      expect(tls?.key?.toString()).toBe('KEY');
+      expect(Buffer.from(tls?.key as Buffer).toString()).toBe('KEY');
       expect(tls?.checkServerIdentity?.('host', {} as never)).toBeUndefined();
     } finally {
       rmSync(directory, { recursive: true, force: true });
