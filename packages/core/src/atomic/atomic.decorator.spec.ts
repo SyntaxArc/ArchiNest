@@ -1,0 +1,137 @@
+import 'reflect-metadata';
+import { Injectable, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { describe, expect, it } from 'vitest';
+import { ATOMIC_RUNNER_PROPERTY, Atomic } from './atomic.decorator.js';
+import { AtomicRunner } from './atomic-runner.js';
+import type { AtomicOptions } from './atomic-runner.js';
+
+class FakeRunner extends AtomicRunner {
+  depth = 0;
+  opened = 0;
+  readonly seen: (AtomicOptions | undefined)[] = [];
+  readonly events: string[] = [];
+
+  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+    this.seen.push(options);
+    if (this.depth > 0) return work();
+    this.depth += 1;
+    this.opened += 1;
+    this.events.push('begin');
+    try {
+      const result = await work();
+      this.events.push('commit');
+      return result;
+    } catch (error) {
+      this.events.push('rollback');
+      throw error;
+    } finally {
+      this.depth -= 1;
+    }
+  }
+}
+
+@Injectable()
+class Inner {
+  @Atomic()
+  async add(value: number): Promise<number> {
+    return value + 1;
+  }
+}
+
+@Injectable()
+class Outer {
+  constructor(private readonly inner: Inner) {}
+
+  @Atomic({ propagation: 'requires-new' })
+  async compute(value: number, fail = false): Promise<number> {
+    const result = await this.inner.add(value);
+    if (fail) throw new Error('boom');
+    return result * 2;
+  }
+
+  plain(): string {
+    return 'plain';
+  }
+}
+
+function attach<T extends object>(target: T, runner: AtomicRunner): T {
+  (target as Record<string, unknown>)[ATOMIC_RUNNER_PROPERTY] = runner;
+  return target;
+}
+
+describe('@Atomic()', () => {
+  it('runs the method inside the runner and passes arguments and result through', async () => {
+    const runner = new FakeRunner();
+    const inner = attach(new Inner(), runner);
+
+    const result = await inner.add(41);
+
+    expect(result).toBe(42);
+    expect(runner.events).toEqual(['begin', 'commit']);
+  });
+
+  it('forwards the options given to the decorator', async () => {
+    const runner = new FakeRunner();
+    const outer = attach(new Outer(attach(new Inner(), runner)), runner);
+
+    await outer.compute(1);
+
+    expect(runner.seen).toEqual([{ propagation: 'requires-new' }, undefined]);
+  });
+
+  it('lets a nested call reuse the open unit of work', async () => {
+    const runner = new FakeRunner();
+    const outer = attach(new Outer(attach(new Inner(), runner)), runner);
+
+    const result = await outer.compute(3);
+
+    expect(result).toBe(8);
+    expect(runner.opened).toBe(1);
+    expect(runner.events).toEqual(['begin', 'commit']);
+  });
+
+  it('rolls back and rethrows when the method fails', async () => {
+    const runner = new FakeRunner();
+    const outer = attach(new Outer(attach(new Inner(), runner)), runner);
+
+    await expect(outer.compute(3, true)).rejects.toThrow('boom');
+
+    expect(runner.events).toEqual(['begin', 'rollback']);
+  });
+
+  it('leaves undecorated methods untouched', () => {
+    const outer = new Outer(new Inner());
+
+    expect(outer.plain()).toBe('plain');
+  });
+
+  it('fails loudly when no runner is available', () => {
+    expect(() => new Inner().add(1)).toThrow(/AtomicRunner/);
+  });
+
+  it('keeps the method name', () => {
+    expect(Inner.prototype.add.name).toBe('add');
+  });
+
+  it('is wired by Nest through the AtomicRunner token', async () => {
+    const runner = new FakeRunner();
+
+    @Module({
+      providers: [Inner, Outer, { provide: AtomicRunner, useValue: runner }],
+    })
+    class TestModule {}
+
+    const moduleRef = await Test.createTestingModule({ imports: [TestModule] }).compile();
+    const result = await moduleRef.get(Outer).compute(5);
+
+    expect(result).toBe(12);
+    expect(runner.opened).toBe(1);
+  });
+
+  it('rejects being applied to something that is not a method', () => {
+    expect(() => {
+      Atomic()({}, 'field', { value: 1 } as unknown as PropertyDescriptor);
+    }).toThrow(TypeError);
+  });
+});
