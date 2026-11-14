@@ -1,0 +1,44 @@
+{
+  "name": "@archinest/redis",
+  "version": "0.1.0",
+  "description": "Redis extra for ArchiNest: RedisConfigSection, RedisModule, RedisAdapter on ioredis, RedisPort and RedisMock, cache-aside helpers, decorators, distributed lock and rate limiting.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "test:integration": "vitest run --root ../.. packages/redis/test"
+  },
+  "dependencies": {
+    "@archinest/core": "0.1.0",
+    "ioredis": "6.0.0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.1.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "12.5.0",
+    "@nestjs/core": "12.5.0",
+    "@nestjs/platform-express": "12.5.0",
+    "@nestjs/testing": "12.5.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  }
+}

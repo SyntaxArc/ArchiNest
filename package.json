@@ -6,6 +6,7 @@
   "workspaces": [
     "packages/core",
     "packages/postgres",
+    "packages/redis",
     "packages/lint-config"
   ],
   "engines": {
@@ -15,7 +16,7 @@
     "build": "npm run build --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "test": "vitest run",
-    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres/src packages/postgres/test packages/lint-config/test && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
+    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres/src packages/postgres/test packages/redis/src packages/redis/test packages/lint-config/test && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test:integration": "npm run test:prepare -w @archinest/postgres && vitest run packages/postgres/test",
     "verify": "npm run build && npm run lint && npm run typecheck && npm test"
