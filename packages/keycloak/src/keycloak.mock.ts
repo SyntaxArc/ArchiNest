@@ -64,6 +64,7 @@ export interface IssueTokenOptions {
   clientId?: string;
   sessionId?: string;
   expiresInSeconds?: number;
+  omitSubject?: boolean;
   issuer?: string;
   type?: string;
   claims?: Record<string, unknown>;
@@ -199,10 +200,10 @@ export class KeycloakMock extends KeycloakPort {
     const builder = new SignJWT(claims)
       .setProtectedHeader({ alg: 'ES256', kid: 'mock-key', typ: 'JWT' })
       .setIssuer(options.issuer ?? this.issuer)
-      .setSubject(sub)
       .setJti(randomUUID())
       .setIssuedAt()
       .setExpirationTime(Math.floor(Date.now() / 1000) + (options.expiresInSeconds ?? this.lifespan));
+    if (options.omitSubject !== true) builder.setSubject(sub);
     if (options.audience !== undefined) builder.setAudience(options.audience);
     return builder.sign(privateKey);
   }
@@ -313,7 +314,7 @@ export class KeycloakMock extends KeycloakPort {
     };
   }
 
-  async getTokenFromCode(code: string): Promise<TokenSet> {
+  async getTokenFromCode(code: string, _redirectUri?: string, _codeVerifier?: string): Promise<TokenSet> {
     const user = this.users.get(code);
     if (user === undefined) throw new KeycloakInvalidCredentialsError({ status: 400 });
     return this.tokenSetFor(user, this.openSession(user));

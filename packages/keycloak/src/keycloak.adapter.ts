@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { BaseError } from '@archinest/core';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { JSONWebKeySet } from 'jose';
 import { AuthenticatedUser } from './authenticated-user.js';
@@ -339,7 +340,7 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
       return {
         status: 'down',
         latencyMs: Date.now() - started,
-        error: error instanceof Error ? error.message : String(error),
+        error: error instanceof BaseError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : String(error),
       };
     }
   }
