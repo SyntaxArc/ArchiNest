@@ -1,0 +1,134 @@
+import 'reflect-metadata';
+import { InvalidArgumentError } from '@archinest/core';
+import { Column, DataSource, Entity } from 'typeorm';
+import type { SelectQueryBuilder } from 'typeorm';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { TypeOrmDeletableEntity } from './entities.js';
+import { applyFilter, applySort, executeSearch } from './query-builder.js';
+import { FilterOperation as Op } from './search.js';
+
+@Entity('customers')
+class Customer extends TypeOrmDeletableEntity {
+  @Column()
+  fullName!: string;
+
+  @Column({ type: 'int', nullable: true })
+  age!: number | null;
+}
+
+let dataSource: DataSource;
+
+beforeAll(async () => {
+  dataSource = new DataSource({ type: 'postgres', entities: [Customer] });
+  await (dataSource as unknown as { buildMetadatas(): Promise<void> }).buildMetadatas();
+});
+
+function builder(): SelectQueryBuilder<Customer> {
+  return dataSource.getRepository(Customer).createQueryBuilder('c');
+}
+
+function sqlOf(qb: SelectQueryBuilder<Customer>): { sql: string; parameters: unknown[] } {
+  const [sql, parameters] = qb.getQueryAndParameters();
+  return { sql, parameters };
+}
+
+describe('applyFilter', () => {
+  it('uses bound parameters and column names for comparisons', () => {
+    const { sql, parameters } = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.Equal, value: "x'; DROP" }));
+
+    expect(sql).toContain('"c"."fullName"');
+    expect(sql).toContain('= $1');
+    expect(sql).not.toContain('DROP');
+    expect(parameters).toEqual(["x'; DROP"]);
+  });
+
+  it.each([
+    [Op.NotEqual, '<>'],
+    [Op.LessThan, '<'],
+    [Op.LessThanOrEqual, '<='],
+    [Op.GreaterThan, '>'],
+    [Op.GreaterThanOrEqual, '>='],
+  ])('renders %s', (operation, symbol) => {
+    const { sql } = sqlOf(applyFilter(builder(), { field: 'age', operation, value: 3 }));
+
+    expect(sql).toContain(`"c"."age" ${symbol} $1`);
+  });
+
+  it('turns equality with null into IS NULL', () => {
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.Equal, value: null })).sql).toContain('"c"."age" IS NULL');
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.NotEqual, value: null })).sql).toContain(
+      '"c"."age" IS NOT NULL',
+    );
+  });
+
+  it('renders list, null and empty-list filters', () => {
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.InList, value: [1, 2] })).sql).toContain('IN ($1, $2)');
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.NotInList, value: [1] })).sql).toContain('NOT IN ($1)');
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.InList, value: [] })).sql).toContain('1 = 0');
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.NotInList, value: [] })).sql).not.toContain('NOT IN');
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.IsNull })).sql).toContain('"c"."age" IS NULL');
+    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.IsNotNull })).sql).toContain('IS NOT NULL');
+  });
+
+  it('escapes wildcards and picks the right pattern for text filters', () => {
+    const like = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.Like, value: '50%' }));
+    const starts = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.StartsWith, value: 'a_' }));
+    const ends = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.EndsWith, value: 'z' }));
+
+    expect(like.sql).toContain("LIKE $1 ESCAPE '\\'");
+    expect(like.parameters).toEqual(['%50\\%%']);
+    expect(starts.parameters).toEqual(['a\\_%']);
+    expect(ends.parameters).toEqual(['%z']);
+  });
+
+  it('uses ILIKE on postgres for case-insensitive filters', () => {
+    const { sql } = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.Contains, value: 'a' }));
+
+    expect(sql).toContain('"c"."fullName" ILIKE $1');
+  });
+
+  it('rejects unknown fields instead of splicing them into SQL', () => {
+    expect(() => applyFilter(builder(), { field: 'fullName; DROP TABLE x', operation: Op.Equal, value: 1 })).toThrow(
+      InvalidArgumentError,
+    );
+  });
+
+  it('combines several filters with AND and distinct parameters', () => {
+    const qb = builder();
+    applyFilter(qb, { field: 'age', operation: Op.GreaterThan, value: 1 });
+    applyFilter(qb, { field: 'age', operation: Op.LessThan, value: 9 });
+
+    const { sql, parameters } = sqlOf(qb);
+
+    expect(sql).toMatch(/"c"."age" > \$1 AND "c"."age" < \$2/);
+    expect(parameters).toEqual([1, 9]);
+  });
+});
+
+describe('applySort', () => {
+  it('orders by several fields', () => {
+    const qb = builder();
+    applySort(qb, [
+      { field: 'fullName', order: 'desc' },
+      { field: 'age' },
+    ]);
+
+    expect(sqlOf(qb).sql).toContain('ORDER BY "c"."fullName" DESC, "c"."age" ASC');
+  });
+
+  it('rejects unknown sort fields', () => {
+    expect(() => applySort(builder(), [{ field: 'nope' }])).toThrow(InvalidArgumentError);
+  });
+});
+
+describe('executeSearch', () => {
+  it('rejects invalid pagination before touching the database', async () => {
+    await expect(executeSearch(builder(), { pagination: { page: 0, pageSize: 10 } })).rejects.toThrow(InvalidArgumentError);
+  });
+
+  it('rejects invalid filters before touching the database', async () => {
+    await expect(executeSearch(builder(), { filters: [{ field: 'age', operation: Op.InList, value: 1 }] })).rejects.toThrow(
+      InvalidArgumentError,
+    );
+  });
+});
