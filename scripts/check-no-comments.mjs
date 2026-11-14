@@ -9,6 +9,8 @@ const targets = [
   'packages/postgres/test',
   'packages/typeorm/src',
   'packages/typeorm/test',
+  'packages/redis/src',
+  'packages/redis/test',
   'packages/lint-config/rules',
   'packages/lint-config/scripts',
   'packages/lint-config/fixtures',

@@ -1,0 +1,70 @@
+import 'reflect-metadata';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { CacheError, RedisAdapter, RedisConfigSection } from '../src/index.js';
+
+const tlsPort = process.env['ARCHINEST_TEST_REDIS_TLS_PORT'];
+const tlsDirectory = process.env['ARCHINEST_TEST_REDIS_TLS_DIR'];
+
+function secure(host: string): RedisConfigSection {
+  const config = new RedisConfigSection();
+  config.HOST = host;
+  config.PORT = Number(tlsPort);
+  config.SSL = true;
+  config.SOCKET_CONNECT_TIMEOUT = 2;
+  return config;
+}
+
+describe.skipIf(tlsPort === undefined || tlsDirectory === undefined)('RedisAdapter over TLS', () => {
+  const certificate = (name: string): string => join(tlsDirectory as string, name);
+
+  async function connected(config: RedisConfigSection): Promise<RedisAdapter> {
+    const adapter = new RedisAdapter(config);
+    await adapter.connect();
+    return adapter;
+  }
+
+  it('connects when the server certificate chains to the configured CA', async () => {
+    const config = secure('localhost');
+    config.SSL_CA_CERTS = certificate('ca.crt');
+    const adapter = await connected(config);
+
+    expect(await adapter.ping()).toBe(true);
+    await adapter.set('tls-key', 'secret');
+    expect(await adapter.get('tls-key')).toBe('secret');
+    await adapter.close();
+  });
+
+  it('authenticates with a client certificate', async () => {
+    const config = secure('localhost');
+    config.SSL_CA_CERTS = certificate('ca.crt');
+    config.SSL_CERTFILE = certificate('client.crt');
+    config.SSL_KEYFILE = certificate('client.key');
+    const adapter = await connected(config);
+
+    expect(await adapter.ping()).toBe(true);
+    await adapter.close();
+  });
+
+  it('refuses an untrusted server certificate', async () => {
+    const adapter = new RedisAdapter(secure('localhost'));
+
+    await expect(adapter.connect()).rejects.toBeInstanceOf(CacheError);
+    await adapter.close();
+  });
+
+  it('verifies the host name unless told not to', async () => {
+    const strict = secure('127.0.0.1');
+    strict.SSL_CA_CERTS = certificate('ca.crt');
+    const rejected = new RedisAdapter(strict);
+    await expect(rejected.connect()).rejects.toBeInstanceOf(CacheError);
+    await rejected.close();
+
+    const relaxed = secure('127.0.0.1');
+    relaxed.SSL_CA_CERTS = certificate('ca.crt');
+    relaxed.SSL_CHECK_HOSTNAME = false;
+    const adapter = await connected(relaxed);
+    expect(await adapter.ping()).toBe(true);
+    await adapter.close();
+  });
+});
