@@ -1,0 +1,12 @@
+model Order {
+  uuid       String   @id @default(uuid()) @db.Uuid
+  userUuid   String   @map("user_uuid") @db.Uuid
+  totalCents Int      @map("total_cents")
+  status     String   @default("PLACED")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user       User     @relation(fields: [userUuid], references: [uuid])
+
+  @@index([userUuid])
+  @@map("orders")
+}
