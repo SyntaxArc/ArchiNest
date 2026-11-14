@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Controller, Get, Module } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
-import { APP_FILTER, HttpAdapterHost } from '@nestjs/core';
+import { APP_FILTER, APP_INTERCEPTOR, HttpAdapterHost } from '@nestjs/core';
 import { DomainExceptionFilter } from '@archinest/core';
 import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -219,5 +219,26 @@ describe('RateLimitInterceptor options', () => {
 
     expect((await fetch(`${base}/plain`, { headers: { 'x-forwarded-for': '1.1.1.1' } })).status).toBe(200);
     expect((await fetch(`${base}/plain`, { headers: { 'x-forwarded-for': '2.2.2.2' } })).status).toBe(429);
+  });
+});
+
+describe('RateLimitInterceptor wiring', () => {
+  it('can be bound as APP_INTERCEPTOR with useExisting', async () => {
+    @Module({
+      imports: [RedisModule.forTesting()],
+      controllers: [ThingsController],
+      providers: [filterProvider(), { provide: APP_INTERCEPTOR, useExisting: RateLimitInterceptor }],
+    })
+    class TestModule {}
+    const moduleRef = await Test.createTestingModule({ imports: [TestModule] }).compile();
+    const app = moduleRef.createNestApplication();
+    await app.listen(0, '127.0.0.1');
+    const base = (await app.getUrl()).replace('[::1]', '127.0.0.1');
+
+    const first = await fetch(`${base}/things/strict`);
+    const second = await fetch(`${base}/things/strict`);
+
+    expect([first.status, second.status]).toEqual([200, 429]);
+    await app.close();
   });
 });

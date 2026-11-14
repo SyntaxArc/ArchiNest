@@ -58,3 +58,30 @@ The spike was removed once the same assertions existed as `packages/postgres/tes
 ## Not done, by scope
 
 Everything under "Not in v0.1" in the proposal, plus the starter application, which is a separate repository.
+
+## @archinest/redis
+
+Mirrors ArchiPy's Redis adapter and its cache helpers. Verified against Redis 7.4 in standalone, a one node cluster, sentinel with a replica, and TLS with mutual authentication, plus the full port contract over both RESP2 and RESP3.
+
+| Component | Installed | Note |
+| --- | --- | --- |
+| `ioredis` | 6.0.0 | Latest stable. 5.11.1 is the last 5.x. Defaults to RESP3 with the legacy reply mapping, so replies keep their RESP2 shapes |
+| Redis server for tests | 7.4-alpine | Lua scripting and `SET ... KEEPTTL` and `GETDEL` needed, so 6.2 or newer |
+
+Deviations from ArchiPy and from the brief:
+
+1. **Own `RedisMock`.** ArchiPy's mock subclasses the adapter over `fakeredis`. `ioredis-mock` peers `ioredis ^5` and runs Lua through an interpreter, so the mock is a native in-memory `RedisPort` instead. It adds no dependency, has an injectable clock and `advanceTime`, and is held to the adapter by one shared contract suite (`test/support/port-contract.ts`) that runs against the mock in every build and against a real server in the integration run.
+2. **`increx` is a Lua script.** ArchiPy calls the native `INCREX` command, which needs Redis 8.8. The adapter registers a script with the same arguments and result (`[value, applied]`), which runs on any Redis with scripting. `deleteIfEquals` and `pexpireIfEquals` are two further scripts, behind port methods so the mock can offer them too.
+3. **No connection pool.** ioredis multiplexes commands over one connection per client. `MAX_CONNECTIONS` has no equivalent and is not offered. `HEALTH_CHECK_INTERVAL`, `SOCKET_KEEPALIVE`, `RETRY_ON_TIMEOUT` and `CLUSTER_REQUIRE_FULL_COVERAGE` have no ioredis option either. `ENABLE_OFFLINE_QUEUE`, `ENABLE_AUTO_PIPELINING` and `LAZY_CONNECT` are added.
+4. **Config naming.** `HOST` and `REPLICA_HOST` replace `MASTER_HOST` and `SLAVE_HOST`. Optional values are an empty string or `0`, because the env loader coerces by the type of the default and a `null` default cannot be assigned. Times stay in seconds like ArchiPy.
+5. **`PASSWORD` and `SENTINEL_PASSWORD` are non enumerable.** ArchiPy hides them with `SecretStr`. Here they are redefined in the constructor, so `JSON.stringify` and `util.inspect` omit them while the env loader still assigns them.
+6. **Errors extend `BaseError` directly.** Core's eight concrete errors have no 503, 504 or 429. The package subclasses `BaseError` (its constructor is protected for this) with the same code and status contract: `CacheError` and four subclasses, `LockNotAcquiredError` (409) and `RateLimitExceededError` (429). ArchiPy's trick of building a type that is also the original redis exception is not copied. The original is `cause`.
+7. **Connect failures are reported by their reply.** A rejected `AUTH` surfaces from ioredis as a generic "Connection is closed." and the real reason only arrives as an `error` event. The adapter remembers the last event and uses it when `connect()` fails, so a wrong password maps to `CacheAuthenticationError`. A failed `connect()` leaves ioredis reconnecting, call `close()`.
+8. **Single async adapter.** ArchiPy has sync and async twins. Node has one.
+9. **Not ported.** RediSearch handles and vector search, the Redis array commands (`arset`, `arget`, `arlen`, `ardel`, `arring`), `getPipeline` beyond a typed command subset, and the gRPC interceptors.
+10. **Rate limiter and lock are additions in shape.** ArchiPy has a gRPC rate limit interceptor and no lock. The limiter follows ArchiPy's fixed window on `increx` with stacked windows, `failClosed`, trusted proxy handling and identity from the token subject. The HTTP interceptor and the lock helper are new.
+11. **Cluster behaviour.** Multi key commands that ioredis would reject with `CROSSSLOT` (`delete`, `unlink`, `exists`, `mget`, `mset`) are split per slot. `scan` is refused in cluster mode, `scanIter` and `keys` visit every master. Transactions and `zunion`, `zinter`, `sunion` still need keys in one slot, as in Redis.
+12. **Integration tests are gated on environment variables** and share one database, so the package script runs files serially (`--no-file-parallelism`). Gates: `ARCHINEST_TEST_REDIS_URL`, `ARCHINEST_TEST_REDIS_CLUSTER_NODES`, `ARCHINEST_TEST_REDIS_SENTINEL`, `ARCHINEST_TEST_REDIS_TLS_PORT` with `ARCHINEST_TEST_REDIS_TLS_DIR`.
+13. **Root files touched.** `package.json` (workspace entry, lint paths) and `scripts/check-no-comments.mjs` (target paths) list the new package, which is the only way the shared lint and comment gates see it.
+
+Needed in core (not done, out of scope): none required. A shared 429 and 503 error in the taxonomy would let the package drop item 6, and `BaseConfig` could carry a `REDIS` field if the maintainers want it by default (applications add it today with `REDIS = new RedisConfigSection()`).
