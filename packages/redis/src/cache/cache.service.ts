@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { toCacheError } from '../errors/redis-error.mapper.js';
 import { CacheError } from '@archinest/core';
+import { toCacheError } from '../errors/redis-error.mapper.js';
 import { RedisPort } from '../ports/redis.port.js';
 import { buildCacheKey } from './cache-key.js';
 import type { CacheKeyOptions } from './cache-key.js';

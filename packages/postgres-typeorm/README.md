@@ -91,7 +91,7 @@ Errors that escape the unit of work and come from the database, including constr
 | --- | --- |
 | `manager`, `repository(Entity)`, `createQueryBuilder(Entity, alias)` | Ambient TypeORM objects |
 | `dataSource`, `isInTransaction` | |
-| `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `DatabaseConstraintError` (`AlreadyExistsError` in the in-memory adapter), it never turns into an update. Generated columns are written back onto the instance |
+| `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `DatabaseConstraintError`, in the in-memory adapter too, and it never turns into an update. Generated columns are written back onto the instance |
 | `getByUuid(Entity, uuid, { withDeleted })` | `null` when missing or soft-deleted |
 | `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing |
 | `delete`, `bulkDelete` | Hard delete. Returns whether a row went / how many |

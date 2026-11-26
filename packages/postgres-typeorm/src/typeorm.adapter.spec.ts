@@ -189,6 +189,19 @@ describe('TypeOrmAdapter', () => {
       expect(result['db']).toMatchObject({ status: 'down', code: 'DATABASE_TIMEOUT' });
     });
 
+    it('reports a statement timeout from the driver as a timeout', async () => {
+      const { adapter, dataSource } = build();
+      const canceled = Object.assign(new Error('canceling statement due to statement timeout'), {
+        code: '57014',
+        severity: 'ERROR',
+      });
+      dataSource.createQueryRunner.mockReturnValue(runner(async () => Promise.reject(canceled)));
+
+      const result = await adapter.check('db');
+
+      expect(result['db']).toMatchObject({ status: 'down', code: 'DATABASE_TIMEOUT' });
+    });
+
     it('reports down when no connection can be created', async () => {
       const { adapter, dataSource } = build();
       dataSource.createQueryRunner.mockImplementation(() => {

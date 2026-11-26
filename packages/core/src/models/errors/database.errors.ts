@@ -8,7 +8,6 @@ export class DatabaseError extends BaseError {
 
 export class DatabaseQueryError extends DatabaseError {
   static override readonly code: string = 'DATABASE_QUERY_ERROR';
-  static override readonly httpStatus: number = 500;
   static override readonly defaultMessage: string = 'Error executing database query';
 }
 
@@ -20,7 +19,6 @@ export class DatabaseConnectionError extends DatabaseQueryError {
 
 export class DatabaseTransactionError extends DatabaseError {
   static override readonly code: string = 'DATABASE_TRANSACTION_ERROR';
-  static override readonly httpStatus: number = 500;
   static override readonly defaultMessage: string = 'Error in database transaction';
 }
 
@@ -67,7 +65,6 @@ export class DatabaseUnknownOutcomeError extends DatabaseQueryError {
 
 export class DatabaseConfigurationError extends DatabaseError {
   static override readonly code: string = 'DATABASE_CONFIGURATION_ERROR';
-  static override readonly httpStatus: number = 500;
   static override readonly defaultMessage: string = 'Database configuration error';
 }
 
@@ -97,12 +94,10 @@ export class CacheTimeoutError extends CacheError {
 
 export class CacheAuthenticationError extends CacheError {
   static override readonly code: string = 'CACHE_AUTH_FAILED';
-  static override readonly httpStatus: number = 500;
   static override readonly defaultMessage: string = 'Cache authentication failed';
 }
 
 export class CacheWrongTypeError extends CacheError {
   static override readonly code: string = 'CACHE_WRONG_TYPE';
-  static override readonly httpStatus: number = 500;
   static override readonly defaultMessage: string = 'Operation against a key holding the wrong kind of value';
 }
