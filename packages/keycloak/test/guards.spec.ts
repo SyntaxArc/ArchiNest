@@ -1,27 +1,39 @@
 import 'reflect-metadata';
+import {
+  DomainExceptionFilter,
+  KeycloakConfigSection,
+} from '@archinest/core';
 import { Controller, Get, Injectable, UseGuards } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
 import { APP_FILTER, HttpAdapterHost, NestFactory } from '@nestjs/core';
-import { DomainExceptionFilter } from '@archinest/core';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   AllRoles,
+  AttackDetectionPort,
   AuthenticatedUser,
   BearerTokenExtractor,
+  ClientsPort,
   CurrentUser,
   extractBearerToken,
+  GroupsPort,
   KeycloakAdapter,
   KeycloakAuthGuard,
-  KeycloakConfigSection,
   KeycloakMock,
   KeycloakModule,
   KeycloakPort,
   KeycloakTokenExtractor,
+  OidcPort,
   Public,
+  RealmsPort,
+  RequiredActionsPort,
+  RoleMappingsPort,
   Roles,
   RolesGuard,
+  RolesPort,
   Scopes,
+  SessionsPort,
+  UsersPort,
 } from '../src/index.js';
 import type { KeycloakRequestLike } from '../src/index.js';
 
@@ -306,6 +318,34 @@ describe('KeycloakModule', () => {
     expect(moduleRef.get(KeycloakPort)).toBe(mock);
     expect(moduleRef.get(KeycloakMock)).toBe(mock);
     expect(moduleRef.get(KeycloakConfigSection).CLIENT_ID).toBe(mock.clientId);
+  });
+
+  it('provides every resource port as its own token in real and testing mode', async () => {
+    const config = new KeycloakConfigSection();
+    const real = await Test.createTestingModule({ imports: [KeycloakModule.forRoot({ config })] }).compile();
+    const mock = new KeycloakMock();
+    const testing = await Test.createTestingModule({ imports: [KeycloakModule.forTesting({ mock })] }).compile();
+    const ports = [
+      [OidcPort, 'oidc'],
+      [UsersPort, 'users'],
+      [SessionsPort, 'sessions'],
+      [RolesPort, 'roles'],
+      [RoleMappingsPort, 'roleMappings'],
+      [GroupsPort, 'groups'],
+      [RequiredActionsPort, 'requiredActions'],
+      [ClientsPort, 'clients'],
+      [RealmsPort, 'realms'],
+      [AttackDetectionPort, 'attackDetection'],
+    ] as const;
+
+    for (const [port, property] of ports) {
+      expect(real.get(port)).toBe(real.get(KeycloakPort)[property]);
+      expect(real.get(port)).toBeInstanceOf(port);
+      expect(testing.get(port)).toBe(mock[property]);
+      expect(testing.get(port)).toBeInstanceOf(port);
+    }
+    await real.close();
+    await testing.close();
   });
 
   it('runs inside a real application bootstrapped with NestFactory and the global filter', async () => {

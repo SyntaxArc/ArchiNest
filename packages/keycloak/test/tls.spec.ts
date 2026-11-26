@@ -1,4 +1,8 @@
 import 'reflect-metadata';
+import {
+  KeycloakConfigSection,
+  KeycloakUnavailableError,
+} from '@archinest/core';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:https';
@@ -7,7 +11,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { KeycloakAdapter, KeycloakConfigSection, KeycloakUnavailableError } from '../src/index.js';
+import {
+  KeycloakAdapter,
+} from '../src/index.js';
 
 function opensslAvailable(): boolean {
   try {
@@ -74,14 +80,14 @@ describe.skipIf(!opensslAvailable())('TLS options', () => {
   it('rejects an untrusted certificate by default', async () => {
     const adapter = new KeycloakAdapter(config({}));
 
-    await expect(adapter.getWellKnownConfiguration()).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.getWellKnownConfiguration()).rejects.toBeInstanceOf(KeycloakUnavailableError);
     adapter.onModuleDestroy();
   });
 
   it('accepts it when verification is disabled', async () => {
     const adapter = new KeycloakAdapter(config({ VERIFY_SSL: false }));
 
-    expect(await adapter.getWellKnownConfiguration()).toEqual({ issuer: 'https://tls-test' });
+    expect(await adapter.oidc.getWellKnownConfiguration()).toEqual({ issuer: 'https://tls-test' });
     adapter.onModuleDestroy();
   });
 
@@ -97,11 +103,11 @@ describe.skipIf(!opensslAvailable())('TLS options', () => {
     const adapter = new KeycloakAdapter(
       config({ CA_FILE: serverMaterial.cert, CLIENT_CERT_FILE: clientMaterial.cert, CLIENT_KEY_FILE: clientMaterial.key }),
     );
-    await adapter.getWellKnownConfiguration();
+    await adapter.oidc.getWellKnownConfiguration();
     adapter.onModuleDestroy();
 
     const without = new KeycloakAdapter(config({ CA_FILE: serverMaterial.cert }));
-    await without.getWellKnownConfiguration();
+    await without.oidc.getWellKnownConfiguration();
     without.onModuleDestroy();
 
     expect(seenClientCerts).toEqual([true, false]);
