@@ -1,0 +1,17 @@
+export enum FilterOperationType {
+  Equal = 'equal',
+  NotEqual = 'not-equal',
+  LessThan = 'less-than',
+  LessThanOrEqual = 'less-than-or-equal',
+  GreaterThan = 'greater-than',
+  GreaterThanOrEqual = 'greater-than-or-equal',
+  InList = 'in-list',
+  NotInList = 'not-in-list',
+  Like = 'like',
+  ILike = 'ilike',
+  StartsWith = 'starts-with',
+  EndsWith = 'ends-with',
+  Contains = 'contains',
+  IsNull = 'is-null',
+  IsNotNull = 'is-not-null',
+}
