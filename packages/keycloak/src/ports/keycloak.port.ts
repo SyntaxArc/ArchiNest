@@ -1,0 +1,31 @@
+import type { OidcPort } from '../protocols/oidc/oidc.port.js';
+import type { AttackDetectionPort } from '../resources/attack-detection/attack-detection.port.js';
+import type { ClientsPort } from '../resources/clients/clients.port.js';
+import type { GroupsPort } from '../resources/groups/groups.port.js';
+import type { RealmsPort } from '../resources/realms/realms.port.js';
+import type { RequiredActionsPort } from '../resources/required-actions/required-actions.port.js';
+import type { RoleMappingsPort } from '../resources/role-mappings/role-mappings.port.js';
+import type { RolesPort } from '../resources/roles/roles.port.js';
+import type { SessionsPort } from '../resources/sessions/sessions.port.js';
+import type { UsersPort } from '../resources/users/users.port.js';
+
+export interface KeycloakHealth {
+  status: 'up' | 'down';
+  latencyMs: number;
+  issuer?: string;
+  error?: string;
+}
+
+export abstract class KeycloakPort {
+  abstract readonly oidc: OidcPort;
+  abstract readonly users: UsersPort;
+  abstract readonly sessions: SessionsPort;
+  abstract readonly roles: RolesPort;
+  abstract readonly roleMappings: RoleMappingsPort;
+  abstract readonly groups: GroupsPort;
+  abstract readonly requiredActions: RequiredActionsPort;
+  abstract readonly clients: ClientsPort;
+  abstract readonly realms: RealmsPort;
+  abstract readonly attackDetection: AttackDetectionPort;
+  abstract check(): Promise<KeycloakHealth>;
+}

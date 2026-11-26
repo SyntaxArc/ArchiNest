@@ -1,3 +1,4 @@
+import { KeycloakConfigSection } from '@archinest/core';
 import { Module } from '@nestjs/common';
 import type {
   DynamicModule,
@@ -8,13 +9,22 @@ import type {
   Type,
 } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { KeycloakAdapter } from './keycloak.adapter.js';
-import { KeycloakAuthGuard } from './keycloak-auth.guard.js';
-import { KeycloakMock } from './keycloak.mock.js';
-import { KeycloakPort } from './keycloak.port.js';
-import { KeycloakConfigSection } from '@archinest/core';
-import { RolesGuard } from './roles.guard.js';
-import { BearerTokenExtractor, KeycloakTokenExtractor } from './token-extractor.js';
+import { KeycloakAdapter } from './adapters/keycloak.adapter.js';
+import { KeycloakMock } from './mocks/keycloak.mock.js';
+import { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';
+import { RolesGuard } from './nest/roles.guard.js';
+import { BearerTokenExtractor, KeycloakTokenExtractor } from './nest/token-extractor.js';
+import { KeycloakPort } from './ports/keycloak.port.js';
+import { OidcPort } from './protocols/oidc/oidc.port.js';
+import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
+import { ClientsPort } from './resources/clients/clients.port.js';
+import { GroupsPort } from './resources/groups/groups.port.js';
+import { RealmsPort } from './resources/realms/realms.port.js';
+import { RequiredActionsPort } from './resources/required-actions/required-actions.port.js';
+import { RoleMappingsPort } from './resources/role-mappings/role-mappings.port.js';
+import { RolesPort } from './resources/roles/roles.port.js';
+import { SessionsPort } from './resources/sessions/sessions.port.js';
+import { UsersPort } from './resources/users/users.port.js';
 
 export interface KeycloakModuleOptions {
   config: KeycloakConfigSection;
@@ -33,6 +43,29 @@ export interface KeycloakTestingModuleOptions {
   mock?: KeycloakMock;
   registerGuards?: boolean;
   tokenExtractor?: Type<KeycloakTokenExtractor>;
+}
+
+const RESOURCE_PORTS = [
+  [OidcPort, 'oidc'],
+  [UsersPort, 'users'],
+  [SessionsPort, 'sessions'],
+  [RolesPort, 'roles'],
+  [RoleMappingsPort, 'roleMappings'],
+  [GroupsPort, 'groups'],
+  [RequiredActionsPort, 'requiredActions'],
+  [ClientsPort, 'clients'],
+  [RealmsPort, 'realms'],
+  [AttackDetectionPort, 'attackDetection'],
+] as const;
+
+const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);
+
+function resourceProviders(): Provider[] {
+  return RESOURCE_PORTS.map(([port, property]) => ({
+    provide: port,
+    useFactory: (keycloak: KeycloakPort) => keycloak[property],
+    inject: [KeycloakPort],
+  }));
 }
 
 function guardProviders(registerGuards: boolean | undefined): Provider[] {
@@ -65,10 +98,18 @@ export class KeycloakModule {
           useFactory: (config: KeycloakConfigSection) => new KeycloakAdapter(config),
           inject: [KeycloakConfigSection],
         },
+        ...resourceProviders(),
         { provide: KeycloakTokenExtractor, useClass: options.tokenExtractor ?? BearerTokenExtractor },
         ...guardProviders(options.registerGuards),
       ],
-      exports: [KeycloakConfigSection, KeycloakPort, KeycloakTokenExtractor, KeycloakAuthGuard, RolesGuard],
+      exports: [
+        KeycloakConfigSection,
+        KeycloakPort,
+        ...RESOURCE_TOKENS,
+        KeycloakTokenExtractor,
+        KeycloakAuthGuard,
+        RolesGuard,
+      ],
     };
   }
 
@@ -83,10 +124,19 @@ export class KeycloakModule {
         { provide: KeycloakConfigSection, useValue: config },
         { provide: KeycloakMock, useValue: mock },
         { provide: KeycloakPort, useExisting: KeycloakMock },
+        ...resourceProviders(),
         { provide: KeycloakTokenExtractor, useClass: options.tokenExtractor ?? BearerTokenExtractor },
         ...guardProviders(options.registerGuards),
       ],
-      exports: [KeycloakConfigSection, KeycloakMock, KeycloakPort, KeycloakTokenExtractor, KeycloakAuthGuard, RolesGuard],
+      exports: [
+        KeycloakConfigSection,
+        KeycloakMock,
+        KeycloakPort,
+        ...RESOURCE_TOKENS,
+        KeycloakTokenExtractor,
+        KeycloakAuthGuard,
+        RolesGuard,
+      ],
     };
   }
 }
