@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Injectable } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { CacheAuthenticationError, ResourceLockedError } from '@archinest/core';
+import { CacheAuthenticationError, RedisConfigSection, ResourceLockedError } from '@archinest/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CacheEvict,
@@ -11,7 +11,6 @@ import {
   DistributedLock,
   RateLimiter,
   RedisAdapter,
-  RedisConfigSection,
   RedisModule,
   RedisPort,
   WithLock,

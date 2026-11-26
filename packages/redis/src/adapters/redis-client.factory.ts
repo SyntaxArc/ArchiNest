@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { Cluster, Redis } from 'ioredis';
 import type { ClusterNode, ClusterOptions, RedisOptions } from 'ioredis';
-import { RedisMode } from '../config/redis.section.js';
-import type { RedisConfigSection } from '../config/redis.section.js';
+import { RedisMode } from '@archinest/core';
+import type { RedisConfigSection } from '@archinest/core';
 
 export interface RedisClients {
   writer: Redis | Cluster;

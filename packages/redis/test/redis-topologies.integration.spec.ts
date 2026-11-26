@@ -1,6 +1,7 @@
 import 'reflect-metadata';
+import { RedisConfigSection, RedisMode } from '@archinest/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DistributedLock, RateLimiter, RedisAdapter, RedisConfigSection, RedisMode, keySlot } from '../src/index.js';
+import { DistributedLock, RateLimiter, RedisAdapter, keySlot } from '../src/index.js';
 import { sleep } from './support/eventually.js';
 
 const clusterNodes = process.env['ARCHINEST_TEST_REDIS_CLUSTER_NODES'];

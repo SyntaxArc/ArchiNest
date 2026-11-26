@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { RedisAdapter, RedisConfigSection } from '../src/index.js';
+import { RedisConfigSection } from '@archinest/core';
+import { RedisAdapter } from '../src/index.js';
 import { describePortContract } from './support/port-contract.js';
 
 const redisUrl = process.env['ARCHINEST_TEST_REDIS_URL'];

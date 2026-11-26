@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CacheError, CacheWrongTypeError } from '@archinest/core';
-import { RedisConfigSection, RedisMode } from '../config/redis.section.js';
+import { CacheError, CacheWrongTypeError, RedisConfigSection, RedisMode } from '@archinest/core';
 import { keySlot } from '../internal/key-slot.js';
 import { RedisMock } from './redis.mock.js';
 

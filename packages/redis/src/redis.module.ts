@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency, Provider } from '@nestjs/common';
+import { RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from './adapters/redis.adapter.js';
 import { CACHE_OPTIONS, CacheService } from './cache/cache.service.js';
 import type { CacheServiceOptions } from './cache/cache.service.js';
-import { RedisConfigSection } from './config/redis.section.js';
 import { DistributedLock, LOCK_OPTIONS } from './lock/distributed-lock.js';
 import type { DistributedLockOptions } from './lock/distributed-lock.js';
 import { RedisMock } from './mocks/redis.mock.js';

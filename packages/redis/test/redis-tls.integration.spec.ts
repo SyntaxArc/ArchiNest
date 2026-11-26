@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CacheError } from '@archinest/core';
-import { RedisAdapter, RedisConfigSection } from '../src/index.js';
+import { CacheError, RedisConfigSection } from '@archinest/core';
+import { RedisAdapter } from '../src/index.js';
 
 const tlsPort = process.env['ARCHINEST_TEST_REDIS_TLS_PORT'];
 const tlsDirectory = process.env['ARCHINEST_TEST_REDIS_TLS_DIR'];

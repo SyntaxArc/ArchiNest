@@ -1,5 +1,4 @@
-import { CacheError, CacheWrongTypeError } from '@archinest/core';
-import { RedisConfigSection, RedisMode } from '../config/redis.section.js';
+import { CacheError, CacheWrongTypeError, RedisConfigSection, RedisMode } from '@archinest/core';
 import { toCacheError } from '../errors/redis-error.mapper.js';
 import { globMatcher } from '../internal/glob.js';
 import { validateIncrEx } from '../internal/increx.js';

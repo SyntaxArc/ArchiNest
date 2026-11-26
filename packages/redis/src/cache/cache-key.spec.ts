@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCacheKey, cacheKeyBuilder, stableStringify } from './cache-key.js';
+import { buildCacheKey, cacheKeyBuilder } from './cache-key.js';
 
 describe('buildCacheKey', () => {
   it('joins the namespace and parts with a colon', () => {
@@ -49,12 +49,5 @@ describe('cacheKeyBuilder', () => {
 
     expect(userKey(1)).toBe('user:1');
     expect(userKey('a', 2)).toBe('user:a:2');
-  });
-});
-
-describe('stableStringify', () => {
-  it('orders keys and encodes bigint', () => {
-    expect(stableStringify({ b: 1, a: { d: 1, c: 2 } })).toBe('{"a":{"c":2,"d":1},"b":1}');
-    expect(stableStringify([1n])).toBe('["1n"]');
   });
 });

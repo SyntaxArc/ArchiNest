@@ -1,4 +1,3 @@
-export { RedisConfigSection, RedisMode } from './config/redis.section.js';
 export { RedisModule } from './redis.module.js';
 export type { RedisModuleAsyncOptions, RedisModuleOptions, RedisTestingOptions } from './redis.module.js';
 export { RedisAdapter } from './adapters/redis.adapter.js';
@@ -32,14 +31,12 @@ export type {
 export { RedisMock } from './mocks/redis.mock.js';
 export type { RedisMockOptions } from './mocks/redis.mock.js';
 export { describeError, toCacheError } from './errors/redis-error.mapper.js';
-export { buildCacheKey, cacheKeyBuilder, stableStringify } from './cache/cache-key.js';
+export { buildCacheKey, cacheKeyBuilder } from './cache/cache-key.js';
 export type { CacheKeyBuilder, CacheKeyOptions } from './cache/cache-key.js';
 export { CacheService, jsonSerializer } from './cache/cache.service.js';
 export type { CacheSerializer, CacheServiceOptions, GetOrSetOptions } from './cache/cache.service.js';
 export { CacheEvict, CachePut, Cacheable } from './cache/cache.decorators.js';
 export type { CacheEvictOptions, CacheableOptions } from './cache/cache.decorators.js';
-export { TtlCache, clearTtlCache, ttlCacheSize } from './cache/ttl-cache.decorator.js';
-export type { TtlCacheOptions } from './cache/ttl-cache.decorator.js';
 export { DistributedLock, LockHandle } from './lock/distributed-lock.js';
 export type { AcquireOptions, DistributedLockOptions } from './lock/distributed-lock.js';
 export { WithLock } from './lock/with-lock.decorator.js';

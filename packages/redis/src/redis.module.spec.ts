@@ -1,11 +1,10 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, RedisConfigSection, buildConfig } from '@archinest/core';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { RedisAdapter } from './adapters/redis.adapter.js';
 import { CacheService } from './cache/cache.service.js';
-import { RedisConfigSection } from './config/redis.section.js';
 import { DistributedLock } from './lock/distributed-lock.js';
 import { RedisMock } from './mocks/redis.mock.js';
 import { RedisPort } from './ports/redis.port.js';
@@ -13,9 +12,7 @@ import { RateLimitInterceptor } from './rate-limit/rate-limit.interceptor.js';
 import { RateLimiter } from './rate-limit/rate-limiter.js';
 import { RedisModule } from './redis.module.js';
 
-class AppConfig extends BaseConfig {
-  REDIS = new RedisConfigSection();
-}
+class AppConfig extends BaseConfig {}
 
 function lazyConfig(): RedisConfigSection {
   const config = new RedisConfigSection();
