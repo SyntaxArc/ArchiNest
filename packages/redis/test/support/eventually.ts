@@ -9,3 +9,9 @@ export async function eventually(check: () => boolean, timeoutMs = 2000): Promis
     await sleep(10);
   }
 }
+
+export async function collect(iterable: AsyncIterable<string>): Promise<string[]> {
+  const found: string[] = [];
+  for await (const item of iterable) found.push(item);
+  return found.sort();
+}

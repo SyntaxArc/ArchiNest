@@ -3,29 +3,27 @@ export type { RedisModuleAsyncOptions, RedisModuleOptions, RedisTestingOptions }
 export { RedisAdapter } from './adapters/redis.adapter.js';
 export { RedisPort } from './ports/redis.port.js';
 export type {
-  ClusterNodeInfo,
-  ClusterSlotRange,
-  IncrExOptions,
-  IncrExResult,
-  PubSubHandler,
   RedisHealthDetail,
   RedisHealthResult,
   RedisHealthStatus,
   RedisPipeline,
-  RedisSubscription,
   RedisValue,
   ScanOptions,
   ScanPage,
-  ScoredMember,
-  SetOptions,
-  TypeName,
-  ZAddOptions,
-  ZAggregate,
-  ZBound,
-  ZCombineOptions,
-  ZRangeOptions,
-  ZRangeResult,
-} from './ports/redis.port.js';
+} from './ports/redis.types.js';
+export { ClusterPort } from './resources/cluster/cluster.port.js';
+export type * from './resources/cluster/cluster.types.js';
+export { HashesPort } from './resources/hashes/hashes.port.js';
+export { KeysPort } from './resources/keys/keys.port.js';
+export type * from './resources/keys/keys.types.js';
+export { ListsPort } from './resources/lists/lists.port.js';
+export { PubsubPort } from './resources/pubsub/pubsub.port.js';
+export type * from './resources/pubsub/pubsub.types.js';
+export { SetsPort } from './resources/sets/sets.port.js';
+export { SortedSetsPort } from './resources/sorted-sets/sorted-sets.port.js';
+export type * from './resources/sorted-sets/sorted-sets.types.js';
+export { StringsPort } from './resources/strings/strings.port.js';
+export type * from './resources/strings/strings.types.js';
 export { RedisMock } from './mocks/redis.mock.js';
 export type { RedisMockOptions } from './mocks/redis.mock.js';
 export { buildCacheKey, cacheKeyBuilder } from './cache/cache-key.js';

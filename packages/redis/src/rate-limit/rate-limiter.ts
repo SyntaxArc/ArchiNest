@@ -69,13 +69,13 @@ export class RateLimiter {
   }
 
   async peek(identifier: string, window: RateLimitWindow, scope?: string): Promise<number> {
-    const raw = await this.redis.get(this.keyFor(identifier, window, scope));
+    const raw = await this.redis.strings.get(this.keyFor(identifier, window, scope));
     return raw === null ? 0 : Number(raw);
   }
 
   async reset(identifier: string, windows: RateLimitWindow | readonly RateLimitWindow[], scope?: string): Promise<void> {
     const list = Array.isArray(windows) ? (windows as readonly RateLimitWindow[]) : [windows as RateLimitWindow];
-    await this.redis.delete(...list.map((window) => this.keyFor(identifier, window, scope)));
+    await this.redis.keys.delete(...list.map((window) => this.keyFor(identifier, window, scope)));
   }
 
   private async consumeWindow(
@@ -86,13 +86,13 @@ export class RateLimiter {
   ): Promise<RateLimitResult> {
     const key = this.keyFor(identifier, window, scope);
     try {
-      const [value, applied] = await this.redis.increx(key, {
+      const [value, applied] = await this.redis.strings.increx(key, {
         byInt: cost,
         uBound: window.limit,
         px: window.windowMs,
         enx: true,
       });
-      const pttl = await this.redis.pttl(key);
+      const pttl = await this.redis.keys.pttl(key);
       const resetSeconds = secondsUntil(pttl, window.windowMs);
       if (applied === 0) {
         return { allowed: false, limit: window.limit, remaining: Math.max(0, window.limit - value), retryAfterSeconds: resetSeconds, resetSeconds, window };

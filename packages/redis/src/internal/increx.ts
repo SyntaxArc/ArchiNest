@@ -1,4 +1,4 @@
-import type { IncrExOptions, IncrExResult } from '../ports/redis.port.js';
+import type { IncrExOptions, IncrExResult } from '../resources/strings/strings.types.js';
 
 export function incrExArguments(options: IncrExOptions): string[] {
   const by = options.byFloat ?? options.byInt ?? 1;

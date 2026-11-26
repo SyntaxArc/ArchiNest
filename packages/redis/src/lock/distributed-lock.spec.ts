@@ -20,8 +20,8 @@ describe('DistributedLock', () => {
     const handle = await lock.acquire('orders:1', { ttlMs: 5_000 });
 
     expect(handle.key).toBe('lock:orders:1');
-    expect(await redis.get('lock:orders:1')).toBe(handle.token);
-    expect(await redis.pttl('lock:orders:1')).toBeGreaterThan(4_000);
+    expect(await redis.strings.get('lock:orders:1')).toBe(handle.token);
+    expect(await redis.keys.pttl('lock:orders:1')).toBeGreaterThan(4_000);
     expect(await handle.isHeld()).toBe(true);
   });
 
@@ -40,9 +40,9 @@ describe('DistributedLock', () => {
     const second = await lock.acquire('job');
 
     expect(await first.release()).toBe(false);
-    expect(await redis.get('lock:job')).toBe(second.token);
+    expect(await redis.strings.get('lock:job')).toBe(second.token);
     expect(await second.release()).toBe(true);
-    expect(await redis.exists('lock:job')).toBe(0);
+    expect(await redis.keys.exists('lock:job')).toBe(0);
   });
 
   it('release is idempotent', async () => {
@@ -61,7 +61,7 @@ describe('DistributedLock', () => {
     const handle = await lock.acquire('job', { ttlMs: 1_000 });
 
     expect(await handle.extend(60_000)).toBe(true);
-    expect(await redis.pttl('lock:job')).toBeGreaterThan(50_000);
+    expect(await redis.keys.pttl('lock:job')).toBeGreaterThan(50_000);
 
     redis.advanceTime(61_000);
     expect(await handle.extend(60_000)).toBe(false);
@@ -101,7 +101,7 @@ describe('DistributedLock', () => {
 
     await lock.acquire('x');
 
-    expect(await redis.pttl('mutex/x')).toBeGreaterThan(8_000);
+    expect(await redis.keys.pttl('mutex/x')).toBeGreaterThan(8_000);
   });
 
   it('serialises concurrent critical sections', async () => {
@@ -133,7 +133,7 @@ describe('DistributedLock', () => {
       const result = await lock.withLock('job', async (handle) => `held:${await handle.isHeld()}`);
 
       expect(result).toBe('held:true');
-      expect(await redis.exists('lock:job')).toBe(0);
+      expect(await redis.keys.exists('lock:job')).toBe(0);
     });
 
     it('frees the lock when the work throws and rethrows', async () => {
@@ -145,12 +145,12 @@ describe('DistributedLock', () => {
         }),
       ).rejects.toThrow('work failed');
 
-      expect(await redis.exists('lock:job')).toBe(0);
+      expect(await redis.keys.exists('lock:job')).toBe(0);
     });
 
     it('does not fail the work when the release cannot reach redis', async () => {
       const { lock, redis } = setup();
-      redis.deleteIfEquals = async () => {
+      redis.keys.deleteIfEquals = async () => {
         throw new CacheUnavailableError();
       };
 
@@ -233,7 +233,7 @@ describe('@WithLock', () => {
 
     await service.run('z', 1);
 
-    expect(await redis.exists('lock:job:z')).toBe(0);
+    expect(await redis.keys.exists('lock:job:z')).toBe(0);
   });
 
   it('fails loudly without a lock service and rejects non methods', async () => {

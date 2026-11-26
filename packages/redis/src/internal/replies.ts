@@ -1,4 +1,5 @@
-import type { ClusterNodeInfo, ClusterSlotRange, ScoredMember } from '../ports/redis.port.js';
+import type { ClusterNodeInfo, ClusterSlotRange } from '../resources/cluster/cluster.types.js';
+import type { ScoredMember } from '../resources/sorted-sets/sorted-sets.types.js';
 
 export function parseScored(reply: unknown): ScoredMember[] {
   if (!Array.isArray(reply) || reply.length === 0) return [];

@@ -83,12 +83,12 @@ describe.skipIf(redisUrl === undefined)('RedisModule against a real server', () 
     expect(await repository.find(1)).toBe('keyboard');
     expect(await repository.find(1)).toBe('keyboard');
     expect(repository.loads).toBe(1);
-    expect(await redis.get('it:product:1')).toBe('"keyboard"');
-    expect(await redis.ttl('it:product:1')).toBeGreaterThan(20);
+    expect(await redis.strings.get('it:product:1')).toBe('"keyboard"');
+    expect(await redis.keys.ttl('it:product:1')).toBeGreaterThan(20);
 
     await repository.rename(1, 'mouse');
 
-    expect(await redis.exists('it:product:1')).toBe(0);
+    expect(await redis.keys.exists('it:product:1')).toBe(0);
     expect(await repository.find(1)).toBe('mouse');
     expect(repository.loads).toBe(2);
   });
@@ -99,8 +99,8 @@ describe.skipIf(redisUrl === undefined)('RedisModule against a real server', () 
     await cache.set('keep', 1);
 
     expect(await cache.deleteByPattern('bulk:*')).toBe(700);
-    expect(await redis.keys('it:*')).toContain('it:keep');
-    expect(await redis.keys('it:bulk:*')).toEqual([]);
+    expect(await redis.keys.keys('it:*')).toContain('it:keep');
+    expect(await redis.keys.keys('it:bulk:*')).toEqual([]);
   });
 
   it('serialises @WithLock sections', async () => {
@@ -174,10 +174,10 @@ describe.skipIf(redisUrl === undefined)('RedisModule against a real server', () 
     await other.connect();
     try {
       const received: string[] = [];
-      const subscription = await other.subscribe('it:events', (message) => received.push(message));
+      const subscription = await other.pubsub.subscribe('it:events', (message) => received.push(message));
 
-      await redis.publish('it:events', 'one');
-      await redis.publish('it:events', 'two');
+      await redis.pubsub.publish('it:events', 'one');
+      await redis.pubsub.publish('it:events', 'two');
       await sleep(100);
 
       expect(received).toEqual(['one', 'two']);
@@ -208,8 +208,8 @@ describe.skipIf(redisUrl === undefined)('RedisAdapter ACL handling', () => {
       limited.PASSWORD = 'pw';
       const restricted = new RedisAdapter(limited);
       await restricted.connect();
-      expect(await restricted.get('anything')).toBeNull();
-      await expect(restricted.set('k', 'v')).rejects.toMatchObject({ code: 'CACHE_AUTH_FAILED' });
+      expect(await restricted.strings.get('anything')).toBeNull();
+      await expect(restricted.strings.set('k', 'v')).rejects.toMatchObject({ code: 'CACHE_AUTH_FAILED' });
       await restricted.close();
 
       const wrong = configFor(redisUrl as string);

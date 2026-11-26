@@ -164,7 +164,7 @@ describe('RateLimitInterceptor over HTTP', () => {
     expect((await call('9.9.9.9')).status).toBe(200);
     expect((await call('8.8.8.8')).status).toBe(200);
     expect((await call('9.9.9.9')).status).toBe(429);
-    const keys = await redis.keys('ratelimit:*');
+    const keys = await redis.keys.keys('ratelimit:*');
     expect(keys.some((key) => key.endsWith('ip:9.9.9.9'))).toBe(true);
     expect(keys.some((key) => key.endsWith('ip:8.8.8.8'))).toBe(true);
   });

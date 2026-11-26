@@ -59,7 +59,7 @@ describe('RateLimiter', () => {
     redis.advanceTime(30_000);
     await limiter.consume('ip:1', perMinute(10));
 
-    expect(await redis.pttl('ratelimit:default:10x60000ms:ip:1')).toBe(30_000);
+    expect(await redis.keys.pttl('ratelimit:default:10x60000ms:ip:1')).toBe(30_000);
   });
 
   it('counts each identifier and scope on its own', async () => {
@@ -121,7 +121,7 @@ describe('RateLimiter', () => {
 
     await limiter.consume('u', perMinute(1));
 
-    expect(await redis.keys('rl:*')).toHaveLength(1);
+    expect(await redis.keys.keys('rl:*')).toHaveLength(1);
   });
 
   it('validates its input', async () => {
@@ -134,7 +134,7 @@ describe('RateLimiter', () => {
   describe('when the store is down', () => {
     function broken(): RedisMock {
       const redis = new RedisMock();
-      redis.increx = async () => {
+      redis.strings.increx = async () => {
         throw new CacheUnavailableError();
       };
       return redis;

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { Cluster, Redis } from 'ioredis';
 import type { ClusterNode, ClusterOptions, RedisOptions } from 'ioredis';
-import { RedisMode } from '@archinest/core';
+import { CacheError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
+import { groupBySlot } from '../resources/cluster/key-slot.js';
 
 export interface RedisClients {
   writer: Redis | Cluster;
@@ -110,5 +111,50 @@ export function createRedisClients(config: RedisConfigSection): RedisClients {
       return createSentinel(config);
     default:
       return createStandalone(config);
+  }
+}
+
+export class RedisConnection {
+  readonly subscribers = new Set<Redis | Cluster>();
+
+  constructor(readonly clients: RedisClients) {}
+
+  get writer(): Redis {
+    return this.clients.writer as Redis;
+  }
+
+  get reader(): Redis {
+    return this.clients.reader as Redis;
+  }
+
+  get isCluster(): boolean {
+    return this.clients.writer instanceof Cluster;
+  }
+
+  uniqueClients(): (Redis | Cluster)[] {
+    return [...new Set([this.clients.writer, this.clients.reader])];
+  }
+
+  masters(): Redis[] {
+    return (this.clients.writer as Cluster).nodes('master');
+  }
+
+  async anyMaster<T>(work: (node: Redis) => Promise<T>): Promise<T | null> {
+    if (!this.isCluster) return null;
+    const [node] = this.masters();
+    if (node === undefined) throw new CacheError({ reason: 'cluster has no master node' });
+    return work(node);
+  }
+
+  async perSlot<T>(keys: string[], run: (group: string[]) => Promise<T>): Promise<{ group: string[]; result: T }[]> {
+    if (!this.isCluster || keys.length < 2) return [{ group: keys, result: await run(keys) }];
+    const groups = [...groupBySlot(keys, (key) => key).values()];
+    return Promise.all(groups.map(async (group) => ({ group, result: await run(group) })));
+  }
+
+  duplicate(): Redis | Cluster {
+    return this.isCluster
+      ? (this.clients.writer as Cluster).duplicate([], { lazyConnect: false })
+      : (this.clients.writer as Redis).duplicate({ lazyConnect: false });
   }
 }

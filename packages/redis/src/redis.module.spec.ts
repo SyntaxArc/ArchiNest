@@ -11,6 +11,14 @@ import { RedisPort } from './ports/redis.port.js';
 import { RateLimitInterceptor } from './rate-limit/rate-limit.interceptor.js';
 import { RateLimiter } from './rate-limit/rate-limiter.js';
 import { RedisModule } from './redis.module.js';
+import { ClusterPort } from './resources/cluster/cluster.port.js';
+import { HashesPort } from './resources/hashes/hashes.port.js';
+import { KeysPort } from './resources/keys/keys.port.js';
+import { ListsPort } from './resources/lists/lists.port.js';
+import { PubsubPort } from './resources/pubsub/pubsub.port.js';
+import { SetsPort } from './resources/sets/sets.port.js';
+import { SortedSetsPort } from './resources/sorted-sets/sorted-sets.port.js';
+import { StringsPort } from './resources/strings/strings.port.js';
 
 class AppConfig extends BaseConfig {}
 
@@ -30,6 +38,17 @@ class Consumer {
 
 @Module({ providers: [Consumer], exports: [Consumer] })
 class ConsumerModule {}
+
+const RESOURCE_PORTS = [
+  [KeysPort, 'keys'],
+  [StringsPort, 'strings'],
+  [HashesPort, 'hashes'],
+  [ListsPort, 'lists'],
+  [SetsPort, 'sets'],
+  [SortedSetsPort, 'sortedSets'],
+  [PubsubPort, 'pubsub'],
+  [ClusterPort, 'cluster'],
+] as const;
 
 describe('RedisModule.forRoot', () => {
   it('provides the adapter under the RedisPort token and the services built on it', async () => {
@@ -174,13 +193,48 @@ describe('RedisModule.forTesting', () => {
 
   it('accepts a prepared mock and service options', async () => {
     const mock = new RedisMock();
-    await mock.set('seed', 'value');
+    await mock.strings.set('seed', 'value');
     const moduleRef = await Test.createTestingModule({
       imports: [RedisModule.forTesting({ mock, cache: { keyPrefix: 'p:' } }), ConsumerModule],
     }).compile();
 
-    expect(await moduleRef.get(RedisPort).get('seed')).toBe('value');
+    expect(await moduleRef.get(RedisPort).strings.get('seed')).toBe('value');
     await moduleRef.get(CacheService).set('k', 1);
-    expect(await mock.get('p:k')).toBe('1');
+    expect(await mock.strings.get('p:k')).toBe('1');
+  });
+});
+
+describe('RedisModule resource ports', () => {
+  const variants = [
+    ['forRoot', () => RedisModule.forRoot({ config: lazyConfig() })],
+    ['forRootAsync', () => RedisModule.forRootAsync({ useFactory: () => ({ config: lazyConfig() }) })],
+    ['forTesting', () => RedisModule.forTesting()],
+  ] as const;
+
+  for (const [name, build] of variants) {
+    it(`${name} resolves every resource port to the matching property of RedisPort`, async () => {
+      const moduleRef = await Test.createTestingModule({ imports: [build()] }).compile();
+      const redis = moduleRef.get(RedisPort);
+
+      for (const [token, property] of RESOURCE_PORTS) {
+        expect(moduleRef.get(token)).toBe(redis[property]);
+      }
+      await moduleRef.close();
+    });
+  }
+
+  it('lets a feature depend on one resource port only', async () => {
+    @Injectable()
+    class OnlyStrings {
+      constructor(readonly strings: StringsPort) {}
+    }
+
+    const moduleRef = await Test.createTestingModule({
+      imports: [RedisModule.forTesting()],
+      providers: [OnlyStrings],
+    }).compile();
+
+    await moduleRef.get(OnlyStrings).strings.set('k', 'v');
+    expect(await moduleRef.get(RedisMock).strings.get('k')).toBe('v');
   });
 });

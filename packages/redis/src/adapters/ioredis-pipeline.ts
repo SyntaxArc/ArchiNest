@@ -1,23 +1,13 @@
 import type { ChainableCommander } from 'ioredis';
+import { setArguments } from '../internal/arguments.js';
 import { toCacheError } from '../internal/error-mapping.js';
-import type { RedisPipeline, RedisValue, SetOptions } from '../ports/redis.port.js';
+import type { RedisPipeline, RedisValue } from '../ports/redis.types.js';
+import type { SetOptions } from '../resources/strings/strings.types.js';
 
 type Mapper = (value: unknown) => unknown;
 
 const identity: Mapper = (value) => value;
 const toBoolean: Mapper = (value) => value === 'OK' || value === 1;
-
-function setArguments(options: SetOptions): (string | number)[] {
-  const args: (string | number)[] = [];
-  if (options.ex !== undefined) args.push('EX', options.ex);
-  if (options.px !== undefined) args.push('PX', options.px);
-  if (options.exat !== undefined) args.push('EXAT', options.exat);
-  if (options.pxat !== undefined) args.push('PXAT', options.pxat);
-  if (options.nx === true) args.push('NX');
-  if (options.xx === true) args.push('XX');
-  if (options.keepTtl === true) args.push('KEEPTTL');
-  return args;
-}
 
 export class IoredisPipeline implements RedisPipeline {
   private readonly mappers: Mapper[] = [];

@@ -1,5 +1,7 @@
 import { toCacheError } from '../internal/error-mapping.js';
-import type { RedisPipeline, RedisPort, RedisValue, SetOptions } from '../ports/redis.port.js';
+import type { RedisPort } from '../ports/redis.port.js';
+import type { RedisPipeline, RedisValue } from '../ports/redis.types.js';
+import type { SetOptions } from '../resources/strings/strings.types.js';
 
 export class MockPipeline implements RedisPipeline {
   private readonly operations: (() => Promise<unknown>)[] = [];
@@ -12,67 +14,67 @@ export class MockPipeline implements RedisPipeline {
   }
 
   set(key: string, value: RedisValue, options?: SetOptions): this {
-    return this.queue(() => this.target.set(key, value, options));
+    return this.queue(() => this.target.strings.set(key, value, options));
   }
 
   get(key: string): this {
-    return this.queue(() => this.target.get(key));
+    return this.queue(() => this.target.strings.get(key));
   }
 
   delete(...keys: string[]): this {
-    return this.queue(() => this.target.delete(...keys));
+    return this.queue(() => this.target.keys.delete(...keys));
   }
 
   expire(key: string, seconds: number): this {
-    return this.queue(() => this.target.expire(key, seconds));
+    return this.queue(() => this.target.keys.expire(key, seconds));
   }
 
   pexpire(key: string, milliseconds: number): this {
-    return this.queue(() => this.target.pexpire(key, milliseconds));
+    return this.queue(() => this.target.keys.pexpire(key, milliseconds));
   }
 
   incrBy(key: string, amount?: number): this {
-    return this.queue(() => this.target.incrBy(key, amount));
+    return this.queue(() => this.target.strings.incrBy(key, amount));
   }
 
   hset(name: string, mapping: Record<string, RedisValue>): this {
-    return this.queue(() => this.target.hset(name, mapping));
+    return this.queue(() => this.target.hashes.hset(name, mapping));
   }
 
   hget(name: string, field: string): this {
-    return this.queue(() => this.target.hget(name, field));
+    return this.queue(() => this.target.hashes.hget(name, field));
   }
 
   hdel(name: string, ...fields: string[]): this {
-    return this.queue(() => this.target.hdel(name, ...fields));
+    return this.queue(() => this.target.hashes.hdel(name, ...fields));
   }
 
   lpush(name: string, ...values: RedisValue[]): this {
-    return this.queue(() => this.target.lpush(name, ...values));
+    return this.queue(() => this.target.lists.lpush(name, ...values));
   }
 
   rpush(name: string, ...values: RedisValue[]): this {
-    return this.queue(() => this.target.rpush(name, ...values));
+    return this.queue(() => this.target.lists.rpush(name, ...values));
   }
 
   sadd(name: string, ...values: RedisValue[]): this {
-    return this.queue(() => this.target.sadd(name, ...values));
+    return this.queue(() => this.target.sets.sadd(name, ...values));
   }
 
   srem(name: string, ...values: RedisValue[]): this {
-    return this.queue(() => this.target.srem(name, ...values));
+    return this.queue(() => this.target.sets.srem(name, ...values));
   }
 
   zadd(name: string, members: Record<string, number>): this {
-    return this.queue(() => this.target.zadd(name, members));
+    return this.queue(() => this.target.sortedSets.zadd(name, members));
   }
 
   zrem(name: string, ...members: string[]): this {
-    return this.queue(() => this.target.zrem(name, ...members));
+    return this.queue(() => this.target.sortedSets.zrem(name, ...members));
   }
 
   publish(channel: string, message: string): this {
-    return this.queue(() => this.target.publish(channel, message));
+    return this.queue(() => this.target.pubsub.publish(channel, message));
   }
 
   async exec(): Promise<unknown[]> {
