@@ -72,7 +72,7 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 ## Configuration
 
-`BaseConfig` composes six sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
+`BaseConfig` composes seven sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`, `OTEL`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
@@ -108,7 +108,7 @@ The application tree above is what a service built on ArchiNest looks like. This
 | `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter, atomic runner and error mapping for one ORM | `packages/postgres` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
 | `@archinest/keycloak` | The Keycloak adapter, mock, error mapping and Nest auth guards | `packages/keycloak` |
-| `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring | `helpers/utils/_otel` |
+| `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring; the `OTEL` config section lives in core | `helpers/utils/_otel` |
 | `@archinest/lint-config` | The architecture lint preset | — |
 
 The test for placement: if a symbol can be used without the driver or SDK installed, it belongs in core. A Keycloak error class, the Keycloak config section and the JWT utilities are all usable without a Keycloak connection, so they live in core. Core may depend on small, dependency-free libraries such as `jose`, never on a driver or SDK.
@@ -123,7 +123,7 @@ packages/core/src/
 ├── configs/
 │   ├── base.config.ts               BaseConfig composes every section
 │   ├── env-loader.ts
-│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, …
+│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, otel, …
 ├── models/
 │   ├── dtos/
 │   ├── entities/
