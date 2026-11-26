@@ -3,6 +3,7 @@ import { AtomicRunner } from '@archinest/core';
 import type { AtomicOptions, AtomicPropagation } from '@archinest/core';
 import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
 import { ClsService } from 'nestjs-cls';
+import { isPrismaError, mapPrismaError } from './prisma-error.mapper.js';
 
 const PROPAGATION: Record<AtomicPropagation, Propagation> = {
   required: Propagation.Required,
@@ -23,9 +24,13 @@ export class PostgresAtomicRunner extends AtomicRunner {
     super();
   }
 
-  run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
     const propagation = PROPAGATION[options?.propagation ?? 'required'];
     const execute = (): Promise<T> => this.transactionHost.withTransaction(propagation, work);
-    return this.cls.isActive() ? execute() : this.cls.run(execute);
+    try {
+      return await (this.cls.isActive() ? execute() : this.cls.run(execute));
+    } catch (error) {
+      throw isPrismaError(error) ? mapPrismaError(error) : error;
+    }
   }
 }

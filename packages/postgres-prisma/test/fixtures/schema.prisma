@@ -13,3 +13,18 @@ model Item {
   id   Int    @id @default(autoincrement())
   name String @unique
 }
+
+model Account {
+  uuid     String  @id @default(uuid())
+  email    String  @unique
+  rank     Int
+  nickname String?
+  posts    Post[]
+}
+
+model Post {
+  uuid       String  @id @default(uuid())
+  title      String
+  authorUuid String
+  author     Account @relation(fields: [authorUuid], references: [uuid])
+}

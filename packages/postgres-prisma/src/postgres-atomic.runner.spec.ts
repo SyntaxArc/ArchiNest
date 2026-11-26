@@ -1,3 +1,4 @@
+import { DatabaseConstraintError, NotFoundError } from '@archinest/core';
 import { Propagation } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import type { ClsService } from 'nestjs-cls';
@@ -63,5 +64,28 @@ describe('PostgresAtomicRunner', () => {
     await runner.run(async () => undefined);
 
     expect(clsRuns).toHaveLength(0);
+  });
+
+  it('maps Prisma errors that escape the unit of work and keeps the original as cause', async () => {
+    const { runner } = build(true);
+    const original = Object.assign(new Error('boom'), { name: 'PrismaClientKnownRequestError', code: 'P2002' });
+
+    const failure = await runner
+      .run(async () => {
+        throw original;
+      })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(DatabaseConstraintError);
+    expect((failure as DatabaseConstraintError).cause).toBe(original);
+  });
+
+  it('passes domain errors and unrelated errors through untouched', async () => {
+    const { runner } = build(true);
+    const domain = new NotFoundError();
+    const plain = new Error('plain');
+
+    await expect(runner.run(async () => Promise.reject(domain))).rejects.toBe(domain);
+    await expect(runner.run(async () => Promise.reject(plain))).rejects.toBe(plain);
   });
 });

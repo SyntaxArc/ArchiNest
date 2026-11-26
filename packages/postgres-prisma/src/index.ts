@@ -6,3 +6,6 @@ export { PrismaClientRef } from './prisma-client.js';
 export type { PrismaClientLike } from './prisma-client.js';
 export { PrismaService } from './prisma.service.js';
 export { buildPostgresUrl } from './postgres-url.js';
+export { isPrismaError, mapPrismaError } from './prisma-error.mapper.js';
+export { searchPrisma } from './prisma-search.js';
+export type { PrismaDelegateLike, PrismaSearchOptions } from './prisma-search.js';
