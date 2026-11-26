@@ -9,18 +9,16 @@ import type { IMetricReader } from '@opentelemetry/sdk-metrics';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import type { Resource } from '@opentelemetry/resources';
-import type { AppConfigSection } from '@archinest/core';
-import { LogsExporter, MetricsExporter } from '../configs/observability.section.js';
-import type { ObservabilityConfigSection } from '../configs/observability.section.js';
-import { ObservabilityStartError } from '../errors/observability.errors.js';
-import { createLogExporter, createMetricExporter, createSpanExporter } from './exporters.js';
-import { createInstrumentations } from './instrumentations.js';
-import type { InstrumentationReport } from './instrumentations.js';
-import { resolveOtlpTarget } from './otlp-targets.js';
-import type { OtlpTarget } from './otlp-targets.js';
-import { createPropagator } from './propagators.js';
-import { createResource } from './resource.js';
-import { createSampler } from './sampler.js';
+import { ConfigurationError, LogsExporter, MetricsExporter } from '@archinest/core';
+import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
+import { createLogExporter, createMetricExporter, createSpanExporter } from './building-blocks/exporters.js';
+import { createInstrumentations } from './building-blocks/instrumentations.js';
+import type { InstrumentationReport } from './building-blocks/instrumentations.js';
+import { resolveOtlpTarget } from './building-blocks/otlp-targets.js';
+import type { OtlpTarget } from './building-blocks/otlp-targets.js';
+import { createPropagator } from './building-blocks/propagators.js';
+import { createResource } from './building-blocks/resource.js';
+import { createSampler } from './building-blocks/sampler.js';
 
 export interface StartObservabilityOptions {
   app?: AppConfigSection;
@@ -33,7 +31,7 @@ export interface StartObservabilityOptions {
 
 export interface ObservabilityHandle {
   readonly started: boolean;
-  readonly config: ObservabilityConfigSection;
+  readonly config: OtelConfigSection;
   readonly resource: Resource | undefined;
   readonly targets: Readonly<Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>>;
   readonly instrumentations: InstrumentationReport;
@@ -48,7 +46,7 @@ interface Running extends ObservabilityHandle {
 
 let current: Running | undefined;
 
-const NOT_STARTED = (config: ObservabilityConfigSection): ObservabilityHandle => ({
+const NOT_STARTED = (config: OtelConfigSection): ObservabilityHandle => ({
   started: false,
   config,
   resource: undefined,
@@ -68,7 +66,7 @@ export function isObservabilityStarted(): boolean {
 }
 
 function buildSpanProcessors(
-  config: ObservabilityConfigSection,
+  config: OtelConfigSection,
   targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>,
 ): SpanProcessor[] {
   if (!config.TRACES_ENABLED) return [];
@@ -79,7 +77,7 @@ function buildSpanProcessors(
 }
 
 function buildMetricReaders(
-  config: ObservabilityConfigSection,
+  config: OtelConfigSection,
   targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>,
 ): IMetricReader[] {
   if (!config.METRICS_ENABLED) return [];
@@ -102,7 +100,7 @@ function buildMetricReaders(
 }
 
 function buildLogProcessors(
-  config: ObservabilityConfigSection,
+  config: OtelConfigSection,
   targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>,
 ): LogRecordProcessor[] {
   if (!config.LOGS_ENABLED || config.LOGS_EXPORTER !== LogsExporter.Otlp) return [];
@@ -121,7 +119,7 @@ function disableGlobals(): void {
 }
 
 export function startObservability(
-  config: ObservabilityConfigSection,
+  config: OtelConfigSection,
   options: StartObservabilityOptions = {},
 ): ObservabilityHandle {
   if (current !== undefined) return current;
@@ -179,7 +177,7 @@ export function startObservability(
     current = handle;
     return handle;
   } catch (error) {
-    throw new ObservabilityStartError({ service: config.SERVICE_NAME }, { cause: error });
+    throw new ConfigurationError({ service: config.SERVICE_NAME }, { message: 'OpenTelemetry SDK failed to start', cause: error });
   }
 }
 

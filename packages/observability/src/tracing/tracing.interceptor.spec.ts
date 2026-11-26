@@ -4,12 +4,11 @@ import type { CallHandler, ExecutionContext } from '@nestjs/common';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { Test } from '@nestjs/testing';
 import { CLS_ID, ClsModule, ClsService } from 'nestjs-cls';
-import { NotFoundError } from '@archinest/core';
+import { NotFoundError, OtelConfigSection } from '@archinest/core';
 import { Observable, defer, firstValueFrom, lastValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ObservabilityConfigSection } from '../configs/index.js';
 import { ACTOR_KEY, RequestContext } from '../context/request-context.js';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
 import { InMemoryTelemetry } from '../testing/index.js';
 import { TracingInterceptor, routeTemplate } from './tracing.interceptor.js';
 
@@ -42,7 +41,7 @@ beforeEach(async () => {
     providers: [
       RequestContext,
       TracingInterceptor,
-      { provide: OBSERVABILITY_OPTIONS, useValue: { config: Object.assign(new ObservabilityConfigSection(), { EXCLUDED_URLS: ['^/health'] }) } },
+      { provide: OBSERVABILITY_OPTIONS, useValue: { config: Object.assign(new OtelConfigSection(), { EXCLUDED_URLS: ['^/health'] }) } },
     ],
   }).compile();
   await moduleRef.init();

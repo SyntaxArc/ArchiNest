@@ -1,9 +1,9 @@
 import type { TextMapPropagator } from '@opentelemetry/api';
 import { CompositePropagator, W3CBaggagePropagator, W3CTraceContextPropagator } from '@opentelemetry/core';
 import { B3InjectEncoding, B3Propagator } from '@opentelemetry/propagator-b3';
-import type { ObservabilityConfigSection } from '../configs/observability.section.js';
+import type { OtelConfigSection } from '@archinest/core';
 
-export function createPropagator(config: ObservabilityConfigSection): TextMapPropagator | null {
+export function createPropagator(config: OtelConfigSection): TextMapPropagator | null {
   const names = [...new Set(config.PROPAGATORS)];
   if (names.includes('none')) return null;
   const propagators: TextMapPropagator[] = [];

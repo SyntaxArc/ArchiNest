@@ -12,8 +12,8 @@ import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base';
 import type { LogRecordExporter } from '@opentelemetry/sdk-logs';
 import type { PushMetricExporter } from '@opentelemetry/sdk-metrics';
 import type { SpanExporter } from '@opentelemetry/sdk-trace';
-import { OtlpCompression, OtlpProtocol } from '../configs/observability.section.js';
-import type { ObservabilityConfigSection } from '../configs/observability.section.js';
+import { OtlpCompression, OtlpProtocol } from '@archinest/core';
+import type { OtelConfigSection } from '@archinest/core';
 import type { OtlpTarget } from './otlp-targets.js';
 
 interface ExporterOptions {
@@ -22,7 +22,7 @@ interface ExporterOptions {
   compression: CompressionAlgorithm;
 }
 
-function baseOptions(target: OtlpTarget, config: ObservabilityConfigSection): ExporterOptions {
+function baseOptions(target: OtlpTarget, config: OtelConfigSection): ExporterOptions {
   return {
     url: target.url,
     timeoutMillis: config.OTLP_TIMEOUT_MS,
@@ -30,17 +30,17 @@ function baseOptions(target: OtlpTarget, config: ObservabilityConfigSection): Ex
   };
 }
 
-function grpcOptions(target: OtlpTarget, config: ObservabilityConfigSection): ExporterOptions & { metadata: Metadata } {
+function grpcOptions(target: OtlpTarget, config: OtelConfigSection): ExporterOptions & { metadata: Metadata } {
   const metadata = new Metadata();
   for (const [key, value] of Object.entries(target.headers)) metadata.set(key.toLowerCase(), value);
   return { ...baseOptions(target, config), metadata };
 }
 
-function httpOptions(target: OtlpTarget, config: ObservabilityConfigSection): ExporterOptions & { headers: Record<string, string> } {
+function httpOptions(target: OtlpTarget, config: OtelConfigSection): ExporterOptions & { headers: Record<string, string> } {
   return { ...baseOptions(target, config), headers: target.headers };
 }
 
-export function createSpanExporter(target: OtlpTarget, config: ObservabilityConfigSection): SpanExporter {
+export function createSpanExporter(target: OtlpTarget, config: OtelConfigSection): SpanExporter {
   switch (target.protocol) {
     case OtlpProtocol.Grpc:
       return new GrpcTraceExporter(grpcOptions(target, config));
@@ -51,7 +51,7 @@ export function createSpanExporter(target: OtlpTarget, config: ObservabilityConf
   }
 }
 
-export function createMetricExporter(target: OtlpTarget, config: ObservabilityConfigSection): PushMetricExporter {
+export function createMetricExporter(target: OtlpTarget, config: OtelConfigSection): PushMetricExporter {
   switch (target.protocol) {
     case OtlpProtocol.Grpc:
       return new GrpcMetricExporter(grpcOptions(target, config));
@@ -62,7 +62,7 @@ export function createMetricExporter(target: OtlpTarget, config: ObservabilityCo
   }
 }
 
-export function createLogExporter(target: OtlpTarget, config: ObservabilityConfigSection): LogRecordExporter {
+export function createLogExporter(target: OtlpTarget, config: OtelConfigSection): LogRecordExporter {
   switch (target.protocol) {
     case OtlpProtocol.Grpc:
       return new GrpcLogExporter(grpcOptions(target, config));

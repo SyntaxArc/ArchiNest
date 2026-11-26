@@ -1,7 +1,6 @@
 import { metrics, trace } from '@opentelemetry/api';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LogsExporter, MetricsExporter, ObservabilityConfigSection, OtlpProtocol } from '../configs/index.js';
-import { ObservabilityStartError } from '../errors/observability.errors.js';
+import { ConfigurationError, LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
 import { InMemoryTelemetry } from '../testing/index.js';
 import {
   flushObservability,
@@ -17,7 +16,7 @@ afterEach(async () => {
 
 describe('startObservability', () => {
   it('does nothing while the master switch is off', () => {
-    const handle = startObservability(new ObservabilityConfigSection());
+    const handle = startObservability(new OtelConfigSection());
 
     expect(handle.started).toBe(false);
     expect(isObservabilityStarted()).toBe(false);
@@ -40,7 +39,7 @@ describe('startObservability', () => {
   it('is idempotent and returns the running handle', () => {
     const telemetry = new InMemoryTelemetry();
     const first = telemetry.start();
-    const second = startObservability(new ObservabilityConfigSection());
+    const second = startObservability(new OtelConfigSection());
 
     expect(second).toBe(first);
     expect(getObservability()).toBe(first);
@@ -69,7 +68,7 @@ describe('startObservability', () => {
   });
 
   it('builds config-driven exporters when nothing is supplied and reports the targets', async () => {
-    const config = Object.assign(new ObservabilityConfigSection(), {
+    const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       SERVICE_NAME: 'orders',
       PROTOCOL: OtlpProtocol.HttpProtobuf,
@@ -90,7 +89,7 @@ describe('startObservability', () => {
   });
 
   it('skips signals that are disabled', () => {
-    const config = Object.assign(new ObservabilityConfigSection(), {
+    const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       TRACES_ENABLED: false,
       METRICS_ENABLED: false,
@@ -107,7 +106,7 @@ describe('startObservability', () => {
   });
 
   it('serves Prometheus text from the pull exporter', async () => {
-    const config = Object.assign(new ObservabilityConfigSection(), {
+    const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       TRACES_ENABLED: false,
       LOGS_ENABLED: false,
@@ -125,8 +124,8 @@ describe('startObservability', () => {
     expect(body).toContain('pull_hits');
   });
 
-  it('wraps start failures in ObservabilityStartError with the cause', () => {
-    const config = Object.assign(new ObservabilityConfigSection(), {
+  it('wraps start failures in ConfigurationError with the service and the cause', () => {
+    const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       OTLP_ENDPOINT: 'not a url',
       PROTOCOL: OtlpProtocol.HttpJson,
@@ -138,10 +137,12 @@ describe('startObservability', () => {
       startObservability(config);
       expect.unreachable('start should have failed');
     } catch (error) {
-      expect(error).toBeInstanceOf(ObservabilityStartError);
-      expect((error as ObservabilityStartError).code).toBe('OBSERVABILITY_START_FAILED');
-      expect((error as ObservabilityStartError).cause).toBeInstanceOf(Error);
-      expect((error as ObservabilityStartError).httpStatus).toBe(500);
+      expect(error).toBeInstanceOf(ConfigurationError);
+      expect((error as ConfigurationError).message).toBe('OpenTelemetry SDK failed to start');
+      expect((error as ConfigurationError).code).toBe('CONFIGURATION_ERROR');
+      expect((error as ConfigurationError).details).toEqual({ service: config.SERVICE_NAME });
+      expect((error as ConfigurationError).cause).toBeInstanceOf(Error);
+      expect((error as ConfigurationError).httpStatus).toBe(500);
     }
   });
 });

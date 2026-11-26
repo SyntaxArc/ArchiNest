@@ -7,7 +7,7 @@ import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core'
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import { RedisInstrumentation } from '@opentelemetry/instrumentation-redis';
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
-import type { ObservabilityConfigSection } from '../configs/observability.section.js';
+import type { OtelConfigSection } from '@archinest/core';
 
 const require = createRequire(import.meta.url);
 
@@ -34,7 +34,7 @@ export interface InstrumentationReport {
   unavailable: string[];
 }
 
-export function createInstrumentations(config: ObservabilityConfigSection): {
+export function createInstrumentations(config: OtelConfigSection): {
   instrumentations: Instrumentation[];
   report: InstrumentationReport;
 } {

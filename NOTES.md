@@ -123,7 +123,7 @@ Added with the shared SQL base (`adapters/base/sql/` in core). Verified against 
 TypeORM alternative to `@archinest/postgres-prisma`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
 ## Observability (`@archinest/observability`)
 
-Built from ArchiPy's observability and health-check tutorials. OpenTelemetry providers come from the `OTEL__*` config section, not from SDK environment auto-configuration. The SDK's own `OTEL_*` variables are honoured only with `OTEL__USE_STANDARD_ENV=true`, and only for settings still at their defaults.
+Built from ArchiPy's observability and health-check tutorials. OpenTelemetry providers come from the `OTEL__*` config section (`OtelConfigSection` in `@archinest/core`, the `OTEL` field of `BaseConfig`), not from SDK environment auto-configuration. The SDK's own `OTEL_*` variables are honoured only with `OTEL__USE_STANDARD_ENV=true`, and only for settings still at their defaults.
 
 ### Versions
 
@@ -207,8 +207,8 @@ Needed in core: none outstanding. `RedisConfigSection`, `RedisMode`, `stableStri
 5. **`LOGS_EXPORTER` keeps ArchiPy's meaning.** `console` is stdout only (pino always writes there), `otlp` additionally emits OpenTelemetry log records from the same call, so redaction and level handling are shared and nothing is exported twice.
 6. **No custom CLS id plumbing.** The request id is the `nestjs-cls` id (`ClsService.getId()`), set by a small middleware that also creates the context when none is active, so it works both with the module's own `ClsModule` and with the one `PostgresModule` registers (`registerCls: false`). A middleware is used instead of `ClsModule`'s `generateId` because the latter cannot be configured from outside when another module owns `ClsModule`.
 7. **Health probes are not built on `@nestjs/terminus`.** The brief asked for an abstract `HealthIndicator` token and a controller factory, and the probes are about thirty lines. 503 responses use Nest's `ServiceUnavailableException` carrying the report, because `toErrorBody` in core strips `details` and rewrites the message of every status of 500 or above.
-8. **No 503 domain error.** Core's taxonomy has no unavailable class, so probes throw Nest's `ServiceUnavailableException`. A core `UnavailableError` (`UNAVAILABLE`, 503) would let readiness failures flow through `DomainExceptionFilter`, but `toErrorBody` would still hide the report.
-9. **Own errors.** `ObservabilityError` and `ObservabilityStartError` extend core's `InternalError` and keep the cause. SDK start failures are wrapped; exporter failures at runtime are not thrown, they go to the OpenTelemetry diagnostics channel.
+8. **Readiness failures throw Nest's `ServiceUnavailableException`, not core's `UnavailableError`.** Both answer 503, but `toErrorBody` hides the details of every 5xx `BaseError`, which would drop the health report from the response.
+9. **No own errors.** SDK start failures throw core's `ConfigurationError` with `{ service }` as details and the original error as `cause`; exporter failures at runtime are not thrown, they go to the OpenTelemetry diagnostics channel.
 10. **Gauge = synchronous `Gauge` instrument.** `GaugeMetric.set` uses `meter.createGauge`; `observableGauge` is available for callback style.
 11. **Span status follows ArchiPy.** `BaseError` and `HttpException` below 500 are recorded (exception event, `error.type`) but leave the status unset.
 12. **`oxlintrc.json` has one override.** `node/no-process-env` is off for `packages/observability/src/register.ts`, the only file that reads `process.env`; the lint and no-comments scripts also list the new package.

@@ -1,6 +1,5 @@
-import { OtlpProtocol } from '../configs/observability.section.js';
-import type { ObservabilityConfigSection } from '../configs/observability.section.js';
-
+import { OtlpProtocol } from '@archinest/core';
+import type { OtelConfigSection } from '@archinest/core';
 export type Signal = 'traces' | 'metrics' | 'logs';
 
 export interface OtlpTarget {
@@ -70,13 +69,13 @@ function isHttp(protocol: OtlpProtocol): boolean {
   return protocol !== OtlpProtocol.Grpc;
 }
 
-function apmHeaders(config: ObservabilityConfigSection): Record<string, string> {
+function apmHeaders(config: OtelConfigSection): Record<string, string> {
   if (config.APM_API_KEY !== '') return { Authorization: `ApiKey ${config.APM_API_KEY}` };
   if (config.APM_SECRET_TOKEN !== '') return { Authorization: `Bearer ${config.APM_SECRET_TOKEN}` };
   return {};
 }
 
-function signalEndpoint(config: ObservabilityConfigSection, signal: Signal): string {
+function signalEndpoint(config: OtelConfigSection, signal: Signal): string {
   switch (signal) {
     case 'traces':
       return config.TRACES_ENDPOINT;
@@ -87,7 +86,7 @@ function signalEndpoint(config: ObservabilityConfigSection, signal: Signal): str
   }
 }
 
-export function resolveOtlpTarget(config: ObservabilityConfigSection, signal: Signal): OtlpTarget | undefined {
+export function resolveOtlpTarget(config: OtelConfigSection, signal: Signal): OtlpTarget | undefined {
   const shared = parsePairs(config.OTLP_HEADERS);
   const explicit = signalEndpoint(config, signal);
   if (explicit !== '') {

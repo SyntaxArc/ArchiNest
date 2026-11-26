@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { HealthIndicator } from './health/health-indicator.js';
-import type { HealthIndicatorResult } from './health/health-indicator.js';
+import { HealthIndicator } from '../health/health-indicator.js';
+import type { HealthIndicatorResult } from '../health/health-indicator.js';
 import { ObservabilityService } from './observability.service.js';
 
 @Injectable()

@@ -1,8 +1,7 @@
 import { ROOT_CONTEXT, SpanKind, TraceFlags, isSpanContextValid, trace } from '@opentelemetry/api';
 import { SamplingDecision } from '@opentelemetry/sdk-trace';
 import { describe, expect, it } from 'vitest';
-import { AppConfigSection, EnvironmentType } from '@archinest/core';
-import { ObservabilityConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '../configs/index.js';
+import { AppConfigSection, EnvironmentType, OtelConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '@archinest/core';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './exporters.js';
 import { compileExcludedUrls, createInstrumentations, isExcludedUrl } from './instrumentations.js';
 import { createPropagator } from './propagators.js';
@@ -10,8 +9,8 @@ import { createResource, resolveService } from './resource.js';
 import { createSampler } from './sampler.js';
 import { resolveOtlpTarget } from './otlp-targets.js';
 
-function config(overrides: Partial<ObservabilityConfigSection> = {}): ObservabilityConfigSection {
-  return Object.assign(new ObservabilityConfigSection(), overrides);
+function config(overrides: Partial<OtelConfigSection> = {}): OtelConfigSection {
+  return Object.assign(new OtelConfigSection(), overrides);
 }
 
 const traceId = '0af7651916cd43dd8448eb211c80319c';

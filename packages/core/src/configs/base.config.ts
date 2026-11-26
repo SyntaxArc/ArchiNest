@@ -4,6 +4,7 @@ import {
   HttpConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
+  OtelConfigSection,
   PostgresConfigSection,
   RedisConfigSection,
 } from './sections/index.js';
@@ -16,6 +17,7 @@ export abstract class BaseConfig {
   KEYCLOAK = new KeycloakConfigSection();
   AUTH = new AuthConfigSection();
   REDIS = new RedisConfigSection();
+  OTEL = new OtelConfigSection();
 
   customize(): void {}
 }

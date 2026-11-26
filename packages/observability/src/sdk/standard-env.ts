@@ -1,5 +1,4 @@
-import { ObservabilityConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '../configs/observability.section.js';
-
+import { OtelConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '@archinest/core';
 export type StandardEnv = Readonly<Record<string, string | undefined>>;
 
 type Writable = Record<string, unknown>;
@@ -11,17 +10,17 @@ function list(raw: string): string[] {
     .filter((item) => item !== '');
 }
 
-function isDefault(section: ObservabilityConfigSection, defaults: ObservabilityConfigSection, field: keyof ObservabilityConfigSection): boolean {
+function isDefault(section: OtelConfigSection, defaults: OtelConfigSection, field: keyof OtelConfigSection): boolean {
   return JSON.stringify(section[field]) === JSON.stringify(defaults[field]);
 }
 
 export function applyStandardEnv(
-  section: ObservabilityConfigSection,
+  section: OtelConfigSection,
   env: StandardEnv,
-  defaults: ObservabilityConfigSection = new ObservabilityConfigSection(),
-): ObservabilityConfigSection {
+  defaults: OtelConfigSection = new OtelConfigSection(),
+): OtelConfigSection {
   const target = section as unknown as Writable;
-  const fill = (field: keyof ObservabilityConfigSection, value: unknown): void => {
+  const fill = (field: keyof OtelConfigSection, value: unknown): void => {
     if (isDefault(section, defaults, field)) target[field] = value;
   };
   const text = (name: string): string | undefined => {

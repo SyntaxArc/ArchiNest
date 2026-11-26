@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import { CLS_ID, ClsService } from 'nestjs-cls';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
-import type { ObservabilityModuleOptions } from '../observability.options.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
+import type { ObservabilityModuleOptions } from '../nest/observability.options.js';
 
 export const DEFAULT_REQUEST_ID_HEADER = 'x-request-id';
 const VALID_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;

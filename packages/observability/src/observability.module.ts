@@ -2,22 +2,22 @@ import { Module, RequestMethod } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, NestModule, Provider } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
-import { LogsExporter } from './configs/observability.section.js';
+import { LogsExporter } from '@archinest/core';
 import { RequestContext } from './context/request-context.js';
 import { RequestContextMiddleware } from './context/request-context.middleware.js';
 import { StructuredLogger, createStructuredLogger } from './logging/structured-logger.js';
 import { HttpMetricsInterceptor } from './metrics/http-metrics.interceptor.js';
 import { Metrics } from './metrics/metrics.js';
-import { OBSERVABILITY_OPTIONS } from './observability.tokens.js';
+import { OBSERVABILITY_OPTIONS } from './nest/observability.tokens.js';
 import type {
   ObservabilityModuleAsyncOptions,
   ObservabilityModuleFeatures,
   ObservabilityModuleForRootOptions,
   ObservabilityModuleOptions,
-} from './observability.options.js';
-import { ObservabilityHealthIndicator } from './observability.health.js';
-import { ObservabilityService } from './observability.service.js';
-import { resolveService } from './sdk/resource.js';
+} from './nest/observability.options.js';
+import { ObservabilityHealthIndicator } from './nest/observability.health.js';
+import { ObservabilityService } from './nest/observability.service.js';
+import { resolveService } from './sdk/building-blocks/resource.js';
 import { TracingInterceptor } from './tracing/tracing.interceptor.js';
 
 function buildLogger(options: ObservabilityModuleOptions): StructuredLogger {

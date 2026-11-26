@@ -27,15 +27,10 @@ import { NestFactory } from '@nestjs/core';
 
 `register` installs the ESM instrumentation hook, reads `APP__*`, `LOGGING__*` and `OTEL__*` from the environment, starts the SDK when `OTEL__IS_ENABLED=true` and flushes on `beforeExit`. It does nothing while OpenTelemetry is disabled.
 
-2. Add the section to your config and the module to your app.
+2. Add the module to your app. The `OTEL` section is already part of core's `BaseConfig` (`OtelConfigSection` from `@archinest/core`), so the application config declares nothing.
 
 ```ts
-import { BaseConfig } from '@archinest/core';
-import { ObservabilityConfigSection } from '@archinest/observability';
-
-export class AppConfig extends BaseConfig {
-  OTEL = new ObservabilityConfigSection();
-}
+export class AppConfig extends BaseConfig {}
 ```
 
 ```ts
@@ -53,11 +48,11 @@ app.useLogger(app.get(StructuredLogger));
 app.enableShutdownHooks();
 ```
 
-The section must be called `OTEL` for `register` to see it. If you name it differently, call `startObservability(config.TELEMETRY, { app: config.APP })` yourself before the app is built.
+`register` reads the same `OTEL__*` variables that fill `BaseConfig.OTEL`. If your application replaces the section with a differently named field, call `startObservability(config.TELEMETRY, { app: config.APP })` yourself before the app is built.
 
 ## Configuration
 
-`ObservabilityConfigSection` follows core's section style. Variables are `OTEL__FIELD`.
+`OtelConfigSection` (from `@archinest/core`, the `OTEL` field of `BaseConfig`) follows core's section style. Variables are `OTEL__FIELD`.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -247,6 +242,21 @@ OpenTelemetry's global providers are process wide, so stop the SDK between tests
 `npm run test:integration -w @archinest/observability` starts an `otel/opentelemetry-collector-contrib` container with a file exporter, runs `test/collector.integration.spec.ts` against its gRPC and HTTP receivers for all three protocols, reads what the collector wrote, and stops the container. The spec is skipped unless `ARCHINEST_TEST_OTLP_GRPC_ENDPOINT`, `ARCHINEST_TEST_OTLP_HTTP_ENDPOINT` and `ARCHINEST_TEST_COLLECTOR_OUTPUT` are set. The runner sets them; set them yourself to point at another collector.
 
 `test/otlp-wire.spec.ts` needs no Docker. It runs a local OTLP receiver and checks the wire format, auth headers, signal paths, Sentry and Elastic APM routing, and starts real child processes through `@archinest/observability/register` (a plain http app and a Nest app) to prove the ESM hook and instrumentation work end to end. It uses `dist`, so run the build first.
+
+## Migration
+
+The config section moved to core and the package no longer exports it. Each symbol has one import path.
+
+| Before | After |
+| --- | --- |
+| `ObservabilityConfigSection` from `@archinest/observability` | `OtelConfigSection` from `@archinest/core` |
+| `OtlpProtocol`, `OtlpCompression`, `TracesSampler`, `MetricsExporter`, `LogsExporter` from `@archinest/observability` | the same names from `@archinest/core` |
+| `PROPAGATOR_NAMES`, `INSTRUMENTATION_NAMES`, `RESOURCE_DETECTOR_NAMES`, `DEFAULT_REDACT_FIELDS`, `isSentryDsn` from `@archinest/observability` | the same names from `@archinest/core` |
+| `OTEL = new ObservabilityConfigSection()` in the application config | delete it, `BaseConfig` already has `OTEL` |
+
+Errors: `ObservabilityError`, `ObservabilityStartError` and `toObservabilityError` are deleted. `startObservability` now throws core's `ConfigurationError` (code `CONFIGURATION_ERROR`, message `OpenTelemetry SDK failed to start`, details `{ service }`, the original error as `cause`). Catch `ConfigurationError` instead of `ObservabilityStartError`; the code `OBSERVABILITY_START_FAILED` no longer exists.
+
+File moves, relevant only to deep imports (the package exports `.`, `./register` and `./testing`, which are unchanged): `src/configs/*` is gone, `src/errors/*` is gone, `src/observability.{options,tokens,service,health}.ts` moved to `src/nest/`, and `src/sdk/{exporters,instrumentations,propagators,resource,sampler,otlp-targets}.ts` moved to `src/sdk/building-blocks/`.
 
 ## Known limits
 

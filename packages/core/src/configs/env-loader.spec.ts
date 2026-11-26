@@ -18,6 +18,7 @@ describe('buildConfig', () => {
     expect(config.AUTH.PASSWORD_MIN_LENGTH).toBe(12);
     expect(config.REDIS.HOST).toBe('localhost');
     expect(config.REDIS.MODE).toBe(RedisMode.Standalone);
+    expect(config.OTEL.IS_ENABLED).toBe(false);
   });
 
   it('maps SECTION__FIELD variables onto the nested sections', () => {

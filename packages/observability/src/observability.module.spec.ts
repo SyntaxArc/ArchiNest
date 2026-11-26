@@ -5,10 +5,9 @@ import type { INestApplication } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { DomainExceptionFilter, InternalError, NotFoundError, LogLevel, LoggingConfigSection } from '@archinest/core';
+import { DomainExceptionFilter, InternalError, NotFoundError, LogLevel, LoggingConfigSection, OtelConfigSection } from '@archinest/core';
 import { ClsModule } from 'nestjs-cls';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ObservabilityConfigSection } from './configs/index.js';
 import { RequestContext } from './context/request-context.js';
 import { HealthModule } from './health/health.module.js';
 import { healthIndicator } from './health/health-indicator.js';
@@ -16,8 +15,8 @@ import { StructuredLogger } from './logging/structured-logger.js';
 import { CountCalls } from './metrics/metric-decorators.js';
 import { Metrics } from './metrics/metrics.js';
 import { ObservabilityModule } from './observability.module.js';
-import { ObservabilityHealthIndicator } from './observability.health.js';
-import { ObservabilityService } from './observability.service.js';
+import { ObservabilityHealthIndicator } from './nest/observability.health.js';
+import { ObservabilityService } from './nest/observability.service.js';
 import { InMemoryTelemetry } from './testing/index.js';
 import { Traced } from './tracing/traced.decorator.js';
 import { shutdownObservability } from './sdk/start.js';
@@ -255,7 +254,7 @@ describe('ObservabilityModule wiring', () => {
   });
 
   it('starts the SDK late with a warning when it was not started before', async () => {
-    const config = Object.assign(new ObservabilityConfigSection(), {
+    const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       INSTRUMENTATIONS: [],
       RESOURCE_DETECTORS: [],
@@ -276,7 +275,7 @@ describe('ObservabilityModule wiring', () => {
   });
 
   it('leaves the SDK alone when startSdk is false', async () => {
-    const config = Object.assign(new ObservabilityConfigSection(), { IS_ENABLED: true });
+    const config = Object.assign(new OtelConfigSection(), { IS_ENABLED: true });
     const moduleRef = await Test.createTestingModule({
       imports: [ObservabilityModule.forRoot({ config, startSdk: false })],
     }).compile();

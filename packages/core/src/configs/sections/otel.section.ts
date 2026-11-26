@@ -1,4 +1,4 @@
-import { LogLevel } from '@archinest/core';
+import { LogLevel } from './logging.section.js';
 
 export enum OtlpProtocol {
   Grpc = 'grpc',
@@ -70,7 +70,7 @@ function isRegex(value: string): boolean {
   }
 }
 
-export class ObservabilityConfigSection {
+export class OtelConfigSection {
   IS_ENABLED = false;
 
   SERVICE_NAME = '';

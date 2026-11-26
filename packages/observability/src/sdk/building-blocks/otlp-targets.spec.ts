@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ObservabilityConfigSection, OtlpProtocol } from '../configs/index.js';
+import { OtelConfigSection, OtlpProtocol } from '@archinest/core';
 import { parsePairs, parseSentryDsn, resolveOtlpTarget, sentryAuthHeader, sentryOtlpUrl } from './otlp-targets.js';
 
-function config(overrides: Partial<ObservabilityConfigSection> = {}): ObservabilityConfigSection {
-  return Object.assign(new ObservabilityConfigSection(), overrides);
+function config(overrides: Partial<OtelConfigSection> = {}): OtelConfigSection {
+  return Object.assign(new OtelConfigSection(), overrides);
 }
 
 describe('resolveOtlpTarget', () => {

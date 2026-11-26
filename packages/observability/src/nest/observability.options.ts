@@ -1,10 +1,9 @@
 import type { InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
-import type { AppConfigSection, LoggingConfigSection } from '@archinest/core';
+import type { AppConfigSection, LoggingConfigSection, OtelConfigSection } from '@archinest/core';
 import type { DestinationStream } from 'pino';
-import type { ObservabilityConfigSection } from './configs/observability.section.js';
 
 export interface ObservabilityModuleOptions {
-  config: ObservabilityConfigSection;
+  config: OtelConfigSection;
   logging?: LoggingConfigSection;
   app?: AppConfigSection;
   requestIdHeader?: string;

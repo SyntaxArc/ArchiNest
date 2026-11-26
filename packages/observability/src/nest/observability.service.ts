@@ -2,8 +2,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { OBSERVABILITY_OPTIONS } from './observability.tokens.js';
 import type { ObservabilityModuleOptions } from './observability.options.js';
-import { resolveService } from './sdk/resource.js';
-import { getObservability, isObservabilityStarted, shutdownObservability, startObservability } from './sdk/start.js';
+import { resolveService } from '../sdk/building-blocks/resource.js';
+import { getObservability, isObservabilityStarted, shutdownObservability, startObservability } from '../sdk/start.js';
 
 export interface ObservabilityStatus {
   enabled: boolean;
