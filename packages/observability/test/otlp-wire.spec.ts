@@ -6,16 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { trace } from '@opentelemetry/api';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  LogsExporter,
-  ObservabilityConfigSection,
-  OtlpCompression,
-  OtlpProtocol,
-  createStructuredLogger,
-  shutdownObservability,
-  startObservability,
-  Metrics,
-} from '../src/index.js';
+import { LogsExporter, OtelConfigSection, OtlpCompression, OtlpProtocol } from '@archinest/core';
+import { createStructuredLogger, shutdownObservability, startObservability, Metrics } from '../src/index.js';
 import { OtlpReceiver, resourceAttribute, spanAttribute, spansOf } from './support/receiver.js';
 
 const run = promisify(execFile);
@@ -36,8 +28,8 @@ afterEach(async () => {
   await receiver.stop();
 });
 
-function configFor(overrides: Partial<ObservabilityConfigSection>): ObservabilityConfigSection {
-  return Object.assign(new ObservabilityConfigSection(), {
+function configFor(overrides: Partial<OtelConfigSection>): OtelConfigSection {
+  return Object.assign(new OtelConfigSection(), {
     IS_ENABLED: true,
     SERVICE_NAME: 'wire-test',
     INSTRUMENTATIONS: [],
@@ -48,7 +40,7 @@ function configFor(overrides: Partial<ObservabilityConfigSection>): Observabilit
   });
 }
 
-function emitEverything(config: ObservabilityConfigSection): void {
+function emitEverything(config: OtelConfigSection): void {
   trace.getTracer('wire').startSpan('wire-span').end();
   new Metrics({ config }).counter('wire.counter').add(1);
   createStructuredLogger({ otel: { enabled: true }, destination: silent }).warn('wire log', { token: 'secret-value' });

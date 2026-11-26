@@ -4,7 +4,7 @@ import { MetricReader } from '@opentelemetry/sdk-metrics';
 import type { MetricData, ResourceMetrics } from '@opentelemetry/sdk-metrics';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
 import type { ReadableSpan } from '@opentelemetry/sdk-trace';
-import { ObservabilityConfigSection, LogsExporter, TracesSampler } from '../configs/observability.section.js';
+import { OtelConfigSection, LogsExporter, TracesSampler } from '@archinest/core';
 import { shutdownObservability, startObservability } from '../sdk/start.js';
 import type { ObservabilityHandle, StartObservabilityOptions } from '../sdk/start.js';
 
@@ -18,11 +18,11 @@ export class InMemoryTelemetry {
   readonly spanExporter = new InMemorySpanExporter();
   readonly logExporter = new InMemoryLogRecordExporter();
   metricReader = new ManualMetricReader();
-  readonly config: ObservabilityConfigSection;
+  readonly config: OtelConfigSection;
   private handle: ObservabilityHandle | undefined;
 
-  constructor(overrides: Partial<ObservabilityConfigSection> = {}) {
-    this.config = Object.assign(new ObservabilityConfigSection(), {
+  constructor(overrides: Partial<OtelConfigSection> = {}) {
+    this.config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       SERVICE_NAME: 'test-service',
       TRACES_SAMPLER: TracesSampler.AlwaysOn,
@@ -81,7 +81,7 @@ function flatten(resourceMetrics: ResourceMetrics): MetricData[] {
 }
 
 export function startInMemoryTelemetry(
-  overrides: Partial<ObservabilityConfigSection> = {},
+  overrides: Partial<OtelConfigSection> = {},
   options: StartObservabilityOptions = {},
 ): InMemoryTelemetry {
   const telemetry = new InMemoryTelemetry(overrides);

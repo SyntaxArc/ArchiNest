@@ -1,14 +1,13 @@
-import { BaseConfig, ConfigError, buildConfig } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { LogsExporter, MetricsExporter, ObservabilityConfigSection, OtlpProtocol, TracesSampler } from './index.js';
+import { BaseConfig } from '../base.config.js';
+import { ConfigError, buildConfig } from '../env-loader.js';
+import { LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol, TracesSampler } from './otel.section.js';
 
-class AppConfig extends BaseConfig {
-  OTEL = new ObservabilityConfigSection();
-}
+class AppConfig extends BaseConfig {}
 
-describe('ObservabilityConfigSection', () => {
+describe('OtelConfigSection', () => {
   it('is disabled by default and mirrors the documented defaults', () => {
-    const section = new ObservabilityConfigSection();
+    const section = new OtelConfigSection();
 
     expect(section.IS_ENABLED).toBe(false);
     expect(section.OTLP_ENDPOINT).toBe('http://localhost:4317');
@@ -64,7 +63,7 @@ describe('ObservabilityConfigSection', () => {
   });
 
   it('validates credential combinations', () => {
-    const section = new ObservabilityConfigSection();
+    const section = new OtelConfigSection();
     section.APM_SECRET_TOKEN = 'abc';
     section.APM_API_KEY = 'def';
 
@@ -75,7 +74,7 @@ describe('ObservabilityConfigSection', () => {
   });
 
   it('validates the Sentry DSN, header pairs, excluded URL patterns and numeric bounds', () => {
-    const section = new ObservabilityConfigSection();
+    const section = new OtelConfigSection();
     section.SENTRY_DSN = 'not-a-dsn';
     section.OTLP_HEADERS = ['broken'];
     section.RESOURCE_ATTRIBUTES = ['=x'];
@@ -100,7 +99,7 @@ describe('ObservabilityConfigSection', () => {
   });
 
   it('requires some endpoint once enabled', () => {
-    const section = new ObservabilityConfigSection();
+    const section = new OtelConfigSection();
     section.IS_ENABLED = true;
     section.OTLP_ENDPOINT = '';
 

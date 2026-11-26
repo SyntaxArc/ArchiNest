@@ -1,8 +1,7 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
-import { InternalError, NotFoundError } from '@archinest/core';
+import { InternalError, NotFoundError, OtelConfigSection } from '@archinest/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ObservabilityConfigSection } from '../configs/index.js';
 import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
 import { InMemoryTelemetry } from '../testing/index.js';
 import { CountCalls, MeasureDuration } from './metric-decorators.js';
@@ -19,7 +18,7 @@ afterEach(async () => {
   await telemetry.stop();
 });
 
-async function createMetrics(config = new ObservabilityConfigSection()): Promise<Metrics> {
+async function createMetrics(config = new OtelConfigSection()): Promise<Metrics> {
   const moduleRef = await Test.createTestingModule({
     providers: [Metrics, { provide: OBSERVABILITY_OPTIONS, useValue: { config } }],
   }).compile();
@@ -78,7 +77,7 @@ describe('Metrics', () => {
   });
 
   it('records durations in seconds using the configured buckets for second histograms', async () => {
-    const config = new ObservabilityConfigSection();
+    const config = new OtelConfigSection();
     config.METRICS_DURATION_BUCKETS_S = ['0.5', '2'];
     const histogram = (await createMetrics(config)).histogram('job.duration', { unit: 's' });
 

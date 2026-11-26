@@ -2,7 +2,7 @@ import { Module, RequestMethod } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, NestModule, Provider } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
-import { LogsExporter } from './configs/observability.section.js';
+import { LogsExporter } from '@archinest/core';
 import { RequestContext } from './context/request-context.js';
 import { RequestContextMiddleware } from './context/request-context.middleware.js';
 import { StructuredLogger, createStructuredLogger } from './logging/structured-logger.js';

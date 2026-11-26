@@ -9,8 +9,7 @@ import {
 } from '@opentelemetry/resources';
 import type { Resource, ResourceDetector } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
-import type { AppConfigSection } from '@archinest/core';
-import type { ObservabilityConfigSection } from '../configs/observability.section.js';
+import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
 import { parsePairs } from './otlp-targets.js';
 
 const DETECTORS: Record<string, ResourceDetector> = {
@@ -27,7 +26,7 @@ export interface ResolvedService {
   environment: string | undefined;
 }
 
-export function resolveService(config: ObservabilityConfigSection, app?: AppConfigSection): ResolvedService {
+export function resolveService(config: OtelConfigSection, app?: AppConfigSection): ResolvedService {
   const pick = (own: string, fallback: string | undefined): string | undefined =>
     own !== '' ? own : fallback !== undefined && fallback !== '' ? fallback : undefined;
   return {
@@ -37,7 +36,7 @@ export function resolveService(config: ObservabilityConfigSection, app?: AppConf
   };
 }
 
-export function createResource(config: ObservabilityConfigSection, app?: AppConfigSection): Resource {
+export function createResource(config: OtelConfigSection, app?: AppConfigSection): Resource {
   const service = resolveService(config, app);
   const explicit: Record<string, string> = {
     [ATTR_SERVICE_NAME]: service.name,

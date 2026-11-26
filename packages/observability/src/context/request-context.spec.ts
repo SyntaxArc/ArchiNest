@@ -2,10 +2,10 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { ClsModule } from 'nestjs-cls';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { OtelConfigSection } from '@archinest/core';
 import { RequestContext, currentRequestContext } from './request-context.js';
 import { RequestContextMiddleware, pickRequestId } from './request-context.middleware.js';
 import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
-import { ObservabilityConfigSection } from '../configs/index.js';
 
 let context: RequestContext;
 let middleware: RequestContextMiddleware;
@@ -16,7 +16,7 @@ beforeEach(async () => {
     providers: [
       RequestContext,
       RequestContextMiddleware,
-      { provide: OBSERVABILITY_OPTIONS, useValue: { config: new ObservabilityConfigSection(), requestIdHeader: 'X-Correlation-Id' } },
+      { provide: OBSERVABILITY_OPTIONS, useValue: { config: new OtelConfigSection(), requestIdHeader: 'X-Correlation-Id' } },
     ],
   }).compile();
   await moduleRef.init();

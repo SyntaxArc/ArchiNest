@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ObservabilityConfigSection, OtlpProtocol, TracesSampler } from '../configs/index.js';
+import { OtelConfigSection, OtlpProtocol, TracesSampler } from '@archinest/core';
 import { applyStandardEnv } from './standard-env.js';
 import { loadObservabilityConfig } from './load-config.js';
 
 describe('applyStandardEnv', () => {
   it('fills settings that are still at their defaults from OTEL_* variables', () => {
-    const section = applyStandardEnv(new ObservabilityConfigSection(), {
+    const section = applyStandardEnv(new OtelConfigSection(), {
       OTEL_SERVICE_NAME: 'billing',
       OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector:4318',
       OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
@@ -35,7 +35,7 @@ describe('applyStandardEnv', () => {
   });
 
   it('never overrides a value set through the section itself', () => {
-    const section = new ObservabilityConfigSection();
+    const section = new OtelConfigSection();
     section.SERVICE_NAME = 'explicit';
     section.OTLP_HEADERS = ['mine=1'];
 
@@ -46,18 +46,18 @@ describe('applyStandardEnv', () => {
   });
 
   it('ignores invalid standard values', () => {
-    const section = applyStandardEnv(new ObservabilityConfigSection(), {
+    const section = applyStandardEnv(new OtelConfigSection(), {
       OTEL_EXPORTER_OTLP_PROTOCOL: 'smoke-signals',
       OTEL_TRACES_SAMPLER: 'jaeger_remote',
       OTEL_TRACES_SAMPLER_ARG: '7',
       OTEL_EXPORTER_OTLP_TIMEOUT: 'soon',
     });
 
-    expect(section).toEqual(new ObservabilityConfigSection());
+    expect(section).toEqual(new OtelConfigSection());
   });
 
   it('lets OTEL_SDK_DISABLED switch everything off', () => {
-    const section = new ObservabilityConfigSection();
+    const section = new OtelConfigSection();
     section.IS_ENABLED = true;
 
     applyStandardEnv(section, { OTEL_SDK_DISABLED: 'true' });

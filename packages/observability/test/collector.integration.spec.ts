@@ -5,16 +5,8 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { trace } from '@opentelemetry/api';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  LogsExporter,
-  Metrics,
-  ObservabilityConfigSection,
-  OtlpProtocol,
-  Traced,
-  createStructuredLogger,
-  shutdownObservability,
-  startObservability,
-} from '../src/index.js';
+import { LogsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
+import { Metrics, Traced, createStructuredLogger, shutdownObservability, startObservability } from '../src/index.js';
 
 const grpcEndpoint = process.env['ARCHINEST_TEST_OTLP_GRPC_ENDPOINT'];
 const httpEndpoint = process.env['ARCHINEST_TEST_OTLP_HTTP_ENDPOINT'];
@@ -57,7 +49,7 @@ describe.skipIf(!enabled)('OpenTelemetry Collector', () => {
     [OtlpProtocol.HttpJson, httpEndpoint],
   ])('receives traces, metrics and logs over %s', async (protocol, endpoint) => {
     const service = `archinest-it-${randomUUID()}`;
-    const config = Object.assign(new ObservabilityConfigSection(), {
+    const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       SERVICE_NAME: service,
       PROTOCOL: protocol,

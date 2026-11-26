@@ -1,5 +1,3 @@
-export * from './configs/index.js';
-export { ObservabilityError, ObservabilityStartError, toObservabilityError } from './errors/observability.errors.js';
 export { DEFAULT_CENSOR, isSensitiveKey, redactHeaders, redactSensitive, redactUrl } from './redaction/redact.js';
 export type { RedactionOptions } from './redaction/redact.js';
 export { RequestContext, currentRequestContext } from './context/request-context.js';

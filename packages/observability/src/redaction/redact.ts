@@ -1,4 +1,4 @@
-import { DEFAULT_REDACT_FIELDS } from '../configs/observability.section.js';
+import { DEFAULT_REDACT_FIELDS } from '@archinest/core';
 
 export interface RedactionOptions {
   fields?: readonly string[];
