@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AuthConfigSection } from './auth.section.js';
+import { AuthConfigSection } from '../../configs/sections/auth.section.js';
 import { base32Decode, base32Encode, TotpUtils } from './totp.utils.js';
 
 const RFC_SECRET = base32Encode(Buffer.from('12345678901234567890'));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidPasswordError } from './auth.errors.js';
-import { AuthConfigSection } from './auth.section.js';
+import { InvalidPasswordError } from '../../models/errors/auth.errors.js';
+import { AuthConfigSection } from '../../configs/sections/auth.section.js';
 import { PasswordUtils } from './password.utils.js';
 
 function utils(overrides: Partial<AuthConfigSection> = {}): PasswordUtils {

@@ -1,7 +1,7 @@
 import { SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
-import { InvalidTokenError, TokenExpiredError } from './auth.errors.js';
-import { AuthConfigSection } from './auth.section.js';
+import { InvalidTokenError, TokenExpiredError } from '../../models/errors/auth.errors.js';
+import { AuthConfigSection } from '../../configs/sections/auth.section.js';
 import { JwtUtils } from './jwt.utils.js';
 
 function config(overrides: Partial<AuthConfigSection> = {}): AuthConfigSection {

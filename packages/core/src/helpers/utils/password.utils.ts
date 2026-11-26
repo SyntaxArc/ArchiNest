@@ -1,7 +1,7 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { InvalidPasswordError } from './auth.errors.js';
-import type { AuthConfigSection } from '@archinest/core';
+import { InvalidPasswordError } from '../../models/errors/auth.errors.js';
+import type { AuthConfigSection } from '../../configs/sections/auth.section.js';
 
 const scryptAsync = promisify(scrypt) as (
   password: string,
