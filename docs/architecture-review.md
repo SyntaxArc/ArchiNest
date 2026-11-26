@@ -1,0 +1,86 @@
+# Library architecture review against ArchiPy
+
+This review compares the ArchiNest library with ArchiPy's source tree (`SyntaxArc/ArchiPy`, read on 2026-11-25), not only its documentation. It covers placement and layout: which package owns which concept, and how files are organised inside a package. It is not a line-by-line code review.
+
+The target layout that comes out of it is in [ARCHITECTURE.md § Library architecture](../ARCHITECTURE.md#library-architecture).
+
+## What ArchiPy actually looks like
+
+ArchiPy is a monorepo of one core distribution and one distribution per infrastructure:
+
+```
+archipy/                         core distribution
+├── configs/
+│   ├── base_config.py
+│   ├── config_template.py
+│   └── sections/                every section: auth, keycloak, redis, otel, sqlalchemy, kafka, …
+├── models/
+│   ├── dtos/                    base DTOs, pagination, sort, search
+│   ├── entities/
+│   ├── errors/                  grouped by concern
+│   │   ├── auth_errors.py
+│   │   ├── business_errors.py
+│   │   ├── database_errors.py
+│   │   ├── keycloak_errors.py
+│   │   ├── network_errors.py
+│   │   ├── resource_errors.py
+│   │   ├── system_errors.py
+│   │   └── validation_errors.py
+│   └── types/
+├── helpers/
+│   ├── decorators/              tracing, ttl_caching, metrics, retry_policy, timeout_limit, …
+│   ├── interceptors/
+│   └── utils/                   jwt_utils, password_utils, totp_utils, otel, datetime, …
+└── adapters/base/sqlalchemy/    shared SQL base: atomic, query_helpers, driver_errors, ports
+
+packages/
+├── postgres/                    3 files on top of adapters/base/sqlalchemy
+├── redis/                       ports.py, adapters.py, mocks.py, error_mapping.py,
+│                                port_mixins/ and adapter_mixins/ — one file per data type
+├── keycloak/                    ports.py, adapters.py, auth.py, _base.py, _connection.py,
+│                                _protocols/{oidc,uma,authzen}/{adapter,port}.py
+│                                _resources/{users,roles,groups,clients,…}/{adapter,port}.py
+└── kafka/ minio/ temporal/ vault/ …
+```
+
+Two rules fall out of this tree:
+
+1. **Core owns every concept that needs no driver.** Config sections, the full error taxonomy, pagination DTOs, and helpers such as JWT, password and TOTP utilities live in core even when only one extra uses them. An extra package holds only code that needs its driver.
+2. **Every extra has the same shape.** A port, an adapter, a mock and an error mapping at the top, and sub-areas split into one folder per resource with a port and an adapter each.
+
+## Findings
+
+| # | Finding | ArchiPy | ArchiNest today | Severity |
+| --- | --- | --- | --- | --- |
+| 1 | The package split is right | `archipy` core plus `packages/*` | `@archinest/core` plus one package per infrastructure | — matches |
+| 2 | The application layer tree is right | `configs/ models/ repositories/ logics/ services/` | the same, `services/` renamed to `controllers/`, enforced by lint | — matches |
+| 3 | Packages disagree on internal layout, and some folders are overloaded | the same shape in every package | `postgres-typeorm/src` has 26 files in one folder, `keycloak/src` has 19; `redis` and `observability` use subfolders | High |
+| 4 | Files are too large | Keycloak split into 3 protocols and 20 resources; Redis split per data type | `keycloak.adapter.ts` 798 lines, `keycloak.mock.ts` 848, `redis.adapter.ts` 755, `redis.mock.ts` 930 | High |
+| 5 | Config sections live in the wrong place | all sections in core `configs/sections/` | each package defines its own section | Medium |
+| 6 | Errors live in the wrong place | all errors in core `models/errors/`, grouped by concern; extras only map | one flat `errors.ts` in core; Keycloak, Redis and TypeORM define their own error classes | Medium |
+| 7 | Core has no `helpers/` | JWT, password, TOTP utils and the tracing, TTL-cache, metrics, retry and timeout decorators live in core | auth utils sit in `@archinest/keycloak`, `@TtlCache` in `@archinest/redis`; code that needs no Keycloak or Redis connection requires installing them | Medium |
+| 8 | No shared SQL base | `adapters/base/sqlalchemy/` shared by every SQL package | `postgres-typeorm` has search, pagination and error mapping; `postgres-prisma` has none, so the two drivers are not interchangeable | Medium |
+| 9 | The starter's `configs/` is overloaded | `configs/` holds config and `containers.py` | 11 files flat: modules, sections and health indicators mixed | Low |
+
+## Decisions
+
+These are recorded once here so each package refactor follows them without re-deciding.
+
+- **Core owns driver-free concepts.** Config sections, errors, pagination and sort DTOs, and pure helpers move to core. Core may depend on small dependency-free libraries (`jose`), never on a driver or SDK.
+- **No re-exports.** A symbol has one import path. When a symbol moves to core, the extra stops exporting it.
+- **Resources are composed, not mixed in.** ArchiPy builds one flat adapter from Python mixins. TypeScript mixins with abstract-class ports type poorly, so an ArchiNest adapter exposes each resource as a property: `keycloak.users.create(…)`, `keycloak.roles.assignRealm(…)`. Each resource port is also its own DI token, so a repository adapter can depend on only the resource it uses.
+- **No underscore folders.** ArchiPy's `_base`, `_connection` and `_resources` use Python's private convention. ArchiNest uses `internal/` for what is not exported, and plain `protocols/` and `resources/`.
+
+## Roadmap
+
+Each step is one branch and one merge request, verified before the next starts.
+
+| Step | Scope | Status |
+| --- | --- | --- |
+| 1 | `@archinest/keycloak` to the layout standard; Keycloak and auth sections, Keycloak and auth errors, and JWT, password and TOTP utils move to core | in review |
+| 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | planned |
+| 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | planned |
+| 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | planned |
+| 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard | planned |
+| 6 | `@archinest/observability` to the layout standard; config section moves to core | planned |
+| 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | planned |
