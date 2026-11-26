@@ -85,7 +85,7 @@ describe('migration helpers', () => {
 
     const failure = await runMigrations(dataSource).catch((error: unknown) => error);
 
-    expect((failure as { code: string }).code).toBe('DATABASE_ERROR');
+    expect((failure as { code: string }).code).toBe('DATABASE_QUERY_ERROR');
     expect(destroy).toHaveBeenCalledTimes(1);
   });
 });

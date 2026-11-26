@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { AlreadyExistsError, InvalidArgumentError } from '@archinest/core';
+import { DatabaseConstraintError, InvalidArgumentError } from '@archinest/core';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { QueryFailedError } from 'typeorm';
 import type { DataSource } from 'typeorm';
@@ -87,8 +87,8 @@ describe('TypeOrmAdapter', () => {
     manager.insert?.mockRejectedValueOnce(duplicate());
     manager.query?.mockRejectedValueOnce(duplicate());
 
-    await expect(adapter.create(new Note())).rejects.toBeInstanceOf(AlreadyExistsError);
-    await expect(adapter.execute('SELECT 1')).rejects.toBeInstanceOf(AlreadyExistsError);
+    await expect(adapter.create(new Note())).rejects.toBeInstanceOf(DatabaseConstraintError);
+    await expect(adapter.execute('SELECT 1')).rejects.toBeInstanceOf(DatabaseConstraintError);
   });
 
   it('passes parameters to execute', async () => {

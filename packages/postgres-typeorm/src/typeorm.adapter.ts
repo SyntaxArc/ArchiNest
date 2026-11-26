@@ -1,3 +1,4 @@
+import { DatabaseConnectionError, DatabaseQueryError } from '@archinest/core';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
@@ -140,11 +141,12 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     } catch (error) {
       const mapped = mapTypeOrmError(error);
       const timedOut = error instanceof Error && error.message === 'health check timed out';
+      const unreachable = mapped instanceof DatabaseConnectionError || mapped.code === DatabaseQueryError.code;
       return {
         [key]: {
           status: 'down',
           latencyMs: Date.now() - started,
-          code: timedOut ? 'DATABASE_TIMEOUT' : mapped.code === 'DATABASE_ERROR' ? 'DATABASE_UNAVAILABLE' : mapped.code,
+          code: timedOut ? 'DATABASE_TIMEOUT' : unreachable ? 'DATABASE_UNAVAILABLE' : mapped.code,
           message: timedOut ? 'Database did not answer in time' : 'Database is unreachable',
         },
       };
