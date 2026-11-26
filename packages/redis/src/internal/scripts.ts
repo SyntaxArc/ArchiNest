@@ -1,3 +1,5 @@
+import type { Cluster, Redis } from 'ioredis';
+
 export const INCREX_SCRIPT = `
 local key = KEYS[1]
 local by = tonumber(ARGV[1])
@@ -69,3 +71,20 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then
 end
 return 0
 `;
+
+export interface ScriptedClient {
+  archinestIncrex(key: string, ...args: string[]): Promise<unknown>;
+  archinestDeleteIfEquals(key: string, value: string): Promise<number>;
+  archinestPexpireIfEquals(key: string, value: string, milliseconds: string): Promise<number>;
+}
+
+export function scriptsOf(client: Redis): ScriptedClient {
+  return client as unknown as ScriptedClient;
+}
+
+export function defineScripts(client: Redis | Cluster): void {
+  if (typeof client.defineCommand !== 'function') return;
+  client.defineCommand('archinestIncrex', { numberOfKeys: 1, lua: INCREX_SCRIPT });
+  client.defineCommand('archinestDeleteIfEquals', { numberOfKeys: 1, lua: DELETE_IF_EQUALS_SCRIPT });
+  client.defineCommand('archinestPexpireIfEquals', { numberOfKeys: 1, lua: PEXPIRE_IF_EQUALS_SCRIPT });
+}

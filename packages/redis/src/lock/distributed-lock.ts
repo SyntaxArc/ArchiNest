@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ResourceLockedError } from '@archinest/core';
-import { describeError } from '../errors/redis-error.mapper.js';
+import { describeError } from '../internal/error-mapping.js';
 import { RedisPort } from '../ports/redis.port.js';
 
 export interface DistributedLockOptions {
@@ -38,18 +38,18 @@ export class LockHandle {
   }
 
   async isHeld(): Promise<boolean> {
-    return !this.released && (await this.redis.get(this.key)) === this.token;
+    return !this.released && (await this.redis.strings.get(this.key)) === this.token;
   }
 
   async extend(ttlMs: number = this.ttlMs): Promise<boolean> {
     if (this.released) return false;
-    return this.redis.pexpireIfEquals(this.key, this.token, ttlMs);
+    return this.redis.keys.pexpireIfEquals(this.key, this.token, ttlMs);
   }
 
   async release(): Promise<boolean> {
     if (this.released) return false;
     this.released = true;
-    return this.redis.deleteIfEquals(this.key, this.token);
+    return this.redis.keys.deleteIfEquals(this.key, this.token);
   }
 }
 
@@ -83,7 +83,7 @@ export class DistributedLock {
     const token = randomUUID();
     const deadline = Date.now() + waitMs;
     for (;;) {
-      if (await this.redis.set(key, token, { nx: true, px: ttlMs })) {
+      if (await this.redis.strings.set(key, token, { nx: true, px: ttlMs })) {
         return new LockHandle(this.redis, key, token, ttlMs);
       }
       const remaining = deadline - Date.now();

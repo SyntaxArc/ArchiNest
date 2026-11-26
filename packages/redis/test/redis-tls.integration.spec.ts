@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CacheError } from '@archinest/core';
-import { RedisAdapter, RedisConfigSection } from '../src/index.js';
+import { CacheError, RedisConfigSection } from '@archinest/core';
+import { RedisAdapter } from '../src/index.js';
 
 const tlsPort = process.env['ARCHINEST_TEST_REDIS_TLS_PORT'];
 const tlsDirectory = process.env['ARCHINEST_TEST_REDIS_TLS_DIR'];
@@ -31,8 +31,8 @@ describe.skipIf(tlsPort === undefined || tlsDirectory === undefined)('RedisAdapt
     const adapter = await connected(config);
 
     expect(await adapter.ping()).toBe(true);
-    await adapter.set('tls-key', 'secret');
-    expect(await adapter.get('tls-key')).toBe('secret');
+    await adapter.strings.set('tls-key', 'secret');
+    expect(await adapter.strings.get('tls-key')).toBe('secret');
     await adapter.close();
   });
 

@@ -6,7 +6,7 @@ import {
   CacheWrongTypeError,
 } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { describeError, guarded, toCacheError } from './redis-error.mapper.js';
+import { describeError, guarded, toCacheError } from './error-mapping.js';
 
 function reply(message: string, command = 'get'): Error {
   return Object.assign(new Error(message), { name: 'ReplyError', command: { name: command } });

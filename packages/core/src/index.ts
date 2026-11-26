@@ -6,3 +6,4 @@ export * from './atomic/index.js';
 export { DomainExceptionFilter, toErrorBody } from './filters/domain-exception.filter.js';
 export type { ErrorResponseBody } from './filters/domain-exception.filter.js';
 export * from './helpers/utils/index.js';
+export * from './helpers/decorators/index.js';

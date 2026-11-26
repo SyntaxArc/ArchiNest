@@ -4,3 +4,4 @@ export { PostgresConfigSection } from './postgres.section.js';
 export { LoggingConfigSection, LogLevel } from './logging.section.js';
 export { KeycloakConfigSection } from './keycloak.section.js';
 export { AuthConfigSection } from './auth.section.js';
+export { RedisConfigSection, RedisMode } from './redis.section.js';

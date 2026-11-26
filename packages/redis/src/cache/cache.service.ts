@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { CacheError } from '@archinest/core';
-import { toCacheError } from '../errors/redis-error.mapper.js';
+import { toCacheError } from '../internal/error-mapping.js';
 import { RedisPort } from '../ports/redis.port.js';
 import { buildCacheKey } from './cache-key.js';
 import type { CacheKeyOptions } from './cache-key.js';
@@ -83,7 +83,7 @@ export class CacheService {
   async get<T>(key: string): Promise<T | undefined> {
     let raw: string | null;
     try {
-      raw = await this.redis.get(this.qualified(key));
+      raw = await this.redis.strings.get(this.qualified(key));
     } catch (error) {
       return this.tolerate('get', key, error, undefined);
     }
@@ -100,7 +100,7 @@ export class CacheService {
     if (value === undefined) return;
     const ttl = this.ttlFor(ttlSeconds);
     try {
-      await this.redis.set(this.qualified(key), this.serializer.serialize(value), ttl === null ? {} : { ex: ttl });
+      await this.redis.strings.set(this.qualified(key), this.serializer.serialize(value), ttl === null ? {} : { ex: ttl });
     } catch (error) {
       this.tolerate('set', key, error, undefined);
     }
@@ -130,7 +130,7 @@ export class CacheService {
 
   async exists(key: string): Promise<boolean> {
     try {
-      return (await this.redis.exists(this.qualified(key))) === 1;
+      return (await this.redis.keys.exists(this.qualified(key))) === 1;
     } catch (error) {
       return this.tolerate('exists', key, error, false);
     }
@@ -138,7 +138,7 @@ export class CacheService {
 
   async ttl(key: string): Promise<number> {
     try {
-      return await this.redis.ttl(this.qualified(key));
+      return await this.redis.keys.ttl(this.qualified(key));
     } catch (error) {
       return this.tolerate('ttl', key, error, -2);
     }
@@ -147,7 +147,7 @@ export class CacheService {
   async delete(...keys: string[]): Promise<number> {
     if (keys.length === 0) return 0;
     try {
-      return await this.redis.unlink(...keys.map((key) => this.qualified(key)));
+      return await this.redis.keys.unlink(...keys.map((key) => this.qualified(key)));
     } catch (error) {
       throw toCacheError(error);
     }
@@ -157,14 +157,14 @@ export class CacheService {
     let removed = 0;
     let batch: string[] = [];
     try {
-      for await (const key of this.redis.scanIter({ match: this.qualified(pattern), count: DELETE_BATCH })) {
+      for await (const key of this.redis.keys.scanIter({ match: this.qualified(pattern), count: DELETE_BATCH })) {
         batch.push(key);
         if (batch.length >= DELETE_BATCH) {
-          removed += await this.redis.unlink(...batch);
+          removed += await this.redis.keys.unlink(...batch);
           batch = [];
         }
       }
-      if (batch.length > 0) removed += await this.redis.unlink(...batch);
+      if (batch.length > 0) removed += await this.redis.keys.unlink(...batch);
     } catch (error) {
       throw error instanceof CacheError ? error : toCacheError(error);
     }

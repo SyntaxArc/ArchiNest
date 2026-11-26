@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Cluster, Redis } from 'ioredis';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RedisConfigSection, RedisMode } from '../config/redis.section.js';
-import { buildRedisOptions, buildRetryStrategy, buildTlsOptions, createRedisClients } from './redis-client.factory.js';
+import { RedisConfigSection, RedisMode } from '@archinest/core';
+import { buildRedisOptions, buildRetryStrategy, buildTlsOptions, createRedisClients } from './connection.js';
 
 const created: (Redis | Cluster)[] = [];
 

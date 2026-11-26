@@ -16,7 +16,7 @@ describe('CacheService get and set', () => {
     await cache.set('user:1', { id: 1, tags: ['a'] });
 
     expect(await cache.get('user:1')).toEqual({ id: 1, tags: ['a'] });
-    expect(await redis.ttl('user:1')).toBe(300);
+    expect(await redis.keys.ttl('user:1')).toBe(300);
   });
 
   it('distinguishes a miss from a stored null', async () => {
@@ -32,7 +32,7 @@ describe('CacheService get and set', () => {
 
     await cache.set('k', undefined);
 
-    expect(await redis.exists('k')).toBe(0);
+    expect(await redis.keys.exists('k')).toBe(0);
   });
 
   it('supports per call ttl, no expiry and a custom default', async () => {
@@ -42,9 +42,9 @@ describe('CacheService get and set', () => {
     await cache.set('b', 1, 10);
     await cache.set('c', 1, null);
 
-    expect(await redis.ttl('a')).toBe(60);
-    expect(await redis.ttl('b')).toBe(10);
-    expect(await redis.ttl('c')).toBe(-1);
+    expect(await redis.keys.ttl('a')).toBe(60);
+    expect(await redis.keys.ttl('b')).toBe(10);
+    expect(await redis.keys.ttl('c')).toBe(-1);
   });
 
   it('spreads expiry with jitter', async () => {
@@ -53,7 +53,7 @@ describe('CacheService get and set', () => {
 
     for (let index = 0; index < 20; index += 1) {
       await cache.set(`k${index}`, 1, 100);
-      ttls.add(await redis.ttl(`k${index}`));
+      ttls.add(await redis.keys.ttl(`k${index}`));
     }
 
     expect([...ttls].every((ttl) => ttl >= 100 && ttl <= 150)).toBe(true);
@@ -65,7 +65,7 @@ describe('CacheService get and set', () => {
 
     await cache.set('k', 1);
 
-    expect(await redis.get('app:k')).toBe('1');
+    expect(await redis.strings.get('app:k')).toBe('1');
     expect(await cache.get('k')).toBe(1);
     expect(await cache.exists('k')).toBe(true);
     expect(await cache.ttl('k')).toBe(300);
@@ -74,7 +74,7 @@ describe('CacheService get and set', () => {
 
   it('treats an undecodable entry as a miss', async () => {
     const { cache, redis } = setup();
-    await redis.set('bad', '{not json');
+    await redis.strings.set('bad', '{not json');
 
     expect(await cache.get('bad')).toBeUndefined();
   });
@@ -92,7 +92,7 @@ describe('CacheService get and set', () => {
 
     await cache.set('k', 'x');
 
-    expect(await redis.get('k')).toBe('v1|x');
+    expect(await redis.strings.get('k')).toBe('v1|x');
     expect(await cache.get('k')).toBe('x');
   });
 });
@@ -150,7 +150,7 @@ describe('CacheService getOrSet', () => {
     await cache.getOrSet('u', () => undefined as unknown as string);
     await cache.getOrSet('s', async () => 5, { shouldCache: (value) => value > 10 });
 
-    expect(await redis.exists('u', 's')).toBe(0);
+    expect(await redis.keys.exists('u', 's')).toBe(0);
   });
 
   it('applies the requested ttl', async () => {
@@ -158,7 +158,7 @@ describe('CacheService getOrSet', () => {
 
     await cache.getOrSet('k', () => 1, { ttlSeconds: 42 });
 
-    expect(await redis.ttl('k')).toBe(42);
+    expect(await redis.keys.ttl('k')).toBe(42);
   });
 });
 
@@ -168,11 +168,11 @@ describe('CacheService resilience', () => {
     const failure = async (): Promise<never> => {
       throw new CacheUnavailableError({ error: 'down' });
     };
-    redis.get = failure;
-    redis.set = failure;
-    redis.exists = failure;
-    redis.ttl = failure;
-    redis.unlink = failure;
+    redis.strings.get = failure;
+    redis.strings.set = failure;
+    redis.keys.exists = failure;
+    redis.keys.ttl = failure;
+    redis.keys.unlink = failure;
     return redis;
   }
 
@@ -219,7 +219,7 @@ describe('CacheService eviction', () => {
 
     expect(await cache.deleteByPattern('user:*')).toBe(1200);
 
-    expect(await redis.keys()).toEqual(['app:order:1']);
+    expect(await redis.keys.keys()).toEqual(['app:order:1']);
     expect(await cache.deleteByPattern('missing:*')).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 # @archinest/redis
 
-Redis extra for ArchiNest. It mirrors ArchiPy's Redis adapter and cache helpers: a config section, an adapter over `ioredis`, a port with an in-memory mock, error mapping, a health check, cache-aside helpers with decorators, a distributed lock and a rate limiter.
+Redis extra for ArchiNest. It mirrors ArchiPy's Redis adapter and cache helpers: an adapter over `ioredis`, a port split per data type with an in-memory mock, error mapping, a health check, cache-aside helpers with decorators, a distributed lock and a rate limiter. The config section, the cache errors and `@TtlCache` live in `@archinest/core`.
 
 ```
 npm install @archinest/redis ioredis
@@ -10,15 +10,12 @@ Node 22, NestJS 12, `ioredis` 6.
 
 ## Configuration
 
-`RedisConfigSection` is a field of the application config. Environment variables use `REDIS__FIELD`, the same names as ArchiPy's `RedisConfig` with the differences listed below.
+`RedisConfigSection` comes from `@archinest/core` and is a field of `BaseConfig` named `REDIS`, so an application config does not declare it. Environment variables use `REDIS__FIELD`, the same names as ArchiPy's `RedisConfig` with the differences listed below.
 
 ```ts
 import { BaseConfig } from '@archinest/core';
-import { RedisConfigSection } from '@archinest/redis';
 
-export class AppConfig extends BaseConfig {
-  REDIS = new RedisConfigSection();
-}
+export class AppConfig extends BaseConfig {}
 ```
 
 ```
@@ -57,6 +54,9 @@ REDIS__SSL_CA_CERTS=/certs/ca.pem
 ## Module
 
 ```ts
+import { RedisConfigSection } from '@archinest/core';
+import { RedisModule } from '@archinest/redis';
+
 RedisModule.forRoot({ config: new RedisConfigSection() });
 
 RedisModule.forRootAsync({
@@ -72,9 +72,9 @@ RedisModule.forRootAsync({
 RedisModule.forTesting();
 ```
 
-The module is global. It provides `RedisAdapter`, `RedisPort` (the same adapter), `CacheService`, `DistributedLock`, `RateLimiter` and `RateLimitInterceptor`. `isGlobal: false` scopes it. The adapter connects on init and closes on shutdown.
+The module is global. It provides `RedisAdapter`, `RedisPort` (the same adapter), one token per resource (`KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`, `PubsubPort`, `ClusterPort`, each the matching property of `RedisPort`), `CacheService`, `DistributedLock`, `RateLimiter` and `RateLimitInterceptor`. `isGlobal: false` scopes it. The adapter connects on init and closes on shutdown.
 
-Depend on the port, not the adapter.
+Depend on the port, not the adapter. A class that needs one area can inject only that resource port.
 
 ```ts
 @Injectable()
@@ -82,36 +82,44 @@ export class UserRedisAdapter {
   constructor(private readonly redis: RedisPort) {}
 
   async remember(id: string, name: string): Promise<void> {
-    await this.redis.hset(`user:${id}`, { name });
-    await this.redis.expire(`user:${id}`, 3600);
+    await this.redis.hashes.hset(`user:${id}`, { name });
+    await this.redis.keys.expire(`user:${id}`, 3600);
+  }
+}
+
+@Injectable()
+export class Counters {
+  constructor(private readonly strings: StringsPort) {}
+
+  hit(page: string): Promise<number> {
+    return this.strings.incrBy(`hits:${page}`);
   }
 }
 ```
 
 ## RedisPort and RedisMock
 
-`RedisPort` is an abstract class used as the injection token. `RedisAdapter` and `RedisMock` both implement it, and the same contract suite runs against both.
+`RedisPort` is an abstract class used as the injection token. It has one property per data type, each an abstract class that is also a token, and the connection level methods. `RedisAdapter` and `RedisMock` both implement it, and the same contract suite runs against both. Method names are the Redis command names.
 
-| Area | Methods |
+| Property | Methods |
 | --- | --- |
-| Strings and keys | `get`, `set` (`ex`, `px`, `exat`, `pxat`, `nx`, `xx`, `keepTtl`), `getSet`, `getDel`, `mget`, `mset`, `append`, `exists`, `delete`, `unlink`, `keys`, `type`, `ttl`, `pttl`, `expire`, `pexpire`, `persist`, `incrBy`, `decrBy`, `incrByFloat`, `increx`, `scan`, `scanIter` |
-| Compare and act | `deleteIfEquals`, `pexpireIfEquals` |
-| Hashes | `hset` (field or mapping), `hget`, `hmget`, `hgetall`, `hdel`, `hexists`, `hkeys`, `hvals`, `hlen`, `hincrBy` |
-| Lists | `llen`, `lpush`, `rpush`, `lpop`, `rpop` (optional count), `lrange`, `lrem`, `lset` |
-| Sets | `sadd`, `srem`, `scard`, `sismember`, `smembers`, `spop`, `sunion`, `sscan`, `sscanIter` |
-| Sorted sets | `zadd` (`nx`, `xx`, `gt`, `lt`, `ch`), `zincrby`, `zcard`, `zcount`, `zscore`, `zrank`, `zrem`, `zpopmin`, `zpopmax`, `zrange`, `zrevrange`, `zrangebyscore`, `zunion`, `zinter`. `withScores: true` returns `{ member, score }` |
-| Pub/sub | `publish`, `pubsubChannels`, `subscribe`, `psubscribe`. Subscriptions return `{ unsubscribe() }` and use a dedicated connection |
-| Pipelines | `getPipeline(transaction = true)` returns a chainable pipeline with `exec()` |
-| Cluster | `clusterInfo`, `clusterNodes`, `clusterSlots`, `clusterKeySlot`, `clusterCountKeysInSlot`, `clusterGetKeysInSlot`. They return `null` outside cluster mode |
-| Connection | `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet` |
+| `keys` | `exists`, `delete`, `unlink`, `keys`, `type`, `ttl`, `pttl`, `expire`, `pexpire`, `persist`, `scan`, `scanIter`, and the compare and act pair `deleteIfEquals`, `pexpireIfEquals` |
+| `strings` | `get`, `set` (`ex`, `px`, `exat`, `pxat`, `nx`, `xx`, `keepTtl`), `getSet`, `getDel`, `mget`, `mset`, `append`, `incrBy`, `decrBy`, `incrByFloat`, `increx` |
+| `hashes` | `hset` (field or mapping), `hget`, `hmget`, `hgetall`, `hdel`, `hexists`, `hkeys`, `hvals`, `hlen`, `hincrBy` |
+| `lists` | `llen`, `lpush`, `rpush`, `lpop`, `rpop` (optional count), `lrange`, `lrem`, `lset` |
+| `sets` | `sadd`, `srem`, `scard`, `sismember`, `smembers`, `spop`, `sunion`, `sscan`, `sscanIter` |
+| `sortedSets` | `zadd` (`nx`, `xx`, `gt`, `lt`, `ch`), `zincrby`, `zcard`, `zcount`, `zscore`, `zrank`, `zrem`, `zpopmin`, `zpopmax`, `zrange`, `zrevrange`, `zrangebyscore`, `zunion`, `zinter`. `withScores: true` returns `{ member, score }` |
+| `pubsub` | `publish`, `pubsubChannels`, `subscribe`, `psubscribe`. Subscriptions return `{ unsubscribe() }` and use a dedicated connection |
+| `cluster` | `clusterInfo`, `clusterNodes`, `clusterSlots`, `clusterKeySlot`, `clusterCountKeysInSlot`, `clusterGetKeysInSlot`. They return `null` outside cluster mode |
+| on `RedisPort` | `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet`, and `getPipeline(transaction = true)`, which returns a chainable pipeline with `exec()` |
 
-`RedisAdapter` also exposes `client`, `readOnlyClient`, `config` and `connect()`. In cluster mode `delete`, `unlink`, `exists`, `mget` and `mset` split their keys per slot, `scanIter` and `keys` visit every master, and `scan` is rejected because a cursor belongs to one node.
+`RedisAdapter` also exposes `client`, `readOnlyClient`, `config` and `connect()`. In cluster mode `keys.delete`, `keys.unlink`, `keys.exists`, `strings.mget` and `strings.mset` split their keys per slot, `keys.scanIter` and `keys.keys` visit every master, and `keys.scan` is rejected because a cursor belongs to one node.
 
 ```ts
 const mock = new RedisMock();
-await mock.set('k', 'v', { ex: 10 });
+await mock.strings.set('k', 'v', { ex: 10 });
 mock.advanceTime(10_000);
-expect(await mock.get('k')).toBeNull();
+expect(await mock.strings.get('k')).toBeNull();
 ```
 
 `RedisMock` keeps data in memory, honours TTLs against an injectable clock (`new RedisMock({ now })`, `advanceTime(ms)`), delivers pub/sub synchronously, throws the same typed errors and serves fake cluster metadata when its config says `CLUSTER`.
@@ -137,7 +145,7 @@ Driver errors become `CacheError` subclasses, with the original error as `cause`
 | `ResourceLockedError` | `RESOURCE_LOCKED` | 409 | Lock held by another owner |
 | `RateLimitExceededError` | `RATE_LIMIT_EXCEEDED` | 429 | Limit spent, carries `retryAfterSeconds` |
 
-`DomainExceptionFilter` hides the message and details of 5xx errors, so Redis hosts never reach a client. `toCacheError(error)` is exported for custom adapters.
+`DomainExceptionFilter` hides the message and details of 5xx errors, so Redis hosts never reach a client. The error mapper is internal and is not exported.
 
 ## Health
 
@@ -201,7 +209,7 @@ export class UserRepository {
 
 Without a `key`, the arguments form the key. A matching `namespace` and `key` on a read and a write method is how they find the same entry. Eviction runs after the call unless `beforeInvocation` is set, so a failed write keeps the cached value.
 
-`@TtlCache({ ttlSeconds, maxSize, perInstance, copyResults })` mirrors ArchiPy's `ttl_cache`: an in-process LRU with TTL, no Redis. Exceptions are not cached, `undefined` is, arguments that cannot be keyed bypass the cache, and async methods cache the awaited value. `clearTtlCache(instance, 'method')` empties it.
+`@TtlCache({ ttlSeconds, maxSize, perInstance, copyResults })` is exported from `@archinest/core`, not from this package. It mirrors ArchiPy's `ttl_cache`: an in-process LRU with TTL, no Redis. Exceptions are not cached, `undefined` is, arguments that cannot be keyed bypass the cache, and async methods cache the awaited value. `clearTtlCache(instance, 'method')` empties it.
 
 ## Distributed lock
 
@@ -251,6 +259,46 @@ export class SearchController {
 ```
 
 The caller is `user:<id>` from `request.user.id|sub|userId`, otherwise `ip:<address>`. `x-forwarded-for` is honoured only when the socket address is listed in `trustedProxies`. Pass `identify` to `@RateLimit` to override. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and, on rejection, `Retry-After`; set `headers: false` to omit them. A rejection throws `RateLimitExceededError`, which `DomainExceptionFilter` renders as 429. Interceptor options: `defaultWindows`, `skipPaths`, `trustedProxies`, `headers`.
+
+## Migration
+
+Everything below is a breaking change from the flat `RedisPort`. Each symbol now has exactly one import path, and `@archinest/redis` no longer re-exports what moved to core.
+
+### Moved imports
+
+| Symbol | Before | After |
+| --- | --- | --- |
+| `RedisConfigSection`, `RedisMode` | `@archinest/redis` | `@archinest/core` |
+| `stableStringify` | `@archinest/redis` | `@archinest/core` |
+| `TtlCache`, `clearTtlCache`, `ttlCacheSize`, `TtlCacheOptions` | `@archinest/redis` | `@archinest/core` |
+| `toCacheError`, `describeError` | `@archinest/redis` | not exported (internal) |
+| `buildRedisOptions`, `buildRetryStrategy`, `buildTlsOptions`, `createRedisClients`, `RedisClients` | `@archinest/redis` | not exported (internal) |
+
+Other changes. `keySlot` stays exported from `@archinest/redis`. `BaseConfig` now has `REDIS`, so an application config no longer declares `REDIS = new RedisConfigSection()`. Types moved out of `ports/redis.port.ts` but are still exported from `@archinest/redis` under the same names. `RedisPort` now has eight resource properties, and each resource port (`KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`, `PubsubPort`, `ClusterPort`) is also exported and registered as its own DI token.
+
+### Renamed methods
+
+Rule: `redis.<cmd>` becomes `redis.<group>.<cmd>`. The command name is unchanged, so only the group is added. `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet` and `getPipeline` stay on `redis`. Pipeline methods (`pipeline.set(...)`, `pipeline.hset(...)`) are unchanged.
+
+| Group | Commands |
+| --- | --- |
+| `keys` | `exists`, `delete`, `unlink`, `keys`, `type`, `ttl`, `pttl`, `expire`, `pexpire`, `persist`, `scan`, `scanIter`, `deleteIfEquals`, `pexpireIfEquals` |
+| `strings` | `get`, `set`, `getSet`, `getDel`, `mget`, `mset`, `append`, `incrBy`, `decrBy`, `incrByFloat`, `increx` |
+| `hashes` | `hset`, `hget`, `hmget`, `hgetall`, `hdel`, `hexists`, `hkeys`, `hvals`, `hlen`, `hincrBy` |
+| `lists` | `llen`, `lpush`, `rpush`, `lpop`, `rpop`, `lrange`, `lrem`, `lset` |
+| `sets` | `sadd`, `srem`, `scard`, `sismember`, `smembers`, `spop`, `sunion`, `sscan`, `sscanIter` |
+| `sortedSets` | `zadd`, `zincrby`, `zcard`, `zcount`, `zscore`, `zrank`, `zrem`, `zpopmax`, `zpopmin`, `zrange`, `zrevrange`, `zrangebyscore`, `zunion`, `zinter` |
+| `pubsub` | `publish`, `pubsubChannels`, `subscribe`, `psubscribe` |
+| `cluster` | `clusterInfo`, `clusterNodes`, `clusterSlots`, `clusterKeySlot`, `clusterCountKeysInSlot`, `clusterGetKeysInSlot` |
+
+| Before | After |
+| --- | --- |
+| `redis.get('k')` | `redis.strings.get('k')` |
+| `redis.hset('h', { a: 1 })` | `redis.hashes.hset('h', { a: 1 })` |
+| `redis.expire('k', 60)` | `redis.keys.expire('k', 60)` |
+| `redis.zadd('z', { a: 1 })` | `redis.sortedSets.zadd('z', { a: 1 })` |
+| `redis.publish('c', 'm')` | `redis.pubsub.publish('c', 'm')` |
+| `mock.set('k', 'v')` | `mock.strings.set('k', 'v')` |
 
 ## Differences from ArchiPy
 

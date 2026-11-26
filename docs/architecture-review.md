@@ -79,7 +79,7 @@ Each step is one branch and one merge request, verified before the next starts.
 | --- | --- | --- |
 | 1 | `@archinest/keycloak` to the layout standard; Keycloak and auth sections, Keycloak and auth errors, and JWT, password and TOTP utils move to core | merged |
 | 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | in review |
-| 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | planned |
+| 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | in review |
 | 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | planned |
 | 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard | planned |
 | 6 | `@archinest/observability` to the layout standard; config section moves to core | planned |

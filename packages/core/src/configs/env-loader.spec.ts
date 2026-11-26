@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BaseConfig } from './base.config.js';
 import { ConfigError, buildConfig, loadEnv } from './env-loader.js';
-import { EnvironmentType } from './sections/index.js';
+import { EnvironmentType, RedisMode } from './sections/index.js';
 
 class TestConfig extends BaseConfig {}
 
@@ -16,6 +16,8 @@ describe('buildConfig', () => {
     expect(config.LOGGING.LEVEL).toBe('info');
     expect(config.KEYCLOAK.REALM).toBe('master');
     expect(config.AUTH.PASSWORD_MIN_LENGTH).toBe(12);
+    expect(config.REDIS.HOST).toBe('localhost');
+    expect(config.REDIS.MODE).toBe(RedisMode.Standalone);
   });
 
   it('maps SECTION__FIELD variables onto the nested sections', () => {

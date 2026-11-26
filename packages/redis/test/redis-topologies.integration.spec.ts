@@ -1,6 +1,7 @@
 import 'reflect-metadata';
+import { RedisConfigSection, RedisMode } from '@archinest/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DistributedLock, RateLimiter, RedisAdapter, RedisConfigSection, RedisMode, keySlot } from '../src/index.js';
+import { DistributedLock, RateLimiter, RedisAdapter, keySlot } from '../src/index.js';
 import { sleep } from './support/eventually.js';
 
 const clusterNodes = process.env['ARCHINEST_TEST_REDIS_CLUSTER_NODES'];
@@ -27,37 +28,37 @@ describe.skipIf(clusterNodes === undefined)('RedisAdapter in cluster mode', () =
     const keys = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'];
     expect(new Set(keys.map(keySlot)).size).toBeGreaterThan(1);
 
-    expect(await redis.mset(Object.fromEntries(keys.map((key, index) => [key, String(index)])))).toBe(true);
-    expect(await redis.mget(...keys, 'missing')).toEqual(['0', '1', '2', '3', '4', null]);
-    expect(await redis.exists(...keys)).toBe(5);
-    expect(await redis.delete(...keys.slice(0, 3))).toBe(3);
-    expect(await redis.unlink(...keys.slice(3))).toBe(2);
+    expect(await redis.strings.mset(Object.fromEntries(keys.map((key, index) => [key, String(index)])))).toBe(true);
+    expect(await redis.strings.mget(...keys, 'missing')).toEqual(['0', '1', '2', '3', '4', null]);
+    expect(await redis.keys.exists(...keys)).toBe(5);
+    expect(await redis.keys.delete(...keys.slice(0, 3))).toBe(3);
+    expect(await redis.keys.unlink(...keys.slice(3))).toBe(2);
   });
 
   it('scans and lists keys across masters', async () => {
     const redis = holder.redis as RedisAdapter;
-    await redis.mset({ 'c:1': 'a', 'c:2': 'b', 'c:3': 'c' });
+    await redis.strings.mset({ 'c:1': 'a', 'c:2': 'b', 'c:3': 'c' });
     const seen: string[] = [];
 
-    for await (const key of redis.scanIter({ match: 'c:*' })) seen.push(key);
+    for await (const key of redis.keys.scanIter({ match: 'c:*' })) seen.push(key);
 
     expect(seen.sort()).toEqual(['c:1', 'c:2', 'c:3']);
-    expect((await redis.keys('c:*')).sort()).toEqual(['c:1', 'c:2', 'c:3']);
-    await expect(redis.scan()).rejects.toMatchObject({ code: 'CACHE_ERROR' });
+    expect((await redis.keys.keys('c:*')).sort()).toEqual(['c:1', 'c:2', 'c:3']);
+    await expect(redis.keys.scan()).rejects.toMatchObject({ code: 'CACHE_ERROR' });
   });
 
   it('exposes cluster introspection', async () => {
     const redis = holder.redis as RedisAdapter;
-    await redis.set('{tag}one', '1');
-    await redis.set('{tag}two', '2');
+    await redis.strings.set('{tag}one', '1');
+    await redis.strings.set('{tag}two', '2');
     const slot = keySlot('{tag}one');
 
-    expect((await redis.clusterInfo())?.['cluster_state']).toBe('ok');
-    expect((await redis.clusterNodes())?.[0]?.slots).toEqual([[0, 16383]]);
-    expect((await redis.clusterSlots())?.[0]).toMatchObject({ start: 0, end: 16383 });
-    expect(await redis.clusterKeySlot('{tag}one')).toBe(slot);
-    expect(await redis.clusterCountKeysInSlot(slot)).toBe(2);
-    expect((await redis.clusterGetKeysInSlot(slot, 10))?.sort()).toEqual(['{tag}one', '{tag}two']);
+    expect((await redis.cluster.clusterInfo())?.['cluster_state']).toBe('ok');
+    expect((await redis.cluster.clusterNodes())?.[0]?.slots).toEqual([[0, 16383]]);
+    expect((await redis.cluster.clusterSlots())?.[0]).toMatchObject({ start: 0, end: 16383 });
+    expect(await redis.cluster.clusterKeySlot('{tag}one')).toBe(slot);
+    expect(await redis.cluster.clusterCountKeysInSlot(slot)).toBe(2);
+    expect((await redis.cluster.clusterGetKeysInSlot(slot, 10))?.sort()).toEqual(['{tag}one', '{tag}two']);
   });
 
   it('supports transactions on keys sharing a slot, scripts, locks and rate limits', async () => {
@@ -65,7 +66,7 @@ describe.skipIf(clusterNodes === undefined)('RedisAdapter in cluster mode', () =
 
     const results = await redis.getPipeline().set('{p}a', '1').incrBy('{p}b', 2).get('{p}a').exec();
     expect(results).toEqual([true, 2, '1']);
-    expect(await redis.increx('{p}c', { uBound: 1 })).toEqual([1, 1]);
+    expect(await redis.strings.increx('{p}c', { uBound: 1 })).toEqual([1, 1]);
 
     const lock = new DistributedLock(redis);
     const handle = await lock.acquire('cluster-lock');
@@ -81,9 +82,9 @@ describe.skipIf(clusterNodes === undefined)('RedisAdapter in cluster mode', () =
   it('carries pub/sub through the cluster', async () => {
     const redis = holder.redis as RedisAdapter;
     const received: string[] = [];
-    const subscription = await redis.subscribe('cluster-events', (message) => received.push(message));
+    const subscription = await redis.pubsub.subscribe('cluster-events', (message) => received.push(message));
 
-    await redis.publish('cluster-events', 'hello');
+    await redis.pubsub.publish('cluster-events', 'hello');
     await sleep(150);
 
     expect(received).toEqual(['hello']);
@@ -115,10 +116,10 @@ describe.skipIf(sentinel === undefined)('RedisAdapter in sentinel mode', () => {
     const redis = holder.redis as RedisAdapter;
     expect(redis.client).not.toBe(redis.readOnlyClient);
 
-    await redis.set('sentinel-key', 'value');
+    await redis.strings.set('sentinel-key', 'value');
     await sleep(100);
 
-    expect(await redis.get('sentinel-key')).toBe('value');
+    expect(await redis.strings.get('sentinel-key')).toBe('value');
     expect(await redis.ping()).toBe(true);
     expect(await redis.check()).toMatchObject({ redis: { status: 'up', mode: 'SENTINEL' } });
   });

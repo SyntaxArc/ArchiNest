@@ -72,7 +72,7 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 ## Configuration
 
-`BaseConfig` composes six sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
+`BaseConfig` composes seven sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak, Redis or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
@@ -123,7 +123,7 @@ packages/core/src/
 ├── configs/
 │   ├── base.config.ts               BaseConfig composes every section
 │   ├── env-loader.ts
-│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, …
+│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, redis, …
 ├── models/
 │   ├── dtos/
 │   ├── entities/
@@ -139,7 +139,8 @@ packages/core/src/
 │       ├── keycloak.errors.ts
 │       └── index.ts                 explicit named exports
 ├── helpers/
-│   └── utils/                       pure: jwt.utils, password.utils, totp.utils
+│   ├── decorators/                  ttl-cache.decorator: @TtlCache, an in-process cache with no Redis
+│   └── utils/                       pure: jwt.utils, password.utils, totp.utils, json.utils (stableStringify)
 ├── atomic/
 └── filters/
 ```
@@ -170,6 +171,7 @@ Rules:
 - No folder holds more than about ten source files. When one does, it is split by area.
 - No source file grows past about 300 lines. A large adapter is split by resource, not by line count.
 - Resources are composed, not mixed in. ArchiPy builds one flat adapter from Python mixins; TypeScript mixins with abstract-class ports type poorly. An ArchiNest adapter exposes each resource as a property, and each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
+- A package may also have capability folders built only on its own ports, such as Redis's `cache/`, `lock/` and `rate-limit/`. They sit beside `resources/`, depend on the aggregate port, and are exported from `index.ts` like any other feature.
 - `internal/` replaces ArchiPy's underscore-prefixed `_base`, `_connection` and `_resources`. Nothing under `internal/` is exported from `index.ts`.
 - Unit specs sit beside their source. Integration specs and test servers live in `test/`.
 

@@ -1,13 +1,21 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency, Provider } from '@nestjs/common';
+import { RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from './adapters/redis.adapter.js';
 import { CACHE_OPTIONS, CacheService } from './cache/cache.service.js';
 import type { CacheServiceOptions } from './cache/cache.service.js';
-import { RedisConfigSection } from './config/redis.section.js';
 import { DistributedLock, LOCK_OPTIONS } from './lock/distributed-lock.js';
 import type { DistributedLockOptions } from './lock/distributed-lock.js';
 import { RedisMock } from './mocks/redis.mock.js';
 import { RedisPort } from './ports/redis.port.js';
+import { ClusterPort } from './resources/cluster/cluster.port.js';
+import { HashesPort } from './resources/hashes/hashes.port.js';
+import { KeysPort } from './resources/keys/keys.port.js';
+import { ListsPort } from './resources/lists/lists.port.js';
+import { PubsubPort } from './resources/pubsub/pubsub.port.js';
+import { SetsPort } from './resources/sets/sets.port.js';
+import { SortedSetsPort } from './resources/sorted-sets/sorted-sets.port.js';
+import { StringsPort } from './resources/strings/strings.port.js';
 import { RATE_LIMIT_INTERCEPTOR_OPTIONS, RateLimitInterceptor } from './rate-limit/rate-limit.interceptor.js';
 import type { RateLimitInterceptorOptions } from './rate-limit/rate-limit.interceptor.js';
 import { RATE_LIMITER_OPTIONS, RateLimiter } from './rate-limit/rate-limiter.js';
@@ -59,8 +67,29 @@ function optionProviders(): Provider[] {
   ];
 }
 
+const RESOURCE_PORTS = [
+  [KeysPort, 'keys'],
+  [StringsPort, 'strings'],
+  [HashesPort, 'hashes'],
+  [ListsPort, 'lists'],
+  [SetsPort, 'sets'],
+  [SortedSetsPort, 'sortedSets'],
+  [PubsubPort, 'pubsub'],
+  [ClusterPort, 'cluster'],
+] as const;
+
+const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);
+
+function resourceProviders(): Provider[] {
+  return RESOURCE_PORTS.map(([port, property]) => ({
+    provide: port,
+    useFactory: (redis: RedisPort) => redis[property],
+    inject: [RedisPort],
+  }));
+}
+
 const SERVICES: Provider[] = [CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
-const EXPORTS = [RedisPort, CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
+const EXPORTS = [RedisPort, ...RESOURCE_TOKENS, CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
 
 @Module({})
 export class RedisModule {
@@ -81,6 +110,7 @@ export class RedisModule {
           inject: [REDIS_OPTIONS],
         },
         { provide: RedisPort, useExisting: RedisAdapter },
+        ...resourceProviders(),
         ...optionProviders(),
         ...SERVICES,
       ],
@@ -103,6 +133,7 @@ export class RedisModule {
         { provide: REDIS_OPTIONS, useValue: resolved },
         { provide: RedisPort, useValue: mock },
         { provide: RedisMock, useValue: mock },
+        ...resourceProviders(),
         ...optionProviders(),
         ...SERVICES,
       ],

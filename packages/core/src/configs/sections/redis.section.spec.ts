@@ -1,11 +1,10 @@
 import { inspect } from 'node:util';
-import { BaseConfig, ConfigError, buildConfig } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
+import { BaseConfig } from '../base.config.js';
+import { ConfigError, buildConfig } from '../env-loader.js';
 import { RedisConfigSection, RedisMode } from './redis.section.js';
 
-class AppConfig extends BaseConfig {
-  REDIS = new RedisConfigSection();
-}
+class AppConfig extends BaseConfig {}
 
 describe('RedisConfigSection', () => {
   it('has ArchiPy compatible defaults', () => {

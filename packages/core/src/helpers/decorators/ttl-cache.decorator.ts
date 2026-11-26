@@ -1,4 +1,4 @@
-import { stableStringify } from './cache-key.js';
+import { stableStringify } from '../utils/json.utils.js';
 
 export interface TtlCacheOptions {
   ttlSeconds?: number | (() => number);
