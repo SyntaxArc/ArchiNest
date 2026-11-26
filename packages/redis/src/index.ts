@@ -1,8 +1,6 @@
 export { RedisModule } from './redis.module.js';
 export type { RedisModuleAsyncOptions, RedisModuleOptions, RedisTestingOptions } from './redis.module.js';
 export { RedisAdapter } from './adapters/redis.adapter.js';
-export { buildRedisOptions, buildRetryStrategy, buildTlsOptions, createRedisClients } from './adapters/redis-client.factory.js';
-export type { RedisClients } from './adapters/redis-client.factory.js';
 export { RedisPort } from './ports/redis.port.js';
 export type {
   ClusterNodeInfo,
@@ -30,7 +28,6 @@ export type {
 } from './ports/redis.port.js';
 export { RedisMock } from './mocks/redis.mock.js';
 export type { RedisMockOptions } from './mocks/redis.mock.js';
-export { describeError, toCacheError } from './errors/redis-error.mapper.js';
 export { buildCacheKey, cacheKeyBuilder } from './cache/cache-key.js';
 export type { CacheKeyBuilder, CacheKeyOptions } from './cache/cache-key.js';
 export { CacheService, jsonSerializer } from './cache/cache.service.js';
@@ -53,4 +50,4 @@ export type {
 } from './rate-limit/rate-limit.decorator.js';
 export { RateLimitInterceptor } from './rate-limit/rate-limit.interceptor.js';
 export type { RateLimitInterceptorOptions } from './rate-limit/rate-limit.interceptor.js';
-export { keySlot } from './internal/key-slot.js';
+export { keySlot } from './resources/cluster/key-slot.js';

@@ -1,8 +1,8 @@
 import { CacheError, CacheWrongTypeError, RedisConfigSection, RedisMode } from '@archinest/core';
-import { toCacheError } from '../errors/redis-error.mapper.js';
+import { toCacheError } from '../internal/error-mapping.js';
 import { globMatcher } from '../internal/glob.js';
 import { validateIncrEx } from '../internal/increx.js';
-import { keySlot } from '../internal/key-slot.js';
+import { keySlot } from '../resources/cluster/key-slot.js';
 import { RedisPort } from '../ports/redis.port.js';
 import type {
   ClusterNodeInfo,

@@ -4,9 +4,9 @@ import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { CacheError } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
-import { describeError, guarded, toCacheError } from '../errors/redis-error.mapper.js';
+import { describeError, guarded, toCacheError } from '../internal/error-mapping.js';
 import { incrExArguments, parseIncrExResult, validateIncrEx } from '../internal/increx.js';
-import { groupBySlot, keySlot } from '../internal/key-slot.js';
+import { groupBySlot, keySlot } from '../resources/cluster/key-slot.js';
 import { parseClusterNodes, parseClusterSlots, parseInfo, parseScored } from '../internal/replies.js';
 import {
   DELETE_IF_EQUALS_SCRIPT,
@@ -36,8 +36,8 @@ import type {
   ZRangeResult,
 } from '../ports/redis.port.js';
 import { IoredisPipeline } from './ioredis-pipeline.js';
-import { createRedisClients } from './redis-client.factory.js';
-import type { RedisClients } from './redis-client.factory.js';
+import { createRedisClients } from '../internal/connection.js';
+import type { RedisClients } from '../internal/connection.js';
 
 interface ScriptedClient {
   archinestIncrex(key: string, ...args: string[]): Promise<unknown>;

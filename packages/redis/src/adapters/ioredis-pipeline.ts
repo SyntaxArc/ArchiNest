@@ -1,5 +1,5 @@
 import type { ChainableCommander } from 'ioredis';
-import { toCacheError } from '../errors/redis-error.mapper.js';
+import { toCacheError } from '../internal/error-mapping.js';
 import type { RedisPipeline, RedisValue, SetOptions } from '../ports/redis.port.js';
 
 type Mapper = (value: unknown) => unknown;

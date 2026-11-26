@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { CacheError, InvalidArgumentError } from '@archinest/core';
-import { toCacheError } from '../errors/redis-error.mapper.js';
+import { toCacheError } from '../internal/error-mapping.js';
 import { RedisPort } from '../ports/redis.port.js';
 import { windowSuffix } from './rate-limit-window.js';
 import type { RateLimitWindow } from './rate-limit-window.js';

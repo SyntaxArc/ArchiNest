@@ -3,7 +3,7 @@ import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
-import { keySlot } from '../internal/key-slot.js';
+import { keySlot } from '../resources/cluster/key-slot.js';
 import { RedisAdapter } from './redis.adapter.js';
 
 type Handler = (...args: any[]) => unknown;

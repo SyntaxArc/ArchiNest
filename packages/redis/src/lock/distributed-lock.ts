@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ResourceLockedError } from '@archinest/core';
-import { describeError } from '../errors/redis-error.mapper.js';
+import { describeError } from '../internal/error-mapping.js';
 import { RedisPort } from '../ports/redis.port.js';
 
 export interface DistributedLockOptions {

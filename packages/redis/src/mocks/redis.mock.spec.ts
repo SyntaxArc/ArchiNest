@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CacheError, CacheWrongTypeError, RedisConfigSection, RedisMode } from '@archinest/core';
-import { keySlot } from '../internal/key-slot.js';
+import { keySlot } from '../resources/cluster/key-slot.js';
 import { RedisMock } from './redis.mock.js';
 
 describe('RedisMock clock', () => {

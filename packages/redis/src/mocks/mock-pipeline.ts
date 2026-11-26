@@ -1,4 +1,4 @@
-import { toCacheError } from '../errors/redis-error.mapper.js';
+import { toCacheError } from '../internal/error-mapping.js';
 import type { RedisPipeline, RedisPort, RedisValue, SetOptions } from '../ports/redis.port.js';
 
 export class MockPipeline implements RedisPipeline {
