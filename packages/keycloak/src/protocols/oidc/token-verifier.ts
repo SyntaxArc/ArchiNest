@@ -1,6 +1,6 @@
 import { createLocalJWKSet, errors, jwtVerify } from 'jose';
 import type { JSONWebKeySet, JWTPayload, JWTVerifyGetKey } from 'jose';
-import { KeycloakInvalidTokenError, KeycloakTokenExpiredError } from './keycloak.errors.js';
+import { KeycloakInvalidTokenError, KeycloakTokenExpiredError } from '@archinest/core';
 
 export const ASYMMETRIC_ALGORITHMS: readonly string[] = [
   'RS256',
