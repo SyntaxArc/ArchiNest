@@ -1,8 +1,11 @@
-export { PostgresAdapter } from './postgres.adapter.js';
-export { PostgresAtomicRunner } from './postgres-atomic.runner.js';
+export { PostgresAdapter } from './adapters/postgres.adapter.js';
+export { PostgresAtomicRunner } from './adapters/postgres-atomic.runner.js';
 export { PostgresModule } from './postgres.module.js';
 export type { PostgresModuleAsyncOptions, PostgresModuleOptions } from './postgres.module.js';
-export { PrismaClientRef } from './prisma-client.js';
-export type { PrismaClientLike } from './prisma-client.js';
-export { PrismaService } from './prisma.service.js';
-export { buildPostgresUrl } from './postgres-url.js';
+export { PrismaClientRef } from './ports/prisma-client.port.js';
+export type { PrismaClientLike } from './ports/prisma-client.port.js';
+export { PrismaService } from './adapters/prisma.service.js';
+export { buildPostgresUrl } from './adapters/postgres-url.js';
+export { isPrismaError, mapPrismaError } from './adapters/prisma-error.mapper.js';
+export { searchPrisma } from './search/prisma-search.js';
+export type { PrismaDelegateLike, PrismaSearchOptions } from './search/prisma-search.js';

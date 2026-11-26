@@ -1,16 +1,15 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
-import { AtomicRunner } from '@archinest/core';
+import { AtomicRunner, TypeOrmConfigSection } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
-import { InMemoryTypeOrmAdapter } from './in-memory.adapter.js';
-import { TypeOrmAdapter } from './typeorm.adapter.js';
-import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
-import { TypeOrmAtomicRunner } from './typeorm-atomic.runner.js';
-import { TypeOrmConfigSection } from './typeorm-config.section.js';
+import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
+import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
+import { TypeOrmService } from './adapters/typeorm.service.js';
+import { InMemoryTypeOrmAdapter } from './mocks/in-memory.adapter.js';
+import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 import { TypeOrmModule, createTypeOrmService } from './typeorm.module.js';
-import { TypeOrmService } from './typeorm.service.js';
 
 function fakeDataSource(initialized = true): DataSource & { destroy: ReturnType<typeof vi.fn>; initialize: ReturnType<typeof vi.fn> } {
   const state = { isInitialized: initialized };

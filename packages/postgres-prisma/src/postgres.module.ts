@@ -4,11 +4,11 @@ import { AtomicRunner } from '@archinest/core';
 import { ClsPluginTransactional } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { ClsModule } from 'nestjs-cls';
-import { PostgresAdapter } from './postgres.adapter.js';
-import { PostgresAtomicRunner } from './postgres-atomic.runner.js';
-import { PrismaClientRef } from './prisma-client.js';
-import type { PrismaClientLike } from './prisma-client.js';
-import { PrismaService } from './prisma.service.js';
+import { PostgresAdapter } from './adapters/postgres.adapter.js';
+import { PostgresAtomicRunner } from './adapters/postgres-atomic.runner.js';
+import { PrismaService } from './adapters/prisma.service.js';
+import { PrismaClientRef } from './ports/prisma-client.port.js';
+import type { PrismaClientLike } from './ports/prisma-client.port.js';
 
 export interface PostgresModuleOptions<TClient extends PrismaClientLike = PrismaClientLike> {
   client: TClient;

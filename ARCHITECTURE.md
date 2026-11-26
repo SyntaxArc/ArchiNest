@@ -72,7 +72,7 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 ## Configuration
 
-`BaseConfig` composes seven sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak, Redis or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
+`BaseConfig` composes seven sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak, Redis or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other. `TypeOrmConfigSection` is also in core but is not one of them: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
@@ -94,7 +94,7 @@ A domain error subclasses the closest one and overrides what differs. Adapters m
 
 `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`. Server errors never expose their message or details.
 
-`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`.
+`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`. `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` bind a search request from HTTP and implement the same interfaces the SQL adapters accept. Field rules (positive integers, `pageSize` at most 100) run in `ValidationPipe`; the item limit is checked by `PaginationDto.validate`, `SearchInputDto.validate` and every adapter `search`, which raise `OutOfRangeError` past it.
 
 ## Library architecture
 
@@ -104,8 +104,8 @@ The application tree above is what a service built on ArchiNest looks like. This
 
 | Package | Owns | ArchiPy |
 | --- | --- | --- |
-| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, pure helpers, `@Atomic()`, the exception filter | `archipy` |
-| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter, atomic runner and error mapping for one ORM | `packages/postgres` |
+| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, the SQL search contract, pure helpers, `@Atomic()`, the exception filter | `archipy` |
+| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping, so they are interchangeable | `packages/postgres` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
 | `@archinest/keycloak` | The Keycloak adapter, mock, error mapping and Nest auth guards | `packages/keycloak` |
 | `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring | `helpers/utils/_otel` |
@@ -123,10 +123,18 @@ packages/core/src/
 ├── configs/
 │   ├── base.config.ts               BaseConfig composes every section
 │   ├── env-loader.ts
-│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, redis, …
+│   └── sections/                    one file per section: app, http, logging, postgres, typeorm, keycloak, auth, redis, …
+├── adapters/
+│   └── base/
+│       └── sql/                     driver-free SQL base, mirrors ArchiPy's adapters/base/sqlalchemy/
+│           ├── search.types.ts      Filter, Sort, Pagination, SearchQuery, SearchResult
+│           ├── search.validation.ts validateFilter, validatePagination, paginationOffset, escapeLike
+│           ├── in-memory-search.ts  matchesFilter, sortRows, searchInMemory
+│           └── sql-state.ts         classifySqlState: PostgreSQL SQLSTATE to a core error class
 ├── models/
-│   ├── dtos/
+│   ├── dtos/                        base.dto.ts, pagination.dto.ts, sort.dto.ts, filter.dto.ts, search-input.dto.ts
 │   ├── entities/
+│   ├── types/                       SortOrderType, FilterOperationType
 │   └── errors/                      base.error.ts plus one file per concern
 │       ├── base.error.ts
 │       ├── auth.errors.ts           unauthenticated, permission denied, token, account
@@ -173,6 +181,7 @@ Rules:
 - Resources are composed, not mixed in. ArchiPy builds one flat adapter from Python mixins; TypeScript mixins with abstract-class ports type poorly. An ArchiNest adapter exposes each resource as a property, and each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
 - A package may also have capability folders built only on its own ports, such as Redis's `cache/`, `lock/` and `rate-limit/`. They sit beside `resources/`, depend on the aggregate port, and are exported from `index.ts` like any other feature.
 - `internal/` replaces ArchiPy's underscore-prefixed `_base`, `_connection` and `_resources`. Nothing under `internal/` is exported from `index.ts`.
+- SQL packages are the one exception to `internal/` for error mapping. `@archinest/postgres-prisma` and `@archinest/postgres-typeorm` keep `mapPrismaError`, `isPrismaError`, `mapTypeOrmError` and `isDatabaseError` in `adapters/` and export them, because applications issue driver calls through `postgres.client`, `manager` and `repository()` outside the adapter and must map what escapes.
 - Unit specs sit beside their source. Integration specs and test servers live in `test/`.
 
 ### Reference implementation: `@archinest/keycloak`

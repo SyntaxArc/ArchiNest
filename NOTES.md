@@ -98,6 +98,26 @@ None. The root `lint` script and `scripts/check-no-comments.mjs` gained the `pac
 
 Everything under "Not in v0.1" in the proposal, plus the starter application, which is a separate repository.
 
+## @archinest/postgres-prisma search and errors
+
+Added with the shared SQL base (`adapters/base/sql/` in core). Verified against `postgres:17-alpine` with Prisma 7.10.1 and `@prisma/adapter-pg` 7.10.1 (15 integration tests).
+
+| Question | Result |
+| --- | --- |
+| Where the SQLSTATE sits with the driver adapter | `meta.driverAdapterError.cause.originalCode` on every error with a Postgres origin (`23505`, `23503`, `23502`, `22P02`, `42601`, `57014`, `40001`). `cause.code` is also set, but only for raw `pg` errors (`kind: 'postgres'`); typed kinds such as `UniqueConstraintViolation` carry `originalCode` alone |
+| Which Prisma code carries it | Model operations raise `P2002`, `P2003` and `P2025`; raw queries raise `P2010`, so the SQLSTATE is the only classifier for them. A serialization failure in a `Serializable` transaction arrived as `P2010` with `40001`, not `P2034` |
+| Connection refused | `P1001` with `meta.driverAdapterError.cause.kind = 'DatabaseNotReachable'`, no SQLSTATE |
+| Unknown field in `where` | `PrismaClientValidationError` |
+| `contains` with `%` | Not escaped by Prisma: it matched every row. `searchPrisma` escapes with `escapeLike` |
+
+### Deviations and decisions
+
+1. **The mapper detects errors by `name` and `code`,** not by `instanceof`, because the generated client lives in the application and the library cannot import it.
+2. **No planner estimate.** `totalCountEstimated` is always `false`. A count runs only when the page does not answer the total.
+3. **Paged queries without a sort order by `uuid`.** A delegate has no model metadata, so the primary column cannot be discovered as the TypeORM adapter does. A model without `uuid` has to pass a sort.
+4. **Filter values are not operators.** Plain object values and the field names `AND`, `OR` and `NOT` are rejected, so a request cannot reach Prisma's nested relation or logical filters through a filter.
+5. **The caller's `where` is ANDed with the filters,** which is where soft-delete conditions belong.
+
 ## @archinest/postgres-typeorm
 
 TypeORM alternative to `@archinest/postgres-prisma`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
@@ -132,9 +152,9 @@ Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:es
 2. **`timestamptz` columns.** The bases are Postgres and CockroachDB only. Other drivers need their own base. TypeORM has no portable "timestamp with time zone" type and a plain `timestamp` on Postgres silently depends on server time zone.
 3. **UUIDs come from the database** (`gen_random_uuid()`, with `uuidExtension: 'pgcrypto'` set by the options builder) rather than from the application as in ArchiPy. A preset primary key makes `save()` issue a `SELECT` first, and `create` here is a plain `INSERT` anyway, but generated keys keep `bulkCreate` to one statement.
 4. **Column names are TypeORM defaults** (property names, camelCase). ArchiPy uses snake case. A naming strategy can be supplied through `overrides`; none ships, so a dependency is not added for one class.
-5. **`create` is `INSERT`, not `save`.** `save` on an entity with a key would upsert and hide a duplicate. The adapter's contract is that a duplicate is `AlreadyExistsError`. `update` is load, merge, save, to keep `updatedAt` and subscribers.
+5. **`create` is `INSERT`, not `save`.** `save` on an entity with a key would upsert and hide a duplicate. The adapter's contract is that a duplicate is `DatabaseConstraintError`. `update` is load, merge, save, to keep `updatedAt` and subscribers.
 6. **Count threshold as a bounded count.** ArchiPy returns the planner estimate above `COUNT_THRESHOLD`. Here a `COUNT(*)` over the key query limited to `threshold + 1` decides whether the total is exact, and only then is `EXPLAIN (FORMAT JSON)` read for the estimate. Postgres family only; other drivers count exactly. ArchiPy's in-process count cache is not ported.
-7. **Filters are declarative and the field is checked against entity metadata.** ArchiPy builds conditions from SQLAlchemy columns in the caller's code. In Nest the field usually arrives as a string from a request, so it is resolved through `metadata.findColumnWithPropertyPath` and rejected when unknown.
+7. **Filters are declarative and the field is checked against entity metadata.** ArchiPy builds conditions from SQLAlchemy columns in the caller's code. In Nest the field usually arrives as a string from a request, so it is resolved through `metadata.findColumnWithPropertyPath` and rejected when unknown. The filter, sort and pagination types, their validation and the in-memory search live in core (`adapters/base/sql/`) and are shared with `@archinest/postgres-prisma`.
 8. **`TypeOrmAdapterPort` is the narrow contract,** not the whole adapter. Query builders, raw SQL and the manager stay on `TypeOrmAdapter`, because an in-memory fake of a query builder would be a second ORM.
 9. **The runner maps errors** that escape the unit of work, which is the only place a deferred constraint violation at `COMMIT` can be caught. Only errors recognised as database errors are converted. Network codes without a driver marker (`ECONNRESET`, `EPERM`) are left alone there but mapped inside `guard`.
 10. **Health `check()` returns `{ [key]: { status, latencyMs, code?, message? } }` and never throws.** It is shaped for a `@nestjs/terminus` indicator but does not depend on terminus. It runs on its own query runner. Messages are fixed strings so a failed health endpoint cannot leak host names or credentials.

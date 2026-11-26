@@ -7,12 +7,12 @@ import { ClsModule } from 'nestjs-cls';
 import { DataSource } from 'typeorm';
 import type { DataSourceOptions } from 'typeorm';
 import type { IsolationLevel } from 'typeorm/driver/types/IsolationLevel.js';
-import { createDataSource, isPostgresSourceInput } from './data-source.options.js';
-import type { PostgresSourceInput } from './data-source.options.js';
-import { TypeOrmAdapter } from './typeorm.adapter.js';
-import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
-import { TypeOrmAtomicRunner } from './typeorm-atomic.runner.js';
-import { TypeOrmService } from './typeorm.service.js';
+import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
+import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
+import { TypeOrmService } from './adapters/typeorm.service.js';
+import { createDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
+import type { PostgresSourceInput } from './data-source/data-source.options.js';
+import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 
 export interface TypeOrmRuntimeOptions {
   countThreshold?: number;
