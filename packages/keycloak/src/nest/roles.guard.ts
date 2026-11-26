@@ -1,3 +1,8 @@
+import {
+  KeycloakConfigSection,
+  KeycloakInsufficientPermissionsError,
+  KeycloakMissingTokenError,
+} from '@archinest/core';
 import { Injectable, Optional } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -6,9 +11,7 @@ import {
   AnyRolesMetadata,
   PublicMetadata,
   ScopesMetadata,
-} from './keycloak.decorators.js';
-import { KeycloakInsufficientPermissionsError, KeycloakMissingTokenError } from './keycloak.errors.js';
-import { KeycloakConfigSection } from '@archinest/core';
+} from './auth.decorators.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
 @Injectable()

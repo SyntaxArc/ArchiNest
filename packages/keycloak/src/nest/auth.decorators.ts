@@ -1,8 +1,8 @@
+import { KeycloakMissingTokenError } from '@archinest/core';
 import { createParamDecorator } from '@nestjs/common';
 import type { CustomDecorator, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { AuthenticatedUser } from './authenticated-user.js';
-import { KeycloakMissingTokenError } from './keycloak.errors.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
 export const PublicMetadata = Reflector.createDecorator<boolean>();

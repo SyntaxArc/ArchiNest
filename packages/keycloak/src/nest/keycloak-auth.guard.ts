@@ -1,9 +1,9 @@
+import { KeycloakMissingTokenError } from '@archinest/core';
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PublicMetadata } from './keycloak.decorators.js';
-import { KeycloakMissingTokenError } from './keycloak.errors.js';
-import { KeycloakPort } from './keycloak.port.js';
+import { OidcPort } from '../protocols/oidc/oidc.port.js';
+import { PublicMetadata } from './auth.decorators.js';
 import { KeycloakTokenExtractor } from './token-extractor.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
@@ -11,7 +11,7 @@ import type { KeycloakRequestLike } from './token-extractor.js';
 export class KeycloakAuthGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly keycloak: KeycloakPort,
+    private readonly oidc: OidcPort,
     private readonly extractor: KeycloakTokenExtractor,
   ) {}
 
@@ -24,7 +24,7 @@ export class KeycloakAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<KeycloakRequestLike>();
     const token = this.extractor.extract(request);
     if (token === undefined) throw new KeycloakMissingTokenError();
-    request.user = await this.keycloak.verifyToken(token);
+    request.user = await this.oidc.verifyToken(token);
     return true;
   }
 }
