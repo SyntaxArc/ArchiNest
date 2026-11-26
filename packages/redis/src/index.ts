@@ -31,15 +31,6 @@ export type {
 } from './ports/redis.port.js';
 export { RedisMock } from './mocks/redis.mock.js';
 export type { RedisMockOptions } from './mocks/redis.mock.js';
-export {
-  CacheAuthenticationError,
-  CacheError,
-  CacheTimeoutError,
-  CacheUnavailableError,
-  CacheWrongTypeError,
-  LockNotAcquiredError,
-  RateLimitExceededError,
-} from './errors/cache.errors.js';
 export { describeError, toCacheError } from './errors/redis-error.mapper.js';
 export { buildCacheKey, cacheKeyBuilder, stableStringify } from './cache/cache-key.js';
 export type { CacheKeyBuilder, CacheKeyOptions } from './cache/cache-key.js';

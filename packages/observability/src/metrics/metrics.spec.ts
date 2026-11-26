@@ -156,7 +156,7 @@ describe('metric decorators', () => {
     expect(byStatus).toEqual(
       expect.arrayContaining([
         { layer: 'logic', status: 'ok', value: 2 },
-        { layer: 'logic', status: 'error', 'error.type': 'INTERNAL', value: 1 },
+        { layer: 'logic', status: 'error', 'error.type': 'INTERNAL_ERROR', value: 1 },
       ]),
     );
     const duration = await telemetry.metric('paymentlogic.charge.duration');

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { AlreadyExistsError, Atomic, AtomicRunner, DeletableEntity, InvalidArgumentError } from '@archinest/core';
+import { Atomic, AtomicRunner, DatabaseConstraintError, DeletableEntity, InvalidArgumentError } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
 import { TypeOrmDeletableEntity } from './entities.js';
 import { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './in-memory.adapter.js';
@@ -50,7 +50,7 @@ describe('InMemoryTypeOrmAdapter', () => {
     const adapter = new InMemoryTypeOrmAdapter().registerUnique(Member, ['email']);
     await adapter.create(member('a@x.io'));
 
-    await expect(adapter.create(member('a@x.io'))).rejects.toBeInstanceOf(AlreadyExistsError);
+    await expect(adapter.create(member('a@x.io'))).rejects.toBeInstanceOf(DatabaseConstraintError);
     await expect(adapter.create(member('b@x.io'))).resolves.toBeDefined();
   });
 
@@ -59,14 +59,14 @@ describe('InMemoryTypeOrmAdapter', () => {
     const first = await adapter.create(member('a@x.io'));
 
     await expect(adapter.create(Object.assign(member('b@x.io'), { uuid: first.uuid }))).rejects.toBeInstanceOf(
-      AlreadyExistsError,
+      DatabaseConstraintError,
     );
   });
 
   it('bulk create is all or nothing', async () => {
     const adapter = new InMemoryTypeOrmAdapter().registerUnique(Member, ['email']);
 
-    await expect(adapter.bulkCreate([member('a@x.io'), member('a@x.io')])).rejects.toBeInstanceOf(AlreadyExistsError);
+    await expect(adapter.bulkCreate([member('a@x.io'), member('a@x.io')])).rejects.toBeInstanceOf(DatabaseConstraintError);
 
     expect((await adapter.search(Member)).total).toBe(0);
   });

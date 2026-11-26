@@ -125,7 +125,7 @@ const moduleRef = await Test.createTestingModule({
 
 ## Errors
 
-Driver errors become `CacheError` subclasses of core's `BaseError`, with the original error as `cause`.
+Driver errors become `CacheError` subclasses, with the original error as `cause`. The classes live in `@archinest/core`; this package does not re-export them.
 
 | Class | Code | Status | Raised for |
 | --- | --- | --- | --- |
@@ -134,7 +134,7 @@ Driver errors become `CacheError` subclasses of core's `BaseError`, with the ori
 | `CacheTimeoutError` | `CACHE_TIMEOUT` | 504 | Command or connect timeout |
 | `CacheAuthenticationError` | `CACHE_AUTH_FAILED` | 500 | `NOAUTH`, `WRONGPASS`, `NOPERM` |
 | `CacheWrongTypeError` | `CACHE_WRONG_TYPE` | 500 | `WRONGTYPE` |
-| `LockNotAcquiredError` | `LOCK_NOT_ACQUIRED` | 409 | Lock held by another owner |
+| `ResourceLockedError` | `RESOURCE_LOCKED` | 409 | Lock held by another owner |
 | `RateLimitExceededError` | `RATE_LIMIT_EXCEEDED` | 429 | Limit spent, carries `retryAfterSeconds` |
 
 `DomainExceptionFilter` hides the message and details of 5xx errors, so Redis hosts never reach a client. `toCacheError(error)` is exported for custom adapters.
@@ -227,7 +227,7 @@ Fixed windows on `INCREX` semantics, the primitive ArchiPy's rate limiter uses: 
 
 ```ts
 const result = await limiter.consume(`user:${id}`, [perSecond(5), perMinute(100)], { scope: 'search' });
-if (!result.allowed) throw new RateLimitExceededError(result.retryAfterSeconds);
+if (!result.allowed) throw new RateLimitExceededError({ retryAfterSeconds: result.retryAfterSeconds });
 ```
 
 `rateLimitWindow({ calls, seconds, minutes, ... })`, `perSecond`, `perMinute`, `perHour` and `perDay` build windows. Stacked windows are all checked and the tightest is reported. `cost` charges more than one unit. `failClosed` (default off) decides whether a Redis outage blocks or allows.

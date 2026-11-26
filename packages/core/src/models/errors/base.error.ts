@@ -7,17 +7,17 @@ export interface ErrorOptions {
 }
 
 export abstract class BaseError extends Error {
+  static readonly code: string = 'UNKNOWN_ERROR';
+  static readonly httpStatus: number = 500;
+  static readonly defaultMessage: string = 'An unknown error occurred';
   readonly code: string;
   readonly httpStatus: number;
   readonly details: ErrorDetails | undefined;
 
-  protected constructor(
-    defaults: { code: string; httpStatus: number; message: string },
-    details?: ErrorDetails,
-    options: ErrorOptions = {},
-  ) {
-    super(options.message ?? defaults.message, options.cause === undefined ? undefined : { cause: options.cause });
-    this.name = new.target.name;
+  constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
+    const defaults = new.target;
+    super(options.message ?? defaults.defaultMessage, options.cause === undefined ? undefined : { cause: options.cause });
+    this.name = defaults.name;
     this.code = options.code ?? defaults.code;
     this.httpStatus = defaults.httpStatus;
     this.details = details;

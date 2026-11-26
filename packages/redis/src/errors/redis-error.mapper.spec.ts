@@ -1,14 +1,11 @@
-import { BaseError, InternalError, toErrorBody } from '@archinest/core';
-import { describe, expect, it } from 'vitest';
 import {
   CacheAuthenticationError,
   CacheError,
   CacheTimeoutError,
   CacheUnavailableError,
   CacheWrongTypeError,
-  LockNotAcquiredError,
-  RateLimitExceededError,
-} from './cache.errors.js';
+} from '@archinest/core';
+import { describe, expect, it } from 'vitest';
 import { describeError, guarded, toCacheError } from './redis-error.mapper.js';
 
 function reply(message: string, command = 'get'): Error {
@@ -105,60 +102,5 @@ describe('guarded', () => {
         throw reply('NOAUTH Authentication required.');
       }),
     ).rejects.toBeInstanceOf(CacheAuthenticationError);
-  });
-});
-
-describe('error taxonomy', () => {
-  it('extends the core BaseError with stable codes and statuses', () => {
-    const expectations: [BaseError, string, number][] = [
-      [new CacheError(), 'CACHE_ERROR', 500],
-      [new CacheUnavailableError(), 'CACHE_UNAVAILABLE', 503],
-      [new CacheTimeoutError(), 'CACHE_TIMEOUT', 504],
-      [new CacheAuthenticationError(), 'CACHE_AUTH_FAILED', 500],
-      [new CacheWrongTypeError(), 'CACHE_WRONG_TYPE', 500],
-      [new LockNotAcquiredError({ lock: 'x' }), 'LOCK_NOT_ACQUIRED', 409],
-      [new RateLimitExceededError(7), 'RATE_LIMIT_EXCEEDED', 429],
-    ];
-
-    for (const [error, code, status] of expectations) {
-      expect(error).toBeInstanceOf(BaseError);
-      expect(error.code).toBe(code);
-      expect(error.httpStatus).toBe(status);
-    }
-    expect(new CacheUnavailableError()).toBeInstanceOf(CacheError);
-    expect(new CacheUnavailableError()).not.toBeInstanceOf(InternalError);
-  });
-
-  it('exposes a retry hint and a client safe body on rate limiting', () => {
-    const error = new RateLimitExceededError(12, { limit: 5 });
-
-    expect(error.retryAfterSeconds).toBe(12);
-    expect(toErrorBody(error)).toEqual({
-      statusCode: 429,
-      code: 'RATE_LIMIT_EXCEEDED',
-      message: 'Rate limit exceeded',
-      details: { retryAfterSeconds: 12, limit: 5 },
-    });
-  });
-
-  it('hides server side cache failures from clients', () => {
-    expect(toErrorBody(new CacheUnavailableError({ error: 'connect ECONNREFUSED 10.0.0.5:6379' }))).toEqual({
-      statusCode: 503,
-      code: 'CACHE_UNAVAILABLE',
-      message: 'Internal server error',
-    });
-  });
-
-  it('allows overriding the code and keeps the name of the subclass', () => {
-    class SessionStoreDown extends CacheUnavailableError {
-      constructor() {
-        super(undefined, { code: 'SESSION_STORE_DOWN' });
-      }
-    }
-
-    const error = new SessionStoreDown();
-
-    expect(error.code).toBe('SESSION_STORE_DOWN');
-    expect(error.name).toBe('SessionStoreDown');
   });
 });

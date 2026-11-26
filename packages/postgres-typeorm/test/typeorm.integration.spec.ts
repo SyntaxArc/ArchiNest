@@ -2,10 +2,10 @@ import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import {
-  AlreadyExistsError,
   Atomic,
   AtomicRunner,
-  ConflictError,
+  DatabaseConstraintError,
+  DatabaseIntegrityError,
   InvalidArgumentError,
 } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
@@ -306,16 +306,16 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
     it('maps a unique violation inside a unit of work and rolls back', async () => {
       const failure = await accounts.duplicate().catch((error: unknown) => error);
 
-      expect(failure).toBeInstanceOf(AlreadyExistsError);
-      expect((failure as AlreadyExistsError).details).toMatchObject({ fields: ['email'], table: 'accounts' });
+      expect(failure).toBeInstanceOf(DatabaseConstraintError);
+      expect((failure as DatabaseConstraintError).details).toMatchObject({ fields: ['email'], table: 'accounts' });
       expect(await count()).toBe(0);
     });
 
     it('maps driver errors from raw repository use through the runner', async () => {
       const failure = await accounts.duplicateThroughRepository().catch((error: unknown) => error);
 
-      expect(failure).toBeInstanceOf(AlreadyExistsError);
-      expect((failure as AlreadyExistsError).cause).toBeDefined();
+      expect(failure).toBeInstanceOf(DatabaseConstraintError);
+      expect((failure as DatabaseConstraintError).cause).toBeDefined();
     });
   });
 
@@ -395,9 +395,9 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
         .catch((error: unknown) => error);
       const malformed = await adapter.getByUuid(Account, 'not-a-uuid').catch((error: unknown) => error);
 
-      expect(duplicate).toBeInstanceOf(AlreadyExistsError);
-      expect(referenced).toBeInstanceOf(ConflictError);
-      expect(missing).toBeInstanceOf(InvalidArgumentError);
+      expect(duplicate).toBeInstanceOf(DatabaseConstraintError);
+      expect(referenced).toBeInstanceOf(DatabaseConstraintError);
+      expect(missing).toBeInstanceOf(DatabaseIntegrityError);
       expect(malformed).toBeInstanceOf(InvalidArgumentError);
     });
 
@@ -410,7 +410,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       );
 
       expect(rows).toEqual([{ rank: 5 }]);
-      await expect(adapter.execute('SELECT * FROM missing_table')).rejects.toMatchObject({ code: 'DATABASE_ERROR' });
+      await expect(adapter.execute('SELECT * FROM missing_table')).rejects.toMatchObject({ code: 'DATABASE_QUERY_ERROR' });
     });
   });
 

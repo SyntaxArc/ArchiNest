@@ -1,4 +1,4 @@
-import { AlreadyExistsError, InternalError } from '@archinest/core';
+import { DatabaseConstraintError, InternalError } from '@archinest/core';
 import { Propagation } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import type { ClsService } from 'nestjs-cls';
@@ -75,7 +75,7 @@ describe('TypeOrmAtomicRunner', () => {
       })
       .catch((error: unknown) => error);
 
-    expect(failure).toBeInstanceOf(AlreadyExistsError);
+    expect(failure).toBeInstanceOf(DatabaseConstraintError);
   });
 
   it('maps errors raised at commit time', async () => {
@@ -88,7 +88,7 @@ describe('TypeOrmAtomicRunner', () => {
 
     const failure = await new TypeOrmAtomicRunner(host, cls).run(async () => 1).catch((error: unknown) => error);
 
-    expect((failure as Error).name).toBe('ConflictError');
+    expect((failure as Error).name).toBe('DatabaseConstraintError');
   });
 
   it('does not touch domain or unrelated errors', async () => {

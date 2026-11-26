@@ -91,7 +91,7 @@ Errors that escape the unit of work and come from the database, including constr
 | --- | --- |
 | `manager`, `repository(Entity)`, `createQueryBuilder(Entity, alias)` | Ambient TypeORM objects |
 | `dataSource`, `isInTransaction` | |
-| `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `AlreadyExistsError`, it never turns into an update. Generated columns are written back onto the instance |
+| `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `DatabaseConstraintError`, in the in-memory adapter too, and it never turns into an update. Generated columns are written back onto the instance |
 | `getByUuid(Entity, uuid, { withDeleted })` | `null` when missing or soft-deleted |
 | `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing |
 | `delete`, `bulkDelete` | Hard delete. Returns whether a row went / how many |
@@ -163,14 +163,15 @@ Column names are TypeORM's default (the property name). Add a naming strategy th
 
 | Cause | Error |
 | --- | --- |
-| Unique violation (`23505`, `ER_DUP_ENTRY`, `SQLITE_CONSTRAINT_UNIQUE`, SQL Server 2627/2601) | `AlreadyExistsError` |
-| Foreign key violation, exclusion violation | `ConflictError` |
-| Not null, check, invalid or oversized data (`22xxx`) | `InvalidArgumentError` |
-| Serialization failure, deadlock, lock not available | `ConflictError` with code `SERIALIZATION_FAILURE`, `DEADLOCK_DETECTED`, `LOCK_NOT_AVAILABLE` |
-| Statement cancelled by timeout | `InternalError`, code `DATABASE_TIMEOUT` |
-| Connection refused, pool timeout, server shutting down, too many connections | `InternalError`, code `DATABASE_UNAVAILABLE` |
+| Unique violation (`23505`, `ER_DUP_ENTRY`, `SQLITE_CONSTRAINT_UNIQUE`, SQL Server 2627/2601), foreign key violation | `DatabaseConstraintError` |
+| Not null, check, exclusion violation | `DatabaseIntegrityError` |
+| Invalid or oversized data (`22xxx`) | `InvalidArgumentError` |
+| Serialization failure | `DatabaseSerializationError` |
+| Deadlock | `DatabaseDeadlockError` |
+| Lock not available, statement cancelled by timeout | `DatabaseTimeoutError` |
+| Connection refused, pool timeout, server shutting down, too many connections | `DatabaseConnectionError` |
 | `EntityNotFoundError` (`findOneOrFail`) | `NotFoundError` |
-| Anything else from TypeORM | `InternalError`, code `DATABASE_ERROR` |
+| Anything else from TypeORM | `DatabaseQueryError` |
 
 `isDatabaseError(error)` tells whether an error is one the mapper owns.
 

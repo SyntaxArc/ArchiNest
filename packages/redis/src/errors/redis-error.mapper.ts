@@ -4,7 +4,7 @@ import {
   CacheTimeoutError,
   CacheUnavailableError,
   CacheWrongTypeError,
-} from './cache.errors.js';
+} from '@archinest/core';
 
 const UNAVAILABLE_REPLY_PREFIXES = new Set(['LOADING', 'READONLY', 'CLUSTERDOWN', 'TRYAGAIN', 'MASTERDOWN', 'NOREPLICAS']);
 const AUTH_REPLY_PREFIXES = new Set(['NOAUTH', 'WRONGPASS', 'NOPERM']);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CacheError, CacheWrongTypeError } from '../../src/index.js';
+import { CacheError, CacheWrongTypeError } from '@archinest/core';
 import type { RedisPort } from '../../src/index.js';
 import { eventually, sleep } from './eventually.js';
 

@@ -2,7 +2,7 @@ import { instanceToPlain, plainToInstance } from 'class-transformer';
 import type { ClassConstructor } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import type { ValidationPipeOptions } from '@nestjs/common';
-import { InvalidArgumentError } from '../errors/errors.js';
+import { InvalidArgumentError } from '../errors/validation.errors.js';
 
 export const DTO_VALIDATION_DEFAULTS = {
   whitelist: true,

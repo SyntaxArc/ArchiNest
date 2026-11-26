@@ -2,14 +2,13 @@ import 'reflect-metadata';
 import { Injectable } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { CacheAuthenticationError, ResourceLockedError } from '@archinest/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  CacheAuthenticationError,
   CacheEvict,
   CacheService,
   Cacheable,
   DistributedLock,
-  LockNotAcquiredError,
   RateLimiter,
   RedisAdapter,
   RedisConfigSection,
@@ -125,7 +124,7 @@ describe.skipIf(redisUrl === undefined)('RedisModule against a real server', () 
       const theirs = new DistributedLock(other);
 
       const handle = await mine.acquire('shared', { ttlMs: 5_000 });
-      await expect(theirs.acquire('shared')).rejects.toBeInstanceOf(LockNotAcquiredError);
+      await expect(theirs.acquire('shared')).rejects.toBeInstanceOf(ResourceLockedError);
       await handle.release();
 
       expect(await theirs.tryAcquire('shared')).not.toBeNull();

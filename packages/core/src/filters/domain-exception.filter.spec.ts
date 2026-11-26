@@ -1,8 +1,7 @@
 import type { ArgumentsHost } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
-import { AlreadyExistsError } from '../models/errors/errors.js';
-import { InternalError, NotFoundError } from '../models/errors/index.js';
+import { AlreadyExistsError, InternalError, NotFoundError } from '../models/errors/index.js';
 import { DomainExceptionFilter, toErrorBody } from './domain-exception.filter.js';
 
 interface Reply {
@@ -54,7 +53,7 @@ describe('DomainExceptionFilter', () => {
 
     filter.catch(new NotFoundError(), hostFor(response));
 
-    expect(replies[0]?.body).toEqual({ statusCode: 404, code: 'NOT_FOUND', message: 'Resource not found' });
+    expect(replies[0]?.body).toEqual({ statusCode: 404, code: 'NOT_FOUND', message: 'Requested resource not found' });
   });
 
   it('never leaks the message, details or cause of a server error', () => {
@@ -62,6 +61,6 @@ describe('DomainExceptionFilter', () => {
       new InternalError({ sql: 'select 1' }, { message: 'connection refused to 10.0.0.5', cause: new Error('x') }),
     );
 
-    expect(body).toEqual({ statusCode: 500, code: 'INTERNAL', message: 'Internal server error' });
+    expect(body).toEqual({ statusCode: 500, code: 'INTERNAL_ERROR', message: 'Internal server error' });
   });
 });

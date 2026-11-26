@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
-import { AlreadyExistsError, AtomicRunner, DeletableEntity, InvalidArgumentError, UpdatableEntity } from '@archinest/core';
+import { AtomicRunner, DatabaseConstraintError, DeletableEntity, InvalidArgumentError, UpdatableEntity } from '@archinest/core';
 import type { AtomicOptions } from '@archinest/core';
 import { DEFAULT_HEALTH_KEY } from './health.js';
 import type { HealthResult } from './health.js';
@@ -68,10 +68,10 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
     const row = entity as unknown as Row;
     row['uuid'] ??= randomUUID();
     const uuid = row['uuid'] as string;
-    if (table.has(uuid)) throw new AlreadyExistsError({ fields: ['uuid'] });
+    if (table.has(uuid)) throw new DatabaseConstraintError({ fields: ['uuid'] });
     for (const fields of this.uniques.get(ctor) ?? []) {
       const clash = [...table.values()].some((other) => fields.every((field) => other[field] === row[field]));
-      if (clash) throw new AlreadyExistsError({ fields });
+      if (clash) throw new DatabaseConstraintError({ fields });
     }
     const now = new Date();
     row['createdAt'] ??= now;

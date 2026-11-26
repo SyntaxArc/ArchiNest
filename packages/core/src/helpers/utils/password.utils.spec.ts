@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidPasswordError } from '../../models/errors/auth.errors.js';
+import { InvalidPasswordError } from '../../models/errors/validation.errors.js';
 import { AuthConfigSection } from '../../configs/sections/auth.section.js';
 import { PasswordUtils } from './password.utils.js';
 

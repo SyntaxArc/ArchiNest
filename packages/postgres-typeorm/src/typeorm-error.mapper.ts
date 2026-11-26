@@ -1,8 +1,12 @@
 import {
-  AlreadyExistsError,
   BaseError,
-  ConflictError,
-  InternalError,
+  DatabaseConnectionError,
+  DatabaseConstraintError,
+  DatabaseDeadlockError,
+  DatabaseIntegrityError,
+  DatabaseQueryError,
+  DatabaseSerializationError,
+  DatabaseTimeoutError,
   InvalidArgumentError,
   NotFoundError,
 } from '@archinest/core';
@@ -157,25 +161,24 @@ function build(kind: Kind, driver: DriverFields, cause: unknown): BaseError {
   const details = describe(driver);
   switch (kind) {
     case 'unique':
-      return new AlreadyExistsError(details, { cause });
     case 'foreign-key':
-      return new ConflictError(details, { cause });
+      return new DatabaseConstraintError(details, { cause });
     case 'exclusion':
-      return new ConflictError(details, { cause });
     case 'not-null':
     case 'check':
+      return new DatabaseIntegrityError(details, { cause });
     case 'invalid-data':
       return new InvalidArgumentError(details, { cause });
     case 'serialization':
-      return new ConflictError(details, { cause, code: 'SERIALIZATION_FAILURE' });
+      return new DatabaseSerializationError(details, { cause });
     case 'deadlock':
-      return new ConflictError(details, { cause, code: 'DEADLOCK_DETECTED' });
+      return new DatabaseDeadlockError(details, { cause });
     case 'lock':
-      return new ConflictError(details, { cause, code: 'LOCK_NOT_AVAILABLE' });
+      return new DatabaseTimeoutError(details, { cause });
     case 'timeout':
-      return new InternalError(undefined, { cause, code: 'DATABASE_TIMEOUT' });
+      return new DatabaseTimeoutError(undefined, { cause });
     case 'unavailable':
-      return new InternalError(undefined, { cause, code: 'DATABASE_UNAVAILABLE' });
+      return new DatabaseConnectionError(undefined, { cause });
   }
 }
 
@@ -196,5 +199,5 @@ export function mapTypeOrmError(error: unknown): BaseError {
     const kind = classify(driver);
     if (kind !== undefined) return build(kind, driver, error);
   }
-  return new InternalError(undefined, { cause: error, code: 'DATABASE_ERROR' });
+  return new DatabaseQueryError(undefined, { cause: error });
 }

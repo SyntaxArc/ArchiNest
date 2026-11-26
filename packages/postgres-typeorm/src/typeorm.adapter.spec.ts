@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { AlreadyExistsError, InvalidArgumentError } from '@archinest/core';
+import { DatabaseConstraintError, InvalidArgumentError } from '@archinest/core';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { QueryFailedError } from 'typeorm';
 import type { DataSource } from 'typeorm';
@@ -87,8 +87,8 @@ describe('TypeOrmAdapter', () => {
     manager.insert?.mockRejectedValueOnce(duplicate());
     manager.query?.mockRejectedValueOnce(duplicate());
 
-    await expect(adapter.create(new Note())).rejects.toBeInstanceOf(AlreadyExistsError);
-    await expect(adapter.execute('SELECT 1')).rejects.toBeInstanceOf(AlreadyExistsError);
+    await expect(adapter.create(new Note())).rejects.toBeInstanceOf(DatabaseConstraintError);
+    await expect(adapter.execute('SELECT 1')).rejects.toBeInstanceOf(DatabaseConstraintError);
   });
 
   it('passes parameters to execute', async () => {
@@ -185,6 +185,19 @@ describe('TypeOrmAdapter', () => {
       dataSource.createQueryRunner.mockReturnValue(runner(() => new Promise(() => undefined)));
 
       const result = await adapter.check('db', 20);
+
+      expect(result['db']).toMatchObject({ status: 'down', code: 'DATABASE_TIMEOUT' });
+    });
+
+    it('reports a statement timeout from the driver as a timeout', async () => {
+      const { adapter, dataSource } = build();
+      const canceled = Object.assign(new Error('canceling statement due to statement timeout'), {
+        code: '57014',
+        severity: 'ERROR',
+      });
+      dataSource.createQueryRunner.mockReturnValue(runner(async () => Promise.reject(canceled)));
+
+      const result = await adapter.check('db');
 
       expect(result['db']).toMatchObject({ status: 'down', code: 'DATABASE_TIMEOUT' });
     });

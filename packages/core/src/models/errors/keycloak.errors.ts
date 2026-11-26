@@ -1,84 +1,65 @@
-import type { ErrorDetails, ErrorOptions } from './base.error.js';
-import {
-  AlreadyExistsError,
-  ConflictError,
-  InternalError,
-  InvalidArgumentError,
-  NotFoundError,
-  PermissionDeniedError,
-  RateLimitedError,
-  UnauthenticatedError,
-  UnavailableError,
-} from './errors.js';
+import { PermissionDeniedError, UnauthenticatedError } from './auth.errors.js';
+import { RateLimitExceededError } from './network.errors.js';
+import { AlreadyExistsError, ConflictError, NotFoundError } from './resource.errors.js';
+import { InternalError, UnavailableError } from './system.errors.js';
+import { InvalidArgumentError } from './validation.errors.js';
 
 export class KeycloakInvalidCredentialsError extends UnauthenticatedError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_INVALID_CREDENTIALS', message: 'Invalid credentials', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_INVALID_CREDENTIALS';
+  static override readonly defaultMessage: string = 'Invalid credentials';
 }
 
 export class KeycloakInvalidTokenError extends UnauthenticatedError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_INVALID_TOKEN', message: 'Invalid token', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_INVALID_TOKEN';
+  static override readonly defaultMessage: string = 'Invalid token';
 }
 
 export class KeycloakTokenExpiredError extends UnauthenticatedError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_TOKEN_EXPIRED', message: 'Token expired', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_TOKEN_EXPIRED';
+  static override readonly defaultMessage: string = 'Token expired';
 }
 
 export class KeycloakMissingTokenError extends UnauthenticatedError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_MISSING_TOKEN', message: 'Bearer token required', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_MISSING_TOKEN';
+  static override readonly defaultMessage: string = 'Bearer token required';
 }
 
 export class KeycloakInsufficientPermissionsError extends PermissionDeniedError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_INSUFFICIENT_PERMISSIONS', message: 'Insufficient permissions', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_INSUFFICIENT_PERMISSIONS';
+  static override readonly defaultMessage: string = 'Insufficient permissions';
 }
 
 export class KeycloakResourceNotFoundError extends NotFoundError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_RESOURCE_NOT_FOUND', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_RESOURCE_NOT_FOUND';
+  static override readonly defaultMessage: string = 'Resource not found';
 }
 
 export class KeycloakResourceExistsError extends AlreadyExistsError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_RESOURCE_EXISTS', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_RESOURCE_EXISTS';
+  static override readonly defaultMessage: string = 'Resource already exists';
 }
 
 export class KeycloakConflictError extends ConflictError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_CONFLICT', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_CONFLICT';
+  static override readonly defaultMessage: string = 'Conflict with current state';
 }
 
 export class KeycloakBadRequestError extends InvalidArgumentError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_BAD_REQUEST', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_BAD_REQUEST';
+  static override readonly defaultMessage: string = 'Invalid argument';
 }
 
-export class KeycloakRateLimitedError extends RateLimitedError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_RATE_LIMITED', message: 'Keycloak rate limit exceeded', ...options });
-  }
+export class KeycloakRateLimitedError extends RateLimitExceededError {
+  static override readonly code: string = 'KEYCLOAK_RATE_LIMITED';
+  static override readonly defaultMessage: string = 'Keycloak rate limit exceeded';
 }
 
 export class KeycloakUnavailableError extends UnavailableError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_UNAVAILABLE', message: 'Keycloak is unavailable', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_UNAVAILABLE';
+  static override readonly defaultMessage: string = 'Keycloak is unavailable';
 }
 
 export class KeycloakInternalError extends InternalError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'KEYCLOAK_ERROR', message: 'Keycloak request failed', ...options });
-  }
+  static override readonly code: string = 'KEYCLOAK_ERROR';
+  static override readonly defaultMessage: string = 'Keycloak request failed';
 }

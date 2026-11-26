@@ -186,7 +186,7 @@ Every failure becomes a core error with the transport failure kept as `cause`. T
 | 409 on create | `KeycloakResourceExistsError` | `AlreadyExistsError` | 409 |
 | 409 otherwise | `KeycloakConflictError` | `ConflictError` | 409 |
 | Other 4xx, `invalid_request`, unknown audience | `KeycloakBadRequestError` | `InvalidArgumentError` | 400 |
-| 429 | `KeycloakRateLimitedError` | `RateLimitedError` | 429 |
+| 429 | `KeycloakRateLimitedError` | `RateLimitExceededError` | 429 |
 | 502, 503, 504, connection failure, timeout | `KeycloakUnavailableError` | `UnavailableError` | 503 |
 | Other 5xx, rejected application or admin client credentials | `KeycloakInternalError` | `InternalError` | 500 |
 
@@ -239,7 +239,7 @@ Everything below is a breaking change from the flat `KeycloakPort`. Each symbol 
 | `TotpUtils`, `base32Encode`, `base32Decode` | `@archinest/keycloak` | `@archinest/core` |
 | `KeycloakHttpFailure`, `KeycloakNetworkFailure`, `KeycloakFailure`, `KeycloakRequestKind`, `mapKeycloakFailure`, `describeFailure` | `@archinest/keycloak` | not exported (internal) |
 
-Other changes. `KeycloakRateLimitedError` now extends `RateLimitedError` (HTTP 429) and `KeycloakUnavailableError` extends `UnavailableError` (HTTP 503); both were 500. `BaseConfig` now has `KEYCLOAK` and `AUTH`, so an application config no longer declares them. `KeycloakAuthGuard` depends on `OidcPort` instead of `KeycloakPort`. The `KeycloakAdapter` constructor no longer takes a transport argument. New exported types are `UpdateGroupInput`, `ClientSearchQuery` and `UpdateRequiredActionProviderInput`.
+Other changes. `KeycloakRateLimitedError` now extends `RateLimitExceededError` (HTTP 429) and `KeycloakUnavailableError` extends `UnavailableError` (HTTP 503); both were 500. `BaseConfig` now has `KEYCLOAK` and `AUTH`, so an application config no longer declares them. `KeycloakAuthGuard` depends on `OidcPort` instead of `KeycloakPort`. The `KeycloakAdapter` constructor no longer takes a transport argument. New exported types are `UpdateGroupInput`, `ClientSearchQuery` and `UpdateRequiredActionProviderInput`.
 
 ### Renamed methods
 

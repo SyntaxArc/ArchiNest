@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { IsEmail, IsString } from 'class-validator';
 import { describe, expect, it } from 'vitest';
-import { InvalidArgumentError } from '../errors/errors.js';
+import { InvalidArgumentError } from '../errors/validation.errors.js';
 import { BaseDto } from './base.dto.js';
 
 class CreateThingDto extends BaseDto {

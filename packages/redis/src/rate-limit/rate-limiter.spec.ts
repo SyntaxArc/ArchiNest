@@ -1,7 +1,6 @@
 import 'reflect-metadata';
-import { InvalidArgumentError } from '@archinest/core';
+import { CacheUnavailableError, InvalidArgumentError } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { CacheUnavailableError } from '../errors/cache.errors.js';
 import { RedisMock } from '../mocks/redis.mock.js';
 import { perMinute, perSecond } from './rate-limit-window.js';
 import { RateLimiter } from './rate-limiter.js';
