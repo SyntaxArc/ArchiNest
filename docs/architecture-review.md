@@ -78,7 +78,7 @@ Each step is one branch and one merge request, verified before the next starts.
 | Step | Scope | Status |
 | --- | --- | --- |
 | 1 | `@archinest/keycloak` to the layout standard; Keycloak and auth sections, Keycloak and auth errors, and JWT, password and TOTP utils move to core | merged |
-| 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | in review |
+| 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | merged |
 | 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | merged |
 | 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | merged |
 | 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard; `TypeOrmConfigSection` moves to core | merged |
@@ -138,3 +138,32 @@ Both SQL packages follow the layout standard; `index.ts` of each is unchanged ap
 - `TypeOrmAdapter.update` rejects `uuid`, `createdAt`, `updatedAt` and `deletedAt` in `changes` with `InvalidArgumentError` (`<field> cannot be changed`) before querying, as `InMemoryTypeOrmAdapter` already did. The in-memory adapter now checks before looking the row up, so an unknown uuid with a forbidden field throws instead of returning `null`.
 
 The error mappers stay in `adapters/` and exported: applications call the driver through `postgres.client`, `manager` and `repository()` outside the adapter. `buildPostgresUrl` is public API and lives in `adapters/`.
+
+### Step 7 handoff
+
+Steps 1 to 6 are merged on `main`. Step 7 targets `archinest-starter` and is the only step left.
+
+State of the starter at handoff:
+
+- **Uncommitted work.** `archinest-starter` has unfinished work from an earlier session: a modified `package.json` and untracked `docker-compose.yml` and `docker/`. Review it before building on it; it predates steps 2 to 6.
+- **Old APIs.** The starter still uses the APIs from before the refactor. It must move to the new ones:
+  - Redis: `redis.<cmd>` becomes `redis.<group>.<cmd>`. See `packages/redis/README.md` § Migration.
+  - Keycloak: the composed API. See `packages/keycloak/README.md`.
+  - Search: `Sort.column`, `SortOrderType`, an array-only `sort`, and `totalCount`/`totalCountEstimated`. See the step 4 notes.
+  - Errors: the split error taxonomy. See the step 2 notes.
+  - Config: `RedisConfigSection`, `TypeOrmConfigSection` and `OtelConfigSection` are imported from `@archinest/core`.
+  - Config: remove `REDIS = …` and any observability section from the app config, because `BaseConfig` now has `REDIS` and `OTEL`.
+- **`configs/` layout.** The starter's `configs/` needs tidying (finding 9): it holds 11 files flat, mixing modules, sections and health indicators.
+
+Open decisions left with the maintainer:
+
+- **409 vs 422.** `BusinessRuleViolationError` returns 409, as in ArchiPy. 422 is a one-line change.
+- **Prisma constraint name.** `mapPrismaError` does not copy the constraint name into `details`, while the TypeORM mapper does.
+- **Prisma fallback sort.** When a paged query has no sort, `searchPrisma` orders by `uuid`. There is no option to choose another column.
+
+Review practice that caught real defects during steps 2 to 6:
+
+- **Commits.** Rebuild every commit in a fresh worktree after `npm ci`. Agent-made branches twice contained a commit that did not build.
+- **Integration suites.** Run them on throwaway containers, never on the starter's containers:
+  - Postgres 17: `ARCHINEST_TEST_DATABASE_URL`, then `npm run test:integration` and `npm run test:integration:typeorm`.
+  - Redis 7.4: `ARCHINEST_TEST_REDIS_URL`, then `npx vitest run packages/redis/test`.
