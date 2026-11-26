@@ -80,7 +80,7 @@ Each step is one branch and one merge request, verified before the next starts.
 | 1 | `@archinest/keycloak` to the layout standard; Keycloak and auth sections, Keycloak and auth errors, and JWT, password and TOTP utils move to core | merged |
 | 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | in review |
 | 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | planned |
-| 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | planned |
+| 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | in review |
 | 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard | planned |
 | 6 | `@archinest/observability` to the layout standard; config section moves to core | planned |
 | 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | planned |
@@ -109,3 +109,23 @@ TypeORM mapping now follows ArchiPy's driver error classification:
 | Anything else | `InternalError`, `DATABASE_ERROR` | `DatabaseQueryError` (500) |
 
 Invalid data (`22xxx`) stays `InvalidArgumentError` and `EntityNotFoundError` stays `NotFoundError`. The health check payload keeps `DATABASE_UNAVAILABLE` and `DATABASE_TIMEOUT`.
+
+### Step 4 notes
+
+Core now holds the SQL base: `adapters/base/sql/` (search types, validation, in-memory search, SQLSTATE classification), `models/types/` (`SortOrderType`, `FilterOperationType`) and the `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` classes. `@archinest/postgres-prisma` gained `searchPrisma` and `mapPrismaError`, so it takes the same `SearchQuery` as `@archinest/postgres-typeorm`.
+
+Breaking changes for callers of `@archinest/postgres-typeorm`:
+
+- `Sort.field` is now `Sort.column`.
+- `'asc' | 'desc'` is now `SortOrderType.Ascending | SortOrderType.Descending`.
+- `sort` is an array only. A single `Sort` object is no longer accepted.
+- `SearchResult.total` and `totalEstimated` are now `totalCount` and `totalCountEstimated`.
+- `FilterOperation` is now `FilterOperationType`, imported from `@archinest/core`. The package no longer exports `FilterOperation`, `Filter`, `Sort`, `SortOrder`, `Pagination`, `SearchResult`, `DEFAULT_MAX_ITEMS` or `escapeLike`.
+- `search(entity, options)` is now `search(entity, query?, options?)`. `query` is a core `SearchQuery`; `options` is `TypeOrmSearchOptions` (`withDeleted`, `countThreshold`). `executeSearch` and `executeSearchQuery` change the same way. `SearchOptions` is gone.
+- A page past the item limit raises `OutOfRangeError` (a subclass of `InvalidArgumentError`, same 400) instead of a plain `InvalidArgumentError`.
+
+Other changes:
+
+- `BaseDto.validate` now lists the violations of nested objects; before, they were dropped.
+- `classifySqlState` in core holds the PostgreSQL SQLSTATE table. The TypeORM mapper keeps its MySQL, SQLite and SQL Server tables and its detection logic.
+- Prisma `contains`, `startsWith` and `endsWith` do not escape `%` and `_`. `searchPrisma` escapes them with `escapeLike`, so a text filter means the same on both drivers.

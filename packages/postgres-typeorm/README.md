@@ -96,8 +96,8 @@ Errors that escape the unit of work and come from the database, including constr
 | `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing |
 | `delete`, `bulkDelete` | Hard delete. Returns whether a row went / how many |
 | `softDelete`, `restore` | Sets and clears `deletedAt` |
-| `search(Entity, options)` | Declarative filters, sort and pagination |
-| `executeSearchQuery(qb, options)` | The same on a query builder you built, with joins |
+| `search(Entity, query, options)` | Declarative filters, sort and pagination from a core `SearchQuery` |
+| `executeSearchQuery(qb, query, options)` | The same on a query builder you built, with joins |
 | `execute(sql, params)` | Raw SQL on the ambient manager |
 | `guard(fn)` | Run any TypeORM code and get mapped errors |
 | `check(key?, timeoutMs?)` | Health, see below |
@@ -106,22 +106,32 @@ Every helper maps driver errors. Raw `manager` and `repository` use is not wrapp
 
 ### Search
 
+The search contract lives in `@archinest/core` and is the same one `@archinest/postgres-prisma` implements, so a repository can switch drivers without changing its queries. `search(Entity, query, options)` takes a core `SearchQuery` and this package's `TypeOrmSearchOptions`:
+
 ```ts
-const page = await this.db.search(User, {
-  filters: [
-    { field: 'email', operation: FilterOperation.Contains, value: 'example' },
-    { field: 'rank', operation: FilterOperation.InList, value: [1, 2, 3] },
-  ],
-  sort: [{ field: 'createdAt', order: 'desc' }],
-  pagination: { page: 2, pageSize: 20 },
-});
+import { FilterOperationType, SortOrderType } from '@archinest/core';
+
+const page = await this.db.search(
+  User,
+  {
+    filters: [
+      { field: 'email', operation: FilterOperationType.Contains, value: 'example' },
+      { field: 'rank', operation: FilterOperationType.InList, value: [1, 2, 3] },
+    ],
+    sort: [{ column: 'createdAt', order: SortOrderType.Descending }],
+    pagination: { page: 2, pageSize: 20 },
+  },
+  { withDeleted: false },
+);
 ```
 
-Operations: `Equal`, `NotEqual`, `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual`, `InList`, `NotInList`, `Like`, `ILike`, `StartsWith`, `EndsWith`, `Contains`, `IsNull`, `IsNotNull`. Values are always bound parameters. Field names are checked against the entity metadata, so an unknown or hostile field is an `InvalidArgumentError`, never SQL. Text operations treat `%`, `_` and `\` literally. `ILike` and `Contains` use `ILIKE` on Postgres and `LOWER(..) LIKE` elsewhere.
+`TypeOrmSearchOptions` is `{ withDeleted?: boolean; countThreshold?: number }`. An HTTP request can be bound with core's `SearchInputDto`, which implements `SearchQuery`.
 
-Pagination is 1-based and `page * pageSize` may not pass `maxItems` (10000), as in ArchiPy. A search without a sort on a paged query orders by primary key so pages are stable.
+Operations (`FilterOperationType`): `Equal`, `NotEqual`, `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual`, `InList`, `NotInList`, `Like`, `ILike`, `StartsWith`, `EndsWith`, `Contains`, `IsNull`, `IsNotNull`. Values are always bound parameters. Field names are checked against the entity metadata, so an unknown or hostile field is an `InvalidArgumentError`, never SQL. Text operations treat `%`, `_` and `\` literally. `ILike` and `Contains` use `ILIKE` on Postgres and `LOWER(..) LIKE` elsewhere.
 
-The result is `{ items, total, totalEstimated }`. Totals follow ArchiPy: no count when the page answers it; otherwise on Postgres the count is bounded by `COUNT_THRESHOLD`. Up to the threshold the total is exact. Above it the planner estimate from `EXPLAIN` is returned with `totalEstimated: true`, so an API can show `10000+`. Other drivers always count exactly. `countThreshold` per call overrides the configured one.
+Pagination is 1-based and `page * pageSize` may not pass `maxItems` (10000), as in ArchiPy; going past it raises `OutOfRangeError`. A paged query without a sort orders by primary key so pages are stable.
+
+The result is `{ items, totalCount, totalCountEstimated }`. Totals follow ArchiPy: no count when the page answers it; otherwise on Postgres the count is bounded by `COUNT_THRESHOLD`. Up to the threshold the total is exact. Above it the planner estimate from `EXPLAIN` is returned with `totalCountEstimated: true`, so an API can show `10000+`. Other drivers always count exactly. `countThreshold` per call overrides the configured one.
 
 ### Health
 
@@ -159,7 +169,7 @@ Column names are TypeORM's default (the property name). Add a naming strategy th
 
 ## Errors
 
-`mapTypeOrmError(error)` returns a core `BaseError` with the original as `cause`. Constraint metadata (`constraint`, `table`, `column`, `fields`) goes into `details`; values from the failing row never do.
+`mapTypeOrmError(error)` returns a core `BaseError` with the original as `cause`. PostgreSQL SQLSTATE codes are classified by core's `classifySqlState`, the same function `@archinest/postgres-prisma` uses for driver adapter errors. Constraint metadata (`constraint`, `table`, `column`, `fields`) goes into `details`; values from the failing row never do.
 
 | Cause | Error |
 | --- | --- |
@@ -196,7 +206,7 @@ Programmatic equivalents, which open and close the connection themselves when it
 
 ## Testing without a database
 
-`TypeOrmAdapterPort` is the abstract contract: `create`, `bulkCreate`, `getByUuid`, `search`, `update`, `delete`, `bulkDelete`, `softDelete`, `restore`, `check`. `TypeOrmAdapter` implements it on TypeORM; `InMemoryTypeOrmAdapter` implements it on maps with the same soft-delete, filter, sort and pagination behaviour.
+`TypeOrmAdapterPort` is the abstract contract: `create`, `bulkCreate`, `getByUuid`, `search`, `update`, `delete`, `bulkDelete`, `softDelete`, `restore`, `check`. `TypeOrmAdapter` implements it on TypeORM; `InMemoryTypeOrmAdapter` implements it on maps with the same soft-delete behaviour, using core's `searchInMemory` for filter, sort and pagination.
 
 ```ts
 const moduleRef = await Test.createTestingModule({
@@ -208,6 +218,21 @@ const moduleRef = await Test.createTestingModule({
 `InMemoryTypeOrmModule` provides the port and an `AtomicRunner` that snapshots the store and restores it when the work throws, so `@Atomic()` rollback can be asserted in unit tests. Register unique fields with `adapter.registerUnique(User, ['email'])` and force the health state with `setHealthy(false)`. The in-memory runner approximates `requires-new` with a savepoint: an inner commit is not preserved if the outer unit later fails.
 
 Repositories that need query builders or raw SQL depend on `TypeOrmAdapter` and are tested against a real database.
+
+## Migration
+
+Search moved to the shared contract in `@archinest/core`. Callers of `search`, `executeSearch` and `executeSearchQuery` change as follows:
+
+| Before | After |
+| --- | --- |
+| `FilterOperation` from this package | `FilterOperationType` from `@archinest/core` |
+| `Filter`, `Sort`, `Pagination`, `SearchResult`, `DEFAULT_MAX_ITEMS`, `escapeLike` from this package | the same names from `@archinest/core`; `SortOrder` is replaced by `SortOrderType` |
+| `{ field: 'rank', order: 'desc' }` | `{ column: 'rank', order: SortOrderType.Descending }` |
+| `sort: { field: 'rank' }` | `sort: [{ column: 'rank' }]`; `sort` is always an array |
+| `result.total`, `result.totalEstimated` | `result.totalCount`, `result.totalCountEstimated` |
+| `search(User, { filters, sort, pagination, withDeleted, countThreshold })` | `search(User, { filters, sort, pagination }, { withDeleted, countThreshold })` |
+| `SearchOptions` | `SearchQuery` (core) for the query, `TypeOrmSearchOptions` for `withDeleted` and `countThreshold` |
+| `InvalidArgumentError` for a page past `maxItems` | `OutOfRangeError`, still an `InvalidArgumentError` |
 
 ## Tests
 

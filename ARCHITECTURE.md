@@ -94,7 +94,7 @@ A domain error subclasses the closest one and overrides what differs. Adapters m
 
 `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`. Server errors never expose their message or details.
 
-`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`.
+`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`. `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` bind a search request from HTTP and implement the same interfaces the SQL adapters accept; a page past `MAX_ITEMS` raises `OutOfRangeError`.
 
 ## Library architecture
 
@@ -104,8 +104,8 @@ The application tree above is what a service built on ArchiNest looks like. This
 
 | Package | Owns | ArchiPy |
 | --- | --- | --- |
-| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, pure helpers, `@Atomic()`, the exception filter | `archipy` |
-| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter, atomic runner and error mapping for one ORM | `packages/postgres` |
+| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, the SQL search contract, pure helpers, `@Atomic()`, the exception filter | `archipy` |
+| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping, so they are interchangeable | `packages/postgres` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
 | `@archinest/keycloak` | The Keycloak adapter, mock, error mapping and Nest auth guards | `packages/keycloak` |
 | `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring | `helpers/utils/_otel` |
@@ -124,9 +124,17 @@ packages/core/src/
 │   ├── base.config.ts               BaseConfig composes every section
 │   ├── env-loader.ts
 │   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, …
+├── adapters/
+│   └── base/
+│       └── sql/                     driver-free SQL base, mirrors ArchiPy's adapters/base/sqlalchemy/
+│           ├── search.types.ts      Filter, Sort, Pagination, SearchQuery, SearchResult
+│           ├── search.validation.ts validateFilter, validatePagination, paginationOffset, escapeLike
+│           ├── in-memory-search.ts  matchesFilter, sortRows, searchInMemory
+│           └── sql-state.ts         classifySqlState: PostgreSQL SQLSTATE to a core error class
 ├── models/
-│   ├── dtos/
+│   ├── dtos/                        base.dto.ts, pagination.dto.ts, sort.dto.ts, filter.dto.ts, search-input.dto.ts
 │   ├── entities/
+│   ├── types/                       SortOrderType, FilterOperationType
 │   └── errors/                      base.error.ts plus one file per concern
 │       ├── base.error.ts
 │       ├── auth.errors.ts           unauthenticated, permission denied, token, account
