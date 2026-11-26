@@ -11,9 +11,9 @@ import {
   SortOrderType,
 } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { TypeOrmDeletableEntity } from './entities.js';
+import { TypeOrmDeletableEntity } from '../entities/typeorm.entities.js';
+import { TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
 import { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './in-memory.adapter.js';
-import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
 
 class Member extends TypeOrmDeletableEntity {
   email!: string;

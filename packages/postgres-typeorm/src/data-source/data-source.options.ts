@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
+import type { TypeOrmConnectionConfig } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import type { DataSourceOptions } from 'typeorm';
 import type { PostgresDataSourceOptions } from 'typeorm/driver/postgres/PostgresDataSourceOptions.js';
-import type { TypeOrmConnectionConfig } from './typeorm-config.section.js';
 
 export type PostgresOverrides = Partial<Omit<PostgresDataSourceOptions, 'type'>>;
 

@@ -10,6 +10,7 @@ import {
   InvalidArgumentError,
   OutOfRangeError,
   SortOrderType,
+  TypeOrmConfigSection,
 } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { Column, DataSource, Entity, ManyToOne } from 'typeorm';
@@ -18,7 +19,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   TypeOrmAdapter,
   TypeOrmAdapterPort,
-  TypeOrmConfigSection,
   TypeOrmDeletableEntity,
   TypeOrmModule,
   TypeOrmService,

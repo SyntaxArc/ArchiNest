@@ -10,11 +10,7 @@ import {
 } from '@archinest/core';
 import type { Filter, SearchQuery, SearchResult, Sort } from '@archinest/core';
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
-
-export interface TypeOrmSearchOptions {
-  withDeleted?: boolean;
-  countThreshold?: number;
-}
+import type { TypeOrmSearchOptions } from '../ports/typeorm.types.js';
 
 const POSTGRES_TYPES: ReadonlySet<string> = new Set(['postgres', 'aurora-postgres', 'cockroachdb']);
 

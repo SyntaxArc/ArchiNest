@@ -4,9 +4,9 @@ import type { TransactionHost } from '@nestjs-cls/transactional';
 import { QueryFailedError } from 'typeorm';
 import type { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
-import { TypeOrmDeletableEntity } from './entities.js';
+import { TypeOrmDeletableEntity } from '../entities/typeorm.entities.js';
+import { TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
 import { TypeOrmAdapter } from './typeorm.adapter.js';
-import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
 import { TypeOrmService } from './typeorm.service.js';
 
 class Note extends TypeOrmDeletableEntity {

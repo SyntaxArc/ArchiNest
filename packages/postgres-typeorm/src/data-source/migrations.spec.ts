@@ -1,6 +1,6 @@
+import { TypeOrmConfigSection } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
-import { TypeOrmConfigSection } from './typeorm-config.section.js';
 import { createCliDataSource, hasPendingMigrations, revertLastMigration, runMigrations } from './migrations.js';
 
 interface Fake {

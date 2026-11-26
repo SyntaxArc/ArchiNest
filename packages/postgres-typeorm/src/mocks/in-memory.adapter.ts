@@ -10,11 +10,15 @@ import {
   searchInMemory,
 } from '@archinest/core';
 import type { AtomicOptions, SearchQuery, SearchResult } from '@archinest/core';
-import { DEFAULT_HEALTH_KEY } from './health.js';
-import type { HealthResult } from './health.js';
-import type { TypeOrmSearchOptions } from './query-builder.js';
-import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
-import type { EntityChanges, EntityClass, EntityShape, GetOptions } from './typeorm-adapter.port.js';
+import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
+import type {
+  EntityChanges,
+  EntityClass,
+  EntityShape,
+  GetOptions,
+  HealthResult,
+  TypeOrmSearchOptions,
+} from '../ports/typeorm.types.js';
 
 type Row = Record<string, unknown>;
 type Table = Map<string, Row>;

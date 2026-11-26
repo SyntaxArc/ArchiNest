@@ -4,14 +4,20 @@ import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
 import type { DataSource, EntityManager, ObjectLiteral, QueryRunner, Repository, SelectQueryBuilder } from 'typeorm';
-import { DEFAULT_HEALTH_KEY, DEFAULT_HEALTH_TIMEOUT_MS } from './health.js';
-import type { HealthResult } from './health.js';
-import { executeSearch } from './query-builder.js';
-import type { TypeOrmSearchOptions } from './query-builder.js';
-import type { EntityChanges, EntityClass, EntityShape, GetOptions } from './typeorm-adapter.port.js';
-import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
+import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
+import type {
+  EntityChanges,
+  EntityClass,
+  EntityShape,
+  GetOptions,
+  HealthResult,
+  TypeOrmSearchOptions,
+} from '../ports/typeorm.types.js';
+import { executeSearch } from '../search/query-builder.js';
 import { mapTypeOrmError } from './typeorm-error.mapper.js';
 import { TypeOrmService } from './typeorm.service.js';
+
+const DEFAULT_HEALTH_TIMEOUT_MS = 3000;
 
 @Injectable()
 export class TypeOrmAdapter extends TypeOrmAdapterPort {

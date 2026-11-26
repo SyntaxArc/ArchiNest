@@ -1,6 +1,8 @@
-import { BaseConfig, PostgresConfigSection, buildConfig } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { TypeOrmConfigSection } from './typeorm-config.section.js';
+import { BaseConfig } from '../base.config.js';
+import { buildConfig } from '../env-loader.js';
+import { PostgresConfigSection } from './postgres.section.js';
+import { TypeOrmConfigSection } from './typeorm.section.js';
 
 class AppConfig {
   POSTGRES = new TypeOrmConfigSection();

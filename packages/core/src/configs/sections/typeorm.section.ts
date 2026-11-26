@@ -1,4 +1,4 @@
-import { PostgresConfigSection } from '@archinest/core';
+import { PostgresConfigSection } from './postgres.section.js';
 
 export const SSL_MODES = ['disable', 'require', 'verify-ca', 'verify-full'] as const;
 

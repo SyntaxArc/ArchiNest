@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { BaseEntity, DeletableEntity, UpdatableEntity } from '@archinest/core';
 import { DataSource, Entity, Column, getMetadataArgsStorage } from 'typeorm';
 import { describe, expect, it } from 'vitest';
-import { TypeOrmBaseEntity, TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from './entities.js';
+import { TypeOrmBaseEntity, TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from './typeorm.entities.js';
 
 @Entity('events')
 class EventRow extends TypeOrmBaseEntity {

@@ -1,7 +1,7 @@
 import type { DataSource, DataSourceOptions } from 'typeorm';
 import { createDataSource, isDataSource, isPostgresSourceInput } from './data-source.options.js';
 import type { PostgresSourceInput } from './data-source.options.js';
-import { mapTypeOrmError } from './typeorm-error.mapper.js';
+import { mapTypeOrmError } from '../adapters/typeorm-error.mapper.js';
 
 export type MigrationTransactionMode = 'all' | 'each' | 'none';
 

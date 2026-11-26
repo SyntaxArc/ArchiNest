@@ -9,7 +9,7 @@ import {
   validatePagination,
 } from '@archinest/core';
 import type { Filter, SearchQuery, SearchResult, Sort } from '@archinest/core';
-import { isPrismaError, mapPrismaError } from './prisma-error.mapper.js';
+import { isPrismaError, mapPrismaError } from '../adapters/prisma-error.mapper.js';
 
 export interface PrismaDelegateLike {
   findMany(args: object): Promise<unknown[]>;

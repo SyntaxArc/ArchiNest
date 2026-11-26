@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { TypeOrmConfigSection } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,7 +10,6 @@ import {
   isDataSource,
   isPostgresSourceInput,
 } from './data-source.options.js';
-import { TypeOrmConfigSection } from './typeorm-config.section.js';
 
 function config(patch: Partial<TypeOrmConfigSection> = {}): TypeOrmConfigSection {
   return Object.assign(new TypeOrmConfigSection(), { HOST: 'db', PASSWORD: 'pw', DATABASE: 'orders' }, patch);

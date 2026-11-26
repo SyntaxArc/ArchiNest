@@ -1,16 +1,7 @@
-import type { BaseEntityProps, SearchQuery, SearchResult } from '@archinest/core';
-import type { HealthResult } from './health.js';
-import type { TypeOrmSearchOptions } from './query-builder.js';
+import type { SearchQuery, SearchResult } from '@archinest/core';
+import type { EntityChanges, EntityClass, EntityShape, GetOptions, HealthResult, TypeOrmSearchOptions } from './typeorm.types.js';
 
-export type EntityClass<T> = new () => T;
-
-export type EntityShape = Pick<BaseEntityProps, 'uuid'>;
-
-export type EntityChanges<T> = Partial<Omit<T, 'uuid' | 'createdAt' | 'updatedAt' | 'deletedAt'>>;
-
-export interface GetOptions {
-  withDeleted?: boolean;
-}
+export const DEFAULT_HEALTH_KEY = 'database';
 
 export abstract class TypeOrmAdapterPort {
   abstract create<T extends EntityShape>(entity: T): Promise<T>;

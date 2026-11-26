@@ -3,7 +3,7 @@ import { FilterOperationType as Op, InvalidArgumentError, OutOfRangeError, SortO
 import { Column, DataSource, Entity } from 'typeorm';
 import type { SelectQueryBuilder } from 'typeorm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { TypeOrmDeletableEntity } from './entities.js';
+import { TypeOrmDeletableEntity } from '../entities/typeorm.entities.js';
 import { applyFilter, applySort, executeSearch } from './query-builder.js';
 
 @Entity('customers')

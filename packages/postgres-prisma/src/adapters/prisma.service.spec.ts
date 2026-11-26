@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PrismaClientLike } from './prisma-client.js';
+import type { PrismaClientLike } from '../ports/prisma-client.port.js';
 import { PrismaService } from './prisma.service.js';
 
 function fakeClient(): { client: PrismaClientLike; calls: string[] } {
