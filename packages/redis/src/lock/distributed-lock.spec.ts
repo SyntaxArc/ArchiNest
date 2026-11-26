@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
-import { CacheUnavailableError, LockNotAcquiredError } from '../errors/cache.errors.js';
+import { CacheUnavailableError, ResourceLockedError } from '@archinest/core';
 import { RedisMock } from '../mocks/redis.mock.js';
 import { RedisModule } from '../redis.module.js';
 import { DistributedLock } from './distributed-lock.js';
@@ -29,7 +29,7 @@ describe('DistributedLock', () => {
     const { lock } = setup();
     await lock.acquire('job');
 
-    await expect(lock.acquire('job')).rejects.toBeInstanceOf(LockNotAcquiredError);
+    await expect(lock.acquire('job')).rejects.toBeInstanceOf(ResourceLockedError);
     expect(await lock.tryAcquire('job')).toBeNull();
   });
 
@@ -91,7 +91,7 @@ describe('DistributedLock', () => {
     await lock.acquire('job');
     const started = Date.now();
 
-    await expect(lock.acquire('job', { waitMs: 60 })).rejects.toBeInstanceOf(LockNotAcquiredError);
+    await expect(lock.acquire('job', { waitMs: 60 })).rejects.toBeInstanceOf(ResourceLockedError);
 
     expect(Date.now() - started).toBeGreaterThanOrEqual(55);
   });
@@ -166,7 +166,7 @@ describe('DistributedLock', () => {
         lock.withLock('job', async () => {
           ran = true;
         }),
-      ).rejects.toBeInstanceOf(LockNotAcquiredError);
+      ).rejects.toBeInstanceOf(ResourceLockedError);
 
       expect(ran).toBe(false);
     });

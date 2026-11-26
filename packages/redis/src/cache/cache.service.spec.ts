@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
-import { CacheUnavailableError } from '../errors/cache.errors.js';
+import { CacheUnavailableError } from '@archinest/core';
 import { RedisMock } from '../mocks/redis.mock.js';
 import { CacheService } from './cache.service.js';
 

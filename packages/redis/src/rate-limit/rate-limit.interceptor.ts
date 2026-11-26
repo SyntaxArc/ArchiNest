@@ -2,7 +2,7 @@ import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Observable } from 'rxjs';
-import { RateLimitExceededError } from '../errors/cache.errors.js';
+import { RateLimitExceededError } from '@archinest/core';
 import { RATE_LIMIT_METADATA, SKIP_RATE_LIMIT_METADATA } from './rate-limit.decorator.js';
 import type { RateLimitMetadata, RateLimitRequestContext } from './rate-limit.decorator.js';
 import { RateLimiter } from './rate-limiter.js';
@@ -69,7 +69,8 @@ export class RateLimitInterceptor implements NestInterceptor {
     const response = http.getResponse<ResponseLike>();
     this.writeHeaders(response, result);
     if (!result.allowed) {
-      throw new RateLimitExceededError(result.retryAfterSeconds, {
+      throw new RateLimitExceededError({
+        retryAfterSeconds: result.retryAfterSeconds,
         limit: result.limit,
         windowMs: result.window.windowMs,
       });

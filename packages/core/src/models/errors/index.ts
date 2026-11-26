@@ -1,18 +1,92 @@
 export { BaseError } from './base.error.js';
 export type { ErrorDetails, ErrorOptions } from './base.error.js';
 export {
-  AlreadyExistsError,
-  BusinessRuleViolationError,
-  ConflictError,
-  InternalError,
-  InvalidArgumentError,
-  NotFoundError,
+  AccountDisabledError,
+  AccountLockedError,
+  InvalidCredentialsError,
+  InvalidTokenError,
+  InvalidVerificationCodeError,
   PermissionDeniedError,
-  RateLimitedError,
-  UnavailableError,
+  SessionExpiredError,
+  TokenExpiredError,
   UnauthenticatedError,
-} from './errors.js';
-export { InvalidPasswordError, InvalidTokenError, TokenExpiredError } from './auth.errors.js';
+} from './auth.errors.js';
+export {
+  BusinessRuleViolationError,
+  FailedPreconditionError,
+  InsufficientBalanceError,
+  InsufficientFundsError,
+  InvalidOperationError,
+  InvalidStateError,
+  MaintenanceModeError,
+} from './business.errors.js';
+export {
+  CacheAuthenticationError,
+  CacheError,
+  CacheMissError,
+  CacheTimeoutError,
+  CacheUnavailableError,
+  CacheWrongTypeError,
+  DatabaseConfigurationError,
+  DatabaseConnectionError,
+  DatabaseConstraintError,
+  DatabaseDeadlockError,
+  DatabaseError,
+  DatabaseIntegrityError,
+  DatabaseQueryError,
+  DatabaseResourceExhaustedError,
+  DatabaseSerializationError,
+  DatabaseTimeoutError,
+  DatabaseTransactionError,
+  DatabaseUnknownOutcomeError,
+} from './database.errors.js';
+export {
+  BadGatewayError,
+  ConnectionTimeoutError,
+  GatewayTimeoutError,
+  NetworkError,
+  RateLimitExceededError,
+  ServiceUnavailableError,
+} from './network.errors.js';
+export {
+  AlreadyExistsError,
+  ConflictError,
+  DataLossError,
+  FileTooLargeError,
+  InvalidEntityTypeError,
+  InvalidFileTypeError,
+  NotFoundError,
+  QuotaExceededError,
+  ResourceBusyError,
+  ResourceExhaustedError,
+  ResourceLockedError,
+  StorageError,
+} from './resource.errors.js';
+export {
+  AbortedError,
+  ConfigurationError,
+  DeadlineExceededError,
+  DeadlockDetectedError,
+  DeprecationError,
+  InternalError,
+  UnavailableError,
+  UnknownError,
+} from './system.errors.js';
+export {
+  InvalidArgumentError,
+  InvalidDateError,
+  InvalidEmailError,
+  InvalidFormatError,
+  InvalidIpError,
+  InvalidJsonError,
+  InvalidLandlineNumberError,
+  InvalidNationalCodeError,
+  InvalidPasswordError,
+  InvalidPhoneNumberError,
+  InvalidTimestampError,
+  InvalidUrlError,
+  OutOfRangeError,
+} from './validation.errors.js';
 export {
   KeycloakBadRequestError,
   KeycloakConflictError,

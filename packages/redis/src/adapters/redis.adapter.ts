@@ -3,7 +3,7 @@ import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import type { RedisConfigSection } from '../config/redis.section.js';
-import { CacheError } from '../errors/cache.errors.js';
+import { CacheError } from '@archinest/core';
 import { describeError, guarded, toCacheError } from '../errors/redis-error.mapper.js';
 import { incrExArguments, parseIncrExResult, validateIncrEx } from '../internal/increx.js';
 import { groupBySlot, keySlot } from '../internal/key-slot.js';

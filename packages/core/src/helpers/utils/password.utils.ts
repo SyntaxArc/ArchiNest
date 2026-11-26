@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { InvalidPasswordError } from '../../models/errors/auth.errors.js';
+import { InvalidPasswordError } from '../../models/errors/validation.errors.js';
 import type { AuthConfigSection } from '../../configs/sections/auth.section.js';
 
 const scryptAsync = promisify(scrypt) as (

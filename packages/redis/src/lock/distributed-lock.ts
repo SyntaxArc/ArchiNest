@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { LockNotAcquiredError } from '../errors/cache.errors.js';
+import { ResourceLockedError } from '@archinest/core';
 import { describeError } from '../errors/redis-error.mapper.js';
 import { RedisPort } from '../ports/redis.port.js';
 
@@ -95,7 +95,7 @@ export class DistributedLock {
   async acquire(name: string, options: AcquireOptions = {}): Promise<LockHandle> {
     const handle = await this.tryAcquire(name, options);
     if (handle === null) {
-      throw new LockNotAcquiredError({ lock: name, waitMs: options.waitMs ?? 0 });
+      throw new ResourceLockedError({ lock: name, waitMs: options.waitMs ?? 0 });
     }
     return handle;
   }

@@ -1,14 +1,9 @@
+import { CacheAuthenticationError, CacheError, CacheUnavailableError, CacheWrongTypeError } from '@archinest/core';
 import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { RedisConfigSection, RedisMode } from '../config/redis.section.js';
-import {
-  CacheAuthenticationError,
-  CacheError,
-  CacheUnavailableError,
-  CacheWrongTypeError,
-} from '../errors/cache.errors.js';
 import { keySlot } from '../internal/key-slot.js';
 import { RedisAdapter } from './redis.adapter.js';
 

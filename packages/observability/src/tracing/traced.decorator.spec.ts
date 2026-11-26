@@ -137,7 +137,7 @@ describe('@Traced()', () => {
 
     const span = telemetry.spanNamed('OrderLogic.fail');
     expect(span?.status.code).toBe(SpanStatusCode.ERROR);
-    expect(span?.attributes['error.type']).toBe('INTERNAL');
+    expect(span?.attributes['error.type']).toBe('INTERNAL_ERROR');
   });
 
   it('nests spans through the active context', async () => {

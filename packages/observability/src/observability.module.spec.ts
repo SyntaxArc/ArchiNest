@@ -178,7 +178,7 @@ describe('ObservabilityModule request flow', () => {
     );
     expect(notFound?.status.code).toBe(SpanStatusCode.UNSET);
     const failed = harness.telemetry.spans.find(
-      (span) => span.name === 'OrderController.show' && span.attributes['error.type'] === 'INTERNAL',
+      (span) => span.name === 'OrderController.show' && span.attributes['error.type'] === 'INTERNAL_ERROR',
     );
     expect(failed?.status.code).toBe(SpanStatusCode.ERROR);
 
@@ -188,7 +188,7 @@ describe('ObservabilityModule request flow', () => {
     );
     expect(byStatus[200]).toMatchObject({ 'http.request.method': 'GET', 'http.route': '/orders/:id' });
     expect(byStatus[404]).toMatchObject({ 'error.type': 'NOT_FOUND' });
-    expect(byStatus[500]).toMatchObject({ 'error.type': 'INTERNAL' });
+    expect(byStatus[500]).toMatchObject({ 'error.type': 'INTERNAL_ERROR' });
     const active = await harness.telemetry.metric('app.http.server.active_requests');
     expect(active?.dataPoints[0]?.value).toBe(0);
     expect((await harness.telemetry.metric('orders.found'))?.dataPoints[0]?.value).toBe(1);

@@ -113,7 +113,7 @@ describe('mapTypeOrmError', () => {
   it('never leaks the driver message', () => {
     const mapped = mapTypeOrmError(failed({ code: '57014' }));
 
-    expect(mapped.message).toBe('Internal error');
+    expect(mapped.message).toBe('Internal system error occurred');
   });
 
   it('returns domain errors unchanged', () => {
