@@ -5,26 +5,14 @@ import {
   DatabaseDeadlockError,
   DatabaseIntegrityError,
   DatabaseQueryError,
-  DatabaseSerializationError,
   DatabaseTimeoutError,
   InvalidArgumentError,
+  NETWORK_ERROR_CODES,
   NotFoundError,
+  classifySqlState,
 } from '@archinest/core';
-import type { ErrorDetails } from '@archinest/core';
+import type { DatabaseErrorClass, ErrorDetails } from '@archinest/core';
 import { TypeORMError } from 'typeorm';
-
-type Kind =
-  | 'unique'
-  | 'foreign-key'
-  | 'not-null'
-  | 'check'
-  | 'exclusion'
-  | 'invalid-data'
-  | 'serialization'
-  | 'deadlock'
-  | 'lock'
-  | 'timeout'
-  | 'unavailable';
 
 interface DriverFields {
   code?: unknown;
@@ -37,64 +25,37 @@ interface DriverFields {
   message?: unknown;
 }
 
-const POSTGRES_STATES: Readonly<Record<string, Kind>> = {
-  '23505': 'unique',
-  '23503': 'foreign-key',
-  '23502': 'not-null',
-  '23514': 'check',
-  '23P01': 'exclusion',
-  '40001': 'serialization',
-  '40P01': 'deadlock',
-  '55P03': 'lock',
-  '57014': 'timeout',
-  '57P01': 'unavailable',
-  '57P02': 'unavailable',
-  '57P03': 'unavailable',
-  '53300': 'unavailable',
-  '53400': 'unavailable',
+const OTHER_CODES: Readonly<Record<string, DatabaseErrorClass>> = {
+  ER_DUP_ENTRY: DatabaseConstraintError,
+  ER_DUP_KEY: DatabaseConstraintError,
+  ER_NO_REFERENCED_ROW: DatabaseConstraintError,
+  ER_NO_REFERENCED_ROW_2: DatabaseConstraintError,
+  ER_ROW_IS_REFERENCED: DatabaseConstraintError,
+  ER_ROW_IS_REFERENCED_2: DatabaseConstraintError,
+  ER_BAD_NULL_ERROR: DatabaseIntegrityError,
+  ER_CHECK_CONSTRAINT_VIOLATED: DatabaseIntegrityError,
+  ER_LOCK_DEADLOCK: DatabaseDeadlockError,
+  ER_LOCK_WAIT_TIMEOUT: DatabaseTimeoutError,
+  ER_DATA_TOO_LONG: InvalidArgumentError,
+  ER_TRUNCATED_WRONG_VALUE: InvalidArgumentError,
+  ER_OUT_OF_RANGE_VALUE: InvalidArgumentError,
+  SQLITE_CONSTRAINT_UNIQUE: DatabaseConstraintError,
+  SQLITE_CONSTRAINT_PRIMARYKEY: DatabaseConstraintError,
+  SQLITE_CONSTRAINT_FOREIGNKEY: DatabaseConstraintError,
+  SQLITE_CONSTRAINT_NOTNULL: DatabaseIntegrityError,
+  SQLITE_CONSTRAINT_CHECK: DatabaseIntegrityError,
+  SQLITE_BUSY: DatabaseTimeoutError,
+  SQLITE_LOCKED: DatabaseTimeoutError,
 };
 
-const OTHER_CODES: Readonly<Record<string, Kind>> = {
-  ER_DUP_ENTRY: 'unique',
-  ER_DUP_KEY: 'unique',
-  ER_NO_REFERENCED_ROW: 'foreign-key',
-  ER_NO_REFERENCED_ROW_2: 'foreign-key',
-  ER_ROW_IS_REFERENCED: 'foreign-key',
-  ER_ROW_IS_REFERENCED_2: 'foreign-key',
-  ER_BAD_NULL_ERROR: 'not-null',
-  ER_CHECK_CONSTRAINT_VIOLATED: 'check',
-  ER_LOCK_DEADLOCK: 'deadlock',
-  ER_LOCK_WAIT_TIMEOUT: 'lock',
-  ER_DATA_TOO_LONG: 'invalid-data',
-  ER_TRUNCATED_WRONG_VALUE: 'invalid-data',
-  ER_OUT_OF_RANGE_VALUE: 'invalid-data',
-  SQLITE_CONSTRAINT_UNIQUE: 'unique',
-  SQLITE_CONSTRAINT_PRIMARYKEY: 'unique',
-  SQLITE_CONSTRAINT_FOREIGNKEY: 'foreign-key',
-  SQLITE_CONSTRAINT_NOTNULL: 'not-null',
-  SQLITE_CONSTRAINT_CHECK: 'check',
-  SQLITE_BUSY: 'lock',
-  SQLITE_LOCKED: 'lock',
+const MSSQL_NUMBERS: Readonly<Record<number, DatabaseErrorClass>> = {
+  2627: DatabaseConstraintError,
+  2601: DatabaseConstraintError,
+  547: DatabaseConstraintError,
+  515: DatabaseIntegrityError,
+  1205: DatabaseDeadlockError,
+  1222: DatabaseTimeoutError,
 };
-
-const MSSQL_NUMBERS: Readonly<Record<number, Kind>> = {
-  2627: 'unique',
-  2601: 'unique',
-  547: 'foreign-key',
-  515: 'not-null',
-  1205: 'deadlock',
-  1222: 'lock',
-};
-
-const NETWORK_CODES: ReadonlySet<string> = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ETIMEDOUT',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'EPIPE',
-  'PROTOCOL_CONNECTION_LOST',
-]);
 
 const POOL_TIMEOUT = /timeout exceeded when trying to connect|connection terminated|Connection terminated/i;
 
@@ -116,27 +77,24 @@ function driverErrorOf(error: unknown, strict: boolean): DriverFields | undefine
   if (typeof code === 'string') {
     if (typeof record['severity'] === 'string') return record;
     if (code.startsWith('ER_') || code.startsWith('SQLITE_')) return record;
-    if (!strict && NETWORK_CODES.has(code)) return record;
+    if (!strict && NETWORK_ERROR_CODES.has(code)) return record;
   }
   if (typeof record['number'] === 'number' && typeof record['class'] === 'number') return record;
   if (!strict && POOL_TIMEOUT.test(messageOf(record['message']))) return record;
   return undefined;
 }
 
-function classify(driver: DriverFields): Kind | undefined {
+function classify(driver: DriverFields): DatabaseErrorClass | undefined {
   const code = typeof driver.code === 'string' ? driver.code : undefined;
   if (code !== undefined) {
-    const exact = POSTGRES_STATES[code] ?? OTHER_CODES[code];
-    if (exact !== undefined) return exact;
-    if (/^22[0-9A-Z]{3}$/.test(code)) return 'invalid-data';
-    if (/^08[0-9A-Z]{3}$/.test(code)) return 'unavailable';
-    if (NETWORK_CODES.has(code)) return 'unavailable';
+    const mapped = classifySqlState(code) ?? OTHER_CODES[code];
+    if (mapped !== undefined) return mapped;
   }
   if (typeof driver.number === 'number') {
     const mapped = MSSQL_NUMBERS[driver.number];
     if (mapped !== undefined) return mapped;
   }
-  if (POOL_TIMEOUT.test(messageOf(driver.message))) return 'unavailable';
+  if (POOL_TIMEOUT.test(messageOf(driver.message))) return DatabaseConnectionError;
   return undefined;
 }
 
@@ -157,29 +115,11 @@ function describe(driver: DriverFields): ErrorDetails {
   return details;
 }
 
-function build(kind: Kind, driver: DriverFields, cause: unknown): BaseError {
-  const details = describe(driver);
-  switch (kind) {
-    case 'unique':
-    case 'foreign-key':
-      return new DatabaseConstraintError(details, { cause });
-    case 'exclusion':
-    case 'not-null':
-    case 'check':
-      return new DatabaseIntegrityError(details, { cause });
-    case 'invalid-data':
-      return new InvalidArgumentError(details, { cause });
-    case 'serialization':
-      return new DatabaseSerializationError(details, { cause });
-    case 'deadlock':
-      return new DatabaseDeadlockError(details, { cause });
-    case 'lock':
-      return new DatabaseTimeoutError(details, { cause });
-    case 'timeout':
-      return new DatabaseTimeoutError(undefined, { cause });
-    case 'unavailable':
-      return new DatabaseConnectionError(undefined, { cause });
-  }
+const QUERY_CANCELED = '57014';
+
+function build(errorClass: DatabaseErrorClass, driver: DriverFields, cause: unknown): BaseError {
+  const bare = errorClass === DatabaseConnectionError || driver.code === QUERY_CANCELED;
+  return new errorClass(bare ? undefined : describe(driver), { cause });
 }
 
 function isEntityNotFound(error: unknown): boolean {
@@ -196,8 +136,8 @@ export function mapTypeOrmError(error: unknown): BaseError {
   if (isEntityNotFound(error)) return new NotFoundError(undefined, { cause: error });
   const driver = driverErrorOf(error, false);
   if (driver !== undefined) {
-    const kind = classify(driver);
-    if (kind !== undefined) return build(kind, driver, error);
+    const errorClass = classify(driver);
+    if (errorClass !== undefined) return build(errorClass, driver, error);
   }
   return new DatabaseQueryError(undefined, { cause: error });
 }

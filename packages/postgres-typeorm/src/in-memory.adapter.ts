@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
-import { AtomicRunner, DatabaseConstraintError, DeletableEntity, InvalidArgumentError, UpdatableEntity } from '@archinest/core';
-import type { AtomicOptions } from '@archinest/core';
+import {
+  AtomicRunner,
+  DatabaseConstraintError,
+  DeletableEntity,
+  InvalidArgumentError,
+  UpdatableEntity,
+  searchInMemory,
+} from '@archinest/core';
+import type { AtomicOptions, SearchQuery, SearchResult } from '@archinest/core';
 import { DEFAULT_HEALTH_KEY } from './health.js';
 import type { HealthResult } from './health.js';
-import { matchesFilter, normalizeSort, sortRows, validatePagination } from './search.js';
-import type { SearchOptions, SearchResult } from './search.js';
+import type { TypeOrmSearchOptions } from './query-builder.js';
 import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
 import type { EntityChanges, EntityClass, EntityShape, GetOptions } from './typeorm-adapter.port.js';
 
@@ -102,18 +108,15 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
     return clone(row) as unknown as T;
   }
 
-  async search<T extends EntityShape>(entity: EntityClass<T>, options: SearchOptions = {}): Promise<SearchResult<T>> {
+  async search<T extends EntityShape>(
+    entity: EntityClass<T>,
+    query: SearchQuery = {},
+    options: TypeOrmSearchOptions = {},
+  ): Promise<SearchResult<T>> {
     let rows = [...this.table(entity).values()];
     if (options.withDeleted !== true) rows = rows.filter((row) => row['deletedAt'] == null);
-    for (const filter of options.filters ?? []) rows = rows.filter((row) => matchesFilter(row, filter));
-    rows = sortRows(rows, normalizeSort(options.sort));
-    const total = rows.length;
-    const paged = options.pagination;
-    if (paged !== undefined) {
-      validatePagination(paged);
-      rows = rows.slice((paged.page - 1) * paged.pageSize, paged.page * paged.pageSize);
-    }
-    return { items: rows.map((row) => clone(row) as unknown as T), total, totalEstimated: false };
+    const result = searchInMemory(rows, query);
+    return { ...result, items: result.items.map((row) => clone(row) as unknown as T) };
   }
 
   async update<T extends EntityShape>(entity: EntityClass<T>, uuid: string, changes: EntityChanges<T>): Promise<T | null> {

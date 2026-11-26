@@ -23,8 +23,6 @@ export type { PostgresOverrides, PostgresSourceInput } from './data-source.optio
 export { createCliDataSource, hasPendingMigrations, revertLastMigration, runMigrations } from './migrations.js';
 export type { MigrationTransactionMode } from './migrations.js';
 export { isDatabaseError, mapTypeOrmError } from './typeorm-error.mapper.js';
-export { DEFAULT_MAX_ITEMS, FilterOperation, escapeLike } from './search.js';
-export type { Filter, Pagination, SearchOptions, SearchResult, Sort, SortOrder } from './search.js';
 export { applyFilter, applySort, executeSearch } from './query-builder.js';
-export type { ExecuteSearchSettings } from './query-builder.js';
+export type { ExecuteSearchSettings, TypeOrmSearchOptions } from './query-builder.js';
 export type { HealthDetail, HealthResult, HealthStatus } from './health.js';

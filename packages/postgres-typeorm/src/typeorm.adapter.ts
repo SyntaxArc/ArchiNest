@@ -1,4 +1,5 @@
 import { DatabaseTimeoutError } from '@archinest/core';
+import type { SearchQuery, SearchResult } from '@archinest/core';
 import { Injectable } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
@@ -6,11 +7,11 @@ import type { DataSource, EntityManager, ObjectLiteral, QueryRunner, Repository,
 import { DEFAULT_HEALTH_KEY, DEFAULT_HEALTH_TIMEOUT_MS } from './health.js';
 import type { HealthResult } from './health.js';
 import { executeSearch } from './query-builder.js';
+import type { TypeOrmSearchOptions } from './query-builder.js';
 import type { EntityChanges, EntityClass, EntityShape, GetOptions } from './typeorm-adapter.port.js';
 import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
 import { mapTypeOrmError } from './typeorm-error.mapper.js';
 import { TypeOrmService } from './typeorm.service.js';
-import type { SearchOptions, SearchResult } from './search.js';
 
 @Injectable()
 export class TypeOrmAdapter extends TypeOrmAdapterPort {
@@ -78,12 +79,20 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     );
   }
 
-  search<T extends EntityShape>(entity: EntityClass<T>, options: SearchOptions = {}): Promise<SearchResult<T>> {
-    return this.guard(() => executeSearch(this.createQueryBuilder(entity, 'e'), options, this.service.settings));
+  search<T extends EntityShape>(
+    entity: EntityClass<T>,
+    query: SearchQuery = {},
+    options: TypeOrmSearchOptions = {},
+  ): Promise<SearchResult<T>> {
+    return this.guard(() => executeSearch(this.createQueryBuilder(entity, 'e'), query, options, this.service.settings));
   }
 
-  executeSearchQuery<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, options: SearchOptions = {}): Promise<SearchResult<T>> {
-    return this.guard(() => executeSearch(qb, options, this.service.settings));
+  executeSearchQuery<T extends ObjectLiteral>(
+    qb: SelectQueryBuilder<T>,
+    query: SearchQuery = {},
+    options: TypeOrmSearchOptions = {},
+  ): Promise<SearchResult<T>> {
+    return this.guard(() => executeSearch(qb, query, options, this.service.settings));
   }
 
   async update<T extends EntityShape>(entity: EntityClass<T>, uuid: string, changes: EntityChanges<T>): Promise<T | null> {

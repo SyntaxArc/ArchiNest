@@ -1,11 +1,10 @@
 import 'reflect-metadata';
-import { InvalidArgumentError } from '@archinest/core';
+import { FilterOperationType as Op, InvalidArgumentError, OutOfRangeError, SortOrderType } from '@archinest/core';
 import { Column, DataSource, Entity } from 'typeorm';
 import type { SelectQueryBuilder } from 'typeorm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TypeOrmDeletableEntity } from './entities.js';
 import { applyFilter, applySort, executeSearch } from './query-builder.js';
-import { FilterOperation as Op } from './search.js';
 
 @Entity('customers')
 class Customer extends TypeOrmDeletableEntity {
@@ -109,15 +108,15 @@ describe('applySort', () => {
   it('orders by several fields', () => {
     const qb = builder();
     applySort(qb, [
-      { field: 'fullName', order: 'desc' },
-      { field: 'age' },
+      { column: 'fullName', order: SortOrderType.Descending },
+      { column: 'age' },
     ]);
 
     expect(sqlOf(qb).sql).toContain('ORDER BY "c"."fullName" DESC, "c"."age" ASC');
   });
 
   it('rejects unknown sort fields', () => {
-    expect(() => applySort(builder(), [{ field: 'nope' }])).toThrow(InvalidArgumentError);
+    expect(() => applySort(builder(), [{ column: 'nope' }])).toThrow(InvalidArgumentError);
   });
 });
 
@@ -130,5 +129,12 @@ describe('executeSearch', () => {
     await expect(executeSearch(builder(), { filters: [{ field: 'age', operation: Op.InList, value: 1 }] })).rejects.toThrow(
       InvalidArgumentError,
     );
+  });
+
+  it('rejects pagination beyond the maximum number of items with an OutOfRangeError', async () => {
+    await expect(executeSearch(builder(), { pagination: { page: 101, pageSize: 100 } })).rejects.toThrow(OutOfRangeError);
+    await expect(
+      executeSearch(builder(), { pagination: { page: 3, pageSize: 5 } }, {}, { maxItems: 10 }),
+    ).rejects.toThrow(OutOfRangeError);
   });
 });

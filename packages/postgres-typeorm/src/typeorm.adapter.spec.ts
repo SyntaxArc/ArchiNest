@@ -1,11 +1,10 @@
 import 'reflect-metadata';
-import { DatabaseConstraintError, InvalidArgumentError } from '@archinest/core';
+import { DatabaseConstraintError, FilterOperationType, InvalidArgumentError } from '@archinest/core';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { QueryFailedError } from 'typeorm';
 import type { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import { TypeOrmDeletableEntity } from './entities.js';
-import { FilterOperation } from './search.js';
 import { TypeOrmAdapter } from './typeorm.adapter.js';
 import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
 import { TypeOrmService } from './typeorm.service.js';
@@ -141,7 +140,7 @@ describe('TypeOrmAdapter', () => {
     });
 
     await expect(
-      adapter.search(Note, { filters: [{ field: 'title', operation: FilterOperation.Equal }] }),
+      adapter.search(Note, { filters: [{ field: 'title', operation: FilterOperationType.Equal }] }),
     ).rejects.toBeInstanceOf(InvalidArgumentError);
   });
 

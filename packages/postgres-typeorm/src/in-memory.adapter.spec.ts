@@ -1,11 +1,18 @@
 import 'reflect-metadata';
 import { Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { Atomic, AtomicRunner, DatabaseConstraintError, DeletableEntity, InvalidArgumentError } from '@archinest/core';
+import {
+  Atomic,
+  AtomicRunner,
+  DatabaseConstraintError,
+  DeletableEntity,
+  FilterOperationType,
+  InvalidArgumentError,
+  SortOrderType,
+} from '@archinest/core';
 import { describe, expect, it } from 'vitest';
 import { TypeOrmDeletableEntity } from './entities.js';
 import { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './in-memory.adapter.js';
-import { FilterOperation } from './search.js';
 import { TypeOrmAdapterPort } from './typeorm-adapter.port.js';
 
 class Member extends TypeOrmDeletableEntity {
@@ -68,7 +75,7 @@ describe('InMemoryTypeOrmAdapter', () => {
 
     await expect(adapter.bulkCreate([member('a@x.io'), member('a@x.io')])).rejects.toBeInstanceOf(DatabaseConstraintError);
 
-    expect((await adapter.search(Member)).total).toBe(0);
+    expect((await adapter.search(Member)).totalCount).toBe(0);
   });
 
   it('updates, protecting managed columns', async () => {
@@ -91,8 +98,8 @@ describe('InMemoryTypeOrmAdapter', () => {
     expect(await adapter.getByUuid(Member, created.uuid)).toBeNull();
     expect((await adapter.getByUuid(Member, created.uuid, { withDeleted: true }))?.isDeleted).toBe(true);
     expect(await adapter.update(Member, created.uuid, { rank: 1 })).toBeNull();
-    expect((await adapter.search(Member)).total).toBe(0);
-    expect((await adapter.search(Member, { withDeleted: true })).total).toBe(1);
+    expect((await adapter.search(Member)).totalCount).toBe(0);
+    expect((await adapter.search(Member, {}, { withDeleted: true })).totalCount).toBe(1);
     expect(await adapter.restore(Member, created.uuid)).toBe(true);
     expect(await adapter.restore(Member, created.uuid)).toBe(false);
     expect(await adapter.delete(Member, created.uuid)).toBe(true);
@@ -105,13 +112,13 @@ describe('InMemoryTypeOrmAdapter', () => {
     await adapter.bulkCreate(Array.from({ length: 12 }, (_, index) => member(`m${index}@x.io`, index)));
 
     const result = await adapter.search(Member, {
-      filters: [{ field: 'rank', operation: FilterOperation.GreaterThanOrEqual, value: 2 }],
-      sort: { field: 'rank', order: 'desc' },
+      filters: [{ field: 'rank', operation: FilterOperationType.GreaterThanOrEqual, value: 2 }],
+      sort: [{ column: 'rank', order: SortOrderType.Descending }],
       pagination: { page: 2, pageSize: 4 },
     });
 
     expect(result.items.map((row) => row.rank)).toEqual([7, 6, 5, 4]);
-    expect(result).toMatchObject({ total: 10, totalEstimated: false });
+    expect(result).toMatchObject({ totalCount: 10, totalCountEstimated: false });
   });
 
   it('rejects invalid pagination like the real adapter', async () => {
@@ -136,7 +143,7 @@ describe('InMemoryTypeOrmAdapter', () => {
 
     adapter.clear();
 
-    expect((await adapter.search(Member)).total).toBe(0);
+    expect((await adapter.search(Member)).totalCount).toBe(0);
   });
 });
 
@@ -168,7 +175,7 @@ describe('InMemoryAtomicRunner', () => {
       }),
     ).rejects.toThrow('outer failed');
 
-    expect((await adapter.search(Member)).total).toBe(0);
+    expect((await adapter.search(Member)).totalCount).toBe(0);
   });
 
   it('rolls back only a nested savepoint', async () => {
@@ -216,7 +223,7 @@ describe('InMemoryTypeOrmModule', () => {
     }
 
     count(): Promise<number> {
-      return this.db.search(Member).then((result) => result.total);
+      return this.db.search(Member).then((result) => result.totalCount);
     }
   }
 

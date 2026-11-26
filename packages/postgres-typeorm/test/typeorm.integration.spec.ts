@@ -6,14 +6,16 @@ import {
   AtomicRunner,
   DatabaseConstraintError,
   DatabaseIntegrityError,
+  FilterOperationType,
   InvalidArgumentError,
+  OutOfRangeError,
+  SortOrderType,
 } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { Column, DataSource, Entity, ManyToOne } from 'typeorm';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  FilterOperation,
   TypeOrmAdapter,
   TypeOrmAdapterPort,
   TypeOrmConfigSection,
@@ -365,8 +367,8 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       expect(await adapter.getByUuid(Account, created.uuid)).toBeNull();
       const hidden = await adapter.getByUuid(Account, created.uuid, { withDeleted: true });
       expect(hidden?.isDeleted).toBe(true);
-      expect((await adapter.search(Account)).total).toBe(0);
-      expect((await adapter.search(Account, { withDeleted: true })).total).toBe(1);
+      expect((await adapter.search(Account)).totalCount).toBe(0);
+      expect((await adapter.search(Account, {}, { withDeleted: true })).totalCount).toBe(1);
 
       expect(await adapter.restore(Account, created.uuid)).toBe(true);
       expect((await adapter.getByUuid(Account, created.uuid))?.isDeleted).toBe(false);
@@ -426,48 +428,48 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
 
     it('filters, sorts and paginates with an exact total below the threshold', async () => {
       const result = await adapter.search(Account, {
-        filters: [{ field: 'rank', operation: FilterOperation.LessThan, value: 15 }],
-        sort: { field: 'rank', order: 'desc' },
+        filters: [{ field: 'rank', operation: FilterOperationType.LessThan, value: 15 }],
+        sort: [{ column: 'rank', order: SortOrderType.Descending }],
         pagination: { page: 2, pageSize: 5 },
       });
 
       expect(result.items.map((row) => row.rank)).toEqual([9, 8, 7, 6, 5]);
-      expect(result).toMatchObject({ total: 15, totalEstimated: false });
+      expect(result).toMatchObject({ totalCount: 15, totalCountEstimated: false });
     });
 
     it('answers a short first page without counting', async () => {
       const result = await adapter.search(Account, {
-        filters: [{ field: 'email', operation: FilterOperation.StartsWith, value: 'user0' }],
+        filters: [{ field: 'email', operation: FilterOperationType.StartsWith, value: 'user0' }],
         pagination: { page: 1, pageSize: 50 },
       });
 
-      expect(result).toMatchObject({ total: 10, totalEstimated: false });
+      expect(result).toMatchObject({ totalCount: 10, totalCountEstimated: false });
     });
 
     it('supports text filters, lists and null checks', async () => {
-      const contains = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperation.Contains, value: 'USER4' }] });
-      const listed = await adapter.search(Account, { filters: [{ field: 'rank', operation: FilterOperation.InList, value: [1, 2, 99] }] });
-      const notDeleted = await adapter.search(Account, { filters: [{ field: 'deletedAt', operation: FilterOperation.IsNull }] });
-      const wildcard = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperation.Like, value: '%' }] });
+      const contains = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperationType.Contains, value: 'USER4' }] });
+      const listed = await adapter.search(Account, { filters: [{ field: 'rank', operation: FilterOperationType.InList, value: [1, 2, 99] }] });
+      const notDeleted = await adapter.search(Account, { filters: [{ field: 'deletedAt', operation: FilterOperationType.IsNull }] });
+      const wildcard = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperationType.Like, value: '%' }] });
 
-      expect(contains.total).toBe(5);
-      expect(listed.total).toBe(2);
-      expect(notDeleted.total).toBe(45);
-      expect(wildcard.total).toBe(0);
+      expect(contains.totalCount).toBe(5);
+      expect(listed.totalCount).toBe(2);
+      expect(notDeleted.totalCount).toBe(45);
+      expect(wildcard.totalCount).toBe(0);
     });
 
     it('returns the planner estimate above the count threshold', async () => {
       const result = await adapter.search(Account, { pagination: { page: 1, pageSize: 10 } });
 
       expect(result.items).toHaveLength(10);
-      expect(result.totalEstimated).toBe(true);
-      expect(result.total).toBeGreaterThan(20);
+      expect(result.totalCountEstimated).toBe(true);
+      expect(result.totalCount).toBeGreaterThan(20);
     });
 
     it('counts exactly when the threshold is raised for one call', async () => {
-      const result = await adapter.search(Account, { pagination: { page: 1, pageSize: 10 }, countThreshold: 1000 });
+      const result = await adapter.search(Account, { pagination: { page: 1, pageSize: 10 } }, { countThreshold: 1000 });
 
-      expect(result).toMatchObject({ total: 45, totalEstimated: false });
+      expect(result).toMatchObject({ totalCount: 45, totalCountEstimated: false });
     });
 
     it('searches an arbitrary query builder with a join', async () => {
@@ -480,23 +482,26 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
         .innerJoinAndSelect('p.author', 'a')
         .where('a.email = :email', { email: 'writer@x.io' });
 
-      const result = await adapter.executeSearchQuery(qb, {
-        sort: { field: 'title' },
-        pagination: { page: 1, pageSize: 2 },
-        countThreshold: 100,
-      });
+      const result = await adapter.executeSearchQuery(
+        qb,
+        { sort: [{ column: 'title' }], pagination: { page: 1, pageSize: 2 } },
+        { countThreshold: 100 },
+      );
 
       expect(result.items.map((row) => row.title)).toEqual(['x', 'y']);
       expect(result.items[0]?.author?.email).toBe('writer@x.io');
-      expect(result).toMatchObject({ total: 3, totalEstimated: false });
+      expect(result).toMatchObject({ totalCount: 3, totalCountEstimated: false });
     });
 
     it('rejects unknown fields and bad pages as invalid arguments', async () => {
       await expect(
-        adapter.search(Account, { filters: [{ field: 'nope', operation: FilterOperation.Equal, value: 1 }] }),
+        adapter.search(Account, { filters: [{ field: 'nope', operation: FilterOperationType.Equal, value: 1 }] }),
       ).rejects.toBeInstanceOf(InvalidArgumentError);
       await expect(adapter.search(Account, { pagination: { page: 0, pageSize: 10 } })).rejects.toBeInstanceOf(
         InvalidArgumentError,
+      );
+      await expect(adapter.search(Account, { pagination: { page: 101, pageSize: 100 } })).rejects.toBeInstanceOf(
+        OutOfRangeError,
       );
     });
   });
@@ -575,7 +580,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       const raw = await NestFactory.createApplicationContext(RawModule, { logger: false, abortOnError: false });
       try {
         const rawAdapter = raw.get(TypeOrmAdapter);
-        expect((await rawAdapter.search(Account)).total).toBe(0);
+        expect((await rawAdapter.search(Account)).totalCount).toBe(0);
         expect(raw.get(TypeOrmService).settings.countThreshold).toBe(5);
       } finally {
         await raw.close();
