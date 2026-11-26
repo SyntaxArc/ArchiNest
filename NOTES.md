@@ -57,7 +57,7 @@ The spike was removed once the same assertions existed as `packages/postgres-pri
 
 ## @archinest/keycloak
 
-Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.2.17. No Keycloak SDK.
+Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.2.17, declared by both core and this package. No Keycloak SDK. The package follows the library layout standard in `ARCHITECTURE.md`: `ports/`, `adapters/`, `mocks/`, `protocols/oidc/`, `resources/{users,sessions,roles,role-mappings,groups,required-actions,clients,realms,attack-detection}/`, `nest/` and `internal/`. The old flat `KeycloakPort` methods are now `keycloak.<resource>.<method>`; the full rename table is in the package README under Migration.
 
 | Question | Result |
 | --- | --- |
@@ -68,26 +68,27 @@ Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` w
 
 ### Deviations and decisions
 
-1. **One package carries the adapter and the auth utilities.** `JwtUtils`, `PasswordUtils` and `TotpUtils` plus `AuthConfigSection` ship in `@archinest/keycloak` because the brief paired them with the adapter. They do not depend on Keycloak and can move to core or their own package.
-2. **`KeycloakConfigSection` and `AuthConfigSection` are not added to core's `BaseConfig`.** Core stays dependency free and unaware of extras. The application adds `KEYCLOAK = new KeycloakConfigSection()` as a field of its own config class; env loading and validation work unchanged. Same pattern as `POSTGRES` would suit an eventual core move.
+1. **The auth utilities and config sections live in core.** `JwtUtils`, `PasswordUtils`, `TotpUtils`, `AuthConfigSection`, `KeycloakConfigSection` and the Keycloak and auth errors need no Keycloak connection, so they moved to `@archinest/core` (`helpers/utils/`, `configs/sections/`, `models/errors/`). Core gained `jose` as a dependency. `@archinest/keycloak` does not re-export them: one import path per symbol.
+2. **`BaseConfig` composes `KEYCLOAK` and `AUTH`.** Both sections validate cleanly with their defaults, so applications that do not use Keycloak pass `buildConfig` unchanged and only set the variables they need.
 3. **Admin client settings are separate from the application client.** `ADMIN_REALM`, `ADMIN_CLIENT_ID`, `ADMIN_CLIENT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, with a fallback to the application client's service account. ArchiPy uses one client.
 4. **TLS is expressed as `VERIFY_SSL` plus `CA_FILE`**, where ArchiPy overloads `VERIFY_SSL` with a path. Config coercion is by default type, so a boolean cannot also hold a path.
 5. **`TIMEOUT_SECONDS`** replaces ArchiPy's `TIMEOUT`, naming the unit. There is no proxy or pool option: Nest applications set proxies through the runtime environment, and keep-alive agents are always on.
 6. **The issuer is enforced by default**, derived from `SERVER_URL` and `REALM`. ArchiPy only warns when no expected issuer is configured. Set `VERIFY_ISSUER=false` or `EXPECTED_ISSUER` behind a proxy with another public hostname. `typ` must be `Bearer` always, which rejects ID and refresh tokens.
 7. **Only asymmetric algorithms are accepted for Keycloak tokens**, so `alg=none` and HS256 key confusion are impossible.
 8. **Two errors beyond the five named in the brief.** `KeycloakBadRequestError` extends core `InvalidArgumentError` for 400 and unknown audiences; `KeycloakResourceExistsError` extends `AlreadyExistsError` for 409 on create, while other 409s use `ConflictError`.
-9. **429 and 503 map to `InternalError` (HTTP 500)** with codes `KEYCLOAK_RATE_LIMITED` and `KEYCLOAK_UNAVAILABLE`. Core has no rate limit or service unavailable error. See needed core changes below.
+9. **429 and 503 map to `RateLimitedError` and `UnavailableError`.** `KeycloakRateLimitedError` answers 429 and `KeycloakUnavailableError` answers 503, with codes `KEYCLOAK_RATE_LIMITED` and `KEYCLOAK_UNAVAILABLE`.
 10. **Not ported from ArchiPy**: client scopes and mappers, organizations, identity providers, authentication flows, UMA and authorization services, AuthZEN, components, realm import and export, initial access tokens, cache clearing, JWT bearer grant. The brief named users, roles, groups, sessions, required actions, email actions, clients and realm basics. The adapter also has no sync/async split, no gRPC guard, and no `AuthContextManager`: `request.user` and `@CurrentUser()` take its place.
 11. **No result DTO layer.** Responses are typed interfaces with an index signature so unknown Keycloak fields are kept. ArchiPy wraps each in a pydantic DTO and returns create, update, delete and assign result DTOs; here writes return `void` or the new id.
 12. **No response caching of users or roles.** Only the JWKS, the client uuid lookup and optional introspection results are cached. ArchiPy caches user details for five minutes.
 13. **Guards are HTTP only** and fail closed on other context types.
 14. **`KeycloakMock` stores passwords in plain text** and validates tokens with the production verifier. `introspectToken` reports inactive for revoked tokens and ended sessions, which the local verifier does not notice, matching real behaviour.
-15. **Unit tests use a fake HTTP server, not mocked fetch.** The adapter runs its real transport in them.
+15. **Unit tests use a fake HTTP server, not mocked fetch.** The adapter runs its real transport in them. The admin spec is split per resource under `test/admin/`.
+16. **Resources are composed, not mixed in.** `KeycloakAdapter` and `KeycloakMock` expose each resource as a property and each resource port is its own DI token. Cross-resource work stays explicit: `RoleMappingsAdapter` takes `RolesPort` to read role representations, `RequiredActionsAdapter` takes `UsersPort`, and the client uuid cache lives on the internal connection.
+17. **Group role assignment is in `roleMappings`**, next to user role assignment, while group membership is in `groups`.
 
 ### Needed core changes
 
-- A rate limit error (429) and a service unavailable error (503) in the taxonomy, so Keycloak 429 and 503 stop mapping to a generic 500. Until then the `KEYCLOAK_RATE_LIMITED` and `KEYCLOAK_UNAVAILABLE` codes carry the distinction.
-- Optionally `KEYCLOAK` and `AUTH` fields on `BaseConfig` if the project wants them in every app.
+None outstanding. The 429 and 503 errors and the `KEYCLOAK` and `AUTH` fields on `BaseConfig` that this section used to request now exist in core.
 
 ### Needed lint changes
 

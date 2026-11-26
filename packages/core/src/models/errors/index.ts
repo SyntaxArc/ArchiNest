@@ -12,3 +12,18 @@ export {
   UnavailableError,
   UnauthenticatedError,
 } from './errors.js';
+export { InvalidPasswordError, InvalidTokenError, TokenExpiredError } from './auth.errors.js';
+export {
+  KeycloakBadRequestError,
+  KeycloakConflictError,
+  KeycloakInsufficientPermissionsError,
+  KeycloakInternalError,
+  KeycloakInvalidCredentialsError,
+  KeycloakInvalidTokenError,
+  KeycloakMissingTokenError,
+  KeycloakRateLimitedError,
+  KeycloakResourceExistsError,
+  KeycloakResourceNotFoundError,
+  KeycloakTokenExpiredError,
+  KeycloakUnavailableError,
+} from './keycloak.errors.js';

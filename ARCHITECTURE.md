@@ -72,7 +72,7 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 ## Configuration
 
-`BaseConfig` composes four sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`. An application extends it and overrides `customize()`.
+`BaseConfig` composes six sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
@@ -82,11 +82,148 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 Three entity bases replace ArchiPy's nineteen: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
 
-Eight concrete errors cover the taxonomy. Each has a stable `code` and an `httpStatus`. A domain error subclasses the closest one and overrides the code. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
+Ten concrete errors cover the taxonomy. Each has a stable `code` and an `httpStatus`. A domain error subclasses the closest one and overrides the code. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
 
 `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`. Server errors never expose their message or details.
 
 `BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`.
+
+## Library architecture
+
+The application tree above is what a service built on ArchiNest looks like. This section is how the library itself is organised. It follows ArchiPy's own source tree, and the reasoning is in [docs/architecture-review.md](docs/architecture-review.md).
+
+### Package taxonomy
+
+| Package | Owns | ArchiPy |
+| --- | --- | --- |
+| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, pure helpers, `@Atomic()`, the exception filter | `archipy` |
+| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter, atomic runner and error mapping for one ORM | `packages/postgres` |
+| `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
+| `@archinest/keycloak` | The Keycloak adapter, mock, error mapping and Nest auth guards | `packages/keycloak` |
+| `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring | `helpers/utils/_otel` |
+| `@archinest/lint-config` | The architecture lint preset | — |
+
+The test for placement: if a symbol can be used without the driver or SDK installed, it belongs in core. A Keycloak error class, the Keycloak config section and the JWT utilities are all usable without a Keycloak connection, so they live in core. Core may depend on small, dependency-free libraries such as `jose`, never on a driver or SDK.
+
+Each symbol has exactly one import path. When a symbol moves to core, the extra stops exporting it.
+
+### Core layout
+
+```
+packages/core/src/
+├── index.ts
+├── configs/
+│   ├── base.config.ts               BaseConfig composes every section
+│   ├── env-loader.ts
+│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, …
+├── models/
+│   ├── dtos/
+│   ├── entities/
+│   └── errors/                      base.error.ts plus one file per concern
+│       ├── base.error.ts
+│       ├── errors.ts                generic taxonomy: not found, conflict, rate limited, …
+│       ├── auth.errors.ts
+│       └── keycloak.errors.ts
+├── helpers/
+│   └── utils/                       pure: jwt.utils, password.utils, totp.utils
+├── atomic/
+└── filters/
+```
+
+### Extra package layout
+
+Every extra package has the same shape. ArchiPy's `ports.py`, `adapters.py`, `mocks.py` and `error_mapping.py` become folders or files at the top, and an infrastructure with many API areas is split into one folder per area.
+
+```
+packages/{name}/src/
+├── index.ts                         the entire public API
+├── {name}.module.ts                 forRoot, forRootAsync, forTesting
+├── ports/                           abstract classes, used as DI tokens
+├── adapters/                        the real implementations
+├── mocks/                           in-memory implementations of the same ports
+├── protocols/{protocol}/            optional: one folder per wire protocol
+├── resources/{resource}/            optional: one folder per API area
+│   ├── {resource}.port.ts
+│   ├── {resource}.adapter.ts
+│   ├── {resource}.mock.ts
+│   └── {resource}.types.ts
+├── nest/                            guards, decorators, interceptors for the package
+└── internal/                        connection, error mapping, shared helpers — never exported
+```
+
+Rules:
+
+- No folder holds more than about ten source files. When one does, it is split by area.
+- No source file grows past about 300 lines. A large adapter is split by resource, not by line count.
+- Resources are composed, not mixed in. ArchiPy builds one flat adapter from Python mixins; TypeScript mixins with abstract-class ports type poorly. An ArchiNest adapter exposes each resource as a property, and each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
+- `internal/` replaces ArchiPy's underscore-prefixed `_base`, `_connection` and `_resources`. Nothing under `internal/` is exported from `index.ts`.
+- Unit specs sit beside their source. Integration specs and test servers live in `test/`.
+
+### Reference implementation: `@archinest/keycloak`
+
+`@archinest/keycloak` is the first package on this layout. It mirrors ArchiPy's `packages/keycloak`, which has `_protocols/{oidc,uma,authzen}` and `_resources/{users,roles,groups,…}`.
+
+```
+packages/keycloak/src/
+├── index.ts
+├── keycloak.module.ts
+├── ports/
+│   └── keycloak.port.ts             KeycloakPort: oidc, users, sessions, roles, …
+├── adapters/
+│   └── keycloak.adapter.ts          KeycloakAdapter composes the protocol and resource adapters
+├── mocks/
+│   ├── keycloak.mock.ts             KeycloakMock composes the resource mocks
+│   ├── mock-store.ts                shared in-memory realm state
+│   └── mock-tokens.ts               signs test tokens the real verifier accepts
+├── protocols/
+│   └── oidc/
+│       ├── oidc.port.ts             tokens, logout, revoke, introspect, userinfo, JWKS, discovery
+│       ├── oidc.adapter.ts
+│       ├── oidc.mock.ts
+│       ├── oidc.types.ts
+│       └── token-verifier.ts
+├── resources/
+│   ├── users/                       users, credentials, passwords, enable and disable
+│   ├── sessions/
+│   ├── roles/                       realm and client roles
+│   ├── role-mappings/               user and group role assignment
+│   ├── groups/
+│   ├── required-actions/            required actions and email actions
+│   ├── clients/
+│   ├── realms/
+│   └── attack-detection/            brute-force status
+├── nest/
+│   ├── keycloak-auth.guard.ts
+│   ├── roles.guard.ts
+│   ├── auth.decorators.ts           Public, Roles, AllRoles, Scopes, CurrentUser
+│   ├── authenticated-user.ts
+│   └── token-extractor.ts
+└── internal/
+    ├── keycloak.connection.ts       HTTP transport, TLS, retries, admin token
+    └── error-mapping.ts             Keycloak and HTTP failures to core errors
+```
+
+Moved to core:
+
+| Symbol | From | To |
+| --- | --- | --- |
+| `KeycloakConfigSection` | `keycloak/src/keycloak.section.ts` | `core/src/configs/sections/keycloak.section.ts` |
+| `AuthConfigSection` | `keycloak/src/security/auth.section.ts` | `core/src/configs/sections/auth.section.ts` |
+| `Keycloak*Error` classes | `keycloak/src/keycloak.errors.ts` | `core/src/models/errors/keycloak.errors.ts` |
+| `InvalidTokenError`, `TokenExpiredError`, `InvalidPasswordError` | `keycloak/src/security/auth.errors.ts` | `core/src/models/errors/auth.errors.ts` |
+| `JwtUtils`, `PasswordUtils`, `TotpUtils` | `keycloak/src/security/` | `core/src/helpers/utils/` |
+
+`BaseConfig` gains `KEYCLOAK` and `AUTH` fields, as ArchiPy's `BaseConfig` carries every section.
+
+The public API changes from a flat adapter to composed resources:
+
+| Before | After |
+| --- | --- |
+| `keycloak.getToken(u, p)` | `keycloak.oidc.getToken(u, p)` |
+| `keycloak.verifyToken(t)` | `keycloak.oidc.verifyToken(t)` |
+| `keycloak.createUser(input)` | `keycloak.users.create(input)` |
+| `keycloak.assignRealmRoles(id, roles)` | `keycloak.roleMappings.assignRealmRoles(id, roles)` |
+| `keycloak.getUserSessions(id)` | `keycloak.sessions.listForUser(id)` |
 
 ## What is deliberately absent
 

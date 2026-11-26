@@ -1,18 +1,20 @@
 import 'reflect-metadata';
-import { generateKeyPair, exportJWK, SignJWT } from 'jose';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  AuthenticatedUser,
-  KeycloakAdapter,
   KeycloakBadRequestError,
   KeycloakConfigSection,
   KeycloakInsufficientPermissionsError,
   KeycloakInternalError,
   KeycloakInvalidCredentialsError,
   KeycloakInvalidTokenError,
-  KeycloakMock,
   KeycloakTokenExpiredError,
   KeycloakUnavailableError,
+} from '@archinest/core';
+import { generateKeyPair, exportJWK, SignJWT } from 'jose';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  AuthenticatedUser,
+  KeycloakAdapter,
+  KeycloakMock,
 } from '../src/index.js';
 import { FakeKeycloakServer } from './fake-keycloak-server.js';
 
@@ -35,7 +37,7 @@ function makeConfig(overrides: Partial<KeycloakConfigSection> = {}): KeycloakCon
 }
 
 function serveJwks(): void {
-  server.on('GET', `${OPENID}/certs`, async () => ({ body: await mock.getJwks() }));
+  server.on('GET', `${OPENID}/certs`, async () => ({ body: await mock.oidc.getJwks() }));
 }
 
 const tokenBody = {
@@ -71,7 +73,7 @@ describe('token grants', () => {
   it('posts the password grant as a form with client credentials', async () => {
     server.on('POST', `${OPENID}/token`, { body: tokenBody });
 
-    const tokens = await adapter.getToken('alice', 'pw', { scope: 'openid', totp: '123456' });
+    const tokens = await adapter.oidc.getToken('alice', 'pw', { scope: 'openid', totp: '123456' });
 
     expect(tokens).toEqual({
       accessToken: 'at',
@@ -101,7 +103,7 @@ describe('token grants', () => {
     adapter = new KeycloakAdapter(makeConfig({ CLIENT_SECRET: '' }));
     server.on('POST', `${OPENID}/token`, { body: tokenBody });
 
-    await adapter.getToken('alice', 'pw');
+    await adapter.oidc.getToken('alice', 'pw');
 
     expect(Object.fromEntries(server.requests[0]?.form ?? [])).toEqual({
       client_id: 'app',
@@ -114,9 +116,9 @@ describe('token grants', () => {
   it('supports client credentials, authorization code and refresh grants', async () => {
     server.on('POST', `${OPENID}/token`, { body: { access_token: 'x', expires_in: 60 } });
 
-    const credentials = await adapter.getClientCredentialsToken({ scope: 'a b' });
-    await adapter.getTokenFromCode('the-code', 'http://cb', 'verifier');
-    await adapter.refreshToken('old-refresh');
+    const credentials = await adapter.oidc.getClientCredentialsToken({ scope: 'a b' });
+    await adapter.oidc.getTokenFromCode('the-code', 'http://cb', 'verifier');
+    await adapter.oidc.refreshToken('old-refresh');
 
     expect(credentials).toEqual({ accessToken: 'x', tokenType: 'Bearer', expiresIn: 60 });
     const forms = server.requests.map((request) => Object.fromEntries(request.form));
@@ -133,13 +135,13 @@ describe('token grants', () => {
   it('performs token exchange with the standard parameters', async () => {
     server.on('POST', `${OPENID}/token`, { body: { access_token: 'x', expires_in: 60, issued_token_type: 'urn:t' } });
 
-    const exchanged = await adapter.exchangeToken('subject', {
+    const exchanged = await adapter.oidc.exchangeToken('subject', {
       audience: 'other',
       scope: 'openid',
       requestedSubject: 'bob',
       requestedTokenType: 'urn:ietf:params:oauth:token-type:refresh_token',
     });
-    await adapter.exchangeToken('subject2', { subjectTokenType: 'urn:custom', subjectIssuer: 'idp' });
+    await adapter.oidc.exchangeToken('subject2', { subjectTokenType: 'urn:custom', subjectIssuer: 'idp' });
 
     expect(exchanged.issuedTokenType).toBe('urn:t');
     expect(Object.fromEntries(server.requests[0]?.form ?? [])).toMatchObject({
@@ -160,25 +162,25 @@ describe('token grants', () => {
   it('rejects a token response without an access token', async () => {
     server.on('POST', `${OPENID}/token`, { body: { nope: true } });
 
-    await expect(adapter.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakInternalError);
+    await expect(adapter.oidc.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakInternalError);
   });
 
   it('maps invalid credentials, client errors and unavailable servers', async () => {
     server.on('POST', `${OPENID}/token`, { status: 401, body: { error: 'invalid_grant', error_description: 'Invalid user credentials' } });
-    await expect(adapter.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakInvalidCredentialsError);
+    await expect(adapter.oidc.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakInvalidCredentialsError);
 
     server.on('POST', `${OPENID}/token`, { status: 400, body: { error: 'unsupported_grant_type', error_description: 'nope' } });
-    await expect(adapter.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakBadRequestError);
+    await expect(adapter.oidc.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakBadRequestError);
 
     server.on('POST', `${OPENID}/token`, { status: 503 });
-    await expect(adapter.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakUnavailableError);
     expect(server.calls('POST', `${OPENID}/token`)).toHaveLength(3);
   });
 
   it('keeps the transport failure as the cause', async () => {
     server.on('POST', `${OPENID}/token`, { status: 401, body: { error: 'invalid_grant' } });
 
-    const error = await adapter.getToken('a', 'b').catch((thrown: unknown) => thrown);
+    const error = await adapter.oidc.getToken('a', 'b').catch((thrown: unknown) => thrown);
 
     expect((error as Error).cause).toMatchObject({ name: 'KeycloakHttpFailure' });
   });
@@ -189,9 +191,9 @@ describe('logout, revocation, introspection and userinfo', () => {
     server.on('POST', `${OPENID}/logout`, { status: 204 });
     server.on('POST', `${OPENID}/revoke`, { status: 200 });
 
-    await adapter.logout('rt');
-    await adapter.revokeToken('at');
-    await adapter.revokeToken('rt', 'refresh_token');
+    await adapter.oidc.logout('rt');
+    await adapter.oidc.revokeToken('at');
+    await adapter.oidc.revokeToken('rt', 'refresh_token');
 
     expect(Object.fromEntries(server.requests[0]?.form ?? [])).toEqual({
       client_id: 'app',
@@ -205,7 +207,7 @@ describe('logout, revocation, introspection and userinfo', () => {
   it('maps a failed logout', async () => {
     server.on('POST', `${OPENID}/logout`, { status: 400, body: { error: 'invalid_grant' } });
 
-    await expect(adapter.logout('stale')).rejects.toBeInstanceOf(KeycloakInvalidCredentialsError);
+    await expect(adapter.oidc.logout('stale')).rejects.toBeInstanceOf(KeycloakInvalidCredentialsError);
   });
 
   it('introspects tokens', async () => {
@@ -213,20 +215,20 @@ describe('logout, revocation, introspection and userinfo', () => {
       body: { active: true, sub: 's', username: 'alice', client_id: 'app', scope: 'openid', exp: 10, iat: 5, extra: 1 },
     });
 
-    const result = await adapter.introspectToken('at');
+    const result = await adapter.oidc.introspectToken('at');
 
     expect(result).toMatchObject({ active: true, sub: 's', username: 'alice', clientId: 'app', scope: 'openid', exp: 10, iat: 5 });
     expect(result.claims['extra']).toBe(1);
     expect(Object.fromEntries(server.requests[0]?.form ?? [])).toMatchObject({ token: 'at', client_id: 'app' });
 
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: false } });
-    expect((await adapter.introspectToken('at')).active).toBe(false);
+    expect((await adapter.oidc.introspectToken('at')).active).toBe(false);
   });
 
   it('fetches userinfo with the bearer token', async () => {
     server.on('GET', `${OPENID}/userinfo`, { body: { sub: 's', email: 'a@b.c' } });
 
-    const info = await adapter.getUserInfo('at');
+    const info = await adapter.oidc.getUserInfo('at');
 
     expect(info).toEqual({ sub: 's', email: 'a@b.c' });
     expect(server.requests[0]?.headers['authorization']).toBe('Bearer at');
@@ -234,13 +236,13 @@ describe('logout, revocation, introspection and userinfo', () => {
 
   it('maps a rejected userinfo call and a malformed response to invalid token', async () => {
     server.on('GET', `${OPENID}/userinfo`, { status: 401 });
-    await expect(adapter.getUserInfo('bad')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.getUserInfo('bad')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
 
     server.on('GET', `${OPENID}/userinfo`, { body: { email: 'no-sub' } });
-    await expect(adapter.getUserInfo('bad')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.getUserInfo('bad')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
 
     server.on('GET', `${OPENID}/userinfo`, { status: 403 });
-    await expect(adapter.getUserInfo('bad')).rejects.toBeInstanceOf(KeycloakInsufficientPermissionsError);
+    await expect(adapter.oidc.getUserInfo('bad')).rejects.toBeInstanceOf(KeycloakInsufficientPermissionsError);
   });
 });
 
@@ -248,7 +250,7 @@ describe('discovery and health', () => {
   it('reads the discovery document and reports health', async () => {
     server.on('GET', '/realms/r/.well-known/openid-configuration', { body: { issuer: `${server.url}/realms/r` } });
 
-    expect(await adapter.getWellKnownConfiguration()).toEqual({ issuer: `${server.url}/realms/r` });
+    expect(await adapter.oidc.getWellKnownConfiguration()).toEqual({ issuer: `${server.url}/realms/r` });
     const health = await adapter.check();
     expect(health.status).toBe('up');
     expect(health.issuer).toBe(`${server.url}/realms/r`);
@@ -270,7 +272,7 @@ describe('discovery and health', () => {
     adapter = new KeycloakAdapter(makeConfig({ TIMEOUT_SECONDS: 0.1, MAX_RETRIES: 0 }));
     server.on('GET', '/realms/r/.well-known/openid-configuration', { delayMs: 500, body: {} });
 
-    const error = await adapter.getWellKnownConfiguration().catch((thrown: unknown) => thrown);
+    const error = await adapter.oidc.getWellKnownConfiguration().catch((thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(KeycloakUnavailableError);
     expect((error as KeycloakUnavailableError).details).toEqual({ reason: 'timeout' });
@@ -282,7 +284,7 @@ describe('discovery and health', () => {
       attempts += 1;
       return attempts === 1 ? { destroy: true } : { body: { issuer: 'ok' } };
     });
-    expect((await adapter.getWellKnownConfiguration())['issuer']).toBe('ok');
+    expect((await adapter.oidc.getWellKnownConfiguration())['issuer']).toBe('ok');
     expect(attempts).toBe(2);
 
     let posts = 0;
@@ -290,7 +292,7 @@ describe('discovery and health', () => {
       posts += 1;
       return { destroy: true };
     });
-    await expect(adapter.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.getToken('a', 'b')).rejects.toBeInstanceOf(KeycloakUnavailableError);
     expect(posts).toBe(1);
   });
 
@@ -299,7 +301,7 @@ describe('discovery and health', () => {
     adapter = new KeycloakAdapter(makeConfig({ MAX_RETRIES: 2 }));
     server.on('GET', '/realms/r/.well-known/openid-configuration', { status: 503 });
 
-    await expect(adapter.getWellKnownConfiguration()).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.getWellKnownConfiguration()).rejects.toBeInstanceOf(KeycloakUnavailableError);
     expect(server.calls('GET', '/realms/r/.well-known/openid-configuration')).toHaveLength(3);
   });
 });
@@ -309,8 +311,8 @@ describe('local token verification', () => {
     serveJwks();
     const token = await mock.issueToken({ sub: 'u1', username: 'alice', realmRoles: ['user'], scopes: ['openid', 'email'] });
 
-    const user = await adapter.verifyToken(token);
-    await adapter.verifyToken(token);
+    const user = await adapter.oidc.verifyToken(token);
+    await adapter.oidc.verifyToken(token);
 
     expect(user).toBeInstanceOf(AuthenticatedUser);
     expect(user.username).toBe('alice');
@@ -324,17 +326,17 @@ describe('local token verification', () => {
     serveJwks();
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await adapter.verifyToken(token);
-    await adapter.verifyToken(token);
+    await adapter.oidc.verifyToken(token);
+    await adapter.oidc.verifyToken(token);
 
     expect(server.calls('GET', `${OPENID}/certs`)).toHaveLength(2);
   });
 
   it('shares one in-flight JWKS fetch between concurrent verifications', async () => {
-    server.on('GET', `${OPENID}/certs`, async () => ({ body: await mock.getJwks(), delayMs: 50 }));
+    server.on('GET', `${OPENID}/certs`, async () => ({ body: await mock.oidc.getJwks(), delayMs: 50 }));
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await Promise.all([adapter.verifyToken(token), adapter.verifyToken(token), adapter.verifyToken(token)]);
+    await Promise.all([adapter.oidc.verifyToken(token), adapter.oidc.verifyToken(token), adapter.oidc.verifyToken(token)]);
 
     expect(server.calls('GET', `${OPENID}/certs`)).toHaveLength(1);
   });
@@ -350,8 +352,8 @@ describe('local token verification', () => {
       .setExpirationTime('5m')
       .sign(rotated.privateKey);
 
-    await adapter.verifyToken(await mock.issueToken({ sub: 'u1' }));
-    await expect(adapter.verifyToken(rotatedToken)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await adapter.oidc.verifyToken(await mock.issueToken({ sub: 'u1' }));
+    await expect(adapter.oidc.verifyToken(rotatedToken)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
     expect(server.calls('GET', `${OPENID}/certs`)).toHaveLength(1);
 
     adapter.onModuleDestroy();
@@ -359,11 +361,11 @@ describe('local token verification', () => {
     let served = 0;
     server.on('GET', `${OPENID}/certs`, async () => {
       served += 1;
-      const base = await mock.getJwks();
+      const base = await mock.oidc.getJwks();
       return { body: served === 1 ? base : { keys: [...base.keys, jwk] } };
     });
-    await adapter.verifyToken(await mock.issueToken({ sub: 'u1' }));
-    const user = await adapter.verifyToken(rotatedToken);
+    await adapter.oidc.verifyToken(await mock.issueToken({ sub: 'u1' }));
+    const user = await adapter.oidc.verifyToken(rotatedToken);
 
     expect(user.sub).toBe('u');
     expect(served).toBe(2);
@@ -372,17 +374,17 @@ describe('local token verification', () => {
   it('rejects expired tokens, wrong issuers, wrong audiences and non-bearer tokens', async () => {
     serveJwks();
 
-    await expect(adapter.verifyToken(await mock.issueToken({ expiresInSeconds: -30 }))).rejects.toBeInstanceOf(
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({ expiresInSeconds: -30 }))).rejects.toBeInstanceOf(
       KeycloakTokenExpiredError,
     );
-    await expect(adapter.verifyToken(await mock.issueToken({ issuer: 'http://evil/realms/r' }))).rejects.toBeInstanceOf(
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({ issuer: 'http://evil/realms/r' }))).rejects.toBeInstanceOf(
       KeycloakInvalidTokenError,
     );
-    await expect(adapter.verifyToken(await mock.issueToken({ type: 'ID' }))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({ type: 'ID' }))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
     await expect(
-      adapter.verifyToken(await mock.issueToken({ audience: 'someone-else' }), { audience: 'orders-api' }),
+      adapter.oidc.verifyToken(await mock.issueToken({ audience: 'someone-else' }), { audience: 'orders-api' }),
     ).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.verifyToken(await mock.issueToken({ audience: 'orders-api' }), { audience: 'orders-api' })).resolves.toBeInstanceOf(
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({ audience: 'orders-api' }), { audience: 'orders-api' })).resolves.toBeInstanceOf(
       AuthenticatedUser,
     );
   });
@@ -392,14 +394,14 @@ describe('local token verification', () => {
     adapter.onModuleDestroy();
     adapter = new KeycloakAdapter(makeConfig({ EXPECTED_AUDIENCE: 'orders-api', TOKEN_LEEWAY_SECONDS: 60 }));
 
-    await expect(adapter.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.verifyToken(await mock.issueToken({ audience: 'orders-api', expiresInSeconds: -30 }))).resolves.toBeInstanceOf(
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({ audience: 'orders-api', expiresInSeconds: -30 }))).resolves.toBeInstanceOf(
       AuthenticatedUser,
     );
 
     adapter.onModuleDestroy();
     adapter = new KeycloakAdapter(makeConfig({ VERIFY_ISSUER: false }));
-    await expect(adapter.verifyToken(await mock.issueToken({ issuer: 'http://anywhere/realms/x' }))).resolves.toBeInstanceOf(
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({ issuer: 'http://anywhere/realms/x' }))).resolves.toBeInstanceOf(
       AuthenticatedUser,
     );
   });
@@ -411,27 +413,27 @@ describe('local token verification', () => {
       JSON.stringify({ sub: 'u', typ: 'Bearer', iss: `${server.url}/realms/r`, exp: 4_000_000_000 }),
     ).toString('base64url')}.`;
 
-    await expect(adapter.verifyToken(await other.issueToken({}))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.verifyToken(none)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.verifyToken('garbage')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(await other.issueToken({}))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(none)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken('garbage')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
   });
 
   it('rejects a token without a subject', async () => {
     serveJwks();
     const token = await mock.issueToken({ omitSubject: true });
 
-    await expect(adapter.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
   });
 
   it('reports an unreachable JWKS endpoint as unavailable', async () => {
     server.on('GET', `${OPENID}/certs`, { status: 500 });
-    await expect(adapter.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakUnavailableError);
 
     server.on('GET', `${OPENID}/certs`, { body: { nokeys: true } });
-    await expect(adapter.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakUnavailableError);
 
     server.on('GET', `${OPENID}/certs`, { status: 404 });
-    await expect(adapter.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakUnavailableError);
+    await expect(adapter.oidc.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakUnavailableError);
   });
 });
 
@@ -441,8 +443,8 @@ describe('remote introspection', () => {
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: false } });
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await expect(adapter.verifyToken(token, { remote: true })).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.verifyToken(token)).resolves.toBeInstanceOf(AuthenticatedUser);
+    await expect(adapter.oidc.verifyToken(token, { remote: true })).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(token)).resolves.toBeInstanceOf(AuthenticatedUser);
   });
 
   it('is enabled by configuration and caches active results for the configured ttl', async () => {
@@ -452,9 +454,9 @@ describe('remote introspection', () => {
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: true } });
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await adapter.verifyToken(token);
-    await adapter.verifyToken(token);
-    await adapter.verifyToken(await mock.issueToken({ sub: 'u2' }));
+    await adapter.oidc.verifyToken(token);
+    await adapter.oidc.verifyToken(token);
+    await adapter.oidc.verifyToken(await mock.issueToken({ sub: 'u2' }));
 
     expect(server.calls('POST', `${OPENID}/token/introspect`)).toHaveLength(2);
   });
@@ -466,15 +468,15 @@ describe('remote introspection', () => {
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: true } });
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await adapter.verifyToken(token);
-    await adapter.verifyToken(token);
+    await adapter.oidc.verifyToken(token);
+    await adapter.oidc.verifyToken(token);
     expect(server.calls('POST', `${OPENID}/token/introspect`)).toHaveLength(2);
 
     adapter.onModuleDestroy();
     adapter = new KeycloakAdapter(makeConfig({ REMOTE_INTROSPECTION: true, REMOTE_CACHE_TTL_SECONDS: 60 }));
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: false } });
-    await expect(adapter.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
     expect(server.calls('POST', `${OPENID}/token/introspect`)).toHaveLength(4);
   });
 });

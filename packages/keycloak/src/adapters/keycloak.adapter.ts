@@ -1,0 +1,65 @@
+import { BaseError } from '@archinest/core';
+import type { KeycloakConfigSection } from '@archinest/core';
+import type { OnModuleDestroy } from '@nestjs/common';
+import { KeycloakConnection } from '../internal/keycloak.connection.js';
+import { KeycloakPort } from '../ports/keycloak.port.js';
+import type { KeycloakHealth } from '../ports/keycloak.port.js';
+import { OidcAdapter } from '../protocols/oidc/oidc.adapter.js';
+import { AttackDetectionAdapter } from '../resources/attack-detection/attack-detection.adapter.js';
+import { ClientsAdapter } from '../resources/clients/clients.adapter.js';
+import { GroupsAdapter } from '../resources/groups/groups.adapter.js';
+import { RealmsAdapter } from '../resources/realms/realms.adapter.js';
+import { RequiredActionsAdapter } from '../resources/required-actions/required-actions.adapter.js';
+import { RoleMappingsAdapter } from '../resources/role-mappings/role-mappings.adapter.js';
+import { RolesAdapter } from '../resources/roles/roles.adapter.js';
+import { SessionsAdapter } from '../resources/sessions/sessions.adapter.js';
+import { UsersAdapter } from '../resources/users/users.adapter.js';
+
+export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
+  readonly oidc: OidcAdapter;
+  readonly users: UsersAdapter;
+  readonly sessions: SessionsAdapter;
+  readonly roles: RolesAdapter;
+  readonly roleMappings: RoleMappingsAdapter;
+  readonly groups: GroupsAdapter;
+  readonly requiredActions: RequiredActionsAdapter;
+  readonly clients: ClientsAdapter;
+  readonly realms: RealmsAdapter;
+  readonly attackDetection: AttackDetectionAdapter;
+  private readonly connection: KeycloakConnection;
+
+  constructor(config: KeycloakConfigSection) {
+    super();
+    this.connection = new KeycloakConnection(config);
+    this.oidc = new OidcAdapter(this.connection, config);
+    this.users = new UsersAdapter(this.connection);
+    this.sessions = new SessionsAdapter(this.connection);
+    this.roles = new RolesAdapter(this.connection);
+    this.roleMappings = new RoleMappingsAdapter(this.connection, this.roles);
+    this.groups = new GroupsAdapter(this.connection);
+    this.requiredActions = new RequiredActionsAdapter(this.connection, this.users);
+    this.clients = new ClientsAdapter(this.connection);
+    this.realms = new RealmsAdapter(this.connection);
+    this.attackDetection = new AttackDetectionAdapter(this.connection);
+  }
+
+  onModuleDestroy(): void {
+    this.connection.close();
+  }
+
+  async check(): Promise<KeycloakHealth> {
+    const started = Date.now();
+    try {
+      const configuration = await this.oidc.getWellKnownConfiguration();
+      const issuer = typeof configuration['issuer'] === 'string' ? configuration['issuer'] : undefined;
+      return { status: 'up', latencyMs: Date.now() - started, ...(issuer === undefined ? {} : { issuer }) };
+    } catch (error) {
+      return {
+        status: 'down',
+        latencyMs: Date.now() - started,
+        error:
+          error instanceof BaseError ? `${error.code}: ${error.message}` : error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+}
