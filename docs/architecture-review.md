@@ -81,7 +81,7 @@ Each step is one branch and one merge request, verified before the next starts.
 | 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | in review |
 | 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | planned |
 | 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | in review |
-| 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard | planned |
+| 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard; `TypeOrmConfigSection` moves to core | in review |
 | 6 | `@archinest/observability` to the layout standard; config section moves to core | planned |
 | 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | planned |
 
@@ -129,3 +129,12 @@ Other changes:
 - `BaseDto.validate` now lists the violations of nested objects; before, they were dropped.
 - `classifySqlState` in core holds the PostgreSQL SQLSTATE table. The TypeORM mapper keeps its MySQL, SQLite and SQL Server tables and its detection logic.
 - Prisma `contains`, `startsWith` and `endsWith` do not escape `%` and `_`. `searchPrisma` escapes them with `escapeLike`, so a text filter means the same on both drivers.
+
+### Step 5 notes
+
+Both SQL packages follow the layout standard; `index.ts` of each is unchanged apart from the moved section. Breaking changes for callers of `@archinest/postgres-typeorm`:
+
+- `TypeOrmConfigSection`, `SSL_MODES`, `SslMode` and `TypeOrmConnectionConfig` are imported from `@archinest/core`. The package no longer exports them. The section is not added to `BaseConfig`: an application picks Prisma or TypeORM and declares `override POSTGRES = new TypeOrmConfigSection()`, as before.
+- `TypeOrmAdapter.update` rejects `uuid`, `createdAt`, `updatedAt` and `deletedAt` in `changes` with `InvalidArgumentError` (`<field> cannot be changed`) before querying, as `InMemoryTypeOrmAdapter` already did. The in-memory adapter now checks before looking the row up, so an unknown uuid with a forbidden field throws instead of returning `null`.
+
+The error mappers stay in `adapters/` and exported: applications call the driver through `postgres.client`, `manager` and `repository()` outside the adapter. `buildPostgresUrl` is public API and lives in `adapters/`.

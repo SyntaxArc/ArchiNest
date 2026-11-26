@@ -15,8 +15,8 @@ Peers: `@nestjs/common`, `@nestjs/core` 12, `reflect-metadata`, `rxjs`, `typeorm
 ## Wiring
 
 ```ts
-import { BaseConfig } from '@archinest/core';
-import { TypeOrmConfigSection, TypeOrmModule } from '@archinest/postgres-typeorm';
+import { BaseConfig, TypeOrmConfigSection } from '@archinest/core';
+import { TypeOrmModule } from '@archinest/postgres-typeorm';
 
 export class AppConfig extends BaseConfig {
   override POSTGRES = new TypeOrmConfigSection();
@@ -36,7 +36,7 @@ export class AppConfig extends BaseConfig {
 export class AppModule {}
 ```
 
-`TypeOrmConfigSection` extends core's `PostgresConfigSection`, so `POSTGRES = new TypeOrmConfigSection()` replaces the field in `BaseConfig` without breaking anything that reads `HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE` or `POOL_SIZE`. Any object with those six fields works as `config`.
+`TypeOrmConfigSection` lives in `@archinest/core` with the other sections. It is not a field of `BaseConfig`; an application that uses TypeORM overrides `POSTGRES` as above. It extends core's `PostgresConfigSection`, so `POSTGRES = new TypeOrmConfigSection()` replaces the field in `BaseConfig` without breaking anything that reads `HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE` or `POOL_SIZE`. Any object with those six fields works as `config`.
 
 Extra fields, all settable as `POSTGRES__NAME`:
 
@@ -93,7 +93,7 @@ Errors that escape the unit of work and come from the database, including constr
 | `dataSource`, `isInTransaction` | |
 | `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `DatabaseConstraintError`, in the in-memory adapter too, and it never turns into an update. Generated columns are written back onto the instance |
 | `getByUuid(Entity, uuid, { withDeleted })` | `null` when missing or soft-deleted |
-| `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing |
+| `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing. `changes` holding `uuid`, `createdAt`, `updatedAt` or `deletedAt` raises `InvalidArgumentError` (`<field> cannot be changed`) before any query, in the in-memory adapter too |
 | `delete`, `bulkDelete` | Hard delete. Returns whether a row went / how many |
 | `softDelete`, `restore` | Sets and clears `deletedAt` |
 | `search(Entity, query, options)` | Declarative filters, sort and pagination from a core `SearchQuery` |
@@ -183,7 +183,7 @@ Column names are TypeORM's default (the property name). Add a naming strategy th
 | `EntityNotFoundError` (`findOneOrFail`) | `NotFoundError` |
 | Anything else from TypeORM | `DatabaseQueryError` |
 
-`isDatabaseError(error)` tells whether an error is one the mapper owns.
+`isDatabaseError(error)` tells whether an error is one the mapper owns. Both functions are exported because applications call the driver through `manager` and `repository()` outside the adapter and need to map what escapes.
 
 ## Migrations and the CLI
 
@@ -233,6 +233,23 @@ Search moved to the shared contract in `@archinest/core`. Callers of `search`, `
 | `search(User, { filters, sort, pagination, withDeleted, countThreshold })` | `search(User, { filters, sort, pagination }, { withDeleted, countThreshold })` |
 | `SearchOptions` | `SearchQuery` (core) for the query, `TypeOrmSearchOptions` for `withDeleted` and `countThreshold` |
 | `InvalidArgumentError` for a page past `maxItems` | `OutOfRangeError`, still an `InvalidArgumentError` |
+| `TypeOrmConfigSection`, `SSL_MODES`, `SslMode`, `TypeOrmConnectionConfig` from `@archinest/postgres-typeorm` | the same names from `@archinest/core`; this package no longer exports them |
+| `update(Entity, uuid, { uuid: ... })` ignored the change | `InvalidArgumentError`; `uuid`, `createdAt`, `updatedAt` and `deletedAt` cannot be changed |
+
+## Source layout
+
+```
+src/
+├── index.ts, typeorm.module.ts
+├── ports/         TypeOrmAdapterPort, entity and health types
+├── adapters/      TypeOrmAdapter, TypeOrmAtomicRunner, TypeOrmService, error mapper
+├── mocks/         InMemoryTypeOrmAdapter, InMemoryAtomicRunner, InMemoryTypeOrmModule
+├── entities/      TypeOrmBaseEntity, TypeOrmUpdatableEntity, TypeOrmDeletableEntity
+├── search/        applyFilter, applySort, executeSearch
+└── data-source/   data source options, migration helpers
+```
+
+Only `index.ts` is public; the package `exports` map has the single `.` entry.
 
 ## Tests
 

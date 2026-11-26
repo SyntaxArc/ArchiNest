@@ -72,7 +72,7 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 ## Configuration
 
-`BaseConfig` composes six sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
+`BaseConfig` composes six sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`. `TypeOrmConfigSection` is also in core but is not one of them: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
@@ -123,7 +123,7 @@ packages/core/src/
 ├── configs/
 │   ├── base.config.ts               BaseConfig composes every section
 │   ├── env-loader.ts
-│   └── sections/                    one file per section: app, http, logging, postgres, keycloak, auth, …
+│   └── sections/                    one file per section: app, http, logging, postgres, typeorm, keycloak, auth, …
 ├── adapters/
 │   └── base/
 │       └── sql/                     driver-free SQL base, mirrors ArchiPy's adapters/base/sqlalchemy/
@@ -179,6 +179,7 @@ Rules:
 - No source file grows past about 300 lines. A large adapter is split by resource, not by line count.
 - Resources are composed, not mixed in. ArchiPy builds one flat adapter from Python mixins; TypeScript mixins with abstract-class ports type poorly. An ArchiNest adapter exposes each resource as a property, and each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
 - `internal/` replaces ArchiPy's underscore-prefixed `_base`, `_connection` and `_resources`. Nothing under `internal/` is exported from `index.ts`.
+- SQL packages are the one exception to `internal/` for error mapping. `@archinest/postgres-prisma` and `@archinest/postgres-typeorm` keep `mapPrismaError`, `isPrismaError`, `mapTypeOrmError` and `isDatabaseError` in `adapters/` and export them, because applications issue driver calls through `postgres.client`, `manager` and `repository()` outside the adapter and must map what escapes.
 - Unit specs sit beside their source. Integration specs and test servers live in `test/`.
 
 ### Reference implementation: `@archinest/keycloak`

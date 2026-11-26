@@ -16,7 +16,7 @@ Peers: `@nestjs/common`, `@nestjs/core` 12, `@prisma/client` 7.10, `reflect-meta
 
 ```ts
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PostgresModule } from '@archinest/postgres-prisma';
+import { PostgresModule, buildPostgresUrl } from '@archinest/postgres-prisma';
 import { PrismaClient } from './generated/client.js';
 
 @Module({
@@ -80,7 +80,7 @@ The total is exact. With no pagination, or on page 1 when the page is short, it 
 
 ## Errors
 
-`mapPrismaError(error)` returns a core `BaseError` with the original as `cause`. `target`, `modelName` and `field_name` from Prisma's `meta` go into `details`; query text and driver messages never do. `isPrismaError(error)` tells whether an error is one the mapper owns. Detection is by `name` and `code`, without importing `@prisma/client`.
+`mapPrismaError(error)` returns a core `BaseError` with the original as `cause`. `target`, `modelName` and `field_name` from Prisma's `meta` go into `details`; query text and driver messages never do. `isPrismaError(error)` tells whether an error is one the mapper owns. Detection is by `name` and `code`, without importing `@prisma/client`. Both functions are exported because applications call `postgres.client` directly and need to map what escapes.
 
 | Cause | Error |
 | --- | --- |
@@ -95,6 +95,18 @@ The total is exact. With no pagination, or on page 1 when the page is short, it 
 | Anything else from Prisma | `DatabaseQueryError` |
 
 With `@prisma/adapter-pg`, Prisma 7.10 puts the SQLSTATE at `meta.driverAdapterError.cause.originalCode`. Raw queries (`$queryRaw`, `$executeRaw`) fail with `P2010`, so their classification comes from that code. The mapper falls back to `cause.code` when `originalCode` is missing.
+
+## Source layout
+
+```
+src/
+├── index.ts, postgres.module.ts
+├── ports/       PrismaClientRef, PrismaClientLike
+├── adapters/    PostgresAdapter, PostgresAtomicRunner, PrismaService, buildPostgresUrl, error mapper
+└── search/      searchPrisma
+```
+
+Only `index.ts` is public; the package `exports` map has the single `.` entry. `buildPostgresUrl` is public API, so it sits in `adapters/` and not in an `internal/` folder.
 
 ## Tests
 
