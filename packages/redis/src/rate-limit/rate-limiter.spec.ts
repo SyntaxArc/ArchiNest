@@ -6,7 +6,7 @@ import { perMinute, perSecond } from './rate-limit-window.js';
 import { RateLimiter } from './rate-limiter.js';
 
 function setup(options = {}): { limiter: RateLimiter; redis: RedisMock } {
-  const redis = new RedisMock();
+  const redis = new RedisMock({ now: () => 1_700_000_000_000 });
   return { limiter: new RateLimiter(redis, options), redis };
 }
 
