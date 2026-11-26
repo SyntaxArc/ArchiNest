@@ -2,9 +2,14 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
-import { KeycloakHttpFailure, KeycloakNetworkFailure } from './keycloak.errors.js';
-import type { KeycloakRequestKind } from './keycloak.errors.js';
+import { KeycloakInternalError, KeycloakInvalidCredentialsError } from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
+import type { TokenSet } from '../protocols/oidc/oidc.types.js';
+import { KeycloakHttpFailure, KeycloakNetworkFailure, mapKeycloakFailure } from './error-mapping.js';
+import type { KeycloakRequestKind } from './error-mapping.js';
+import { segment, toTokenSet } from './payload.js';
+
+const ADMIN_TOKEN_SKEW_MS = 10_000;
 
 export interface KeycloakRequest {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';
@@ -22,6 +27,8 @@ export interface KeycloakResponse {
   headers: IncomingHttpHeaders;
   data: unknown;
 }
+
+type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating'>;
 
 function buildQuery(query: KeycloakRequest['query']): string {
   if (query === undefined) return '';
@@ -50,11 +57,14 @@ function parseBody(text: string): unknown {
   }
 }
 
-export class KeycloakHttp {
+export class KeycloakConnection {
+  readonly clientUuids = new Map<string, string>();
   private readonly httpAgent: http.Agent;
   private readonly httpsAgent: https.Agent;
+  private adminState: { token: string; expiresAt: number } | undefined;
+  private adminInflight: Promise<string> | undefined;
 
-  constructor(private readonly config: KeycloakConfigSection) {
+  constructor(readonly config: KeycloakConfigSection) {
     this.httpAgent = new http.Agent({ keepAlive: true });
     const tls: https.AgentOptions = { keepAlive: true, rejectUnauthorized: config.VERIFY_SSL };
     if (config.CA_FILE !== '') tls.ca = readFileSync(config.CA_FILE);
@@ -65,12 +75,133 @@ export class KeycloakHttp {
     this.httpsAgent = new https.Agent(tls);
   }
 
+  get realmPath(): string {
+    return `/realms/${segment(this.config.REALM)}`;
+  }
+
+  get openIdPath(): string {
+    return `${this.realmPath}/protocol/openid-connect`;
+  }
+
+  private get adminPath(): string {
+    return `/admin/realms/${segment(this.config.REALM)}`;
+  }
+
   close(): void {
     this.httpAgent.destroy();
     this.httpsAgent.destroy();
   }
 
   async request(request: KeycloakRequest): Promise<KeycloakResponse> {
+    try {
+      return await this.execute(request);
+    } catch (error) {
+      if (error instanceof KeycloakHttpFailure || error instanceof KeycloakNetworkFailure) {
+        throw mapKeycloakFailure(error);
+      }
+      throw error;
+    }
+  }
+
+  openIdForm(endpoint: string, form: Record<string, string | undefined>): Promise<KeycloakResponse> {
+    const { CLIENT_ID, CLIENT_SECRET } = this.config;
+    return this.request({
+      method: 'POST',
+      path: `${this.openIdPath}/${endpoint}`,
+      kind: 'token',
+      form: { client_id: CLIENT_ID, client_secret: CLIENT_SECRET === '' ? undefined : CLIENT_SECRET, ...form },
+    });
+  }
+
+  async tokenRequest(form: Record<string, string | undefined>): Promise<TokenSet> {
+    return toTokenSet((await this.openIdForm('token', form)).data);
+  }
+
+  async admin(method: KeycloakRequest['method'], path: string, extra: AdminRequest = {}): Promise<KeycloakResponse> {
+    for (let attempt = 0; ; attempt += 1) {
+      const bearer = await this.adminToken();
+      try {
+        return await this.request({ method, path: `${this.adminPath}${path}`, kind: 'admin', bearer, ...extra });
+      } catch (error) {
+        const expired =
+          error instanceof KeycloakInternalError &&
+          attempt === 0 &&
+          error.details?.['reason'] === 'admin credentials rejected';
+        if (!expired) throw error;
+        this.adminState = undefined;
+      }
+    }
+  }
+
+  private adminCredentials(): { realm: string; form: Record<string, string> } {
+    const { config } = this;
+    if (config.ADMIN_USERNAME !== '') {
+      return {
+        realm: config.ADMIN_REALM,
+        form: {
+          grant_type: 'password',
+          client_id: config.ADMIN_CLIENT_ID,
+          ...(config.ADMIN_CLIENT_SECRET === '' ? {} : { client_secret: config.ADMIN_CLIENT_SECRET }),
+          username: config.ADMIN_USERNAME,
+          password: config.ADMIN_PASSWORD,
+        },
+      };
+    }
+    if (config.ADMIN_CLIENT_SECRET !== '') {
+      return {
+        realm: config.ADMIN_REALM,
+        form: {
+          grant_type: 'client_credentials',
+          client_id: config.ADMIN_CLIENT_ID,
+          client_secret: config.ADMIN_CLIENT_SECRET,
+        },
+      };
+    }
+    if (config.CLIENT_ID !== '' && config.CLIENT_SECRET !== '') {
+      return {
+        realm: config.REALM,
+        form: { grant_type: 'client_credentials', client_id: config.CLIENT_ID, client_secret: config.CLIENT_SECRET },
+      };
+    }
+    throw new KeycloakInternalError({ reason: 'admin credentials are not configured' });
+  }
+
+  private async adminToken(): Promise<string> {
+    if (this.adminState !== undefined && this.adminState.expiresAt > Date.now()) return this.adminState.token;
+    this.adminInflight ??= this.fetchAdminToken().finally(() => {
+      this.adminInflight = undefined;
+    });
+    return this.adminInflight;
+  }
+
+  private async fetchAdminToken(): Promise<string> {
+    const { realm, form } = this.adminCredentials();
+    let tokenSet: TokenSet;
+    try {
+      const response = await this.request({
+        method: 'POST',
+        path: `/realms/${segment(realm)}/protocol/openid-connect/token`,
+        kind: 'token',
+        form,
+      });
+      tokenSet = toTokenSet(response.data);
+    } catch (error) {
+      if (error instanceof KeycloakInvalidCredentialsError) {
+        throw new KeycloakInternalError(
+          { reason: 'admin credentials rejected' },
+          { cause: error, message: 'Keycloak admin credentials rejected' },
+        );
+      }
+      throw error;
+    }
+    this.adminState = {
+      token: tokenSet.accessToken,
+      expiresAt: Date.now() + Math.max(tokenSet.expiresIn * 1000 - ADMIN_TOKEN_SKEW_MS, 0),
+    };
+    return tokenSet.accessToken;
+  }
+
+  private async execute(request: KeycloakRequest): Promise<KeycloakResponse> {
     const retriable = request.method === 'GET';
     const attempts = retriable ? this.config.MAX_RETRIES + 1 : 1;
     let lastFailure: KeycloakHttpFailure | KeycloakNetworkFailure | undefined;
