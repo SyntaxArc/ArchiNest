@@ -72,7 +72,7 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 ## Configuration
 
-`BaseConfig` composes four sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`. An application extends it and overrides `customize()`.
+`BaseConfig` composes six sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
