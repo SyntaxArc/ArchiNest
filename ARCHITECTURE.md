@@ -82,7 +82,15 @@ The transactional wrapper is confined to `@archinest/postgres-prisma`, so a chan
 
 Three entity bases replace ArchiPy's nineteen: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
 
-Ten concrete errors cover the taxonomy. Each has a stable `code` and an `httpStatus`. A domain error subclasses the closest one and overrides the code. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
+Every ArchiPy error except the temporal ones is ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus` and `defaultMessage`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
+
+```ts
+class UserAlreadyExistsError extends AlreadyExistsError {
+  static override readonly code: string = 'USER_ALREADY_EXISTS';
+}
+```
+
+A domain error subclasses the closest one and overrides what differs. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
 
 `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`. Server errors never expose their message or details.
 
@@ -121,9 +129,15 @@ packages/core/src/
 │   ├── entities/
 │   └── errors/                      base.error.ts plus one file per concern
 │       ├── base.error.ts
-│       ├── errors.ts                generic taxonomy: not found, conflict, rate limited, …
-│       ├── auth.errors.ts
-│       └── keycloak.errors.ts
+│       ├── auth.errors.ts           unauthenticated, permission denied, token, account
+│       ├── business.errors.ts
+│       ├── database.errors.ts       database family and cache errors
+│       ├── network.errors.ts        includes RateLimitExceededError
+│       ├── resource.errors.ts       not found, already exists, conflict, locked, …
+│       ├── system.errors.ts
+│       ├── validation.errors.ts
+│       ├── keycloak.errors.ts
+│       └── index.ts                 explicit named exports
 ├── helpers/
 │   └── utils/                       pure: jwt.utils, password.utils, totp.utils
 ├── atomic/
@@ -210,7 +224,8 @@ Moved to core:
 | `KeycloakConfigSection` | `keycloak/src/keycloak.section.ts` | `core/src/configs/sections/keycloak.section.ts` |
 | `AuthConfigSection` | `keycloak/src/security/auth.section.ts` | `core/src/configs/sections/auth.section.ts` |
 | `Keycloak*Error` classes | `keycloak/src/keycloak.errors.ts` | `core/src/models/errors/keycloak.errors.ts` |
-| `InvalidTokenError`, `TokenExpiredError`, `InvalidPasswordError` | `keycloak/src/security/auth.errors.ts` | `core/src/models/errors/auth.errors.ts` |
+| `InvalidTokenError`, `TokenExpiredError` | `keycloak/src/security/auth.errors.ts` | `core/src/models/errors/auth.errors.ts` |
+| `InvalidPasswordError` | `keycloak/src/security/auth.errors.ts` | `core/src/models/errors/validation.errors.ts` |
 | `JwtUtils`, `PasswordUtils`, `TotpUtils` | `keycloak/src/security/` | `core/src/helpers/utils/` |
 
 `BaseConfig` gains `KEYCLOAK` and `AUTH` fields, as ArchiPy's `BaseConfig` carries every section.

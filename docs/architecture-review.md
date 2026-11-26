@@ -77,10 +77,35 @@ Each step is one branch and one merge request, verified before the next starts.
 
 | Step | Scope | Status |
 | --- | --- | --- |
-| 1 | `@archinest/keycloak` to the layout standard; Keycloak and auth sections, Keycloak and auth errors, and JWT, password and TOTP utils move to core | in review |
-| 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | planned |
+| 1 | `@archinest/keycloak` to the layout standard; Keycloak and auth sections, Keycloak and auth errors, and JWT, password and TOTP utils move to core | merged |
+| 2 | Core error taxonomy split by concern; remaining Redis and TypeORM errors move to core | in review |
 | 3 | `@archinest/redis` to the layout standard, split per data type; `@TtlCache` moves to core `helpers/decorators/` | planned |
 | 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | planned |
 | 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard | planned |
 | 6 | `@archinest/observability` to the layout standard; config section moves to core | planned |
 | 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | planned |
+
+### Step 2 notes
+
+Status and code changes for callers:
+
+- `BusinessRuleViolationError` answers 409 instead of 422. Breaking.
+- `InternalError` has code `INTERNAL_ERROR` instead of `INTERNAL`.
+- `RateLimitedError` (`RATE_LIMITED`) is now `RateLimitExceededError` (`RATE_LIMIT_EXCEEDED`), with `retryAfterSeconds` read from `details`. `KeycloakRateLimitedError` extends it.
+- `LockNotAcquiredError` (`LOCK_NOT_ACQUIRED`) is now core `ResourceLockedError` (`RESOURCE_LOCKED`), still 409.
+- Redis no longer exports the cache errors or `RateLimitExceededError`; import them from `@archinest/core`.
+- Default messages follow ArchiPy's English text, for example `Requested resource not found`.
+- `InvalidPasswordError` moves to `validation.errors.ts`; its code and 400 status are unchanged.
+
+TypeORM mapping now follows ArchiPy's driver error classification:
+
+| Kind | Before | After |
+| --- | --- | --- |
+| Unique, foreign key | `AlreadyExistsError`, `ConflictError` | `DatabaseConstraintError` (409) |
+| Not null, check, exclusion | `InvalidArgumentError`, `ConflictError` | `DatabaseIntegrityError` (409) |
+| Serialization, deadlock | `ConflictError` with codes `SERIALIZATION_FAILURE`, `DEADLOCK_DETECTED` | `DatabaseSerializationError`, `DatabaseDeadlockError` (409) |
+| Lock not available, statement timeout | `ConflictError`, `InternalError` | `DatabaseTimeoutError` (408) |
+| Server unavailable | `InternalError`, `DATABASE_UNAVAILABLE` | `DatabaseConnectionError` (503) |
+| Anything else | `InternalError`, `DATABASE_ERROR` | `DatabaseQueryError` (500) |
+
+Invalid data (`22xxx`) stays `InvalidArgumentError` and `EntityNotFoundError` stays `NotFoundError`. The health check payload keeps `DATABASE_UNAVAILABLE` and `DATABASE_TIMEOUT`.
