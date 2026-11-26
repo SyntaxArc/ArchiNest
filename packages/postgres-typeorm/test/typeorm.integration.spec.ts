@@ -359,6 +359,20 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       expect(await adapter.update(Account, '00000000-0000-4000-8000-000000000000', { rank: 1 })).toBeNull();
     });
 
+    it('rejects changes to immutable fields before touching the row', async () => {
+      const created = await adapter.create(Object.assign(new Account(), { email: 'im@x.io', rank: 3 }));
+
+      for (const field of ['uuid', 'createdAt', 'updatedAt', 'deletedAt']) {
+        const error = await adapter.update(Account, created.uuid, { [field]: null } as never).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(InvalidArgumentError);
+        expect((error as InvalidArgumentError).message).toBe(`${field} cannot be changed`);
+      }
+      await expect(adapter.update(Account, '00000000-0000-4000-8000-000000000000', { uuid: 'x' } as never)).rejects.toBeInstanceOf(
+        InvalidArgumentError,
+      );
+      expect((await adapter.getByUuid(Account, created.uuid))?.rank).toBe(3);
+    });
+
     it('soft deletes, hides, finds with deleted, and restores', async () => {
       const created = await adapter.create(Object.assign(new Account(), { email: 's@x.io' }));
 

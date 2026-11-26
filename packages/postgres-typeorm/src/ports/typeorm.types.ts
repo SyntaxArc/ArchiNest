@@ -1,3 +1,4 @@
+import { InvalidArgumentError } from '@archinest/core';
 import type { BaseEntityProps } from '@archinest/core';
 
 export type EntityClass<T> = new () => T;
@@ -25,3 +26,11 @@ export interface HealthDetail {
 }
 
 export type HealthResult = Record<string, HealthDetail>;
+
+const IMMUTABLE_FIELDS = ['uuid', 'createdAt', 'updatedAt', 'deletedAt'] as const;
+
+export function assertMutableChanges(changes: object): void {
+  for (const field of IMMUTABLE_FIELDS) {
+    if (field in changes) throw new InvalidArgumentError({ field }, { message: `${field} cannot be changed` });
+  }
+}

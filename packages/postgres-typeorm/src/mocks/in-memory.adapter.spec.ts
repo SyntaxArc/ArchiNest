@@ -89,6 +89,19 @@ describe('InMemoryTypeOrmAdapter', () => {
     await expect(adapter.update(Member, created.uuid, { uuid: 'x' } as never)).rejects.toBeInstanceOf(InvalidArgumentError);
   });
 
+  it('rejects every immutable field with the same message, even for an unknown row', async () => {
+    const adapter = new InMemoryTypeOrmAdapter();
+    const created = await adapter.create(member('a@x.io'));
+
+    for (const field of ['uuid', 'createdAt', 'updatedAt', 'deletedAt']) {
+      for (const uuid of [created.uuid, 'gone']) {
+        const error = await adapter.update(Member, uuid, { [field]: null } as never).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(InvalidArgumentError);
+        expect((error as InvalidArgumentError).message).toBe(`${field} cannot be changed`);
+      }
+    }
+  });
+
   it('soft deletes, hides, restores and hard deletes', async () => {
     const adapter = new InMemoryTypeOrmAdapter();
     const created = await adapter.create(member('a@x.io'));

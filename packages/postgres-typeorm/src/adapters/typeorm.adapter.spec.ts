@@ -120,6 +120,18 @@ describe('TypeOrmAdapter', () => {
     expect(await adapter.update(Note, 'gone', { title: 'x' })).toBeNull();
   });
 
+  it('rejects changes to immutable fields before querying', async () => {
+    const { adapter, repository } = build();
+
+    for (const field of ['uuid', 'createdAt', 'updatedAt', 'deletedAt']) {
+      const error = await adapter.update(Note, 'u1', { [field]: 'x' } as never).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(InvalidArgumentError);
+      expect((error as InvalidArgumentError).message).toBe(`${field} cannot be changed`);
+    }
+    expect(repository.findOneBy).not.toHaveBeenCalled();
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
   it('reports whether deletes, soft deletes and restores affected a row', async () => {
     const { adapter, repository } = build();
 

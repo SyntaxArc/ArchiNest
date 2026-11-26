@@ -5,12 +5,12 @@ import {
   AtomicRunner,
   DatabaseConstraintError,
   DeletableEntity,
-  InvalidArgumentError,
   UpdatableEntity,
   searchInMemory,
 } from '@archinest/core';
 import type { AtomicOptions, SearchQuery, SearchResult } from '@archinest/core';
 import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
+import { assertMutableChanges } from '../ports/typeorm.types.js';
 import type {
   EntityChanges,
   EntityClass,
@@ -124,11 +124,9 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
   }
 
   async update<T extends EntityShape>(entity: EntityClass<T>, uuid: string, changes: EntityChanges<T>): Promise<T | null> {
+    assertMutableChanges(changes);
     const row = this.table(entity).get(uuid);
     if (row === undefined || row['deletedAt'] != null) return null;
-    for (const key of ['uuid', 'createdAt', 'updatedAt', 'deletedAt']) {
-      if (key in (changes as object)) throw new InvalidArgumentError({ field: key }, { message: `${key} cannot be changed` });
-    }
     Object.assign(row, changes);
     if ('updatedAt' in row) row['updatedAt'] = new Date();
     return clone(row) as unknown as T;

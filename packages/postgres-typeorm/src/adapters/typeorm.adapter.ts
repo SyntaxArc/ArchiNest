@@ -5,6 +5,7 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
 import type { DataSource, EntityManager, ObjectLiteral, QueryRunner, Repository, SelectQueryBuilder } from 'typeorm';
 import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
+import { assertMutableChanges } from '../ports/typeorm.types.js';
 import type {
   EntityChanges,
   EntityClass,
@@ -102,6 +103,7 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
   }
 
   async update<T extends EntityShape>(entity: EntityClass<T>, uuid: string, changes: EntityChanges<T>): Promise<T | null> {
+    assertMutableChanges(changes);
     return this.guard(async () => {
       const repository = this.repository(entity as EntityClass<ObjectLiteral>);
       const current = await repository.findOneBy({ uuid });
