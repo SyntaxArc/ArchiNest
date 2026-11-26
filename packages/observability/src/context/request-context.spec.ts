@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { OtelConfigSection } from '@archinest/core';
 import { RequestContext, currentRequestContext } from './request-context.js';
 import { RequestContextMiddleware, pickRequestId } from './request-context.middleware.js';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
 
 let context: RequestContext;
 let middleware: RequestContextMiddleware;

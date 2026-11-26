@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Observable, finalize, tap } from 'rxjs';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
-import type { ObservabilityModuleOptions } from '../observability.options.js';
-import { compileExcludedUrls, isExcludedUrl } from '../sdk/instrumentations.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
+import type { ObservabilityModuleOptions } from '../nest/observability.options.js';
+import { compileExcludedUrls, isExcludedUrl } from '../sdk/building-blocks/instrumentations.js';
 import { errorHttpStatus, errorType } from '../tracing/span-errors.js';
 import { routeTemplate } from '../tracing/tracing.interceptor.js';
 import { Metrics } from './metrics.js';

@@ -4,9 +4,9 @@ import { SpanKind, context, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
 import { Observable } from 'rxjs';
 import { RequestContext } from '../context/request-context.js';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
-import type { ObservabilityModuleOptions } from '../observability.options.js';
-import { compileExcludedUrls, isExcludedUrl } from '../sdk/instrumentations.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
+import type { ObservabilityModuleOptions } from '../nest/observability.options.js';
+import { compileExcludedUrls, isExcludedUrl } from '../sdk/building-blocks/instrumentations.js';
 import { recordSpanError } from './span-errors.js';
 import { TRACER_NAME } from './traced.decorator.js';
 

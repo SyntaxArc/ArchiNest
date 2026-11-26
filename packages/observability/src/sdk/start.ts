@@ -11,14 +11,14 @@ import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import type { Resource } from '@opentelemetry/resources';
 import { ConfigurationError, LogsExporter, MetricsExporter } from '@archinest/core';
 import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
-import { createLogExporter, createMetricExporter, createSpanExporter } from './exporters.js';
-import { createInstrumentations } from './instrumentations.js';
-import type { InstrumentationReport } from './instrumentations.js';
-import { resolveOtlpTarget } from './otlp-targets.js';
-import type { OtlpTarget } from './otlp-targets.js';
-import { createPropagator } from './propagators.js';
-import { createResource } from './resource.js';
-import { createSampler } from './sampler.js';
+import { createLogExporter, createMetricExporter, createSpanExporter } from './building-blocks/exporters.js';
+import { createInstrumentations } from './building-blocks/instrumentations.js';
+import type { InstrumentationReport } from './building-blocks/instrumentations.js';
+import { resolveOtlpTarget } from './building-blocks/otlp-targets.js';
+import type { OtlpTarget } from './building-blocks/otlp-targets.js';
+import { createPropagator } from './building-blocks/propagators.js';
+import { createResource } from './building-blocks/resource.js';
+import { createSampler } from './building-blocks/sampler.js';
 
 export interface StartObservabilityOptions {
   app?: AppConfigSection;

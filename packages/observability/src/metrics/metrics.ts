@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ValueType, metrics } from '@opentelemetry/api';
 import type { Attributes, Counter, Gauge, Histogram, Meter, ObservableGauge, UpDownCounter } from '@opentelemetry/api';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
-import type { ObservabilityModuleOptions } from '../observability.options.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
+import type { ObservabilityModuleOptions } from '../nest/observability.options.js';
 
 export const METER_NAME = '@archinest/observability';
 

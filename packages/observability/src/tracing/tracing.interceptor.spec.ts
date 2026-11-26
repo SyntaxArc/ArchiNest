@@ -8,7 +8,7 @@ import { NotFoundError, OtelConfigSection } from '@archinest/core';
 import { Observable, defer, firstValueFrom, lastValueFrom, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ACTOR_KEY, RequestContext } from '../context/request-context.js';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
 import { InMemoryTelemetry } from '../testing/index.js';
 import { TracingInterceptor, routeTemplate } from './tracing.interceptor.js';
 

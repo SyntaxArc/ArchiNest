@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { InternalError, NotFoundError, OtelConfigSection } from '@archinest/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { OBSERVABILITY_OPTIONS } from '../observability.tokens.js';
+import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
 import { InMemoryTelemetry } from '../testing/index.js';
 import { CountCalls, MeasureDuration } from './metric-decorators.js';
 import { Metrics } from './metrics.js';
