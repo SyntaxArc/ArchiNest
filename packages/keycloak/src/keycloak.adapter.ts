@@ -16,7 +16,7 @@ import {
   mapKeycloakFailure,
 } from './keycloak.errors.js';
 import { KeycloakPort } from './keycloak.port.js';
-import type { KeycloakConfigSection } from './keycloak.section.js';
+import type { KeycloakConfigSection } from '@archinest/core';
 import type {
   BruteForceStatus,
   ClientCredentialsOptions,

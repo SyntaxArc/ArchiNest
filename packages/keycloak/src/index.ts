@@ -13,14 +13,12 @@ export type {
   KeycloakTestingModuleOptions,
 } from './keycloak.module.js';
 export { KeycloakPort } from './keycloak.port.js';
-export { KeycloakConfigSection } from './keycloak.section.js';
 export type * from './keycloak.types.js';
 export { RolesGuard } from './roles.guard.js';
 export { BearerTokenExtractor, extractBearerToken, KeycloakTokenExtractor } from './token-extractor.js';
 export type { KeycloakRequestLike } from './token-extractor.js';
 export { JwksProvider, TokenVerifier } from './token-verifier.js';
 export { InvalidPasswordError, InvalidTokenError, TokenExpiredError } from './security/auth.errors.js';
-export { AuthConfigSection } from './security/auth.section.js';
 export { JwtUtils } from './security/jwt.utils.js';
 export type { CreateTokenOptions, JwtTokenType } from './security/jwt.utils.js';
 export { PasswordUtils } from './security/password.utils.js';

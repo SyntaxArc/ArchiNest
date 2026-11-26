@@ -8,7 +8,7 @@ import {
   ScopesMetadata,
 } from './keycloak.decorators.js';
 import { KeycloakInsufficientPermissionsError, KeycloakMissingTokenError } from './keycloak.errors.js';
-import { KeycloakConfigSection } from './keycloak.section.js';
+import { KeycloakConfigSection } from '@archinest/core';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
 @Injectable()

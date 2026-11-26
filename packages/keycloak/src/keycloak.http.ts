@@ -4,7 +4,7 @@ import https from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
 import { KeycloakHttpFailure, KeycloakNetworkFailure } from './keycloak.errors.js';
 import type { KeycloakRequestKind } from './keycloak.errors.js';
-import type { KeycloakConfigSection } from './keycloak.section.js';
+import type { KeycloakConfigSection } from '@archinest/core';
 
 export interface KeycloakRequest {
   method: 'GET' | 'POST' | 'PUT' | 'DELETE';

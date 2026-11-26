@@ -1,7 +1,7 @@
 import { errors, jwtVerify, SignJWT } from 'jose';
 import type { JWTPayload } from 'jose';
 import { InvalidTokenError, TokenExpiredError } from './auth.errors.js';
-import type { AuthConfigSection } from './auth.section.js';
+import type { AuthConfigSection } from '@archinest/core';
 
 export type JwtTokenType = 'access' | 'refresh';
 

@@ -12,7 +12,7 @@ import { KeycloakAdapter } from './keycloak.adapter.js';
 import { KeycloakAuthGuard } from './keycloak-auth.guard.js';
 import { KeycloakMock } from './keycloak.mock.js';
 import { KeycloakPort } from './keycloak.port.js';
-import { KeycloakConfigSection } from './keycloak.section.js';
+import { KeycloakConfigSection } from '@archinest/core';
 import { RolesGuard } from './roles.guard.js';
 import { BearerTokenExtractor, KeycloakTokenExtractor } from './token-extractor.js';
 

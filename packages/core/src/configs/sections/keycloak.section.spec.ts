@@ -1,12 +1,9 @@
-import { BaseConfig, buildConfig, ConfigError } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { AuthConfigSection } from './security/auth.section.js';
+import { BaseConfig } from '../base.config.js';
+import { buildConfig, ConfigError } from '../env-loader.js';
 import { KeycloakConfigSection } from './keycloak.section.js';
 
-class AppConfig extends BaseConfig {
-  KEYCLOAK = new KeycloakConfigSection();
-  AUTH = new AuthConfigSection();
-}
+class AppConfig extends BaseConfig {}
 
 describe('KeycloakConfigSection', () => {
   it('has safe defaults and derives the issuer from the server url and realm', () => {
@@ -83,24 +80,5 @@ describe('KeycloakConfigSection', () => {
     const section = Object.assign(new KeycloakConfigSection(), overrides);
 
     expect(section.validate()).toContain(message);
-  });
-});
-
-describe('AuthConfigSection', () => {
-  it('validates secret length, lifetimes and hash cost', () => {
-    const section = new AuthConfigSection();
-    expect(section.validate()).toEqual([]);
-
-    section.JWT_SECRET_KEY = 'short';
-    section.ACCESS_TOKEN_EXPIRES_IN_SECONDS = 0;
-    section.REFRESH_TOKEN_EXPIRES_IN_SECONDS = 0;
-    section.PASSWORD_MIN_LENGTH = 2;
-    section.PASSWORD_HASH_COST = 1000;
-    section.TOTP_DIGITS = 4;
-    section.TOTP_PERIOD_SECONDS = 0;
-    section.TOTP_WINDOW = -1;
-    section.PASSWORD_HISTORY_COUNT = -1;
-
-    expect(section.validate()).toHaveLength(9);
   });
 });

@@ -14,6 +14,8 @@ describe('buildConfig', () => {
     expect(config.HTTP.SERVE_PORT).toBe(3000);
     expect(config.APP.ENVIRONMENT).toBe('local');
     expect(config.LOGGING.LEVEL).toBe('info');
+    expect(config.KEYCLOAK.REALM).toBe('master');
+    expect(config.AUTH.PASSWORD_MIN_LENGTH).toBe(12);
   });
 
   it('maps SECTION__FIELD variables onto the nested sections', () => {

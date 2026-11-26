@@ -1,6 +1,8 @@
 import {
   AppConfigSection,
+  AuthConfigSection,
   HttpConfigSection,
+  KeycloakConfigSection,
   LoggingConfigSection,
   PostgresConfigSection,
 } from './sections/index.js';
@@ -10,6 +12,8 @@ export abstract class BaseConfig {
   HTTP = new HttpConfigSection();
   POSTGRES = new PostgresConfigSection();
   LOGGING = new LoggingConfigSection();
+  KEYCLOAK = new KeycloakConfigSection();
+  AUTH = new AuthConfigSection();
 
   customize(): void {}
 }
