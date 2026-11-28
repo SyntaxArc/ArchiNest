@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { KeycloakInvalidCredentialsError, KeycloakMock, KeycloakModule } from '@archinest/keycloak';
+import { KeycloakInvalidCredentialsError } from '@archinest/core';
+import { KeycloakMock, KeycloakModule } from '@archinest/keycloak';
 import { AuthKeycloakAdapter } from './auth-keycloak.adapter.js';
 
 let keycloak: KeycloakMock;
@@ -14,8 +15,8 @@ beforeEach(async () => {
     providers: [AuthKeycloakAdapter],
   }).compile();
   adapter = moduleRef.get(AuthKeycloakAdapter);
-  const id = await keycloak.createUser({ username: 'grace', enabled: true });
-  await keycloak.setPassword(id, 'secret-pw');
+  const id = await keycloak.users.create({ username: 'grace', enabled: true });
+  await keycloak.users.setPassword(id, 'secret-pw');
 });
 
 describe('AuthKeycloakAdapter', () => {

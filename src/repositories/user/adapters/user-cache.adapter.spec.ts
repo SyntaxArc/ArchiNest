@@ -33,7 +33,7 @@ describe('UserCacheAdapter.remember', () => {
 
     expect(load).toHaveBeenCalledTimes(1);
     expect(second?.toPlain()).toEqual(first?.toPlain());
-    expect(await redis.keys(PATTERN)).toHaveLength(1);
+    expect(await redis.keys.keys(PATTERN)).toHaveLength(1);
   });
 
   it('returns a real Date and a DTO from a cached entry', async () => {
@@ -53,7 +53,7 @@ describe('UserCacheAdapter.remember', () => {
     expect(await adapter.remember(UUID, load)).toBeNull();
 
     expect(load).toHaveBeenCalledTimes(2);
-    expect(await redis.keys(PATTERN)).toHaveLength(0);
+    expect(await redis.keys.keys(PATTERN)).toHaveLength(0);
   });
 
   it('reloads after the entry expires', async () => {
@@ -68,9 +68,9 @@ describe('UserCacheAdapter.remember', () => {
   it('stores only the public fields', async () => {
     await adapter.remember(UUID, load);
 
-    const [key] = await redis.keys(PATTERN);
+    const [key] = await redis.keys.keys(PATTERN);
 
-    expect(JSON.parse((await redis.get(key as string)) as string)).toEqual({
+    expect(JSON.parse((await redis.strings.get(key as string)) as string)).toEqual({
       uuid: UUID,
       email: 'ada@example.com',
       username: 'ada',
@@ -83,7 +83,7 @@ describe('UserCacheAdapter.remember', () => {
 
     await expect(adapter.remember(UUID, load)).rejects.toThrow('database down');
 
-    expect(await redis.keys(PATTERN)).toHaveLength(0);
+    expect(await redis.keys.keys(PATTERN)).toHaveLength(0);
     expect((await adapter.remember(UUID, load))?.uuid).toBe(UUID);
   });
 });
@@ -94,7 +94,7 @@ describe('UserCacheAdapter.evict', () => {
 
     await adapter.evict(UUID);
 
-    expect(await redis.keys(PATTERN)).toHaveLength(0);
+    expect(await redis.keys.keys(PATTERN)).toHaveLength(0);
     await adapter.remember(UUID, load);
     expect(load).toHaveBeenCalledTimes(2);
   });
@@ -106,6 +106,6 @@ describe('UserCacheAdapter.evict', () => {
 
     await adapter.evict(UUID);
 
-    expect(await redis.keys(PATTERN)).toHaveLength(1);
+    expect(await redis.keys.keys(PATTERN)).toHaveLength(1);
   });
 });

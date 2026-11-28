@@ -9,8 +9,8 @@ let grace: string;
 
 beforeAll(async () => {
   harness = await AppHarness.start();
-  grace = await harness.keycloak.createUser({ username: credentials.username, enabled: true });
-  await harness.keycloak.setPassword(grace, credentials.password);
+  grace = await harness.keycloak.users.create({ username: credentials.username, enabled: true });
+  await harness.keycloak.users.setPassword(grace, credentials.password);
 });
 
 afterAll(async () => {

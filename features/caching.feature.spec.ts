@@ -37,20 +37,20 @@ async function register(): Promise<string> {
 describe(`Feature: user read cache [${selectPersistenceDriver()}]`, () => {
   it('stores nothing on registration and fills the cache on the first read', async () => {
     const uuid = await register();
-    expect(await harness.redis.keys(KEY_PATTERN)).toHaveLength(0);
+    expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(0);
 
     const response = await harness.http.get(`/v1/users/${uuid}`).set('authorization', reader);
 
     expect(response.status).toBe(200);
-    expect(await harness.redis.keys(KEY_PATTERN)).toHaveLength(1);
+    expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(1);
   });
 
   it('expires the entry after the configured time to live', async () => {
     const uuid = await register();
     await harness.http.get(`/v1/users/${uuid}`).set('authorization', reader);
 
-    const [key] = await harness.redis.keys(KEY_PATTERN);
-    const ttl = await harness.redis.ttl(key as string);
+    const [key] = await harness.redis.keys.keys(KEY_PATTERN);
+    const ttl = await harness.redis.keys.ttl(key as string);
 
     expect(ttl).toBeGreaterThan(0);
     expect(ttl).toBeLessThanOrEqual(66);
@@ -80,13 +80,13 @@ describe(`Feature: user read cache [${selectPersistenceDriver()}]`, () => {
   it('evicts the entry when the user is deleted', async () => {
     const uuid = await register();
     await harness.http.get(`/v1/users/${uuid}`).set('authorization', reader);
-    expect(await harness.redis.keys(KEY_PATTERN)).toHaveLength(1);
+    expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(1);
 
     const removal = await harness.http.delete(`/v1/users/${uuid}`).set('authorization', admin);
     const afterwards = await harness.http.get(`/v1/users/${uuid}`).set('authorization', reader);
 
     expect(removal.status).toBe(204);
-    expect(await harness.redis.keys(KEY_PATTERN)).toHaveLength(0);
+    expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(0);
     expect(afterwards.status).toBe(404);
   });
 
@@ -96,7 +96,7 @@ describe(`Feature: user read cache [${selectPersistenceDriver()}]`, () => {
       .set('authorization', reader);
 
     expect(response.status).toBe(404);
-    expect(await harness.redis.keys(KEY_PATTERN)).toHaveLength(0);
+    expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(0);
   });
 
   it('keeps the cached user when a forbidden delete is refused', async () => {
@@ -106,6 +106,6 @@ describe(`Feature: user read cache [${selectPersistenceDriver()}]`, () => {
     const refused = await harness.http.delete(`/v1/users/${uuid}`).set('authorization', reader);
 
     expect(refused.status).toBe(403);
-    expect(await harness.redis.keys(KEY_PATTERN)).toHaveLength(1);
+    expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(1);
   });
 });

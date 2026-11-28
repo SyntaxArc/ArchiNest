@@ -17,14 +17,14 @@ export class AuthKeycloakAdapter {
   constructor(private readonly keycloak: KeycloakPort) {}
 
   async passwordGrant(username: string, password: string): Promise<IssuedTokens> {
-    return toIssuedTokens(await this.keycloak.getToken(username, password));
+    return toIssuedTokens(await this.keycloak.oidc.getToken(username, password));
   }
 
   async refreshGrant(refreshToken: string): Promise<IssuedTokens> {
-    return toIssuedTokens(await this.keycloak.refreshToken(refreshToken));
+    return toIssuedTokens(await this.keycloak.oidc.refreshToken(refreshToken));
   }
 
   endSession(refreshToken: string): Promise<void> {
-    return this.keycloak.logout(refreshToken);
+    return this.keycloak.oidc.logout(refreshToken);
   }
 }
