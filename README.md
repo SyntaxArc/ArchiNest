@@ -45,24 +45,28 @@ cp .env.example .env
 npm run build
 ```
 
-Start a database, apply the migration and run the app:
+Start the local stack, apply the migration and run the app:
 
 ```
-docker run -d --rm --name archinest-pg -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=archinest postgres:17-alpine
+docker compose up -d --wait
 npm run db:migrate
 npm start
 ```
 
+`docker-compose.yml` starts Postgres, Redis, Keycloak (realm `archinest` imported from `docker/keycloak/`), an OpenTelemetry collector and Jaeger (UI on `localhost:16686`). Every port is bound to `127.0.0.1` and the credentials are development defaults, so never publish these ports: a dev stack of this project exposed on `0.0.0.0` was taken over by automated attacks within days.
+
 `npm run db:push` syncs the schema straight from `src/models` without a migration, which is handy for throwaway databases. Both commands read `POSTGRES__*` from the environment or `.env`.
 
-Try it:
+Try it. Get a token for a realm user (`alice` / `alice-pass`, or `admin` / `admin-pass`), then call the API with it:
 
 ```
-curl -X POST localhost:3000/v1/users -H 'content-type: application/json' -H 'x-actor-id: demo' \
+TOKEN=$(curl -s -X POST localhost:3000/v1/auth/token -H 'content-type: application/json' \
+  -d '{"username":"alice","password":"alice-pass"}' | jq -r .accessToken)
+curl -X POST localhost:3000/v1/users -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" \
   -d '{"email":"ada@example.com","username":"ada_l","password":"correct horse battery"}'
 ```
 
-The `x-actor-id` header stands in for the identity a bearer token would carry. The starter ships no authentication.
+`/health/live` and `/health/ready` report liveness and the database and Redis checks.
 
 ## Scripts
 
