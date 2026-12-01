@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://github.com/SyntaxArc/ArchiNest/blob/master/README.md
+    about: Check the README and ARCHITECTURE.md before opening an issue.
+  - name: Report a security vulnerability
+    url: https://github.com/SyntaxArc/ArchiNest/security/advisories/new
+    about: Report security issues privately. Do not open a public issue.

@@ -1,0 +1,71 @@
+name: Bug report
+description: Report something that is broken or behaves unexpectedly
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug description
+      description: What is wrong? Include error messages and stack traces.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: Minimal code or steps that reproduce the problem.
+      render: typescript
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Core (config, errors, entities, SQL base)
+        - Postgres (Prisma or TypeORM)
+        - Redis
+        - Keycloak
+        - Observability
+        - Lint config (architecture rules)
+        - Starter application
+        - Testing / features
+        - Docs / tooling
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: archinest-version
+    attributes:
+      label: ArchiNest version
+      placeholder: e.g. 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js and TypeScript versions
+      placeholder: e.g. Node 22.23.4, TypeScript 6.0.3
+    validations:
+      required: true
+  - type: input
+    id: packages
+    attributes:
+      label: Installed packages
+      placeholder: e.g. @archinest/core, @archinest/postgres-prisma
+  - type: input
+    id: os
+    attributes:
+      label: OS
+      placeholder: e.g. Ubuntu 24.04
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Suspected cause, possible fix, workarounds tried.
