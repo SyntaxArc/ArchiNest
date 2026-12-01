@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { KeycloakModule } from '@archinest/keycloak';
-import { AppConfig } from './app.config.js';
+import { AppConfig } from '../app.config.js';
 import { AppConfigModule } from './config.module.js';
 
 @Module({})

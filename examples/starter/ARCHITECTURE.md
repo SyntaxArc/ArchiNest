@@ -6,8 +6,9 @@ This starter follows ArchiPy's layer-first tree. A domain is a path segment unde
 
 | Directory | Role | ArchiPy |
 | --- | --- | --- |
-| `src/configs/` | Config class and DI wiring: `app.config.ts`, `config.module.ts`, `database.module.ts`, `app.setup.ts` | `configs/` |
-| `src/configs/containers/` | One Nest module per domain | `containers.py` |
+| `src/configs/` | The config class and its sections, plus app bootstrap: `app.config.ts`, `cache.section.ts`, `persistence.section.ts`, `app.setup.ts` | `configs/` |
+| `src/configs/containers/` | Nest modules that wire things up: one per domain (`user.module.ts`) and one per piece of infrastructure (`database.module.ts`, `caching.module.ts`, `identity.module.ts`, `telemetry.module.ts`, `probes.module.ts`, `config.module.ts`) | `containers.py` |
+| `src/configs/health/` | Health indicators registered by `probes.module.ts` | — |
 | `src/models/` | Data only: DTOs, entities, errors, types, Prisma schema and migrations | `models/` |
 | `src/repositories/{domain}/` | Turns adapter results into repository DTOs | `repositories/` |
 | `src/repositories/{domain}/adapters/` | The only place Prisma is used as a value | `adapters/` |
@@ -75,7 +76,7 @@ The order domain skips the REST DTO because its body maps one-to-one onto `Creat
 
 ## Database wiring
 
-`configs/database.module.ts` builds the Prisma client with the `@prisma/adapter-pg` driver adapter and passes it to `PostgresModule.forRootAsync`. `PostgresModule` is global and registers `ClsModule`, so the application registers no `ClsModule` of its own. The wiring lives in `configs/` rather than in `app.module.ts` because the preset allows Prisma and `@archinest/postgres-prisma` value imports only in adapters and `configs/`.
+`configs/containers/database.module.ts` builds the Prisma client with the `@prisma/adapter-pg` driver adapter and passes it to `PostgresModule.forRootAsync`. `PostgresModule` is global and registers `ClsModule`, so the application registers no `ClsModule` of its own. The wiring lives in `configs/` rather than in `app.module.ts` because the preset allows Prisma and `@archinest/postgres-prisma` value imports only in adapters and `configs/`.
 
 ## Schema layout
 

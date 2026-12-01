@@ -1,7 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { buildConfig } from '@archinest/core';
-import { AppConfig } from './app.config.js';
+import { AppConfig } from '../app.config.js';
 
 @Global()
 @Module({
