@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Keycloak extra for ArchiNest: OpenID and admin adapter, JWKS verification, Nest guards and decorators, in-memory mock, auth utilities.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/keycloak"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

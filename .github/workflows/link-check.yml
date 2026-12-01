@@ -1,0 +1,33 @@
+name: Link check
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - '**/*.md'
+      - '.github/workflows/link-check.yml'
+  workflow_dispatch:
+
+# A new push to a pull request cancels the previous run for that ref.
+concurrency:
+  group: link-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  link-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Relative links and heading anchors only. The Markdown files hold no external links apart from example hosts in
+      # code samples, so a network check would only add flakiness.
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --offline --no-progress --include-fragments
+            'README.md' 'ARCHITECTURE.md' 'NOTES.md' 'docs/**/*.md' 'packages/*/README.md' 'examples/starter/*.md'
+          fail: true

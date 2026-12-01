@@ -1,0 +1,48 @@
+area:core:
+  - changed-files:
+      - any-glob-to-any-file: "packages/core/**"
+area:postgres-prisma:
+  - changed-files:
+      - any-glob-to-any-file: "packages/postgres-prisma/**"
+area:postgres-typeorm:
+  - changed-files:
+      - any-glob-to-any-file: "packages/postgres-typeorm/**"
+area:redis:
+  - changed-files:
+      - any-glob-to-any-file: "packages/redis/**"
+area:keycloak:
+  - changed-files:
+      - any-glob-to-any-file: "packages/keycloak/**"
+area:observability:
+  - changed-files:
+      - any-glob-to-any-file: "packages/observability/**"
+area:lint-config:
+  - changed-files:
+      - any-glob-to-any-file: "packages/lint-config/**"
+area:starter:
+  - changed-files:
+      - any-glob-to-any-file: "examples/starter/**"
+area:testing:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "features/**"
+          - "scripts/**"
+          - "**/test/**"
+          - "**/*.spec.ts"
+          - "vitest.config.ts"
+area:ci:
+  - changed-files:
+      - any-glob-to-any-file: ".github/**"
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "package.json"
+          - "package-lock.json"
+          - "packages/*/package.json"
+          - "examples/starter/package.json"
+          - "examples/starter/package-lock.json"
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "**/*.md"

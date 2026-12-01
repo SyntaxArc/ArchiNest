@@ -174,6 +174,34 @@ describe('searchPrisma sort and pagination', () => {
     expect(finds[0]).toEqual({ where: {}, orderBy: [{ uuid: 'asc' }], skip: 0, take: 5 });
   });
 
+  it('orders a paginated query without a sort by the fallback sort column option', async () => {
+    const { delegate, finds } = fake();
+
+    await searchPrisma(delegate, { pagination: { page: 2, pageSize: 5 } }, { fallbackSortColumn: 'id' });
+
+    expect(finds[0]).toEqual({ where: {}, orderBy: [{ id: 'asc' }], skip: 5, take: 5 });
+  });
+
+  it('prefers an explicit sort over the fallback sort column', async () => {
+    const { delegate, finds } = fake();
+
+    await searchPrisma(
+      delegate,
+      { sort: [{ column: 'rank', order: SortOrderType.Descending }], pagination: { page: 1, pageSize: 5 } },
+      { fallbackSortColumn: 'id' },
+    );
+
+    expect(finds[0]).toMatchObject({ orderBy: [{ rank: 'desc' }] });
+  });
+
+  it('adds no fallback order to an unpaginated query', async () => {
+    const { delegate, finds } = fake();
+
+    await searchPrisma(delegate, {}, { fallbackSortColumn: 'id' });
+
+    expect(finds[0]).not.toHaveProperty('orderBy');
+  });
+
   it('does not order an unpaginated query without a sort', async () => {
     const { delegate, finds } = fake();
 

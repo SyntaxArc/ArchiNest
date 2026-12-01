@@ -1,0 +1,68 @@
+name: Starter
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A new push to a pull request or to master cancels the previous run for that ref.
+concurrency:
+  group: starter-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  starter:
+    name: starter application
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the framework
+        uses: ./.github/actions/setup-node
+        with:
+          suffix: starter-root
+
+      # The starter installs the packages from file:../../packages/*, so they have to be built first.
+      - name: Build the framework
+        run: npm run build
+
+      - name: Install the starter
+        uses: ./.github/actions/setup-node
+        with:
+          suffix: starter
+          working-directory: examples/starter
+          install: install
+
+      - name: Build the starter
+        working-directory: examples/starter
+        run: npm run build
+
+      - name: Lint the starter
+        working-directory: examples/starter
+        run: npm run lint
+
+      - name: Architecture violations must fail lint
+        working-directory: examples/starter
+        run: npm run lint:violations
+
+      - name: Typecheck the starter
+        working-directory: examples/starter
+        run: npm run typecheck
+
+      - name: Starter unit tests
+        working-directory: examples/starter
+        run: npm test
+
+      # The acceptance tests start Postgres, Redis, Keycloak and the OpenTelemetry collector through testcontainers on the
+      # runner's Docker daemon.
+      - name: Starter acceptance tests (Prisma)
+        working-directory: examples/starter
+        run: npm run test:features
+
+      - name: Starter acceptance tests (TypeORM)
+        working-directory: examples/starter
+        run: npm run test:features:typeorm

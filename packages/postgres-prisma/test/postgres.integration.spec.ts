@@ -200,6 +200,18 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
       expect(result.totalCount).toBe(11);
     });
 
+    it('pages by the fallback sort column when one is given', async () => {
+      await prisma.account.createMany({ data: ['c', 'a', 'b'].map((name, rank) => ({ email: `${name}@x.io`, rank })) });
+
+      const page = await searchPrisma<{ email: string }>(
+        prisma.account,
+        { pagination: { page: 1, pageSize: 3 } },
+        { fallbackSortColumn: 'email' },
+      );
+
+      expect(page.items.map((row) => row.email)).toEqual(['a@x.io', 'b@x.io', 'c@x.io']);
+    });
+
     it('pages stably by uuid when no sort is given', async () => {
       const pages = await Promise.all(
         [1, 2, 3].map((page) => searchPrisma<{ uuid: string }>(prisma.account, { pagination: { page, pageSize: 10 } })),
@@ -234,14 +246,18 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
 
       expect(mapped).toBeInstanceOf(DatabaseConstraintError);
       expect(mapped.cause).toBe(failure);
-      expect(mapped.details).toMatchObject({ modelName: 'Account' });
+      expect(mapped.details).toEqual({ modelName: 'Account', constraint: 'Account_email_key', table: 'Account' });
       expect(JSON.stringify(mapped.details)).not.toContain('a@x.io');
     });
 
     it('maps a foreign key violation to DatabaseConstraintError', async () => {
       const failure = await prisma.post.create({ data: { title: 't', authorUuid: 'missing' } }).catch((error: unknown) => error);
 
-      expect(mapPrismaError(failure)).toBeInstanceOf(DatabaseConstraintError);
+      const mapped = mapPrismaError(failure);
+
+      expect(mapped).toBeInstanceOf(DatabaseConstraintError);
+      expect(mapped.details).toMatchObject({ constraint: 'Post_authorUuid_fkey' });
+      expect(JSON.stringify(mapped.details)).not.toContain('missing');
     });
 
     it('maps a missing record to NotFoundError', async () => {

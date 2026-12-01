@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmAtomicRunner, entity bases and error mapping.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/postgres-typeorm"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

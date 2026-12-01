@@ -1,0 +1,33 @@
+name: Typecheck
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+# A new push to a pull request or to master cancels the previous run for that ref.
+concurrency:
+  group: typecheck-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tsc:
+    name: tsc
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: typecheck
+
+      - name: Build the packages
+        run: npm run build
+
+      - name: Typecheck the sources and the specs
+        run: npm run typecheck

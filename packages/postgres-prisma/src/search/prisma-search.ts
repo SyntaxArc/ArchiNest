@@ -19,10 +19,11 @@ export interface PrismaDelegateLike {
 export interface PrismaSearchOptions {
   where?: object;
   maxItems?: number;
+  fallbackSortColumn?: string;
 }
 
 const RESERVED_FIELDS: ReadonlySet<string> = new Set(['AND', 'OR', 'NOT']);
-const FALLBACK_ORDER_COLUMN = 'uuid';
+const DEFAULT_FALLBACK_COLUMN = 'uuid';
 
 const COMPARISONS: Readonly<Partial<Record<FilterOperationType, string>>> = {
   [FilterOperationType.LessThan]: 'lt',
@@ -87,8 +88,8 @@ function buildWhere(filters: readonly Filter[], extra: object | undefined): obje
   return parts.length === 1 ? (parts[0] as object) : { AND: parts };
 }
 
-function buildOrderBy(sorts: readonly Sort[], paginated: boolean): object[] {
-  if (sorts.length === 0) return paginated ? [{ [FALLBACK_ORDER_COLUMN]: 'asc' }] : [];
+function buildOrderBy(sorts: readonly Sort[], paginated: boolean, fallbackColumn: string): object[] {
+  if (sorts.length === 0) return paginated ? [{ [fallbackColumn]: 'asc' }] : [];
   return sorts.map((sort) => ({ [sort.column]: sort.order === SortOrderType.Descending ? 'desc' : 'asc' }));
 }
 
@@ -112,7 +113,7 @@ export async function searchPrisma<T>(
   const { pagination } = query;
   if (pagination !== undefined) validatePagination(pagination, options.maxItems ?? DEFAULT_MAX_ITEMS);
   const where = buildWhere(query.filters ?? [], options.where);
-  const orderBy = buildOrderBy(query.sort ?? [], pagination !== undefined);
+  const orderBy = buildOrderBy(query.sort ?? [], pagination !== undefined, options.fallbackSortColumn ?? DEFAULT_FALLBACK_COLUMN);
   const args: Record<string, unknown> = { where };
   if (orderBy.length > 0) args['orderBy'] = orderBy;
   if (pagination !== undefined) {

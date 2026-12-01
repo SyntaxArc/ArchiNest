@@ -6,10 +6,10 @@ import { PostgresModule, buildPostgresUrl } from '@archinest/postgres-prisma';
 import { TypeOrmModule } from '@archinest/postgres-typeorm';
 import { orderSchema } from '@/models/entities/order/order.typeorm.js';
 import { userSchema } from '@/models/entities/user/user.typeorm.js';
-import { PrismaClient } from '../generated/client.js';
-import { AppConfig } from './app.config.js';
+import { PrismaClient } from '../../generated/client.js';
+import { AppConfig } from '../app.config.js';
 import { AppConfigModule } from './config.module.js';
-import { PersistenceDriver } from './persistence.section.js';
+import { PersistenceDriver } from '../persistence.section.js';
 
 function prismaWiring(): DynamicModule {
   return PostgresModule.forRootAsync({

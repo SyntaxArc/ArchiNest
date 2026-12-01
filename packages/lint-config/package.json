@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "oxlint preset carrying the ArchiNest architecture policies.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/lint-config"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     "./oxlintrc.base.json": "./oxlintrc.base.json",

@@ -1,0 +1,33 @@
+name: Set up Node.js and the npm cache
+description: Install Node.js, restore the npm download cache and optionally install the dependencies.
+inputs:
+  suffix:
+    description: Cache namespace.
+    required: true
+  working-directory:
+    description: Directory that holds the package.json and package-lock.json.
+    default: "."
+  install:
+    description: How to install the dependencies, "ci" for a locked install, "install" for a fresh one, "none" to skip.
+    default: ci
+  node-version:
+    description: Node.js version.
+    default: "22"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+    - uses: actions/cache@v5
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-node${{ inputs.node-version }}-${{ inputs.suffix }}-${{ hashFiles(format('{0}/package-lock.json', inputs.working-directory)) }}
+        restore-keys: |
+          npm-${{ runner.os }}-${{ runner.arch }}-node${{ inputs.node-version }}-${{ inputs.suffix }}-
+    - if: inputs.install != 'none'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INSTALL: ${{ inputs.install }}
+      run: npm "$INSTALL" --no-audit --no-fund

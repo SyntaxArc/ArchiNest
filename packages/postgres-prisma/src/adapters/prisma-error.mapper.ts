@@ -43,9 +43,29 @@ function metaOf(error: unknown): Record<string, unknown> | undefined {
 }
 
 function sqlStateOf(error: unknown): string | undefined {
-  const cause = asRecord(asRecord(metaOf(error)?.['driverAdapterError'])?.['cause']);
+  const cause = adapterCauseOf(error);
   const code = cause?.['originalCode'] ?? cause?.['code'];
   return typeof code === 'string' ? code : undefined;
+}
+
+function adapterCauseOf(error: unknown): Record<string, unknown> | undefined {
+  return asRecord(asRecord(metaOf(error)?.['driverAdapterError'])?.['cause']);
+}
+
+function names(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const list = value.filter((item): item is string => typeof item === 'string');
+  return list.length > 0 ? list : undefined;
+}
+
+function copyAdapterDetails(cause: Record<string, unknown>, details: Record<string, unknown>): void {
+  const constraint = cause['constraint'];
+  const shape = asRecord(constraint);
+  if (typeof shape?.['index'] === 'string') details['constraint'] = shape['index'];
+  const fields = names(shape?.['fields']);
+  if (fields !== undefined) details['fields'] = fields;
+  if (typeof cause['table'] === 'string') details['table'] = cause['table'];
+  if (typeof cause['column'] === 'string') details['column'] = cause['column'];
 }
 
 function describe(error: unknown): ErrorDetails | undefined {
@@ -55,6 +75,8 @@ function describe(error: unknown): ErrorDetails | undefined {
   for (const key of ['target', 'modelName', 'field_name']) {
     if (meta[key] !== undefined) details[key] = meta[key];
   }
+  const cause = adapterCauseOf(error);
+  if (cause !== undefined) copyAdapterDetails(cause, details);
   return Object.keys(details).length > 0 ? details : undefined;
 }
 

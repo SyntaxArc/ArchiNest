@@ -1,0 +1,266 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+# A new push to a pull request or to master cancels the previous run for that ref so stale jobs free runner slots.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Generates the Prisma client the postgres feature group and the Prisma specs use. Change it here if the fixture moves.
+  PRISMA_GENERATE: npx prisma generate --config packages/postgres-prisma/test/fixtures/prisma.config.ts
+
+jobs:
+  # Finds which feature groups a pull request can affect. A push to master runs every group.
+  changes:
+    name: select feature groups
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      groups: ${{ steps.groups.outputs.changes }}
+      shared: ${{ steps.shared.outputs.shared }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Files owned by one group: the packages it tests.
+      - name: Changed groups
+        id: groups
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            postgres:
+              - 'packages/postgres-prisma/**'
+              - 'packages/postgres-typeorm/**'
+            redis:
+              - 'packages/redis/**'
+            keycloak:
+              - 'packages/keycloak/**'
+            otel:
+              - 'packages/observability/**'
+            core:
+              - 'packages/core/**'
+
+      # Shared code can affect every group.
+      - name: Changed shared files
+        id: shared
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            shared:
+              - 'features/steps/**'
+              - 'features/support/**'
+              - 'package*.json'
+              - 'tsconfig*.json'
+              - 'cucumber.*'
+              - '.github/**'
+              - 'packages/core/**'
+
+  unit:
+    name: unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: tests
+
+      - name: Build the packages
+        run: npm run build
+
+      - name: Run the unit tests
+        run: npm test
+
+  integration:
+    name: integration (Postgres 17, Redis 7.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: archinest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d archinest"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ARCHINEST_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/archinest
+      ARCHINEST_TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: integration
+
+      - name: Build the packages
+        run: npm run build
+
+      - name: Prisma integration suite
+        run: npm run test:integration
+
+      - name: TypeORM integration suite
+        run: npm run test:integration:typeorm
+
+      - name: Redis integration suite
+        run: npx vitest run packages/redis/test
+
+  features:
+    name: features (${{ matrix.group.name }})
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Every step is skipped, and the job passes at once, for a group the change cannot affect.
+      RUN: ${{ github.event_name == 'push' || needs.changes.outputs.shared == 'true' || contains(fromJSON(needs.changes.outputs.groups), matrix.group.id) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The core group runs every feature that no other group lists, so a new feature file is picked up without touching
+        # this list. Keep the exclusions in sync with the other groups.
+        group:
+          - id: postgres
+            name: Postgres (Prisma and TypeORM)
+            features: >-
+              features/atomic_transactions_postgres_prisma.feature
+              features/atomic_transactions_postgres_typeorm.feature
+              features/sql_search_postgres.feature
+          - id: redis
+            name: Redis
+            features: >-
+              features/redis_adapter.feature
+              features/redis_cache_lock_rate_limit.feature
+          - id: keycloak
+            name: Keycloak
+            features: >-
+              features/keycloak_adapter.feature
+              features/keycloak_adapter_management.feature
+              features/keycloak_adapter_tokens_orgs.feature
+              features/keycloak_adapter_clients_tokens.feature
+              features/keycloak_auth_guards.feature
+          - id: otel
+            name: OpenTelemetry
+            features: >-
+              features/otel.feature
+          - id: core
+            name: Core and utilities
+            exclude: >-
+              features/atomic_transactions_postgres_prisma.feature
+              features/atomic_transactions_postgres_typeorm.feature
+              features/sql_search_postgres.feature
+              features/redis_adapter.feature
+              features/redis_cache_lock_rate_limit.feature
+              features/keycloak_adapter.feature
+              features/keycloak_adapter_management.feature
+              features/keycloak_adapter_tokens_orgs.feature
+              features/keycloak_adapter_clients_tokens.feature
+              features/keycloak_auth_guards.feature
+              features/otel.feature
+    steps:
+      - uses: actions/checkout@v7
+        if: env.RUN == 'true'
+
+      - uses: ./.github/actions/setup-node
+        if: env.RUN == 'true'
+        with:
+          suffix: features
+
+      - name: Build the packages
+        if: env.RUN == 'true'
+        run: npm run build
+
+      - name: Generate the Prisma fixture client
+        if: env.RUN == 'true' && matrix.group.id == 'postgres'
+        run: ${{ env.PRISMA_GENERATE }}
+
+      # The features start their containers through testcontainers on the runner's Docker daemon.
+      - name: Run the feature files
+        if: env.RUN == 'true'
+        env:
+          GROUP_ID: ${{ matrix.group.id }}
+          FEATURES: ${{ matrix.group.features }}
+          EXCLUDED_FEATURES: ${{ matrix.group.exclude }}
+        run: |
+          set -euo pipefail
+          if [ "$GROUP_ID" = core ]; then
+            FEATURES=$(printf '%s\n' features/*.feature | grep -vxF -f <(printf '%s\n' $EXCLUDED_FEATURES) || true)
+          fi
+          if [ -z "$FEATURES" ]; then
+            echo "No feature files selected for group $GROUP_ID" >&2
+            exit 1
+          fi
+          echo "Running: $FEATURES"
+          # shellcheck disable=SC2086
+          npm run test:features -- $FEATURES
+
+  # One stable check for the whole workflow.
+  tests:
+    name: tests
+    if: always()
+    needs: [changes, unit, integration, features]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when a job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then exit 1; fi
+          done
+
+  coverage:
+    name: coverage
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: coverage
+
+      - name: Build the packages
+        run: npm run build
+
+      - name: Generate the Prisma fixture client
+        run: ${{ env.PRISMA_GENERATE }}
+
+      - name: Run the tests with coverage
+        run: npm run test:coverage
+
+      - name: Upload the coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: error
+          retention-days: 14

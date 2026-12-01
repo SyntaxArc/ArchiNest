@@ -1,0 +1,76 @@
+name: Build and Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify before publishing
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: publish
+
+      - name: Build, lint, typecheck and test
+        run: npm run verify
+
+  publish:
+    name: publish to npm
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # Needed to sign the provenance statement.
+      id-token: write
+    env:
+      NPM_TOKEN_SET: ${{ secrets.NPM_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          registry-url: https://registry.npmjs.org
+
+      - name: Install the dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the packages
+        run: npm run build
+
+      # The release tag has to name the version the manifests already carry. Nothing is rewritten at publish time.
+      - name: Check the release tag against the package versions
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          for manifest in packages/*/package.json; do
+            declared=$(node -p "require('./$manifest').version")
+            if [ "$declared" != "$version" ]; then
+              echo "$manifest declares $declared but the release tag is $TAG" >&2
+              exit 1
+            fi
+          done
+
+      # Without the NPM_TOKEN secret nothing is published: the packages are packed and listed only.
+      - name: Dry run without a token
+        if: env.NPM_TOKEN_SET != 'true'
+        run: |
+          echo "::warning::NPM_TOKEN is not set, running npm publish --dry-run only."
+          npm publish --workspaces --access public --dry-run
+
+      # Workspaces publish in the order of the root package.json, so @archinest/core goes first.
+      - name: Publish to npm
+        if: env.NPM_TOKEN_SET == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --workspaces --access public --provenance

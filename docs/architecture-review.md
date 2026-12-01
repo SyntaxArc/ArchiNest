@@ -60,7 +60,7 @@ Two rules fall out of this tree:
 | 6 | Errors live in the wrong place | all errors in core `models/errors/`, grouped by concern; extras only map | one flat `errors.ts` in core; Keycloak, Redis and TypeORM define their own error classes | Medium |
 | 7 | Core has no `helpers/` | JWT, password, TOTP utils and the tracing, TTL-cache, metrics, retry and timeout decorators live in core | auth utils sit in `@archinest/keycloak`, `@TtlCache` in `@archinest/redis`; code that needs no Keycloak or Redis connection requires installing them | Medium |
 | 8 | No shared SQL base | `adapters/base/sqlalchemy/` shared by every SQL package | `postgres-typeorm` has search, pagination and error mapping; `postgres-prisma` has none, so the two drivers are not interchangeable | Medium |
-| 9 | The starter's `configs/` is overloaded | `configs/` holds config and `containers.py` | 11 files flat: modules, sections and health indicators mixed | Low |
+| 9 | The starter's `configs/` is overloaded | `configs/` holds config and `containers.py` | Done: `configs/` holds the config and its sections, `configs/containers/` the Nest modules, `configs/health/` the indicators. Was 11 files flat | Low |
 
 ## Decisions
 
@@ -83,7 +83,7 @@ Each step is one branch and one merge request, verified before the next starts.
 | 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | merged |
 | 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard; `TypeOrmConfigSection` moves to core | merged |
 | 6 | `@archinest/observability` to the layout standard; config section moves to core | merged |
-| 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | done, except the `configs/` tidy |
+| 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | done |
 
 ### Step 2 notes
 
@@ -143,12 +143,12 @@ The error mappers stay in `adapters/` and exported: applications call the driver
 
 The starter lives in `examples/starter` and uses the refactored APIs: config sections from `@archinest/core`, the composed Keycloak resources (`oidc`, `users`) and the grouped Redis resources (`keys`, `strings`). `docker-compose.yml` runs Postgres, Redis, Keycloak, an OpenTelemetry collector and Jaeger for local development. Every port is bound to `127.0.0.1` because the credentials are development defaults; never publish them on `0.0.0.0`.
 
-Still open:
+Open decisions, all closed:
 
-- **`configs/` tidy.** Finding 9: the starter's `configs/` holds 11 files flat, mixing modules, sections and health indicators.
-- **409 vs 422.** `BusinessRuleViolationError` returns 409, as in ArchiPy. 422 is a one-line change.
-- **Prisma constraint name.** `mapPrismaError` does not copy the constraint name into `details`, while the TypeORM mapper does.
-- **Prisma fallback sort.** When a paged query has no sort, `searchPrisma` orders by `uuid`. There is no option to choose another column.
+- **`configs/` tidy.** Closed, finding 9 done: `configs/` holds `app.config.ts`, `app.setup.ts` and the two sections; `configs/containers/` holds every Nest module that wires something (the three domain modules and `database`, `caching`, `identity`, `telemetry`, `probes` and `config`); `configs/health/` holds the indicators. No folder has more than 10 files, and the layer rules still match because the preset globs are recursive (`src/configs/**`).
+- **409 vs 422.** Closed: `BusinessRuleViolationError` keeps 409, as in ArchiPy. No code change.
+- **Prisma constraint name.** Closed: `mapPrismaError` copies `constraint`, `table`, `column` and `fields` from `meta.driverAdapterError.cause` into `details`, under the keys `mapTypeOrmError` uses. Verified against Postgres 17 with `@prisma/adapter-pg`: a unique violation carries `constraint: { index }` and `table`; a foreign key violation carries `constraint: { index }` and no `table`; a not-null violation carries neither. Query text and driver messages are never copied.
+- **Prisma fallback sort.** Closed: `PrismaSearchOptions.fallbackSortColumn` (default `'uuid'`) picks the column a paged query without a sort orders by.
 
 Review practice:
 
