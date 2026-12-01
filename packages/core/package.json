@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "ArchiPy's architecture carried into NestJS: config, entities, errors, filter, unit of work contract. No ORM dependency.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

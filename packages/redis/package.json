@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Redis extra for ArchiNest: RedisConfigSection, RedisModule, RedisAdapter on ioredis, RedisPort and RedisMock, cache-aside helpers, decorators, distributed lock and rate limiting.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/redis"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
