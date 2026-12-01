@@ -1,0 +1,159 @@
+@needs-keycloak
+Feature: Keycloak Auth Guards Testing
+  As a developer
+  I want to test Keycloak authentication operations
+  So that I can ensure secure authentication and management operations
+
+  Mirrors ArchiPy keycloak_auth_guards.feature. ArchiPy has FastAPI dependencies and gRPC interceptors; ArchiNest has the Nest KeycloakAuthGuard, RolesGuard, the Public, Roles, AllRoles, Scopes and CurrentUser decorators and a pluggable token extractor.
+  Real tokens issued by the Keycloak container drive in-process Nest applications served over HTTP, and the DomainExceptionFilter turns the domain errors into the response bodies asserted here.
+  Not applicable: gRPC handlers, UMA permissions, resource ownership and organization ownership, because ArchiNest has no such guards.
+
+  @guards
+  Scenario: Auth guard sets the auth context for a valid token
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/me" with the access token
+    Then the response status should be 200
+    And the response field "username" should be "alice"
+    When I call GET "/demo/actor" with the access token
+    Then the response status should be 200
+    And the response field "actorId" should equal the subject of the token
+
+  @guards
+  Scenario: Auth guard accepts a client role from resource access
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/client-role" with the access token
+    Then the response status should be 200
+
+  @guards
+  Scenario: Auth guard rejects missing credentials
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    When I call GET "/demo/me" without a token
+    Then the response status should be 401
+    And the response field "code" should be "KEYCLOAK_MISSING_TOKEN"
+    When I call GET "/demo/me" with the authorization header "Basic abc"
+    Then the response status should be 401
+
+  @guards
+  Scenario: Auth guard rejects a garbage token
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    When I call GET "/demo/me" with the token "garbage"
+    Then the response status should be 401
+    And the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
+
+  @guards
+  Scenario: Auth guard rejects an expired token
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I create a user with username "expireduser" and password "Pass-123a"
+    And the realm access token lifespan is 1 second
+    And I have a valid token for "expireduser" with password "Pass-123a"
+    When I wait 3 seconds
+    And I call GET "/demo/me" with the access token
+    Then the response status should be 401
+    And the response field "code" should be "KEYCLOAK_TOKEN_EXPIRED"
+
+  @guards
+  Scenario: Auth guard rejects a caller without the required role
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/any-role" with the access token
+    Then the response status should be 403
+    And the response field "code" should be "KEYCLOAK_INSUFFICIENT_PERMISSIONS"
+    And the missing any of roles should be "admin,auditor"
+
+  @guards
+  Scenario: Auth guard allows a caller holding one of the roles
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I create a user with username "adminuser" and password "Pass-123a"
+    And I assign the realm role "admin" to the user
+    And I have a valid token for "adminuser" with password "Pass-123a"
+    When I call GET "/demo/any-role" with the access token
+    Then the response status should be 200
+    When I call GET "/admin-only" with the access token
+    Then the response status should be 200
+    When I call GET "/manual" with the access token
+    Then the response status should be 200
+
+  @guards
+  Scenario: Auth guard requires every role when all roles are required
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/all-roles" with the access token
+    Then the response status should be 403
+    And the missing all of roles should be "admin"
+
+  @guards
+  Scenario: Auth guard enforces scopes
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/scoped" with the access token
+    Then the response status should be 200
+    When I call GET "/demo/missing-scope" with the access token
+    Then the response status should be 403
+    And the missing scopes should be "reports:write"
+
+  @guards
+  Scenario: Auth guard skips public handlers and applies class level roles
+    Given a configured Keycloak adapter
+    And a Nest application protected by the Keycloak guards
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/open" without a token
+    Then the response status should be 200
+    When I call GET "/admin-only/health" without a token
+    Then the response status should be 200
+    When I call GET "/admin-only" with the access token
+    Then the response status should be 403
+    When I call GET "/demo/public-user" without a token
+    Then the response status should be 401
+
+  @guards
+  Scenario: Auth guards registered through the module only apply where used
+    Given a configured Keycloak adapter
+    And a Nest application whose guards are not registered globally
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/any-role" without a token
+    Then the response status should be 200
+    When I call GET "/manual" without a token
+    Then the response status should be 401
+    When I call GET "/manual" with the access token
+    Then the response status should be 403
+
+  @guards
+  Scenario: Auth guard reads the token through a custom extractor
+    Given a configured Keycloak adapter
+    And a Nest application using a custom token extractor
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/me" with the access token in the header "x-access-token"
+    Then the response status should be 200
+    And the response field "username" should be "alice"
+
+  @guards
+  Scenario: Auth guard enforces the configured audience
+    Given a configured Keycloak adapter
+    And a Nest application expecting the audience "other-client"
+    And I have a valid token for "alice" with password "alice-pass"
+    When I call GET "/demo/me" with the access token
+    Then the response status should be 401
+    And the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
+
+  @guards
+  Scenario: Auth guard with remote introspection rejects a logged out session
+    Given a configured Keycloak adapter
+    And a Nest application with remote introspection
+    And I create a user with username "remoteguard" and password "Pass-123a"
+    And I have a valid token for "remoteguard" with password "Pass-123a"
+    When I call GET "/demo/me" with the access token
+    Then the response status should be 200
+    When I log out with the refresh token
+    And I call GET "/demo/me" with the access token
+    Then the response status should be 401
