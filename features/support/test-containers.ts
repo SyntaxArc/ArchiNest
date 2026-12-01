@@ -10,8 +10,11 @@ import pg from 'pg';
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..', '..');
 const prismaConfig = join(repositoryRoot, 'packages/postgres-prisma/test/fixtures/prisma.config.ts');
+const prismaSchema = join(repositoryRoot, 'packages/postgres-prisma/test/fixtures/schema.prisma');
 const realmFile = join(repositoryRoot, 'packages/keycloak/test/fixtures/realm.json');
 const collectorConfig = join(repositoryRoot, 'packages/observability/test/collector/collector.yaml');
+
+const START_ATTEMPTS = 3;
 
 export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-postgres': 'postgres',
@@ -75,10 +78,18 @@ export class PostgresTestContainer implements TestContainer {
     const url = await this.ensureDatabase(database);
     if (!this.prepared.has(`prisma:${database}`)) {
       const prisma = join(repositoryRoot, 'node_modules/.bin/prisma');
-      await run(prisma, ['db', 'push', '--config', prismaConfig, '--accept-data-loss'], {
-        cwd: repositoryRoot,
-        env: { ...process.env, ARCHINEST_TEST_DATABASE_URL: url },
-      });
+      const script = await run(
+        prisma,
+        ['migrate', 'diff', '--config', prismaConfig, '--from-empty', '--to-schema', prismaSchema, '--script'],
+        { cwd: repositoryRoot },
+      );
+      const client = new pg.Client({ connectionString: url });
+      await client.connect();
+      try {
+        await client.query(script.stdout);
+      } finally {
+        await client.end();
+      }
       this.prepared.add(`prisma:${database}`);
     }
     return url;
@@ -248,7 +259,7 @@ export class ContainerManager {
   }
 
   static async stopAll(): Promise<void> {
-    await Promise.all(ContainerManager.pending.values());
+    await Promise.allSettled(ContainerManager.pending.values());
     const instances = [...ContainerManager.instances.values()];
     ContainerManager.instances.clear();
     ContainerManager.pending.clear();
@@ -258,12 +269,26 @@ export class ContainerManager {
   private static start(name: ContainerName): Promise<void> {
     const existing = ContainerManager.pending.get(name);
     if (existing !== undefined) return existing;
-    const instance = factories[name]();
-    const starting = instance.start().then(() => {
+    const starting = ContainerManager.startWithRetry(name).then((instance) => {
       ContainerManager.instances.set(name, instance);
     });
     ContainerManager.pending.set(name, starting);
     starting.catch(() => ContainerManager.pending.delete(name));
     return starting;
+  }
+
+  private static async startWithRetry(name: ContainerName): Promise<TestContainer> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= START_ATTEMPTS; attempt += 1) {
+      const instance = factories[name]();
+      try {
+        await instance.start();
+        return instance;
+      } catch (error) {
+        lastError = error;
+        await instance.stop().catch(() => undefined);
+      }
+    }
+    throw lastError;
   }
 }

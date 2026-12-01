@@ -1,8 +1,12 @@
 {
   "all": true,
   "exclude-after-remap": true,
-  "src": ["packages"],
-  "include": ["packages/*/src/**/*.ts"],
+  "src": [
+    "packages"
+  ],
+  "include": [
+    "packages/*/src/**/*.ts"
+  ],
   "exclude": [
     "**/*.spec.ts",
     "**/*.d.ts",
@@ -10,10 +14,32 @@
     "**/generated/**",
     "**/test/**",
     "**/dist/**",
-    "features/**"
+    "features/**",
+    "packages/keycloak/src/protocols/oidc/oidc.types.ts",
+    "packages/keycloak/src/resources/attack-detection/attack-detection.types.ts",
+    "packages/keycloak/src/resources/clients/clients.types.ts",
+    "packages/keycloak/src/resources/groups/groups.types.ts",
+    "packages/keycloak/src/resources/realms/realms.types.ts",
+    "packages/keycloak/src/resources/required-actions/required-actions.types.ts",
+    "packages/keycloak/src/resources/role-mappings/role-mappings.types.ts",
+    "packages/keycloak/src/resources/roles/roles.types.ts",
+    "packages/keycloak/src/resources/sessions/sessions.types.ts",
+    "packages/keycloak/src/resources/users/users.types.ts",
+    "packages/observability/src/nest/observability.options.ts",
+    "packages/redis/src/ports/redis.types.ts",
+    "packages/redis/src/resources/cluster/cluster.types.ts",
+    "packages/redis/src/resources/keys/keys.types.ts",
+    "packages/redis/src/resources/pubsub/pubsub.types.ts",
+    "packages/redis/src/resources/sorted-sets/sorted-sets.types.ts",
+    "packages/redis/src/resources/strings/strings.types.ts"
   ],
-  "extension": [".ts"],
-  "reporter": ["lcov", "text"],
+  "extension": [
+    ".ts"
+  ],
+  "reporter": [
+    "lcov",
+    "text"
+  ],
   "reports-dir": "coverage",
   "temp-directory": "coverage/tmp",
   "skip-full": false,
