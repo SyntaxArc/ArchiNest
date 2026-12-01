@@ -143,3 +143,7 @@ The TypeORM package has its own gated suite: set the same variable and run `npm 
 `npm run verify` runs build, lint, typecheck and tests in order.
 
 Source files carry no comments. Naming and structure carry the meaning, and `ARCHITECTURE.md` carries the rationale. `npm run lint` enforces this.
+
+## Example application
+
+`examples/starter` is a complete NestJS service built on these packages: users and orders on Prisma or TypeORM, Keycloak authentication, a Redis cache, tracing, metrics and health probes, with the architecture rules enforced by lint. Build the library at the repository root first, then follow `examples/starter/README.md`.

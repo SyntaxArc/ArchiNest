@@ -83,7 +83,7 @@ Each step is one branch and one merge request, verified before the next starts.
 | 4 | Shared SQL base in core: pagination, sort, filter DTOs and the search contract; `postgres-prisma` and `postgres-typeorm` both implement it | merged |
 | 5 | `@archinest/postgres-typeorm` and `@archinest/postgres-prisma` to the layout standard; `TypeOrmConfigSection` moves to core | merged |
 | 6 | `@archinest/observability` to the layout standard; config section moves to core | merged |
-| 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | planned |
+| 7 | Starter: finish the integration upgrade on the new layout and tidy `configs/` | done, except the `configs/` tidy |
 
 ### Step 2 notes
 
@@ -139,31 +139,20 @@ Both SQL packages follow the layout standard; `index.ts` of each is unchanged ap
 
 The error mappers stay in `adapters/` and exported: applications call the driver through `postgres.client`, `manager` and `repository()` outside the adapter. `buildPostgresUrl` is public API and lives in `adapters/`.
 
-### Step 7 handoff
+### Step 7 notes
 
-Steps 1 to 6 are merged on `main`. Step 7 targets `archinest-starter` and is the only step left.
+The starter lives in `examples/starter` and uses the refactored APIs: config sections from `@archinest/core`, the composed Keycloak resources (`oidc`, `users`) and the grouped Redis resources (`keys`, `strings`). `docker-compose.yml` runs Postgres, Redis, Keycloak, an OpenTelemetry collector and Jaeger for local development. Every port is bound to `127.0.0.1` because the credentials are development defaults; never publish them on `0.0.0.0`.
 
-State of the starter at handoff:
+Still open:
 
-- **Uncommitted work.** `archinest-starter` has unfinished work from an earlier session: a modified `package.json` and untracked `docker-compose.yml` and `docker/`. Review it before building on it; it predates steps 2 to 6.
-- **Old APIs.** The starter still uses the APIs from before the refactor. It must move to the new ones:
-  - Redis: `redis.<cmd>` becomes `redis.<group>.<cmd>`. See `packages/redis/README.md` § Migration.
-  - Keycloak: the composed API. See `packages/keycloak/README.md`.
-  - Search: `Sort.column`, `SortOrderType`, an array-only `sort`, and `totalCount`/`totalCountEstimated`. See the step 4 notes.
-  - Errors: the split error taxonomy. See the step 2 notes.
-  - Config: `RedisConfigSection`, `TypeOrmConfigSection` and `OtelConfigSection` are imported from `@archinest/core`.
-  - Config: remove `REDIS = …` and any observability section from the app config, because `BaseConfig` now has `REDIS` and `OTEL`.
-- **`configs/` layout.** The starter's `configs/` needs tidying (finding 9): it holds 11 files flat, mixing modules, sections and health indicators.
-
-Open decisions left with the maintainer:
-
+- **`configs/` tidy.** Finding 9: the starter's `configs/` holds 11 files flat, mixing modules, sections and health indicators.
 - **409 vs 422.** `BusinessRuleViolationError` returns 409, as in ArchiPy. 422 is a one-line change.
 - **Prisma constraint name.** `mapPrismaError` does not copy the constraint name into `details`, while the TypeORM mapper does.
 - **Prisma fallback sort.** When a paged query has no sort, `searchPrisma` orders by `uuid`. There is no option to choose another column.
 
-Review practice that caught real defects during steps 2 to 6:
+Review practice:
 
-- **Commits.** Rebuild every commit in a fresh worktree after `npm ci`. Agent-made branches twice contained a commit that did not build.
-- **Integration suites.** Run them on throwaway containers, never on the starter's containers:
+- **Commits.** Rebuild every commit in a fresh worktree after `npm ci`; each must build and pass on its own.
+- **Integration suites.** Run them on throwaway containers:
   - Postgres 17: `ARCHINEST_TEST_DATABASE_URL`, then `npm run test:integration` and `npm run test:integration:typeorm`.
   - Redis 7.4: `ARCHINEST_TEST_REDIS_URL`, then `npx vitest run packages/redis/test`.

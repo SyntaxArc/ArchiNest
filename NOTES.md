@@ -96,7 +96,7 @@ None. The root `lint` script and `scripts/check-no-comments.mjs` gained the `pac
 
 ## Not done, by scope
 
-Everything under "Not in v0.1" in the proposal, plus the starter application, which is a separate repository.
+Everything under "Not in v0.1" in the proposal, plus the starter application, which lives in `examples/starter`.
 
 ## @archinest/postgres-prisma search and errors
 

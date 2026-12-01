@@ -20,20 +20,20 @@ Layout and rules are in `ARCHITECTURE.md`. Naming and style are in `CONVENTIONS.
 
 ## Library dependencies
 
-The library is not published yet. `package.json` consumes it through `file:` dependencies on a sibling checkout:
+The library is not published yet. This application lives in `examples/starter` of the ArchiNest repository and consumes the packages through `file:` dependencies on the repository root:
 
 ```
-"@archinest/core": "file:../archinest/packages/core"
-"@archinest/postgres-prisma": "file:../archinest/packages/postgres-prisma"
-"@archinest/lint-config": "file:../archinest/packages/lint-config"
+"@archinest/core": "file:../../packages/core"
+"@archinest/postgres-prisma": "file:../../packages/postgres-prisma"
+"@archinest/lint-config": "file:../../packages/lint-config"
 ```
 
 Once the packages are published to a registry these become ordinary version ranges, and the `overrides` entry and `.npmrc` can be deleted. Until then:
 
-- Check out `archinest` next to this repository, then run `npm install && npm run build` inside it.
+- Run `npm install && npm run build` at the repository root first.
 - `.npmrc` sets `install-links=true`, so npm copies the packages instead of symlinking them. Symlinks would make the library resolve a second copy of `@nestjs/common` from its own `node_modules`.
 - `overrides` points the library's own `@archinest/core` dependency at the same local copy, because that version does not exist on a registry yet.
-- After rebuilding the library, run `npm install` again to refresh the copies.
+- After rebuilding the library, run `rm -rf node_modules/@archinest && npm install` to refresh the copies. npm does not recopy a package whose version did not change, so a plain `npm install` keeps the stale copies.
 
 ## Getting started
 

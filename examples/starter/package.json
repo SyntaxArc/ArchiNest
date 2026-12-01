@@ -25,12 +25,12 @@
     "verify": "npm run build && npm run lint && npm run lint:violations && npm run typecheck && npm test && npm run test:features && npm run test:features:typeorm"
   },
   "dependencies": {
-    "@archinest/core": "file:../archinest/packages/core",
-    "@archinest/keycloak": "file:../archinest/packages/keycloak",
-    "@archinest/observability": "file:../archinest/packages/observability",
-    "@archinest/postgres-prisma": "file:../archinest/packages/postgres-prisma",
-    "@archinest/postgres-typeorm": "file:../archinest/packages/postgres-typeorm",
-    "@archinest/redis": "file:../archinest/packages/redis",
+    "@archinest/core": "file:../../packages/core",
+    "@archinest/keycloak": "file:../../packages/keycloak",
+    "@archinest/observability": "file:../../packages/observability",
+    "@archinest/postgres-prisma": "file:../../packages/postgres-prisma",
+    "@archinest/postgres-typeorm": "file:../../packages/postgres-typeorm",
+    "@archinest/redis": "file:../../packages/redis",
     "@nestjs-cls/transactional": "4.0.2",
     "@nestjs-cls/transactional-adapter-prisma": "2.0.2",
     "@nestjs-cls/transactional-adapter-typeorm": "2.0.2",
@@ -51,7 +51,7 @@
     "typeorm": "1.1.3"
   },
   "devDependencies": {
-    "@archinest/lint-config": "file:../archinest/packages/lint-config",
+    "@archinest/lint-config": "file:../../packages/lint-config",
     "@nestjs/testing": "12.5.0",
     "@swc/core": "1.16.22",
     "@testcontainers/postgresql": "12.2.1",
@@ -74,6 +74,6 @@
     "vitest": "5.1.0"
   },
   "overrides": {
-    "@archinest/core": "file:../archinest/packages/core"
+    "@archinest/core": "file:../../packages/core"
   }
 }
