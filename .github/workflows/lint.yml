@@ -1,0 +1,35 @@
+name: Lint
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+# A new push to a pull request or to master cancels the previous run for that ref.
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  oxlint:
+    name: oxlint and no-comments check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: lint
+
+      # The type-aware rules read the declarations the packages build.
+      - name: Build the packages
+        run: npm run build
+
+      # npm run lint runs oxlint --type-aware over every package, then scripts/check-no-comments.mjs and the lint-config fixtures.
+      - name: Lint
+        run: npm run lint
