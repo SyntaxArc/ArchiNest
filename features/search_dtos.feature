@@ -1,0 +1,199 @@
+Feature: Search DTOs
+  As a developer
+  I want pagination, sort, filter and search inputs validated before they reach a query
+  So that malformed, oversized or stale requests are refused
+
+  Mirrors the intent of ArchiPy range_dtos.feature and its pagination and sort DTOs for PaginationDto, SortDto, FilterDto and SearchInputDto.
+  ArchiNest has no range DTOs, so the range order scenarios become page bounds and the item limit.
+  Pagination beyond the item limit raises OutOfRangeError, a subclass of InvalidArgumentError; every other violation raises InvalidArgumentError with the violations in its details.
+  Numeric strings are coerced to numbers, and unknown properties are rejected.
+
+  Scenario: Pagination has defaults
+    When I validate a PaginationDto from the payload {}
+    Then the operation should succeed
+    And the validated DTO has "page" equal to 1
+    And the validated DTO has "pageSize" equal to 10
+    And the validated DTO has "offset" equal to 0
+
+  Scenario Outline: A page <page> of size <size> is <outcome>
+    When I validate a PaginationDto from the payload {"page": <page>, "pageSize": <size>}
+    Then the pagination is <outcome>
+
+    Examples: Page bounds
+      | page  | size | outcome  |
+      | 1     | 1    | accepted |
+      | 1     | 100  | accepted |
+      | 100   | 100  | accepted |
+      | 0     | 10   | rejected |
+      | -1    | 10   | rejected |
+      | 1     | 0    | rejected |
+      | 1     | 101  | rejected |
+      | 1.5   | 10   | rejected |
+      | "3"   | 20   | accepted |
+      | "abc" | 20   | rejected |
+
+  Scenario Outline: The offset of page <page> with size <size> is <offset>
+    When I validate a PaginationDto from the payload {"page": <page>, "pageSize": <size>}
+    Then the validated DTO has "offset" equal to <offset>
+
+    Examples: Offsets
+      | page | size | offset |
+      | 1    | 10   | 0      |
+      | 2    | 10   | 10     |
+      | 3    | 20   | 40     |
+      | 100  | 100  | 9900   |
+
+  Scenario: Pagination beyond the item limit is out of range
+    When I validate a PaginationDto from the payload {"page": 101, "pageSize": 100}
+    Then the operation should fail with OutOfRangeError
+    And the error code should be "OUT_OF_RANGE"
+    And the error status should be 400
+
+  Scenario: The item limit can be lowered by a subclass
+    Given a pagination DTO class limited to 50 items
+    When I validate that pagination DTO from the payload {"page": 6, "pageSize": 10}
+    Then the operation should fail with OutOfRangeError
+    When I validate that pagination DTO from the payload {"page": 5, "pageSize": 10}
+    Then the operation should succeed
+
+  Scenario: Unknown pagination properties are rejected
+    When I validate a PaginationDto from the payload {"page": 1, "limit": 5}
+    Then the operation should fail with InvalidArgumentError
+    And the DTO violations include "property limit should not exist"
+
+  Scenario: Sorting defaults to newest first
+    When I validate a SortDto from the payload {}
+    Then the validated DTO has "column" equal to "createdAt"
+    And the validated DTO has "order" equal to "DESCENDING"
+
+  Scenario: The default sort can be built without a payload
+    Then the default SortDto sorts "createdAt" in "DESCENDING" order
+
+  Scenario Outline: The sort order <order> is <outcome>
+    When I validate a SortDto from the payload {"column": "rank", "order": "<order>"}
+    Then the sort is <outcome>
+
+    Examples: Sort orders
+      | order      | outcome  |
+      | ASCENDING  | accepted |
+      | DESCENDING | accepted |
+      | up         | rejected |
+      | ascending  | rejected |
+
+  Scenario: A sort needs a column name
+    When I validate a SortDto from the payload {"column": ""}
+    Then the operation should fail with InvalidArgumentError
+
+  Scenario Outline: A filter with operation <operation> is <outcome>
+    When I validate a FilterDto from the payload {"field": "rank", "operation": "<operation>", "value": 5}
+    Then the filter is <outcome>
+
+    Examples: Filter operations
+      | operation             | outcome  |
+      | equal                 | accepted |
+      | not-equal             | accepted |
+      | less-than             | accepted |
+      | less-than-or-equal    | accepted |
+      | greater-than          | accepted |
+      | greater-than-or-equal | accepted |
+      | in-list               | accepted |
+      | not-in-list           | accepted |
+      | like                  | accepted |
+      | ilike                 | accepted |
+      | starts-with           | accepted |
+      | ends-with             | accepted |
+      | contains              | accepted |
+      | is-null               | accepted |
+      | is-not-null           | accepted |
+      | between               | rejected |
+      | EQUAL                 | rejected |
+
+  Scenario: A filter needs a field name
+    When I validate a FilterDto from the payload {"field": "", "operation": "equal", "value": 1}
+    Then the operation should fail with InvalidArgumentError
+
+  Scenario: A filter value is optional at the DTO level
+    When I validate a FilterDto from the payload {"field": "deletedAt", "operation": "is-null"}
+    Then the operation should succeed
+
+  Scenario: A search input is valid when empty and defaults nothing
+    When I validate a SearchInputDto from the payload {}
+    Then the operation should succeed
+    And the validated DTO has "filters" equal to undefined
+    And the validated DTO has "sort" equal to undefined
+    And the validated DTO has "pagination" equal to undefined
+
+  Scenario: A search input builds nested DTO instances with their defaults
+    When I validate a SearchInputDto from the payload {"filters": [{"field": "rank", "operation": "less-than", "value": 5}], "sort": [{"column": "rank"}], "pagination": {"page": 2}}
+    Then the validated DTO has "filters.0.operation" equal to "less-than"
+    And the validated DTO has "sort.0.order" equal to "DESCENDING"
+    And the validated DTO has "pagination.pageSize" equal to 10
+    And the validated DTO has "pagination.offset" equal to 10
+    And the nested search DTOs are instances of FilterDto, SortDto and PaginationDto
+
+  Scenario Outline: A search input with <problem> is rejected
+    When I validate a SearchInputDto from the payload <payload>
+    Then the operation should fail with InvalidArgumentError
+
+    Examples: Invalid search inputs
+      | problem                 | payload                                           |
+      | an unknown operation    | {"filters": [{"field": "a", "operation": "nope"}]} |
+      | filters that are not a list | {"filters": "a"}                              |
+      | an invalid sort order   | {"sort": [{"column": "a", "order": "up"}]}        |
+      | a sort that is not a list | {"sort": {}}                                    |
+      | a page below one        | {"pagination": {"page": 0}}                       |
+      | a page size above 100   | {"pagination": {"pageSize": 500}}                 |
+      | an unknown property     | {"extra": 1}                                      |
+
+  Scenario: A search input reports the nested violations
+    When I validate a SearchInputDto from the payload {"pagination": {"page": 0}}
+    Then the DTO violations include "page must not be less than 1"
+
+  Scenario: A search input throws out of range when the nested pagination passes the limit
+    When I validate a SearchInputDto from the payload {"pagination": {"page": 101, "pageSize": 100}}
+    Then the operation should fail with OutOfRangeError
+
+  Scenario: A search input serializes back to a plain object
+    When I validate a SearchInputDto from the payload {"filters": [{"field": "name", "operation": "contains", "value": "a"}], "pagination": {"page": 2, "pageSize": 5}}
+    Then the plain form of the DTO has "pagination.page" equal to 2
+    And the plain form of the DTO has "filters.0.field" equal to "name"
+
+  Scenario Outline: The filter <operation> with <value> passes the filter check as <outcome>
+    When a filter on "rank" with operation "<operation>" and <value> is checked
+    Then the filter check is <outcome>
+
+    Examples: Filter value rules
+      | operation   | value        | outcome  |
+      | equal       | value 1      | accepted |
+      | equal       | no value     | rejected |
+      | is-null     | no value     | accepted |
+      | is-not-null | no value     | accepted |
+      | in-list     | value [1, 2] | accepted |
+      | in-list     | value 1      | rejected |
+      | not-in-list | value 1      | rejected |
+      | not-in-list | value []     | accepted |
+      | contains    | value "a"    | accepted |
+      | contains    | value 3      | rejected |
+      | starts-with | value 3      | rejected |
+      | nope        | value 1      | rejected |
+
+  Scenario Outline: A pagination of page <page> and size <size> passes the pagination check as <outcome>
+    When a pagination of page <page> and size <size> is checked against <limit> items
+    Then the pagination check is <outcome>
+
+    Examples: Pagination rules
+      | page | size | limit | outcome      |
+      | 2    | 20   | 10000 | accepted     |
+      | 0    | 10   | 10000 | rejected     |
+      | 1.5  | 10   | 10000 | rejected     |
+      | 1    | 0    | 10000 | rejected     |
+      | 1    | -3   | 10000 | rejected     |
+      | 101  | 100  | 10000 | out of range |
+      | 101  | 100  | 20000 | accepted     |
+
+  Scenario: LIKE wildcards are escaped
+    Then escaping the LIKE pattern "50%_off\" gives "50\%\_off\\"
+
+  Scenario: The filter operations and sort orders are fixed sets
+    Then the filter operations are "equal, not-equal, less-than, less-than-or-equal, greater-than, greater-than-or-equal, in-list, not-in-list, like, ilike, starts-with, ends-with, contains, is-null, is-not-null"
+    And the sort orders are "ASCENDING, DESCENDING"

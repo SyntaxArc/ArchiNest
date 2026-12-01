@@ -1,0 +1,74 @@
+@needs-keycloak
+Feature: Keycloak Clients, Keys and Tokens Testing
+  As a developer
+  I want to test Keycloak authentication operations
+  So that I can ensure secure authentication and management operations
+
+  Mirrors ArchiPy keycloak_adapter_clients_tokens.feature against a real Keycloak 26 container.
+  Covered: realm administration, signing keys, brute force detection, token exchange, the authorization code grant, and required actions.
+  Not applicable, because ArchiNest has no such resource: realm events, localization and import, initial access tokens, client certificates, identity providers and mappers, the JWT authorization grant, requesting party tokens and AuthZEN decisions.
+  Password reset and verify emails need an SMTP server, which the realm does not configure, so those scenarios assert the server side failure that Keycloak reports.
+
+  @realms
+  Scenario Outline: Realm administration of token lifetimes
+    Given a configured Keycloak adapter
+    And I create a user with username "<username>" and password "<password>"
+    When I set the access token lifespan of the realm to <lifespan> seconds
+    And I request a token with username "<username>" and password "<password>"
+    Then the token should expire in at most <lifespan> seconds
+
+    Examples:
+      | username  | password  | lifespan |
+      | lifeuser  | Pass-123a | 120      |
+
+  @realms
+  Scenario: Realm keys and brute force detection
+    Given a configured Keycloak adapter
+    And I create a user with username "bruteuser" and password "Pass-123a"
+    Then the realm should publish an active RS256 signing key
+    When I fail to log in as "bruteuser" with the password "wrong-password"
+    Then the brute force status of the user should report at least 1 failure
+    When I clear the brute force status of the user
+    Then the brute force status of the user should report 0 failures
+
+  @tokens
+  Scenario Outline: Token exchange
+    Given a configured Keycloak adapter
+    And I have a valid token for "alice" with password "alice-pass"
+    When I exchange the token for the audience "<audience>"
+    Then the exchanged token should be issued for the audience "<audience>"
+    And exchanging the token for the audience "no-such-client" should fail with KeycloakBadRequestError
+
+    Examples:
+      | audience                   |
+      | archinest-exchange-target  |
+
+  @tokens
+  Scenario: The authorization code grant rejects an unknown code
+    Given a configured Keycloak adapter
+    Then exchanging the authorization code "not-a-code" for tokens should fail with KeycloakInvalidCredentialsError
+
+  @tokens
+  Scenario: Client credentials with a scope and the revoke endpoint
+    Given a configured Keycloak adapter
+    When I request a client credentials token with the scope "openid"
+    Then the client credentials response should list the scope "openid"
+    And revoking the access token of the client succeeds
+
+  @required-actions
+  Scenario Outline: Required actions and authentication providers
+    Given a configured Keycloak adapter
+    And I create a user with username "<username>" and password "<password>"
+    When I set the required actions of the user to "UPDATE_PROFILE"
+    And I add the required actions "VERIFY_EMAIL,UPDATE_PROFILE" to the user
+    Then the user should have exactly the required actions "UPDATE_PROFILE,VERIFY_EMAIL"
+    And the required action providers should include "UPDATE_PASSWORD"
+    When I update the required action provider "CONFIGURE_TOTP" to enabled and not default
+    Then sending a password reset email should fail with a server side error
+    And sending a verify email should fail with a server side error
+    When I clear the required actions of the user
+    Then the user should have exactly the required actions ""
+
+    Examples:
+      | username   | password  |
+      | actionuser | Pass-123a |
