@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Mark stale issues and pull requests
-        uses: actions/stale@v10
+        uses: actions/stale@v11
         with:
           # Time before marking an issue/PR as stale (in days)
           days-before-stale: 30
