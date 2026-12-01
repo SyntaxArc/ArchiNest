@@ -54,7 +54,7 @@
     "@archinest/lint-config": "file:../../packages/lint-config",
     "@nestjs/testing": "12.5.0",
     "@swc/core": "1.16.22",
-    "@testcontainers/postgresql": "12.2.1",
+    "@testcontainers/postgresql": "12.2.2",
     "@testcontainers/redis": "12.2.1",
     "@types/node": "22.20.5",
     "@types/pg": "8.23.1",
