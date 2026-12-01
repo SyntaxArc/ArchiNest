@@ -1,0 +1,21 @@
+{
+  "all": true,
+  "exclude-after-remap": true,
+  "src": ["packages"],
+  "include": ["packages/*/src/**/*.ts"],
+  "exclude": [
+    "**/*.spec.ts",
+    "**/*.d.ts",
+    "**/node_modules/**",
+    "**/generated/**",
+    "**/test/**",
+    "**/dist/**",
+    "features/**"
+  ],
+  "extension": [".ts"],
+  "reporter": ["lcov", "text"],
+  "reports-dir": "coverage",
+  "temp-directory": "coverage/tmp",
+  "skip-full": false,
+  "clean": true
+}

@@ -19,6 +19,7 @@ const targets = [
   'packages/lint-config/scripts',
   'packages/lint-config/fixtures',
   'scripts',
+  'features',
 ];
 const extensions = new Set(['.ts', '.js', '.mjs']);
 
@@ -54,6 +55,15 @@ for (const target of targets) {
     };
     visit(source);
   }
+}
+
+const featureDirectory = join(root, 'features');
+for (const name of readdirSync(featureDirectory)) {
+  if (extname(name) !== '.feature') continue;
+  const lines = readFileSync(join(featureDirectory, name), 'utf8').split('\n');
+  lines.forEach((line, index) => {
+    if (line.trimStart().startsWith('#')) offenders.push(`features/${name}:${index + 1}`);
+  });
 }
 
 if (offenders.length > 0) {
