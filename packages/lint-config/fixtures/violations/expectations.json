@@ -1,0 +1,122 @@
+{
+  "src/models/entities/user/model-imports-logic.ts": [
+    [
+      "boundaries(dependencies)",
+      "R1"
+    ]
+  ],
+  "src/controllers/user/v1/controller-imports-repository.ts": [
+    [
+      "boundaries(dependencies)",
+      "R2"
+    ]
+  ],
+  "src/controllers/user/v1/controller-uses-atomic.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R9"
+    ]
+  ],
+  "src/logics/order/order-reaches-user-repository.ts": [
+    [
+      "boundaries(dependencies)",
+      "R3"
+    ]
+  ],
+  "src/logics/user/logic-reaches-adapter.ts": [
+    [
+      "boundaries(dependencies)",
+      "R3"
+    ]
+  ],
+  "src/logics/user/logic-imports-prisma.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/logics/user/logic-uses-http-exception.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R6"
+    ]
+  ],
+  "src/logics/user/logic-reads-env.ts": [
+    [
+      "node(no-process-env)",
+      "process.env"
+    ]
+  ],
+  "src/logics/user/logic-uses-string-token.ts": [
+    [
+      "archinest(no-string-di-token)",
+      "DI tokens"
+    ]
+  ],
+  "src/logics/user/logic-uses-module-ref.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R11"
+    ]
+  ],
+  "src/repositories/user/repository-imports-logic.ts": [
+    [
+      "boundaries(dependencies)",
+      "R4"
+    ]
+  ],
+  "src/repositories/user/repository-imports-postgres-package.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/repositories/user/adapters/adapter-uses-atomic.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R9"
+    ]
+  ],
+  "src/helpers/utils/helper-does-io.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R7"
+    ]
+  ],
+  "src/helpers/utils/helper-imports-logic.ts": [
+    [
+      "boundaries(dependencies)",
+      "R7"
+    ]
+  ],
+  "src/models/types/cycle-a.ts": [
+    [
+      "import(no-cycle)",
+      "cycle"
+    ]
+  ],
+  "src/models/types/cycle-b.ts": [
+    [
+      "import(no-cycle)",
+      "cycle"
+    ]
+  ],
+  "src/stray/unclassified.ts": [
+    [
+      "boundaries(no-unknown-files)",
+      "does not match"
+    ]
+  ],
+  "src/repositories/user/repository-imports-typeorm-package.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/logics/user/logic-imports-ioredis.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ]
+}

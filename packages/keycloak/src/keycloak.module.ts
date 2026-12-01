@@ -1,0 +1,142 @@
+import { KeycloakConfigSection } from '@archinest/core';
+import { Module } from '@nestjs/common';
+import type {
+  DynamicModule,
+  InjectionToken,
+  ModuleMetadata,
+  OptionalFactoryDependency,
+  Provider,
+  Type,
+} from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { KeycloakAdapter } from './adapters/keycloak.adapter.js';
+import { KeycloakMock } from './mocks/keycloak.mock.js';
+import { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';
+import { RolesGuard } from './nest/roles.guard.js';
+import { BearerTokenExtractor, KeycloakTokenExtractor } from './nest/token-extractor.js';
+import { KeycloakPort } from './ports/keycloak.port.js';
+import { OidcPort } from './protocols/oidc/oidc.port.js';
+import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
+import { ClientsPort } from './resources/clients/clients.port.js';
+import { GroupsPort } from './resources/groups/groups.port.js';
+import { RealmsPort } from './resources/realms/realms.port.js';
+import { RequiredActionsPort } from './resources/required-actions/required-actions.port.js';
+import { RoleMappingsPort } from './resources/role-mappings/role-mappings.port.js';
+import { RolesPort } from './resources/roles/roles.port.js';
+import { SessionsPort } from './resources/sessions/sessions.port.js';
+import { UsersPort } from './resources/users/users.port.js';
+
+export interface KeycloakModuleOptions {
+  config: KeycloakConfigSection;
+  registerGuards?: boolean;
+  tokenExtractor?: Type<KeycloakTokenExtractor>;
+}
+
+export interface KeycloakModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
+  inject?: (InjectionToken | OptionalFactoryDependency)[];
+  useFactory: (...args: any[]) => KeycloakConfigSection | Promise<KeycloakConfigSection>;
+  registerGuards?: boolean;
+  tokenExtractor?: Type<KeycloakTokenExtractor>;
+}
+
+export interface KeycloakTestingModuleOptions {
+  mock?: KeycloakMock;
+  registerGuards?: boolean;
+  tokenExtractor?: Type<KeycloakTokenExtractor>;
+}
+
+const RESOURCE_PORTS = [
+  [OidcPort, 'oidc'],
+  [UsersPort, 'users'],
+  [SessionsPort, 'sessions'],
+  [RolesPort, 'roles'],
+  [RoleMappingsPort, 'roleMappings'],
+  [GroupsPort, 'groups'],
+  [RequiredActionsPort, 'requiredActions'],
+  [ClientsPort, 'clients'],
+  [RealmsPort, 'realms'],
+  [AttackDetectionPort, 'attackDetection'],
+] as const;
+
+const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);
+
+function resourceProviders(): Provider[] {
+  return RESOURCE_PORTS.map(([port, property]) => ({
+    provide: port,
+    useFactory: (keycloak: KeycloakPort) => keycloak[property],
+    inject: [KeycloakPort],
+  }));
+}
+
+function guardProviders(registerGuards: boolean | undefined): Provider[] {
+  const providers: Provider[] = [KeycloakAuthGuard, RolesGuard];
+  if (registerGuards === true) {
+    providers.push({ provide: APP_GUARD, useClass: KeycloakAuthGuard }, { provide: APP_GUARD, useClass: RolesGuard });
+  }
+  return providers;
+}
+
+@Module({})
+export class KeycloakModule {
+  static forRoot(options: KeycloakModuleOptions): DynamicModule {
+    return KeycloakModule.forRootAsync({
+      useFactory: () => options.config,
+      registerGuards: options.registerGuards ?? false,
+      ...(options.tokenExtractor === undefined ? {} : { tokenExtractor: options.tokenExtractor }),
+    });
+  }
+
+  static forRootAsync(options: KeycloakModuleAsyncOptions): DynamicModule {
+    return {
+      module: KeycloakModule,
+      global: true,
+      imports: options.imports ?? [],
+      providers: [
+        { provide: KeycloakConfigSection, useFactory: options.useFactory, inject: options.inject ?? [] },
+        {
+          provide: KeycloakPort,
+          useFactory: (config: KeycloakConfigSection) => new KeycloakAdapter(config),
+          inject: [KeycloakConfigSection],
+        },
+        ...resourceProviders(),
+        { provide: KeycloakTokenExtractor, useClass: options.tokenExtractor ?? BearerTokenExtractor },
+        ...guardProviders(options.registerGuards),
+      ],
+      exports: [
+        KeycloakConfigSection,
+        KeycloakPort,
+        ...RESOURCE_TOKENS,
+        KeycloakTokenExtractor,
+        KeycloakAuthGuard,
+        RolesGuard,
+      ],
+    };
+  }
+
+  static forTesting(options: KeycloakTestingModuleOptions = {}): DynamicModule {
+    const mock = options.mock ?? new KeycloakMock();
+    const config = new KeycloakConfigSection();
+    config.CLIENT_ID = mock.clientId;
+    return {
+      module: KeycloakModule,
+      global: true,
+      providers: [
+        { provide: KeycloakConfigSection, useValue: config },
+        { provide: KeycloakMock, useValue: mock },
+        { provide: KeycloakPort, useExisting: KeycloakMock },
+        ...resourceProviders(),
+        { provide: KeycloakTokenExtractor, useClass: options.tokenExtractor ?? BearerTokenExtractor },
+        ...guardProviders(options.registerGuards),
+      ],
+      exports: [
+        KeycloakConfigSection,
+        KeycloakMock,
+        KeycloakPort,
+        ...RESOURCE_TOKENS,
+        KeycloakTokenExtractor,
+        KeycloakAuthGuard,
+        RolesGuard,
+      ],
+    };
+  }
+}

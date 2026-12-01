@@ -1,0 +1,262 @@
+# ArchiNest architecture
+
+ArchiNest is ArchiPy's architecture expressed in NestJS. The rule that governs every decision: if Nest already has a primitive, ArchiNest configures it and does not wrap it.
+
+## Vocabulary
+
+The tree is layer-first. A domain is a path segment under a layer, never a top-level folder.
+
+| Directory | Role | ArchiPy |
+| --- | --- | --- |
+| `configs/` | Configuration and DI wiring | `configs/` |
+| `configs/containers/` | One Nest module per domain | `containers.py` |
+| `models/` | Data structures: dtos, entities, errors, types | `models/` |
+| `repositories/{domain}/` | Data access orchestration | `repositories/` |
+| `repositories/{domain}/adapters/` | Infrastructure boundary | `adapters/` under repositories |
+| `logics/{domain}/` | Business rules and the unit of work | `logics/` |
+| `controllers/{domain}/v{n}/` | Thin versioned transport | `services/` |
+| `helpers/` | Pure utilities, decorators, interceptors | `helpers/` |
+| `features/` | Acceptance tests at the project root | `features/` |
+
+The one deliberate rename is `services/` to `controllers/`. The word service means business logic to a Nest developer and transport to an ArchiPy developer. Nothing in ArchiNest is named service, so nothing needs disambiguating.
+
+## Call flow
+
+```
+controllers -> logics -> repositories -> adapters -> library
+```
+
+Nothing points upward. The single permitted cross-domain edge is logic to logic. A logic may never call another domain's repository.
+
+## Import rules
+
+| Rule | Statement | Enforced by |
+| --- | --- | --- |
+| R1 | `models/` imports nothing from repositories, logics or controllers | boundaries policy |
+| R2 | `controllers/` imports logics, never repositories | boundaries policy |
+| R3 | `logics/` imports repositories of its own domain only, and other domains' logics | boundaries policy with a captured domain |
+| R4 | `repositories/` imports neither logics nor controllers, nor another domain's repositories | boundaries policy |
+| R5 | Only `repositories/*/adapters` and `configs/` may import Prisma or `@archinest/postgres-prisma` as a value | `no-restricted-imports` with type imports allowed |
+| R6 | `logics/` import no HTTP exceptions or transport types | `no-restricted-imports` |
+| R7 | `helpers/` construct no adapters and perform no I/O | boundaries policy and `no-restricted-imports` |
+| R8 | No `process.env` outside `configs/` | `node/no-process-env` |
+| R9 | `@Atomic()` appears only in `logics/` | `no-restricted-imports` on the name `Atomic` |
+| R10 | No circular dependencies, including type-only cycles | `import/no-cycle` with `ignoreTypes: false` |
+| R11 | No string or symbol DI tokens and no `ModuleRef` outside adapters | local `archinest/no-string-di-token` rule and `no-restricted-imports` |
+
+Unclassified files fail through `boundaries/no-unknown-files`. Import order is enforced as builtin, external, `@archinest/*`, `@/` alias, relative.
+
+### The gap no static tool closes
+
+Nest's DI escape hatches defeat every import analyzer. `@Inject('TOKEN')`, `ModuleRef.get()` and computed dynamic `import()` let one domain obtain another's repository with no import statement crossing the boundary. R11 narrows this for string and symbol tokens and `ModuleRef`. Computed dynamic `import()` is not caught. At runtime, module encapsulation closes the rest: a domain module exports only its logic, so no other module can inject its repository.
+
+### Self-testing fixtures
+
+`packages/lint-config/fixtures/clean` must lint with zero diagnostics. `packages/lint-config/fixtures/violations` holds one file per rule, and `expectations.json` lists the rule code and message fragment each file must trigger. The check fails when a violating file stops failing, when an unexpected file starts failing, or when the clean fixture reports anything. This turns a silently broken preset into a failed build. Run it with `npm run check -w @archinest/lint-config`; it also runs as part of `npm test`.
+
+Silent-failure traps the fixtures guard against: oxlint `plugins` overwriting defaults, `no-unknown-files` left as a warning, `import/no-cycle` ignoring types, element order, and the alpha `jsPlugins` API changing under an unpinned version.
+
+## The unit of work
+
+`@Atomic()` and the `AtomicRunner` abstract class live in `@archinest/core`. They know nothing about databases.
+
+```
+@Atomic()  ->  AtomicRunner.run(work, options)  ->  PostgresAtomicRunner  ->  TransactionHost.withTransaction
+```
+
+The decorator is a legacy method decorator. It adds a property injection for `AtomicRunner` on the class prototype and wraps the method, so any provider class with a decorated method receives the runner from the container without a constructor parameter. When no runner is provided it throws a clear error at call time.
+
+`PostgresAtomicRunner` maps the seven propagation modes onto `@nestjs-cls/transactional`. The default is `required`: reuse the open transaction, create one only if none exists. A logic calling another logic therefore never opens a second transaction. Repositories resolve the ambient client through `PostgresAdapter.client`, which returns the open transaction client or the plain client when none is open.
+
+The transactional wrapper is confined to `@archinest/postgres-prisma`, so a change in the upstream package or in Prisma only touches that package.
+
+## Configuration
+
+`BaseConfig` composes eight sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`, `OTEL`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak, Redis or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other. `TypeOrmConfigSection` is also in core but is not one of them: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`.
+
+`buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
+
+`process.env` is read in exactly one place, the default argument of `buildConfig`. Applications register the config class as its own provider with `useFactory: () => buildConfig(AppConfig)`, which keeps it overridable in `Test.createTestingModule`.
+
+## Entities, errors and DTOs
+
+Three entity bases replace ArchiPy's nineteen: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
+
+Every ArchiPy error except the temporal ones is ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus` and `defaultMessage`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
+
+```ts
+class UserAlreadyExistsError extends AlreadyExistsError {
+  static override readonly code: string = 'USER_ALREADY_EXISTS';
+}
+```
+
+A domain error subclasses the closest one and overrides what differs. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
+
+`DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`. Server errors never expose their message or details.
+
+`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`. `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` bind a search request from HTTP and implement the same interfaces the SQL adapters accept. Field rules (positive integers, `pageSize` at most 100) run in `ValidationPipe`; the item limit is checked by `PaginationDto.validate`, `SearchInputDto.validate` and every adapter `search`, which raise `OutOfRangeError` past it.
+
+## Library architecture
+
+The application tree above is what a service built on ArchiNest looks like. This section is how the library itself is organised. It follows ArchiPy's own source tree, and the reasoning is in [docs/architecture-review.md](docs/architecture-review.md).
+
+### Package taxonomy
+
+| Package | Owns | ArchiPy |
+| --- | --- | --- |
+| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, the SQL search contract, pure helpers, `@Atomic()`, the exception filter | `archipy` |
+| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping, so they are interchangeable | `packages/postgres` |
+| `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
+| `@archinest/keycloak` | The Keycloak adapter, mock, error mapping and Nest auth guards | `packages/keycloak` |
+| `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring; the `OTEL` config section lives in core | `helpers/utils/_otel` |
+| `@archinest/lint-config` | The architecture lint preset | — |
+
+The test for placement: if a symbol can be used without the driver or SDK installed, it belongs in core. A Keycloak error class, the Keycloak config section and the JWT utilities are all usable without a Keycloak connection, so they live in core. Core may depend on small, dependency-free libraries such as `jose`, never on a driver or SDK.
+
+Each symbol has exactly one import path. When a symbol moves to core, the extra stops exporting it.
+
+### Core layout
+
+```
+packages/core/src/
+├── index.ts
+├── configs/
+│   ├── base.config.ts               BaseConfig composes every section
+│   ├── env-loader.ts
+│   └── sections/                    one file per section: app, http, logging, postgres, typeorm, keycloak, auth, redis, otel, …
+├── adapters/
+│   └── base/
+│       └── sql/                     driver-free SQL base, mirrors ArchiPy's adapters/base/sqlalchemy/
+│           ├── search.types.ts      Filter, Sort, Pagination, SearchQuery, SearchResult
+│           ├── search.validation.ts validateFilter, validatePagination, paginationOffset, escapeLike
+│           ├── in-memory-search.ts  matchesFilter, sortRows, searchInMemory
+│           └── sql-state.ts         classifySqlState: PostgreSQL SQLSTATE to a core error class
+├── models/
+│   ├── dtos/                        base.dto.ts, pagination.dto.ts, sort.dto.ts, filter.dto.ts, search-input.dto.ts
+│   ├── entities/
+│   ├── types/                       SortOrderType, FilterOperationType
+│   └── errors/                      base.error.ts plus one file per concern
+│       ├── base.error.ts
+│       ├── auth.errors.ts           unauthenticated, permission denied, token, account
+│       ├── business.errors.ts
+│       ├── database.errors.ts       database family and cache errors
+│       ├── network.errors.ts        includes RateLimitExceededError
+│       ├── resource.errors.ts       not found, already exists, conflict, locked, …
+│       ├── system.errors.ts
+│       ├── validation.errors.ts
+│       ├── keycloak.errors.ts
+│       └── index.ts                 explicit named exports
+├── helpers/
+│   ├── decorators/                  ttl-cache.decorator: @TtlCache, an in-process cache with no Redis
+│   └── utils/                       pure: jwt.utils, password.utils, totp.utils, json.utils (stableStringify)
+├── atomic/
+└── filters/
+```
+
+### Extra package layout
+
+Every extra package has the same shape. ArchiPy's `ports.py`, `adapters.py`, `mocks.py` and `error_mapping.py` become folders or files at the top, and an infrastructure with many API areas is split into one folder per area.
+
+```
+packages/{name}/src/
+├── index.ts                         the entire public API
+├── {name}.module.ts                 forRoot, forRootAsync, forTesting
+├── ports/                           abstract classes, used as DI tokens
+├── adapters/                        the real implementations
+├── mocks/                           in-memory implementations of the same ports
+├── protocols/{protocol}/            optional: one folder per wire protocol
+├── resources/{resource}/            optional: one folder per API area
+│   ├── {resource}.port.ts
+│   ├── {resource}.adapter.ts
+│   ├── {resource}.mock.ts
+│   └── {resource}.types.ts
+├── nest/                            guards, decorators, interceptors for the package
+└── internal/                        connection, error mapping, shared helpers — never exported
+```
+
+Rules:
+
+- No folder holds more than about ten source files. When one does, it is split by area.
+- No source file grows past about 300 lines. A large adapter is split by resource, not by line count.
+- Resources are composed, not mixed in. ArchiPy builds one flat adapter from Python mixins; TypeScript mixins with abstract-class ports type poorly. An ArchiNest adapter exposes each resource as a property, and each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
+- A package may also have capability folders built only on its own ports, such as Redis's `cache/`, `lock/` and `rate-limit/`. They sit beside `resources/`, depend on the aggregate port, and are exported from `index.ts` like any other feature.
+- `internal/` replaces ArchiPy's underscore-prefixed `_base`, `_connection` and `_resources`. Nothing under `internal/` is exported from `index.ts`.
+- SQL packages are the one exception to `internal/` for error mapping. `@archinest/postgres-prisma` and `@archinest/postgres-typeorm` keep `mapPrismaError`, `isPrismaError`, `mapTypeOrmError` and `isDatabaseError` in `adapters/` and export them, because applications issue driver calls through `postgres.client`, `manager` and `repository()` outside the adapter and must map what escapes.
+- Unit specs sit beside their source. Integration specs and test servers live in `test/`.
+
+### Reference implementation: `@archinest/keycloak`
+
+`@archinest/keycloak` is the first package on this layout. It mirrors ArchiPy's `packages/keycloak`, which has `_protocols/{oidc,uma,authzen}` and `_resources/{users,roles,groups,…}`.
+
+```
+packages/keycloak/src/
+├── index.ts
+├── keycloak.module.ts
+├── ports/
+│   └── keycloak.port.ts             KeycloakPort: oidc, users, sessions, roles, …
+├── adapters/
+│   └── keycloak.adapter.ts          KeycloakAdapter composes the protocol and resource adapters
+├── mocks/
+│   ├── keycloak.mock.ts             KeycloakMock composes the resource mocks
+│   ├── mock-store.ts                shared in-memory realm state
+│   └── mock-tokens.ts               signs test tokens the real verifier accepts
+├── protocols/
+│   └── oidc/
+│       ├── oidc.port.ts             tokens, logout, revoke, introspect, userinfo, JWKS, discovery
+│       ├── oidc.adapter.ts
+│       ├── oidc.mock.ts
+│       ├── oidc.types.ts
+│       └── token-verifier.ts
+├── resources/
+│   ├── users/                       users, credentials, passwords, enable and disable
+│   ├── sessions/
+│   ├── roles/                       realm and client roles
+│   ├── role-mappings/               user and group role assignment
+│   ├── groups/
+│   ├── required-actions/            required actions and email actions
+│   ├── clients/
+│   ├── realms/
+│   └── attack-detection/            brute-force status
+├── nest/
+│   ├── keycloak-auth.guard.ts
+│   ├── roles.guard.ts
+│   ├── auth.decorators.ts           Public, Roles, AllRoles, Scopes, CurrentUser
+│   ├── authenticated-user.ts
+│   └── token-extractor.ts
+└── internal/
+    ├── keycloak.connection.ts       HTTP transport, TLS, retries, admin token
+    └── error-mapping.ts             Keycloak and HTTP failures to core errors
+```
+
+Moved to core:
+
+| Symbol | From | To |
+| --- | --- | --- |
+| `KeycloakConfigSection` | `keycloak/src/keycloak.section.ts` | `core/src/configs/sections/keycloak.section.ts` |
+| `AuthConfigSection` | `keycloak/src/security/auth.section.ts` | `core/src/configs/sections/auth.section.ts` |
+| `Keycloak*Error` classes | `keycloak/src/keycloak.errors.ts` | `core/src/models/errors/keycloak.errors.ts` |
+| `InvalidTokenError`, `TokenExpiredError` | `keycloak/src/security/auth.errors.ts` | `core/src/models/errors/auth.errors.ts` |
+| `InvalidPasswordError` | `keycloak/src/security/auth.errors.ts` | `core/src/models/errors/validation.errors.ts` |
+| `JwtUtils`, `PasswordUtils`, `TotpUtils` | `keycloak/src/security/` | `core/src/helpers/utils/` |
+
+`BaseConfig` gains `KEYCLOAK` and `AUTH` fields, as ArchiPy's `BaseConfig` carries every section.
+
+The public API changes from a flat adapter to composed resources:
+
+| Before | After |
+| --- | --- |
+| `keycloak.getToken(u, p)` | `keycloak.oidc.getToken(u, p)` |
+| `keycloak.verifyToken(t)` | `keycloak.oidc.verifyToken(t)` |
+| `keycloak.createUser(input)` | `keycloak.users.create(input)` |
+| `keycloak.assignRealmRoles(id, roles)` | `keycloak.roleMappings.assignRealmRoles(id, roles)` |
+| `keycloak.getUserSessions(id)` | `keycloak.sessions.listForUser(id)` |
+
+## What is deliberately absent
+
+No `BaseService`, `BaseController`, `BaseRepository` or generic `Repository<T>`. No CQRS, event bus or Result type. No wrappers around Nest's own decorators. No i18n message pair on errors, because translation belongs at the edge.
+
+## Known limits
+
+- oxlint `jsPlugins` is alpha and outside semver. Pin `oxlint` exactly.
+- The generated Prisma client is a separate import path per application, so R5 cannot name it. Applications add their generated path to the restricted patterns of their own config if they want the same guarantee.
+- `eslint-plugin-boundaries` matches only imports it can resolve. The TypeScript resolver handles `.js` extensions and the `@/` alias from the nearest `tsconfig.json`.

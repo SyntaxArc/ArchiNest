@@ -1,0 +1,50 @@
+import type { RedisConnection } from '../../internal/connection.js';
+import { guarded } from '../../internal/error-mapping.js';
+import type { RedisValue } from '../../ports/redis.types.js';
+import { ListsPort } from './lists.port.js';
+
+export class ListsAdapter extends ListsPort {
+  constructor(private readonly connection: RedisConnection) {
+    super();
+  }
+
+  async llen(name: string): Promise<number> {
+    return guarded(() => this.connection.reader.llen(name));
+  }
+
+  async lpush(name: string, ...values: RedisValue[]): Promise<number> {
+    return guarded(() => this.connection.writer.lpush(name, ...values.map(String)));
+  }
+
+  async rpush(name: string, ...values: RedisValue[]): Promise<number> {
+    return guarded(() => this.connection.writer.rpush(name, ...values.map(String)));
+  }
+
+  async lpop(name: string): Promise<string | null>;
+  async lpop(name: string, count: number): Promise<string[] | null>;
+  async lpop(name: string, count?: number): Promise<string | string[] | null> {
+    return guarded<string | string[] | null>(() =>
+      count === undefined ? this.connection.writer.lpop(name) : this.connection.writer.lpop(name, count),
+    );
+  }
+
+  async rpop(name: string): Promise<string | null>;
+  async rpop(name: string, count: number): Promise<string[] | null>;
+  async rpop(name: string, count?: number): Promise<string | string[] | null> {
+    return guarded<string | string[] | null>(() =>
+      count === undefined ? this.connection.writer.rpop(name) : this.connection.writer.rpop(name, count),
+    );
+  }
+
+  async lrange(name: string, start: number, end: number): Promise<string[]> {
+    return guarded(() => this.connection.reader.lrange(name, start, end));
+  }
+
+  async lrem(name: string, count: number, value: RedisValue): Promise<number> {
+    return guarded(() => this.connection.writer.lrem(name, count, String(value)));
+  }
+
+  async lset(name: string, index: number, value: RedisValue): Promise<boolean> {
+    return guarded(async () => (await this.connection.writer.lset(name, index, String(value))) === 'OK');
+  }
+}

@@ -1,0 +1,102 @@
+import 'reflect-metadata';
+import { BaseEntity, DeletableEntity, UpdatableEntity } from '@archinest/core';
+import { DataSource, Entity, Column, getMetadataArgsStorage } from 'typeorm';
+import { describe, expect, it } from 'vitest';
+import { TypeOrmBaseEntity, TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from './typeorm.entities.js';
+
+@Entity('events')
+class EventRow extends TypeOrmBaseEntity {
+  @Column()
+  name!: string;
+}
+
+@Entity('profiles')
+class ProfileRow extends TypeOrmUpdatableEntity {
+  @Column()
+  bio!: string;
+}
+
+@Entity('accounts')
+class AccountRow extends TypeOrmDeletableEntity {
+  @Column()
+  email!: string;
+}
+
+async function columnsOf(target: Function): Promise<Record<string, Record<string, unknown>>> {
+  const dataSource = new DataSource({ type: 'postgres', entities: [target] });
+  await (dataSource as unknown as { buildMetadatas(): Promise<void> }).buildMetadatas();
+  const metadata = dataSource.getMetadata(target);
+  return Object.fromEntries(
+    metadata.columns.map((column) => [
+      column.propertyName,
+      {
+        primary: column.isPrimary,
+        generated: column.isGenerated ? column.generationStrategy : undefined,
+        type: column.type,
+        createDate: column.isCreateDate,
+        updateDate: column.isUpdateDate,
+        deleteDate: column.isDeleteDate,
+        nullable: column.isNullable,
+      },
+    ]),
+  );
+}
+
+describe('TypeOrm entity bases', () => {
+  it('extends the core entity hierarchy', () => {
+    expect(new EventRow()).toBeInstanceOf(BaseEntity);
+    expect(new ProfileRow()).toBeInstanceOf(UpdatableEntity);
+    expect(new AccountRow()).toBeInstanceOf(DeletableEntity);
+    expect(new AccountRow()).toBeInstanceOf(UpdatableEntity);
+  });
+
+  it('leaves identity and timestamps unset on a new instance', () => {
+    const account = new AccountRow();
+
+    expect(account.uuid).toBeUndefined();
+    expect(account.createdAt).toBeUndefined();
+    expect(account.updatedAt).toBeUndefined();
+    expect(account.deletedAt).toBeUndefined();
+    expect(account.isDeleted).toBe(false);
+  });
+
+  it('reports isDeleted from deletedAt', () => {
+    const account = new AccountRow();
+    account.deletedAt = new Date();
+
+    expect(account.isDeleted).toBe(true);
+
+    account.deletedAt = null;
+
+    expect(account.isDeleted).toBe(false);
+  });
+
+  it('maps a uuid primary key and a creation timestamp', async () => {
+    const columns = await columnsOf(EventRow);
+
+    expect(columns['uuid']).toMatchObject({ primary: true, generated: 'uuid', type: 'uuid' });
+    expect(columns['createdAt']).toMatchObject({ createDate: true, type: 'timestamptz' });
+    expect(columns['updatedAt']).toBeUndefined();
+    expect(columns['name']).toBeDefined();
+  });
+
+  it('adds an update timestamp for updatable entities', async () => {
+    const columns = await columnsOf(ProfileRow);
+
+    expect(columns['updatedAt']).toMatchObject({ updateDate: true, type: 'timestamptz' });
+    expect(columns['deletedAt']).toBeUndefined();
+  });
+
+  it('adds a nullable soft-delete timestamp for deletable entities', async () => {
+    const columns = await columnsOf(AccountRow);
+
+    expect(columns['deletedAt']).toMatchObject({ deleteDate: true, nullable: true, type: 'timestamptz' });
+    expect(Object.keys(columns).sort()).toEqual(['createdAt', 'deletedAt', 'email', 'updatedAt', 'uuid']);
+  });
+
+  it('does not register the abstract bases as tables', () => {
+    const tables = getMetadataArgsStorage().tables.map((table) => table.name);
+
+    expect(tables).not.toContain('typeorm_base_entity');
+  });
+});

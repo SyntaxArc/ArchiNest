@@ -1,0 +1,153 @@
+import { Logger } from '@nestjs/common';
+import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { Cluster } from 'ioredis';
+import type { Redis } from 'ioredis';
+import type { RedisConfigSection } from '@archinest/core';
+import { RedisConnection, createRedisClients } from '../internal/connection.js';
+import type { RedisClients } from '../internal/connection.js';
+import { describeError, guarded, toCacheError } from '../internal/error-mapping.js';
+import { defineScripts } from '../internal/scripts.js';
+import { RedisPort } from '../ports/redis.port.js';
+import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import { ClusterAdapter } from '../resources/cluster/cluster.adapter.js';
+import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
+import { KeysAdapter } from '../resources/keys/keys.adapter.js';
+import { ListsAdapter } from '../resources/lists/lists.adapter.js';
+import { PubsubAdapter } from '../resources/pubsub/pubsub.adapter.js';
+import { SetsAdapter } from '../resources/sets/sets.adapter.js';
+import { SortedSetsAdapter } from '../resources/sorted-sets/sorted-sets.adapter.js';
+import { StringsAdapter } from '../resources/strings/strings.adapter.js';
+import { IoredisPipeline } from './ioredis-pipeline.js';
+
+export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicationShutdown {
+  readonly keys: KeysAdapter;
+  readonly strings: StringsAdapter;
+  readonly hashes: HashesAdapter;
+  readonly lists: ListsAdapter;
+  readonly sets: SetsAdapter;
+  readonly sortedSets: SortedSetsAdapter;
+  readonly pubsub: PubsubAdapter;
+  readonly cluster: ClusterAdapter;
+  private readonly logger = new Logger(RedisAdapter.name);
+  private readonly connection: RedisConnection;
+  private lastClientError: Error | undefined;
+
+  constructor(
+    readonly config: RedisConfigSection,
+    clients: RedisClients = createRedisClients(config),
+  ) {
+    super();
+    this.connection = new RedisConnection(clients);
+    for (const client of this.connection.uniqueClients()) {
+      defineScripts(client);
+      client.on('error', (error: Error) => {
+        this.lastClientError = error;
+        this.logger.warn(`Redis client error: ${describeError(error)}`);
+      });
+    }
+    this.keys = new KeysAdapter(this.connection);
+    this.strings = new StringsAdapter(this.connection);
+    this.hashes = new HashesAdapter(this.connection);
+    this.lists = new ListsAdapter(this.connection);
+    this.sets = new SetsAdapter(this.connection);
+    this.sortedSets = new SortedSetsAdapter(this.connection);
+    this.pubsub = new PubsubAdapter(this.connection, this.logger);
+    this.cluster = new ClusterAdapter(this.connection);
+  }
+
+  get client(): Redis | Cluster {
+    return this.connection.clients.writer;
+  }
+
+  get readOnlyClient(): Redis | Cluster {
+    return this.connection.clients.reader;
+  }
+
+  async onModuleInit(): Promise<void> {
+    if (!this.config.LAZY_CONNECT) await this.connect();
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.close();
+  }
+
+  async connect(): Promise<void> {
+    this.lastClientError = undefined;
+    try {
+      await Promise.all(
+        this.connection
+          .uniqueClients()
+          .filter((client) => client.status === 'wait')
+          .map((client) => client.connect()),
+      );
+    } catch (error) {
+      throw toCacheError(this.moreSpecific(error));
+    }
+  }
+
+  private moreSpecific(error: unknown): unknown {
+    const generic = error instanceof Error && /connection is closed/i.test(error.message);
+    return generic && this.lastClientError !== undefined ? this.lastClientError : error;
+  }
+
+  async close(): Promise<void> {
+    const targets = [...this.connection.uniqueClients(), ...this.connection.subscribers];
+    this.connection.subscribers.clear();
+    await Promise.allSettled(
+      targets.map(async (client) => {
+        if (client.status === 'end') return;
+        try {
+          await client.quit();
+        } catch {
+          client.disconnect();
+        }
+      }),
+    );
+  }
+
+  async ping(): Promise<boolean> {
+    return guarded(async () => (await this.connection.writer.ping()) === 'PONG');
+  }
+
+  async check(key = 'redis'): Promise<RedisHealthResult> {
+    const started = performance.now();
+    try {
+      await this.ping();
+      return {
+        [key]: { status: 'up', mode: this.config.MODE, latencyMs: Math.round(performance.now() - started) },
+      };
+    } catch (error) {
+      const mapped = toCacheError(error);
+      return { [key]: { status: 'down', mode: this.config.MODE, message: mapped.message, code: mapped.code } };
+    }
+  }
+
+  async flushDb(asynchronous = false): Promise<boolean> {
+    return guarded(async () => {
+      const targets = this.connection.isCluster ? this.connection.masters() : [this.connection.writer];
+      const replies = await Promise.all(targets.map((node) => (asynchronous ? node.flushdb('ASYNC') : node.flushdb())));
+      return replies.every((reply) => reply === 'OK');
+    });
+  }
+
+  async configSet(name: string, value: string): Promise<boolean> {
+    return guarded(async () => (await this.connection.writer.config('SET', name, value)) === 'OK');
+  }
+
+  async configGet(pattern = '*'): Promise<Record<string, string>> {
+    return guarded(async () => {
+      const reply = (await this.connection.writer.config('GET', pattern)) as unknown;
+      if (!Array.isArray(reply)) return Object.fromEntries(Object.entries(reply as Record<string, string>));
+      const result: Record<string, string> = {};
+      for (let index = 0; index + 1 < reply.length; index += 2) {
+        result[String(reply[index])] = String(reply[index + 1]);
+      }
+      return result;
+    });
+  }
+
+  getPipeline(transaction = true): RedisPipeline {
+    const { writer } = this.connection;
+    return new IoredisPipeline(transaction ? writer.multi() : writer.pipeline());
+  }
+}

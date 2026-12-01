@@ -1,0 +1,73 @@
+import { KeycloakPort } from '../ports/keycloak.port.js';
+import type { KeycloakHealth } from '../ports/keycloak.port.js';
+import { OidcMock } from '../protocols/oidc/oidc.mock.js';
+import { AttackDetectionMock } from '../resources/attack-detection/attack-detection.mock.js';
+import { ClientsMock } from '../resources/clients/clients.mock.js';
+import { GroupsMock } from '../resources/groups/groups.mock.js';
+import { RealmsMock } from '../resources/realms/realms.mock.js';
+import { RequiredActionsMock } from '../resources/required-actions/required-actions.mock.js';
+import { RoleMappingsMock } from '../resources/role-mappings/role-mappings.mock.js';
+import { RolesMock } from '../resources/roles/roles.mock.js';
+import { SessionsMock } from '../resources/sessions/sessions.mock.js';
+import { UsersMock } from '../resources/users/users.mock.js';
+import { MockStore } from './mock-store.js';
+import type { KeycloakMockOptions, SentEmail } from './mock-store.js';
+import { MockTokens } from './mock-tokens.js';
+import type { IssueTokenOptions } from './mock-tokens.js';
+
+export class KeycloakMock extends KeycloakPort {
+  readonly realm: string;
+  readonly issuer: string;
+  readonly clientId: string;
+  readonly sentEmails: SentEmail[];
+  readonly oidc: OidcMock;
+  readonly users: UsersMock;
+  readonly sessions: SessionsMock;
+  readonly roles: RolesMock;
+  readonly roleMappings: RoleMappingsMock;
+  readonly groups: GroupsMock;
+  readonly requiredActions: RequiredActionsMock;
+  readonly clients: ClientsMock;
+  readonly realms: RealmsMock;
+  readonly attackDetection: AttackDetectionMock;
+  private readonly store: MockStore;
+  private readonly tokens: MockTokens;
+
+  constructor(options: KeycloakMockOptions = {}) {
+    super();
+    this.store = new MockStore(options);
+    this.tokens = new MockTokens(this.store);
+    this.realm = this.store.realm;
+    this.issuer = this.store.issuer;
+    this.clientId = this.store.clientId;
+    this.sentEmails = this.store.sentEmails;
+    this.oidc = new OidcMock(this.store, this.tokens);
+    this.users = new UsersMock(this.store);
+    this.sessions = new SessionsMock(this.store);
+    this.roles = new RolesMock(this.store);
+    this.roleMappings = new RoleMappingsMock(this.store);
+    this.groups = new GroupsMock(this.store);
+    this.requiredActions = new RequiredActionsMock(this.store);
+    this.clients = new ClientsMock(this.store);
+    this.realms = new RealmsMock(this.store);
+    this.attackDetection = new AttackDetectionMock(this.store);
+  }
+
+  setHealthy(healthy: boolean): void {
+    this.store.healthy = healthy;
+  }
+
+  reset(): void {
+    this.store.reset();
+  }
+
+  issueToken(options: IssueTokenOptions = {}): Promise<string> {
+    return this.tokens.issueToken(options);
+  }
+
+  async check(): Promise<KeycloakHealth> {
+    return this.store.healthy
+      ? { status: 'up', latencyMs: 0, issuer: this.issuer }
+      : { status: 'down', latencyMs: 0, error: 'mock marked unhealthy' };
+  }
+}

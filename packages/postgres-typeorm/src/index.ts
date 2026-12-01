@@ -1,0 +1,39 @@
+export { TypeOrmModule, createTypeOrmService } from './typeorm.module.js';
+export type {
+  TypeOrmDataSourceInput,
+  TypeOrmModuleAsyncOptions,
+  TypeOrmModuleOptions,
+  TypeOrmRuntimeOptions,
+} from './typeorm.module.js';
+export { TypeOrmService } from './adapters/typeorm.service.js';
+export type { TypeOrmSettings } from './adapters/typeorm.service.js';
+export { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
+export { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
+export type {
+  EntityChanges,
+  EntityClass,
+  EntityShape,
+  GetOptions,
+  HealthDetail,
+  HealthResult,
+  HealthStatus,
+  TypeOrmSearchOptions,
+} from './ports/typeorm.types.js';
+export { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
+export { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './mocks/in-memory.adapter.js';
+export { TypeOrmBaseEntity, TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from './entities/typeorm.entities.js';
+export {
+  buildPostgresDataSourceOptions,
+  createDataSource,
+} from './data-source/data-source.options.js';
+export type { PostgresOverrides, PostgresSourceInput } from './data-source/data-source.options.js';
+export {
+  createCliDataSource,
+  hasPendingMigrations,
+  revertLastMigration,
+  runMigrations,
+} from './data-source/migrations.js';
+export type { MigrationTransactionMode } from './data-source/migrations.js';
+export { isDatabaseError, mapTypeOrmError } from './adapters/typeorm-error.mapper.js';
+export { applyFilter, applySort, executeSearch } from './search/query-builder.js';
+export type { ExecuteSearchSettings } from './search/query-builder.js';

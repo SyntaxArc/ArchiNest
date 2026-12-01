@@ -1,0 +1,36 @@
+import { Injectable } from '@nestjs/common';
+import { AtomicRunner } from '@archinest/core';
+import type { AtomicOptions, AtomicPropagation } from '@archinest/core';
+import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
+import { ClsService } from 'nestjs-cls';
+import { isDatabaseError, mapTypeOrmError } from './typeorm-error.mapper.js';
+
+const PROPAGATION: Record<AtomicPropagation, Propagation> = {
+  required: Propagation.Required,
+  'requires-new': Propagation.RequiresNew,
+  'not-supported': Propagation.NotSupported,
+  mandatory: Propagation.Mandatory,
+  never: Propagation.Never,
+  supports: Propagation.Supports,
+  nested: Propagation.Nested,
+};
+
+@Injectable()
+export class TypeOrmAtomicRunner extends AtomicRunner {
+  constructor(
+    private readonly transactionHost: TransactionHost,
+    private readonly cls: ClsService,
+  ) {
+    super();
+  }
+
+  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+    const propagation = PROPAGATION[options?.propagation ?? 'required'];
+    const execute = (): Promise<T> => this.transactionHost.withTransaction(propagation, work);
+    try {
+      return await (this.cls.isActive() ? execute() : this.cls.run(execute));
+    } catch (error) {
+      throw isDatabaseError(error) ? mapTypeOrmError(error) : error;
+    }
+  }
+}

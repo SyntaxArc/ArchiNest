@@ -1,0 +1,41 @@
+{
+  "name": "archinest",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/postgres-prisma",
+    "packages/postgres-typeorm",
+    "packages/redis",
+    "packages/observability",
+    "packages/keycloak",
+    "packages/lint-config"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "clean": "npm run clean --workspaces --if-present",
+    "test": "vitest run",
+    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres-prisma/src packages/postgres-prisma/test packages/postgres-typeorm/src packages/postgres-typeorm/test packages/redis/src packages/redis/test packages/observability/src packages/observability/test packages/keycloak/src packages/keycloak/test packages/lint-config/test && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test:integration": "npm run test:prepare -w @archinest/postgres-prisma && vitest run packages/postgres-prisma/test",
+    "verify": "npm run build && npm run lint && npm run typecheck && npm test",
+    "test:integration:typeorm": "vitest run packages/postgres-typeorm/test && npm run test:esm -w @archinest/postgres-typeorm",
+    "test:integration:keycloak": "vitest run packages/keycloak/test"
+  },
+  "devDependencies": {
+    "@swc/core": "1.16.22",
+    "@types/node": "22.20.5",
+    "eslint": "9.39.5",
+    "eslint-plugin-boundaries": "7.2.0",
+    "oxlint": "1.93.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "prisma": "7.10.1",
+    "typescript": "6.0.3",
+    "unplugin-swc": "2.0.0",
+    "vitest": "5.1.0"
+  }
+}

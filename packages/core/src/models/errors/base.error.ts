@@ -1,0 +1,25 @@
+export type ErrorDetails = Readonly<Record<string, unknown>>;
+
+export interface ErrorOptions {
+  message?: string;
+  cause?: unknown;
+  code?: string;
+}
+
+export abstract class BaseError extends Error {
+  static readonly code: string = 'UNKNOWN_ERROR';
+  static readonly httpStatus: number = 500;
+  static readonly defaultMessage: string = 'An unknown error occurred';
+  readonly code: string;
+  readonly httpStatus: number;
+  readonly details: ErrorDetails | undefined;
+
+  constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
+    const defaults = new.target;
+    super(options.message ?? defaults.defaultMessage, options.cause === undefined ? undefined : { cause: options.cause });
+    this.name = defaults.name;
+    this.code = options.code ?? defaults.code;
+    this.httpStatus = defaults.httpStatus;
+    this.details = details;
+  }
+}

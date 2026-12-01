@@ -1,10 +1,12 @@
-# Nestjs specific
-/dist
-/node_modules
+node_modules
+dist
+*.tsbuildinfo
+.env
+coverage
+
+# Nest and environment files
 /build
 /tmp
-
-# Logs
 logs
 *.log
 npm-debug.log*
@@ -12,13 +14,8 @@ pnpm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
-
-# dotenv environment variable files
-.env
 .env.development
 .env.test
 .env.production
-
-# temp directory
 .temp
 .tmp
