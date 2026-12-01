@@ -97,6 +97,51 @@ describe('mapPrismaError', () => {
     expect(mapped.details).toEqual({ target: ['email'], modelName: 'Account', field_name: 'email' });
   });
 
+  it('copies the constraint index and table from the driver adapter cause', () => {
+    const meta = {
+      modelName: 'Account',
+      driverAdapterError: {
+        cause: {
+          originalCode: '23505',
+          originalMessage: 'duplicate key value violates unique constraint "Account_email_key"',
+          constraint: { index: 'Account_email_key' },
+          table: 'Account',
+        },
+      },
+    };
+
+    expect(mapPrismaError(request('P2002', meta)).details).toEqual({
+      modelName: 'Account',
+      constraint: 'Account_email_key',
+      table: 'Account',
+    });
+  });
+
+  it('copies constraint fields and the column from the driver adapter cause', () => {
+    const meta = {
+      driverAdapterError: {
+        cause: { originalCode: '23505', constraint: { fields: ['email', 'tenant'] }, table: 'Account', column: 'email' },
+      },
+    };
+
+    expect(mapPrismaError(request('P2002', meta)).details).toEqual({
+      fields: ['email', 'tenant'],
+      table: 'Account',
+      column: 'email',
+    });
+  });
+
+  it('ignores constraint shapes and values it does not know', () => {
+    const meta = {
+      driverAdapterError: {
+        cause: { originalCode: '23503', constraint: { foreignKey: {} }, table: 7, column: null, originalMessage: 'driver text' },
+      },
+    };
+
+    expect(mapPrismaError(request('P2003', meta)).details).toBeUndefined();
+    expect(mapPrismaError(request('P2003', { driverAdapterError: { cause: { constraint: 'plain' } } })).details).toBeUndefined();
+  });
+
   it('has no details without metadata', () => {
     expect(mapPrismaError(request('P2002')).details).toBeUndefined();
     expect(mapPrismaError(request('P2002', {})).details).toBeUndefined();

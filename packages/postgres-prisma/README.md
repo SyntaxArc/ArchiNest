@@ -74,13 +74,13 @@ const page = await searchPrisma<Account>(
 
 Text values are escaped with core's `escapeLike`, because Prisma passes `%` and `_` through to `LIKE`. A filter value is never a Prisma operator object: a plain object value, and the field names `AND`, `OR` and `NOT`, are rejected as `InvalidArgumentError`. An unknown field or sort column is rejected by Prisma and mapped to `InvalidArgumentError`.
 
-Sort becomes `orderBy: [{ column: 'asc' | 'desc' }]`. A paged query without a sort orders by `uuid` ascending so pages are stable; a delegate carries no model metadata, so the column is fixed to ArchiNest's primary key name. A model without a `uuid` column must pass a sort when it paginates. Pagination is 1-based and becomes `skip` and `take`; `page * pageSize` may not pass `maxItems`, and going past it raises `OutOfRangeError`.
+Sort becomes `orderBy: [{ column: 'asc' | 'desc' }]`. A paged query without a sort orders by `uuid` ascending so pages are stable. A delegate carries no model metadata, so the column defaults to ArchiNest's primary key name; a model keyed differently sets `fallbackSortColumn` in `PrismaSearchOptions` (for example `searchPrisma(prisma.item, query, { fallbackSortColumn: 'id' })`). An explicit sort always wins, and an unpaged query without a sort adds no `orderBy`. Pagination is 1-based and becomes `skip` and `take`; `page * pageSize` may not pass `maxItems`, and going past it raises `OutOfRangeError`.
 
 The total is exact. With no pagination, or on page 1 when the page is short, it is the number of rows returned and no count query runs. Otherwise `delegate.count({ where })` runs. `totalCountEstimated` is always `false`; there is no planner estimate on this driver.
 
 ## Errors
 
-`mapPrismaError(error)` returns a core `BaseError` with the original as `cause`. `target`, `modelName` and `field_name` from Prisma's `meta` go into `details`; query text and driver messages never do. `isPrismaError(error)` tells whether an error is one the mapper owns. Detection is by `name` and `code`, without importing `@prisma/client`. Both functions are exported because applications call `postgres.client` directly and need to map what escapes.
+`mapPrismaError(error)` returns a core `BaseError` with the original as `cause`. `target`, `modelName` and `field_name` from Prisma's `meta` go into `details`. With `@prisma/adapter-pg`, the constraint name, its `fields`, the `table` and the `column` found under `meta.driverAdapterError.cause` are copied too, under the same keys `mapTypeOrmError` uses (`constraint`, `table`, `column`, `fields`); query text and driver messages never do. `isPrismaError(error)` tells whether an error is one the mapper owns. Detection is by `name` and `code`, without importing `@prisma/client`. Both functions are exported because applications call `postgres.client` directly and need to map what escapes.
 
 | Cause | Error |
 | --- | --- |

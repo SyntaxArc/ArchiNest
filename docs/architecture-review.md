@@ -146,9 +146,9 @@ The starter lives in `examples/starter` and uses the refactored APIs: config sec
 Still open:
 
 - **`configs/` tidy.** Finding 9: the starter's `configs/` holds 11 files flat, mixing modules, sections and health indicators.
-- **409 vs 422.** `BusinessRuleViolationError` returns 409, as in ArchiPy. 422 is a one-line change.
-- **Prisma constraint name.** `mapPrismaError` does not copy the constraint name into `details`, while the TypeORM mapper does.
-- **Prisma fallback sort.** When a paged query has no sort, `searchPrisma` orders by `uuid`. There is no option to choose another column.
+- **409 vs 422.** Closed: `BusinessRuleViolationError` keeps 409, as in ArchiPy. No code change.
+- **Prisma constraint name.** Closed: `mapPrismaError` copies `constraint`, `table`, `column` and `fields` from `meta.driverAdapterError.cause` into `details`, under the keys `mapTypeOrmError` uses. Verified against Postgres 17 with `@prisma/adapter-pg`: a unique violation carries `constraint: { index }` and `table`; a foreign key violation carries `constraint: { index }` and no `table`; a not-null violation carries neither. Query text and driver messages are never copied.
+- **Prisma fallback sort.** Closed: `PrismaSearchOptions.fallbackSortColumn` (default `'uuid'`) picks the column a paged query without a sort orders by.
 
 Review practice:
 
