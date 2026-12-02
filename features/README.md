@@ -71,7 +71,7 @@ Features without a tag need no Docker. The tagged ones fall into four groups tha
 
 - Postgres: `atomic_transactions_postgres_prisma`, `atomic_transactions_postgres_typeorm`, `sql_search_postgres`
 - Redis: `redis_adapter`, `redis_cache_lock_rate_limit`
-- Keycloak: `keycloak_adapter`, `keycloak_adapter_management`, `keycloak_adapter_tokens_orgs`, `keycloak_adapter_clients_tokens`, `keycloak_auth_guards`
+- Keycloak: `keycloak_adapter`, `keycloak_adapter_management`, `keycloak_adapter_tokens_orgs`, `keycloak_adapter_clients_tokens`, `keycloak_auth_guards`, `keycloak_auth_guards_cache_envoy`
 - OTel: `otel`
 
 Every other feature is in the core group. Run it with `npm run test:features -- --tags "not @needs-postgres and not @needs-redis and not @needs-keycloak and not @needs-otel-collector"`.

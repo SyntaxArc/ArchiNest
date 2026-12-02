@@ -7,6 +7,7 @@ Feature: Keycloak DTOs
   ArchiNest has no Keycloak DTO classes: responses are typed interfaces with an index signature, so unknown fields are always kept and there is no request DTO to reject typos or to rename fields to wire names.
   The reduced surface that exists is checked here without Docker through KeycloakMock: response representations, verified token claims, AuthenticatedUser and the KeycloakConfigSection, whose unknown environment fields are rejected by the loader.
   ArchiPy request DTO and wire name scenarios are not ported because ArchiNest sends the input objects as they are.
+  Not applicable from ArchiPy keycloak_dtos.feature: the request DTO scenarios (reject unknown fields, wire names, field and wire name validation, plain dictionaries, 4), the explicit attribute and dictionary serialization of response DTOs, the mutation result DTO scenarios (typed result, one result per kind of mutation and the id of a create result, 3), the sync and async connection option scenario (ArchiNest builds one fetch based connection), and the VERIFY_SSL outline is replaced by separate VERIFY_SSL and CA_FILE settings.
 
   Scenario Outline: Response types keep fields Keycloak adds later
     Given a Keycloak mock
@@ -33,6 +34,14 @@ Feature: Keycloak DTOs
     Then the operation should fail with ConfigError
     And the Keycloak configuration issues include "KEYCLOAK__TYPO_FIELD does not match any config field"
 
+  Scenario: A client key without a client certificate is rejected
+    Given the Keycloak environment variables:
+      | name                      | value         |
+      | KEYCLOAK__CLIENT_KEY_FILE | /etc/key.pem  |
+    When the Keycloak configuration is loaded from the environment
+    Then the operation should fail with ConfigError
+    And the Keycloak configuration issues include "KEYCLOAK__CLIENT_CERT_FILE and KEYCLOAK__CLIENT_KEY_FILE must be set together"
+
   Scenario Outline: Configuration serializes the <field> setting from the environment
     Given the Keycloak environment variables:
       | name                  | value   |
@@ -44,6 +53,11 @@ Feature: Keycloak DTOs
       | field                    | value              | expected           |
       | CLIENT_ID                | portal             | "portal"           |
       | VERIFY_SSL               | false              | false              |
+      | VERIFY_SSL               | False              | false              |
+      | VERIFY_SSL               | 0                  | false              |
+      | VERIFY_SSL               | true               | true               |
+      | VERIFY_SSL               | 1                  | true               |
+      | CA_FILE                  | /etc/ssl/private-ca.pem | "/etc/ssl/private-ca.pem" |
       | TIMEOUT_SECONDS          | 4                  | 4                  |
       | REMOTE_INTROSPECTION     | true               | true               |
       | JWKS_CACHE_TTL_SECONDS   | 60                 | 60                 |

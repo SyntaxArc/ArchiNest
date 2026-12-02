@@ -193,6 +193,15 @@ Feature: Keycloak Mock and Fake Server Testing
     Then the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
 
   @guards
+  Scenario: Guards registered for the mock reject a token without a subject as unauthenticated
+    Given a configured Keycloak mock
+    And a Nest application protected by the Keycloak mock guards
+    And a mock access token with the defect "no-subject"
+    When I call GET "/demo/me" with the access token
+    Then the response status should be 401
+    And the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
+
+  @guards
   Scenario: Guards registered for the mock enforce roles scopes and client roles
     Given a configured Keycloak mock
     And a Nest application protected by the Keycloak mock guards
