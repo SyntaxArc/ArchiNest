@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { GenericContainer, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
 import pg from 'pg';
+import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
 
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -28,9 +29,7 @@ export interface TestContainer {
   stop(): Promise<void>;
 }
 
-function image(variable: string, fallback: string): string {
-  return process.env[variable] ?? fallback;
-}
+applyTestcontainersEnvironment();
 
 export class PostgresTestContainer implements TestContainer {
   static readonly user = 'postgres';
@@ -39,7 +38,7 @@ export class PostgresTestContainer implements TestContainer {
   private readonly prepared = new Set<string>();
 
   async start(): Promise<void> {
-    this.started = await new GenericContainer(image('ARCHINEST_TEST_POSTGRES_IMAGE', 'postgres:17-alpine'))
+    this.started = await new GenericContainer(testImage('POSTGRES'))
       .withEnvironment({ POSTGRES_USER: PostgresTestContainer.user, POSTGRES_PASSWORD: PostgresTestContainer.password, POSTGRES_DB: 'postgres' })
       .withExposedPorts(5432)
       .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
@@ -105,7 +104,7 @@ export class RedisTestContainer implements TestContainer {
   private started?: StartedTestContainer;
 
   async start(): Promise<void> {
-    this.started = await new GenericContainer(image('ARCHINEST_TEST_REDIS_IMAGE', 'redis:7.4-alpine'))
+    this.started = await new GenericContainer(testImage('REDIS'))
       .withExposedPorts(6379)
       .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
       .withStartupTimeout(60_000)
@@ -142,7 +141,7 @@ export class KeycloakTestContainer implements TestContainer {
   private started?: StartedTestContainer;
 
   async start(): Promise<void> {
-    this.started = await new GenericContainer(image('ARCHINEST_TEST_KEYCLOAK_IMAGE', 'quay.io/keycloak/keycloak:26.8.2'))
+    this.started = await new GenericContainer(testImage('KEYCLOAK'))
       .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser, KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword })
       .withCommand(['start-dev', '--import-realm', '--http-enabled=true'])
       .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
@@ -173,7 +172,7 @@ export class OtelCollectorTestContainer implements TestContainer {
   async start(): Promise<void> {
     this.outputDirectory = mkdtempSync(join(tmpdir(), 'archinest-otel-'));
     chmodSync(this.outputDirectory, 0o777);
-    this.started = await new GenericContainer(image('ARCHINEST_TEST_COLLECTOR_IMAGE', 'otel/opentelemetry-collector-contrib:0.165.0'))
+    this.started = await new GenericContainer(testImage('OTEL_COLLECTOR'))
       .withCommand(['--config=/etc/otelcol/config.yaml'])
       .withCopyFilesToContainer([{ source: collectorConfig, target: '/etc/otelcol/config.yaml' }])
       .withBindMounts([{ source: this.outputDirectory, target: '/out', mode: 'rw' }])

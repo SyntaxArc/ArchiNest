@@ -63,7 +63,7 @@ Every worker process owns its containers, so a scenario never shares state with 
 
 Because each worker starts its own Keycloak when it receives a Keycloak scenario, a run of the Keycloak group is faster with fewer workers on a small machine.
 
-An image can be replaced with `ARCHINEST_TEST_POSTGRES_IMAGE`, `ARCHINEST_TEST_REDIS_IMAGE`, `ARCHINEST_TEST_KEYCLOAK_IMAGE` or `ARCHINEST_TEST_COLLECTOR_IMAGE`.
+The images are pinned in `.env.test` at the project root, as in ArchiPy (`POSTGRES__IMAGE`, `REDIS__IMAGE`, `KEYCLOAK__IMAGE`, `OTEL_COLLECTOR__IMAGE` and the Ryuk image). `scripts/test-images.ts` reads the file, and a variable of the same name in the environment wins over it.
 
 ## Groups
 
