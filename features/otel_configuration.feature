@@ -3,6 +3,8 @@ Feature: OpenTelemetry configuration
   I want the OpenTelemetry settings to be validated and resolved
   So that sampling, endpoints, resources and propagation follow my configuration
 
+  Mirrors ArchiPy otel_configuration.feature. The FastAPI and gRPC propagation scenarios are replaced by scenarios that send traceparent and B3 headers to a Nest route. Not applicable from ArchiPy: span batch settings and queue sizes (5 scenarios, ArchiNest sets no batch options), span and attribute limits (2), per-signal OTLP headers (2), the TLS options of the standard variables and the gRPC channel credentials (5), gzip and message size on the wire (3), the gRPC and async gRPC propagation scenarios (4), the b3 install hint (the propagator is a dependency), swapped-in runtimes (3) and the Pushgateway grouping key (no push exporter).
+
   Mirrors ArchiPy otel_configuration.feature for the OtelConfigSection in core and the pure configuration helpers in the observability package.
   ArchiNest validates and resolves the settings without building a tracer provider, so the scenarios check the validated config, the OTLP target and the resource instead of sampler descriptions and batch processors.
   ArchiNest has no batch queue, TLS file, per-signal header or span limit settings, so those ArchiPy scenarios are not ported.
@@ -403,3 +405,19 @@ Feature: OpenTelemetry configuration
       | true  | false   |
       | TRUE  | false   |
       | false | true    |
+
+  @needs-otel-collector
+  Scenario Outline: A trace sent as <header> continues through a Nest route with the propagators <propagators>
+    When I send a request carrying "<header>" to the Nest fixture application with the propagators "<propagators>"
+    Then the server span of the Nest fixture application should continue the sent trace
+
+    Examples:
+      | header       | propagators          |
+      | traceparent  | tracecontext,baggage |
+      | b3           | b3                   |
+      | x-b3-traceid | b3multi              |
+
+  @needs-otel-collector
+  Scenario: A trace sent as b3 is ignored when only the W3C propagators are configured
+    When I send a request carrying "b3" to the Nest fixture application with the propagators "tracecontext"
+    Then the server span of the Nest fixture application should start a new trace

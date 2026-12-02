@@ -1,0 +1,356 @@
+import { execFile } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { createServer } from 'node:net';
+import { promisify } from 'node:util';
+import { GenericContainer, Wait } from 'testcontainers';
+import type { StartedTestContainer } from 'testcontainers';
+import pg from 'pg';
+import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
+
+const run = promisify(execFile);
+const repositoryRoot = resolve(import.meta.dirname, '..');
+const prismaConfig = join(repositoryRoot, 'packages/postgres-prisma/test/fixtures/prisma.config.ts');
+const prismaSchema = join(repositoryRoot, 'packages/postgres-prisma/test/fixtures/schema.prisma');
+const realmFile = join(repositoryRoot, 'packages/keycloak/test/fixtures/realm.json');
+const collectorConfig = join(repositoryRoot, 'packages/observability/test/collector/collector.yaml');
+
+const START_ATTEMPTS = 3;
+
+export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
+  'needs-postgres': 'postgres',
+  'needs-redis': 'redis',
+  'needs-redis-cluster': 'redis-cluster',
+  'needs-keycloak': 'keycloak',
+  'needs-otel-collector': 'otel-collector',
+};
+
+export interface TestContainer {
+  start(): Promise<void>;
+  stop(): Promise<void>;
+}
+
+applyTestcontainersEnvironment();
+
+export class PostgresTestContainer implements TestContainer {
+  static readonly user = 'postgres';
+  static readonly password = 'postgres';
+  private started?: StartedTestContainer;
+  private readonly prepared = new Set<string>();
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('POSTGRES'))
+      .withEnvironment({ POSTGRES_USER: PostgresTestContainer.user, POSTGRES_PASSWORD: PostgresTestContainer.password, POSTGRES_DB: 'postgres' })
+      .withExposedPorts(5432)
+      .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+    this.prepared.clear();
+  }
+
+  databaseUrl(database: string): string {
+    const container = this.running();
+    const credentials = `${PostgresTestContainer.user}:${PostgresTestContainer.password}`;
+    return `postgresql://${credentials}@${container.getHost()}:${container.getMappedPort(5432)}/${database}`;
+  }
+
+  async ensureDatabase(database: string): Promise<string> {
+    if (!this.prepared.has(`db:${database}`)) {
+      const client = new pg.Client({ connectionString: this.databaseUrl('postgres') });
+      await client.connect();
+      try {
+        const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [database]);
+        if (existing.rowCount === 0) await client.query(`CREATE DATABASE "${database}"`);
+      } finally {
+        await client.end();
+      }
+      this.prepared.add(`db:${database}`);
+    }
+    return this.databaseUrl(database);
+  }
+
+  async preparePrismaDatabase(database = 'archinest_prisma'): Promise<string> {
+    const url = await this.ensureDatabase(database);
+    if (!this.prepared.has(`prisma:${database}`)) {
+      const prisma = join(repositoryRoot, 'node_modules/.bin/prisma');
+      const script = await run(
+        prisma,
+        ['migrate', 'diff', '--config', prismaConfig, '--from-empty', '--to-schema', prismaSchema, '--script'],
+        { cwd: repositoryRoot },
+      );
+      const client = new pg.Client({ connectionString: url });
+      await client.connect();
+      try {
+        await client.query(script.stdout);
+      } finally {
+        await client.end();
+      }
+      this.prepared.add(`prisma:${database}`);
+    }
+    return url;
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the postgres test container is not running');
+    return this.started;
+  }
+}
+
+export class RedisTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('REDIS'))
+      .withExposedPorts(6379)
+      .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(6379);
+  }
+
+  url(database = 0): string {
+    return `redis://${this.host}:${this.port}/${database}`;
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the redis test container is not running');
+    return this.started;
+  }
+}
+
+const CLUSTER_NODES = 6;
+
+function probePort(port: number): Promise<boolean> {
+  return new Promise((resolvePort) => {
+    const server = createServer();
+    server.once('error', () => resolvePort(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolvePort(true)));
+  });
+}
+
+async function freeClusterPorts(): Promise<number[]> {
+  const ports: number[] = [];
+  let candidate = 20000 + Math.floor(Math.random() * 20000);
+  while (ports.length < CLUSTER_NODES) {
+    candidate += 1;
+    const free = (await probePort(candidate)) && (await probePort(candidate + 10000));
+    if (free && !ports.includes(candidate)) ports.push(candidate);
+  }
+  return ports;
+}
+
+export class RedisClusterTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+  private ports: number[] = [];
+
+  async start(): Promise<void> {
+    this.ports = await freeClusterPorts();
+    const addresses = this.ports.map((port) => `127.0.0.1:${port}`).join(' ');
+    const script = [
+      `for p in ${this.ports.join(' ')}; do`,
+      'mkdir -p /data/$p && cd /data/$p',
+      'redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" --daemonize yes >/dev/null',
+      'done',
+      `sleep 1; redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/dev/null || exit 1`,
+      `until redis-cli -p ${this.ports[0]} cluster info | grep -q cluster_state:ok; do sleep 0.5; done`,
+      `until [ "$(redis-cli -p ${this.ports[0]} cluster nodes | grep -c slave)" = 3 ]; do sleep 0.5; done`,
+      'echo ARCHINEST_CLUSTER_READY',
+      'exec tail -f /dev/null',
+    ].join('\n');
+    this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
+      .withNetworkMode('host')
+      .withEntrypoint(['sh', '-c', script])
+      .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+    this.ports = [];
+  }
+
+  get nodes(): string[] {
+    if (this.started === undefined) throw new Error('the redis cluster test container is not running');
+    return this.ports.map((port) => `127.0.0.1:${port}`);
+  }
+}
+
+export class KeycloakTestContainer implements TestContainer {
+  static readonly realm = 'archinest';
+  static readonly adminUser = 'admin';
+  static readonly adminPassword = 'admin';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('KEYCLOAK'))
+      .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser, KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword })
+      .withCommand(['start-dev', '--import-realm', '--http-enabled=true'])
+      .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
+      .withExposedPorts(8080)
+      .withWaitStrategy(Wait.forHttp(`/realms/${KeycloakTestContainer.realm}/.well-known/openid-configuration`, 8080).forStatusCode(200))
+      .withStartupTimeout(240_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get serverUrl(): string {
+    if (this.started === undefined) throw new Error('the keycloak test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(8080)}`;
+  }
+}
+
+export type CollectorSignal = 'traces' | 'metrics' | 'logs';
+
+export class OtelCollectorTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+  private outputDirectory?: string;
+  private marks = new Map<CollectorSignal, number>();
+
+  async start(): Promise<void> {
+    this.outputDirectory = mkdtempSync(join(tmpdir(), 'archinest-otel-'));
+    chmodSync(this.outputDirectory, 0o777);
+    this.started = await new GenericContainer(testImage('OTEL_COLLECTOR'))
+      .withCommand(['--config=/etc/otelcol/config.yaml'])
+      .withCopyFilesToContainer([{ source: collectorConfig, target: '/etc/otelcol/config.yaml' }])
+      .withBindMounts([{ source: this.outputDirectory, target: '/out', mode: 'rw' }])
+      .withExposedPorts(4317, 4318)
+      .withWaitStrategy(Wait.forLogMessage(/Everything is ready/))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+    if (this.outputDirectory !== undefined) rmSync(this.outputDirectory, { recursive: true, force: true });
+    this.outputDirectory = undefined;
+    this.marks.clear();
+  }
+
+  get grpcEndpoint(): string {
+    return `http://${this.running().getHost()}:${this.running().getMappedPort(4317)}`;
+  }
+
+  get httpEndpoint(): string {
+    return `http://${this.running().getHost()}:${this.running().getMappedPort(4318)}`;
+  }
+
+  mark(): void {
+    for (const signal of ['traces', 'metrics', 'logs'] as const) this.marks.set(signal, this.readLines(signal).length);
+  }
+
+  readSignal(signal: CollectorSignal): Record<string, unknown>[] {
+    return this.readLines(signal).slice(this.marks.get(signal) ?? 0).map((line) => JSON.parse(line) as Record<string, unknown>);
+  }
+
+  private readLines(signal: CollectorSignal): string[] {
+    const file = join(this.outputDirectory ?? '', `${signal}.jsonl`);
+    if (!existsSync(file)) return [];
+    return readFileSync(file, 'utf8').split('\n').filter((line) => line.trim() !== '');
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the otel collector test container is not running');
+    return this.started;
+  }
+}
+
+interface ContainerMap {
+  postgres: PostgresTestContainer;
+  redis: RedisTestContainer;
+  'redis-cluster': RedisClusterTestContainer;
+  keycloak: KeycloakTestContainer;
+  'otel-collector': OtelCollectorTestContainer;
+}
+
+export type ContainerName = keyof ContainerMap;
+
+const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
+  postgres: () => new PostgresTestContainer(),
+  redis: () => new RedisTestContainer(),
+  'redis-cluster': () => new RedisClusterTestContainer(),
+  keycloak: () => new KeycloakTestContainer(),
+  'otel-collector': () => new OtelCollectorTestContainer(),
+};
+
+export class ContainerManager {
+  private static readonly instances = new Map<ContainerName, TestContainer>();
+  private static readonly pending = new Map<ContainerName, Promise<void>>();
+
+  static extractContainersFromTags(tags: readonly string[]): ContainerName[] {
+    const names = new Set<ContainerName>();
+    for (const tag of tags) {
+      const mapped = TAG_TO_CONTAINER[tag.replace(/^@/, '')];
+      if (mapped !== undefined) names.add(mapped as ContainerName);
+    }
+    return [...names];
+  }
+
+  static async startContainers(names: readonly ContainerName[]): Promise<void> {
+    await Promise.all(names.map((name) => ContainerManager.start(name)));
+  }
+
+  static get<K extends ContainerName>(name: K): ContainerMap[K] {
+    const instance = ContainerManager.instances.get(name);
+    if (instance === undefined) throw new Error(`the ${name} test container was not started; tag the feature with @needs-${name}`);
+    return instance as ContainerMap[K];
+  }
+
+  static async stopAll(): Promise<void> {
+    await Promise.allSettled(ContainerManager.pending.values());
+    const instances = [...ContainerManager.instances.values()];
+    ContainerManager.instances.clear();
+    ContainerManager.pending.clear();
+    await Promise.allSettled(instances.map((instance) => instance.stop()));
+  }
+
+  private static start(name: ContainerName): Promise<void> {
+    const existing = ContainerManager.pending.get(name);
+    if (existing !== undefined) return existing;
+    const starting = ContainerManager.startWithRetry(name).then((instance) => {
+      ContainerManager.instances.set(name, instance);
+    });
+    ContainerManager.pending.set(name, starting);
+    starting.catch(() => ContainerManager.pending.delete(name));
+    return starting;
+  }
+
+  private static async startWithRetry(name: ContainerName): Promise<TestContainer> {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= START_ATTEMPTS; attempt += 1) {
+      const instance = factories[name]();
+      try {
+        await instance.start();
+        return instance;
+      } catch (error) {
+        lastError = error;
+        await instance.stop().catch(() => undefined);
+      }
+    }
+    throw lastError;
+  }
+}

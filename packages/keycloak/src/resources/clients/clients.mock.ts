@@ -31,7 +31,8 @@ export class ClientsMock extends ClientsPort {
     if ([...this.store.clients.values()].some((client) => client.representation.clientId === input.clientId)) {
       throw new KeycloakResourceExistsError({ clientId: input.clientId });
     }
-    return this.store.registerClient(input);
+    const { secret, ...representation } = input;
+    return this.store.registerClient(representation, typeof secret === 'string' ? secret : undefined);
   }
 
   async update(id: string, input: Partial<CreateClientInput>): Promise<void> {

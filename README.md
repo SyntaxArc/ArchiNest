@@ -131,16 +131,18 @@ npm run lint
 npm test
 ```
 
-Integration tests need a real Postgres. Point `ARCHINEST_TEST_DATABASE_URL` at one and run `npm run test:integration`; without it those tests are skipped.
+Integration tests start their own containers through testcontainers, so they need Docker. Run `npm run test:integration` (add a path such as `packages/redis/test` to run one package). Without Docker they are skipped locally and fail when `CI=true`. Set `ARCHINEST_TEST_DATABASE_URL` to use an existing Postgres instead of a container.
 
 ```
 docker run -d --rm -p 54329:5432 -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=archinest_test postgres:17-alpine
 ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration
 ```
 
-The TypeORM package has its own gated suite: set the same variable and run `npm run test:integration:typeorm`.
+The TypeORM suite and the compiled ESM migration check run in the same command.
 
 `npm run verify` runs build, lint, typecheck and tests in order.
+
+The Gherkin acceptance features in `features/` run with `npm run test:features` (one Cucumber process per feature, in parallel), `npm run test:features:seq` (one process) and `npm run test:coverage`. They start their own containers through testcontainers, so they need Docker. `npm run pull-test-images` pre-pulls the images. See `features/README.md`.
 
 Source files carry no comments. Naming and structure carry the meaning, and `ARCHITECTURE.md` carries the rationale. `npm run lint` enforces this.
 

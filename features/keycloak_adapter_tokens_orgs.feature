@@ -8,6 +8,9 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
   ArchiNest has no organizations resource, so the organization scenarios are replaced by one scenario that states the absence and checks that tokens carry no organization claim.
   Roles are addressed by name only; roles by id, composites and management permissions do not exist in ArchiNest and are not ported.
   Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
+  Not applicable from ArchiPy keycloak_adapter_tokens_orgs.feature: the organization outlines (create, get, update and delete, members, identity providers, counts and invitations, groups and role mappings, 5), roles by id with composites and management permissions, and the role mappings of groups, scope mappings of clients and client scopes outline, because ArchiNest has no organizations, composite roles or client scopes.
+  ArchiPy keycloak_adapter_authn_mappers.feature has no ArchiNest counterpart and is not ported: authorization queries and evaluation, protocol mapper bulk calls, group and component settings, typed protocol mapper configs, chaining identity across realms with token exchange and the JWT authorization grant, UMA permission checks, creating an existing realm, component listing, and the act claim (impersonation) scenarios. ArchiNest has none of these resources and AuthenticatedUser reads no act claim.
+  ArchiPy keycloak_protocol_mapper_configs.feature (config round trips, defaults, unknown fields, request building, boolean strings, omitted properties and parsing, 8 scenarios) is not ported because ArchiNest has no typed protocol mapper configs.
 
   @tokens
   Scenario Outline: Token introspection

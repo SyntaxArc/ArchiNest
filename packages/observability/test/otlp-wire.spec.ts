@@ -115,7 +115,7 @@ describe('OTLP over HTTP', () => {
   });
 });
 
-describe.skipIf(!existsSync(registerEntry))('@archinest/observability/register', () => {
+describe.skipIf(!existsSync(registerEntry))('@archinest/observability/register', { timeout: 90_000 }, () => {
   it('instruments an ESM app started with the register entry first', async () => {
     const { stdout } = await run(process.execPath, [appFixture], {
       env: {

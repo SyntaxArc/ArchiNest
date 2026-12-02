@@ -3,6 +3,8 @@ Feature: JSON utilities
   I want a deterministic JSON string for any value
   So that equal values always produce equal cache keys and signatures
 
+  The remaining ArchiPy utility features have no ArchiNest counterpart because packages/core has no such helpers: singleton_metaclass, datetime_utils (including the Iran holiday lookup), string_utils (Persian text normalization and masking), base_utils (Iranian phone and national code validation) and app_utils (FastAPI, gRPC, uvicorn, CORS, GZip, TrustedHost, HTTPS redirect and server-sent events setup).
+
   ArchiPy has no JSON utility feature; stableStringify is the ArchiNest helper behind the TtlCache keys.
   Object keys are sorted recursively, maps become objects with sorted keys, sets become sorted lists of strings and bigint values become strings with an n suffix.
 

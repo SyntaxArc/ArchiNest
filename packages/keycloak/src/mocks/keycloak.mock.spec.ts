@@ -384,6 +384,19 @@ describe('KeycloakMock roles, groups and clients', () => {
     await expect(mock.clients.getByClientId('web')).rejects.toBeInstanceOf(KeycloakResourceNotFoundError);
   });
 
+  it('stores the secret passed when creating a client', async () => {
+    const id = await mock.clients.create({ clientId: 'given', secret: 'chosen-secret' });
+
+    expect(await mock.clients.getSecret(id)).toBe('chosen-secret');
+    expect(await mock.clients.get(id)).not.toHaveProperty('secret');
+  });
+
+  it('rejects a token without a subject with the domain error', async () => {
+    const token = await mock.issueToken({ omitSubject: true });
+
+    await expect(mock.oidc.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+  });
+
   it('reads and updates the realm', async () => {
     await mock.realms.update({ displayName: 'Demo', realm: 'ignored' });
 

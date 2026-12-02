@@ -4,6 +4,7 @@ Feature: SQL Search on PostgreSQL
   Differences from ArchiPy: filter operations carry ArchiNest names (the ArchiPy EQUAL is the filter operation equal), text operations escape LIKE wildcards, and a missing sort falls back to ordering by uuid so pages stay stable.
   The Prisma driver always counts exactly, so the count threshold, estimate and count cache scenarios of ArchiPy apply only to the TypeORM driver, and the count cache does not exist in ArchiNest.
   ArchiPy search DTO scenarios are expressed through SearchInputDto, which feeds both drivers.
+  Not applicable: the count cache scenarios (reuse, TTL, separate searches, async), the select distinct and grouped search shapes, and a search with its own limit, because ArchiNest has no count cache and returns whole entities.
 
   Scenario Outline: Search returns the total count across pages
     Given the <driver> search database is initialized
@@ -210,6 +211,14 @@ Feature: SQL Search on PostgreSQL
     And the table statistics are refreshed
     When I search page 1 of size 10 for entities with description prefix "search-above" and count threshold 10
     Then the search should return 10 rows and a total of at least 11
+    And the total should be estimated
+
+  Scenario: The estimate above the count threshold is close to the real total
+    Given the typeorm search database is initialized
+    And 25 searchable entities exist with description prefix "search-estimate"
+    And the table statistics are refreshed
+    When I search page 1 of size 10 for entities with description prefix "search-estimate" and count threshold 10
+    Then the search should return 10 rows and a total of 25
     And the total should be estimated
 
   Scenario: A total equal to the count threshold is exact

@@ -30,6 +30,10 @@ area:testing:
           - "**/test/**"
           - "**/*.spec.ts"
           - "vitest.config.ts"
+          - "cucumber.mjs"
+          - ".c8rc.json"
+          - ".env.test"
+          - "tsconfig.test.json"
 area:ci:
   - changed-files:
       - any-glob-to-any-file: ".github/**"

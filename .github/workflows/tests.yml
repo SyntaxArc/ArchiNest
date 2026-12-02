@@ -4,6 +4,7 @@ on:
   push:
     branches: [master]
   pull_request:
+    branches: ['*']
 
 # A new push to a pull request or to master cancels the previous run for that ref so stale jobs free runner slots.
 concurrency:
@@ -32,155 +33,226 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Files owned by one group: the packages it tests.
+      # Files owned by a group: the packages it tests and its feature files.
       - name: Changed groups
         id: groups
         uses: dorny/paths-filter@v3
         with:
           filters: |
+            keycloak_adapter:
+              - 'packages/keycloak/**'
+              - 'features/keycloak_adapter.feature'
+            keycloak_tokens_groups:
+              - 'packages/keycloak/**'
+              - 'features/keycloak_adapter_tokens_orgs.feature'
+              - 'features/keycloak_adapter_management.feature'
+            keycloak_clients_tokens:
+              - 'packages/keycloak/**'
+              - 'features/keycloak_adapter_clients_tokens.feature'
+            keycloak_auth_guards:
+              - 'packages/keycloak/**'
+              - 'features/keycloak_auth_guards.feature'
+              - 'features/keycloak_auth_guards_cache_envoy.feature'
             postgres:
               - 'packages/postgres-prisma/**'
               - 'packages/postgres-typeorm/**'
+              - 'features/atomic_transactions_postgres_prisma.feature'
+              - 'features/atomic_transactions_postgres_typeorm.feature'
+              - 'features/sql_search_postgres.feature'
+            telemetry:
+              - 'packages/observability/**'
+              - 'features/otel.feature'
             redis:
               - 'packages/redis/**'
-            keycloak:
-              - 'packages/keycloak/**'
-            otel:
-              - 'packages/observability/**'
+              - 'features/redis_adapter.feature'
+              - 'features/redis_cache_lock_rate_limit.feature'
             core:
-              - 'packages/core/**'
+              - 'packages/keycloak/**'
+              - 'packages/redis/**'
+              - 'packages/observability/**'
+              - 'packages/postgres-prisma/**'
+              - 'packages/postgres-typeorm/**'
+              - 'features/base_config.feature'
+              - 'features/base_dtos_entities.feature'
+              - 'features/cache_decorator.feature'
+              - 'features/database_error_classification.feature'
+              - 'features/domain_exception_filter.feature'
+              - 'features/error_handling.feature'
+              - 'features/json_utils.feature'
+              - 'features/jwt_utils.feature'
+              - 'features/keycloak_dtos.feature'
+              - 'features/keycloak_mock.feature'
+              - 'features/observability.feature'
+              - 'features/optional_dependencies.feature'
+              - 'features/otel_configuration.feature'
+              - 'features/otel_resources_targets.feature'
+              - 'features/password_utils.feature'
+              - 'features/redis_mock.feature'
+              - 'features/search_dtos.feature'
+              - 'features/search_in_memory.feature'
+              - 'features/totp_utils.feature'
 
-      # Shared code can affect every group.
+      # Any other changed file (shared code under packages/core, the steps, the dependencies, ...) can affect every group.
+      # Documentation, the other workflows and the example project cannot affect a test.
       - name: Changed shared files
         id: shared
         uses: dorny/paths-filter@v3
         with:
+          predicate-quantifier: every
           filters: |
             shared:
-              - 'features/steps/**'
-              - 'features/support/**'
-              - 'package*.json'
-              - 'tsconfig*.json'
-              - 'cucumber.*'
-              - '.github/**'
-              - 'packages/core/**'
+              - '**'
+              - '!docs/**'
+              - '!examples/**'
+              - '!**/*.md'
+              - '!LICENSE'
+              - '!.github/ISSUE_TEMPLATE/**'
+              - '!.github/workflows/{close-stale-issues,dependency-review,labeler,link-check,lint,pr-merged-issue-comment,publish,starter,typecheck}.yml'
+              - '!.github/labeler.yml'
+              - '!packages/keycloak/**'
+              - '!packages/redis/**'
+              - '!packages/postgres-prisma/**'
+              - '!packages/postgres-typeorm/**'
+              - '!packages/observability/**'
+              - '!packages/lint-config/**'
+              - '!features/atomic_transactions_postgres_prisma.feature'
+              - '!features/atomic_transactions_postgres_typeorm.feature'
+              - '!features/base_config.feature'
+              - '!features/base_dtos_entities.feature'
+              - '!features/cache_decorator.feature'
+              - '!features/database_error_classification.feature'
+              - '!features/domain_exception_filter.feature'
+              - '!features/error_handling.feature'
+              - '!features/json_utils.feature'
+              - '!features/jwt_utils.feature'
+              - '!features/keycloak_adapter.feature'
+              - '!features/keycloak_adapter_clients_tokens.feature'
+              - '!features/keycloak_adapter_management.feature'
+              - '!features/keycloak_adapter_tokens_orgs.feature'
+              - '!features/keycloak_auth_guards.feature'
+              - '!features/keycloak_auth_guards_cache_envoy.feature'
+              - '!features/keycloak_dtos.feature'
+              - '!features/keycloak_mock.feature'
+              - '!features/observability.feature'
+              - '!features/optional_dependencies.feature'
+              - '!features/otel.feature'
+              - '!features/otel_configuration.feature'
+              - '!features/otel_resources_targets.feature'
+              - '!features/password_utils.feature'
+              - '!features/redis_adapter.feature'
+              - '!features/redis_cache_lock_rate_limit.feature'
+              - '!features/redis_mock.feature'
+              - '!features/search_dtos.feature'
+              - '!features/search_in_memory.feature'
+              - '!features/sql_search_postgres.feature'
+              - '!features/totp_utils.feature'
 
-  unit:
-    name: unit tests
+  dependencies:
+    name: prepare dependencies (Node ${{ matrix.node-version }})
+    needs: changes
+    if: github.event_name == 'push' || needs.changes.outputs.shared == 'true' || needs.changes.outputs.groups != '[]'
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
     steps:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-node
         with:
-          suffix: tests
+          suffix: dependencies
+          node-version: ${{ matrix.node-version }}
 
       - name: Build the packages
         run: npm run build
 
-      - name: Run the unit tests
-        run: npm test
-
-  integration:
-    name: integration (Postgres 17, Redis 7.4)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:17-alpine
+      # Import the built package from dist, the way a consumer would, before the feature groups fan out.
+      - name: Verify Node and import the built core package
         env:
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: archinest
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d archinest"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-      redis:
-        image: redis:7.4-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      ARCHINEST_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/archinest
-      ARCHINEST_TEST_REDIS_URL: redis://localhost:6379/0
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-node
-        with:
-          suffix: integration
-
-      - name: Build the packages
-        run: npm run build
-
-      - name: Prisma integration suite
-        run: npm run test:integration
-
-      - name: TypeORM integration suite
-        run: npm run test:integration:typeorm
-
-      - name: Redis integration suite
-        run: npx vitest run packages/redis/test
+          EXPECTED_NODE: ${{ matrix.node-version }}
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert';
+            assert.equal(process.versions.node.split('.')[0], process.env.EXPECTED_NODE);
+            const core = await import('./packages/core/dist/index.js');
+            assert.ok(Object.keys(core).length > 0, 'the core package exports nothing');
+          "
 
   features:
-    name: features (${{ matrix.group.name }})
-    needs: changes
+    name: features (Node ${{ matrix.node-version }}, ${{ matrix.group.name }})
+    needs: [changes, dependencies]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.dependencies.result == 'success' || needs.dependencies.result == 'skipped') }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      # A standard runner has 4 CPUs and 16 GB: one cucumber process per feature, 4 at a time, 2 of them with a Keycloak
+      # container. Raise both on a larger runner.
+      FEATURE_JOBS: 4
+      FEATURE_HEAVY_JOBS: 2
       # Every step is skipped, and the job passes at once, for a group the change cannot affect.
       RUN: ${{ github.event_name == 'push' || needs.changes.outputs.shared == 'true' || contains(fromJSON(needs.changes.outputs.groups), matrix.group.id) }}
     strategy:
       fail-fast: false
       matrix:
-        # The core group runs every feature that no other group lists, so a new feature file is picked up without touching
-        # this list. Keep the exclusions in sync with the other groups.
+        # Jobs start in this order and only about 16 run at once, so the slowest groups come first and the quick ones wait.
+        # The core group runs every feature that no other group lists, so a new feature file is picked up without
+        # touching this list. Keep its exclusions in sync with the other groups.
         group:
+          - id: keycloak_adapter
+            name: Keycloak (realms, users and roles)
+            features: >-
+              features/keycloak_adapter.feature
+          - id: keycloak_tokens_groups
+            name: Keycloak (tokens, organizations and management)
+            features: >-
+              features/keycloak_adapter_tokens_orgs.feature
+              features/keycloak_adapter_management.feature
+          - id: keycloak_clients_tokens
+            name: Keycloak (clients and tokens)
+            features: >-
+              features/keycloak_adapter_clients_tokens.feature
+          - id: keycloak_auth_guards
+            name: Keycloak (Nest auth guards)
+            features: >-
+              features/keycloak_auth_guards.feature
+              features/keycloak_auth_guards_cache_envoy.feature
           - id: postgres
-            name: Postgres (Prisma and TypeORM)
+            name: PostgreSQL (Prisma, TypeORM and search)
             features: >-
               features/atomic_transactions_postgres_prisma.feature
               features/atomic_transactions_postgres_typeorm.feature
               features/sql_search_postgres.feature
+          - id: telemetry
+            name: Telemetry (OpenTelemetry collector)
+            features: >-
+              features/otel.feature
           - id: redis
             name: Redis
             features: >-
               features/redis_adapter.feature
               features/redis_cache_lock_rate_limit.feature
-          - id: keycloak
-            name: Keycloak
-            features: >-
-              features/keycloak_adapter.feature
-              features/keycloak_adapter_management.feature
-              features/keycloak_adapter_tokens_orgs.feature
-              features/keycloak_adapter_clients_tokens.feature
-              features/keycloak_auth_guards.feature
-          - id: otel
-            name: OpenTelemetry
-            features: >-
-              features/otel.feature
           - id: core
             name: Core and utilities
             exclude: >-
               features/atomic_transactions_postgres_prisma.feature
               features/atomic_transactions_postgres_typeorm.feature
-              features/sql_search_postgres.feature
-              features/redis_adapter.feature
-              features/redis_cache_lock_rate_limit.feature
               features/keycloak_adapter.feature
+              features/keycloak_adapter_clients_tokens.feature
               features/keycloak_adapter_management.feature
               features/keycloak_adapter_tokens_orgs.feature
-              features/keycloak_adapter_clients_tokens.feature
               features/keycloak_auth_guards.feature
+              features/keycloak_auth_guards_cache_envoy.feature
               features/otel.feature
+              features/redis_adapter.feature
+              features/redis_cache_lock_rate_limit.feature
+              features/sql_search_postgres.feature
+        node-version: ["22", "24"]
     steps:
       - uses: actions/checkout@v7
         if: env.RUN == 'true'
@@ -189,6 +261,7 @@ jobs:
         if: env.RUN == 'true'
         with:
           suffix: features
+          node-version: ${{ matrix.node-version }}
 
       - name: Build the packages
         if: env.RUN == 'true'
@@ -199,7 +272,7 @@ jobs:
         run: ${{ env.PRISMA_GENERATE }}
 
       # The features start their containers through testcontainers on the runner's Docker daemon.
-      - name: Run the feature files
+      - name: Run the feature files in parallel
         if: env.RUN == 'true'
         env:
           GROUP_ID: ${{ matrix.group.id }}
@@ -207,40 +280,104 @@ jobs:
           EXCLUDED_FEATURES: ${{ matrix.group.exclude }}
         run: |
           set -euo pipefail
-          if [ "$GROUP_ID" = core ]; then
-            FEATURES=$(printf '%s\n' features/*.feature | grep -vxF -f <(printf '%s\n' $EXCLUDED_FEATURES) || true)
-          fi
-          if [ -z "$FEATURES" ]; then
+          read -ra features <<< "$FEATURES"
+          read -ra excluded <<< "$EXCLUDED_FEATURES"
+          if [ "${#features[@]}" -eq 0 ] && [ "${#excluded[@]}" -eq 0 ]; then
             echo "No feature files selected for group $GROUP_ID" >&2
             exit 1
           fi
-          echo "Running: $FEATURES"
-          # shellcheck disable=SC2086
-          npm run test:features -- $FEATURES
+          arguments=()
+          for feature in "${excluded[@]}"; do arguments+=(--exclude "$feature"); done
+          arguments+=("${features[@]}")
+          npm run test:features -- --jobs "$FEATURE_JOBS" --heavy-jobs "$FEATURE_HEAVY_JOBS" "${arguments[@]}"
 
-  # One stable check for the whole workflow.
-  tests:
-    name: tests
-    if: always()
-    needs: [changes, unit, integration, features]
+      - name: Upload feature logs
+        if: failure() && env.RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature-logs-${{ matrix.node-version }}-${{ matrix.group.id }}
+          path: .feature-logs/
+          include-hidden-files: true
+          retention-days: 7
+
+  unit:
+    name: unit tests (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
     steps:
-      - name: Fail when a job failed
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: unit
+          node-version: ${{ matrix.node-version }}
+
+      - name: Build the packages
+        run: npm run build
+
+      - name: Generate the Prisma fixture client
+        run: ${{ env.PRISMA_GENERATE }}
+
+      # npm test runs the unit project only; the container specs run in the integration job.
+      - name: Run the unit tests
+        run: npm test
+
+  integration:
+    name: integration (${{ matrix.suite.id }})
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # A missing Docker daemon fails the specs instead of skipping them.
+      CI: "true"
+      RUN: ${{ github.event_name == 'push' || needs.changes.outputs.shared == 'true' || contains(fromJSON(needs.changes.outputs.groups), matrix.suite.group) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The specs start their own containers through testcontainers on the runner's Docker daemon.
+        suite:
+          - id: keycloak
+            group: keycloak_adapter
+          - id: postgres-prisma
+            group: postgres
+          - id: postgres-typeorm
+            group: postgres
+          - id: observability
+            group: telemetry
+          - id: redis
+            group: redis
+    steps:
+      - uses: actions/checkout@v7
+        if: env.RUN == 'true'
+
+      - uses: ./.github/actions/setup-node
+        if: env.RUN == 'true'
+        with:
+          suffix: integration
+
+      - name: Build the packages
+        if: env.RUN == 'true'
+        run: npm run build
+
+      - name: Generate the Prisma fixture client
+        if: env.RUN == 'true' && matrix.suite.id == 'postgres-prisma'
+        run: ${{ env.PRISMA_GENERATE }}
+
+      - name: Run the integration specs
+        if: env.RUN == 'true'
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "Results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" != success ]; then exit 1; fi
-          done
+          SUITE: ${{ matrix.suite.id }}
+        run: npm run test:integration -- --no-file-parallelism "packages/$SUITE/test"
 
   coverage:
     name: coverage
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -258,9 +395,37 @@ jobs:
         run: npm run test:coverage
 
       - name: Upload the coverage report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage
           path: coverage/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload feature logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature-logs-coverage
+          path: .feature-logs/
+          include-hidden-files: true
+          retention-days: 7
+
+  # One stable check for the whole workflow.
+  tests:
+    name: tests
+    if: always()
+    needs: [changes, dependencies, features, unit, integration, coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail when a job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then exit 1; fi
+          done

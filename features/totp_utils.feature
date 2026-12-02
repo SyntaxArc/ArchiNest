@@ -1,5 +1,6 @@
 Feature: TOTPUtils functionality
-  Mirrors ArchiPy totp_utils.feature. ArchiNest secrets are base32 only, so the raw secret "12345678901234567890" of ArchiPy is replaced by its base32 form. ArchiNest has no replay guard, no master key and no expiry value, and a code with non-ASCII digits is simply not valid instead of raising an error.
+  Mirrors ArchiPy totp_utils.feature. ArchiNest secrets are base32 only, so the raw secret "12345678901234567890" of ArchiPy is replaced by its base32 form and the raw secret variant of the RFC 6238 outline is a scenario that refuses it. A code with non-ASCII digits is simply not valid instead of raising an error.
+  Not applicable from ArchiPy: the expiration time of a generated TOTP and the expiry window scenario (ArchiNest returns only the code), the three replay guard scenarios (ArchiNest has no replay guard), and the secret generation without a master key (ArchiNest has no master key).
 
   Scenario: Generate TOTP with valid secret
     Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"

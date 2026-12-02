@@ -23,8 +23,14 @@ import {
   searchPrisma,
 } from '../src/index.js';
 import type { PrismaDelegateLike } from '../src/index.js';
+import { prismaDatabase } from '../../../test-support/index.js';
 
-const databaseUrl = process.env['ARCHINEST_TEST_DATABASE_URL'];
+const database = await prismaDatabase();
+const databaseUrl = database?.value;
+
+afterAll(async () => {
+  await database?.stop();
+});
 
 interface ItemDelegate {
   create(args: { data: { name: string } }): Promise<unknown>;

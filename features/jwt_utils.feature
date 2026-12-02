@@ -1,5 +1,6 @@
 Feature: JWT Utilities
-  Mirrors ArchiPy jwt_utils.feature. ArchiNest signs HS256 only and has no leeway, token version, algorithm choice or signing key length settings, so the ArchiPy scenarios about those are replaced by scenarios for the issuer, the signing key, the unsigned none algorithm and the identity claims that ArchiNest does protect.
+  Mirrors ArchiPy jwt_utils.feature. ArchiNest signs HS256 only, so the ArchiPy scenarios about leeway, token version, algorithm choice and signing key length by algorithm are replaced by scenarios for the issuer, the signing key, the unsigned none algorithm and the identity claims that ArchiNest does protect.
+  Not applicable from ArchiPy: the additional claims token_version, aud and jti (only sub, type and iss are reserved), clock skew leeway (2 scenarios) and the negative leeway setting, the empty required token type, the HMAC key length scenarios (the signing key must be at least 32 characters instead), the token version scenario, the malformed subject (the subject is not required to be a UUID), and the token creation refusals for empty data, a zero expiry and a negative expiry (a negative expiry gives an expired token here).
 
   Scenario: Generate an access token
     Given a valid user UUID
@@ -109,6 +110,7 @@ Feature: JWT Utilities
       | a valid subject   | succeed |
       | a missing subject | fail    |
       | an empty subject  | fail    |
+      | a numeric subject | fail    |
 
   Scenario: The token expiry is the expiry claim of the token
     Given a valid user UUID

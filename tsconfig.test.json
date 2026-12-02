@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "noEmit": true, "rootDir": ".", "types": ["node"] },
-  "include": ["packages/*/src", "packages/*/test", "vitest.config.ts", "features"],
+  "include": ["packages/*/src", "packages/*/test", "vitest.config.ts", "features", "test-support", "scripts/*.ts"],
   "exclude": ["packages/*/test/fixtures/generated"]
 }

@@ -1,5 +1,6 @@
 Feature: Error Handling
   Mirrors ArchiPy error_handling.feature. ArchiNest errors are classes with a static code, HTTP status and default message, a runtime details record and an optional cause. A DomainExceptionFilter turns them into a stable JSON body of statusCode, code, message and optional details, and server errors never expose their message or details. There are no Persian messages, no gRPC status codes and no gRPC server, so the ArchiPy scenarios about localisation and gRPC are not ported, and the FastAPI scenarios are ported to a real Nest HTTP application. A plain Error is left to Nest and answers 500 without a code.
+  Not applicable from ArchiPy: the FastAPI error message localization outline (no Persian messages), the FastAPI validation scenarios for phone number, email and national code (ArchiNest has no such validators), and every gRPC scenario (sync and async handlers, INVALID_ARGUMENT mapping, the internal flag, additional data serialization, trailing metadata and message verification), because ArchiNest has no gRPC server or status codes.
 
   Scenario Outline: Verify error message type details
     Given an error type "<error_class>"

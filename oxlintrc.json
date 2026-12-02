@@ -16,7 +16,7 @@
       "rules": { "node/no-process-env": "off" }
     },
     {
-      "files": ["**/*.spec.ts", "**/test/**", "features/**"],
+      "files": ["**/*.spec.ts", "**/test/**", "features/**", "test-support/**", "scripts/*.ts"],
       "rules": { "node/no-process-env": "off" }
     }
   ]
