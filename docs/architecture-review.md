@@ -154,5 +154,5 @@ Review practice:
 
 - **Commits.** Rebuild every commit in a fresh worktree after `npm ci`; each must build and pass on its own.
 - **Integration suites.** Run them on throwaway containers:
-  - Postgres 17: `ARCHINEST_TEST_DATABASE_URL`, then `npm run test:integration` and `npm run test:integration:typeorm`.
+  - Postgres 17: `npm run test:integration -- packages/postgres-prisma/test packages/postgres-typeorm/test` (testcontainers; `ARCHINEST_TEST_DATABASE_URL` overrides).
   - Redis 7.4: `ARCHINEST_TEST_REDIS_URL`, then `npx vitest run packages/redis/test`.

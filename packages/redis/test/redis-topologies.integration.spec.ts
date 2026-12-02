@@ -2,10 +2,18 @@ import 'reflect-metadata';
 import { RedisConfigSection, RedisMode } from '@archinest/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DistributedLock, RateLimiter, RedisAdapter, keySlot } from '../src/index.js';
+import { redisCluster, redisSentinel } from '../../../test-support/index.js';
 import { sleep } from './support/eventually.js';
 
-const clusterNodes = process.env['ARCHINEST_TEST_REDIS_CLUSTER_NODES'];
-const sentinel = process.env['ARCHINEST_TEST_REDIS_SENTINEL'];
+const cluster = await redisCluster();
+const sentinelServer = await redisSentinel();
+const clusterNodes = cluster?.value;
+const sentinel = sentinelServer?.value;
+
+afterAll(async () => {
+  await cluster?.stop();
+  await sentinelServer?.stop();
+});
 
 describe.skipIf(clusterNodes === undefined)('RedisAdapter in cluster mode', () => {
   const holder: { redis?: RedisAdapter } = {};

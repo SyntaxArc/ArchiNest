@@ -18,16 +18,14 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
-    "test": "vitest run",
-    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres-prisma/src packages/postgres-prisma/test packages/postgres-typeorm/src packages/postgres-typeorm/test packages/redis/src packages/redis/test packages/observability/src packages/observability/test packages/keycloak/src packages/keycloak/test packages/lint-config/test features scripts/test-images.ts && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
+    "test": "vitest run --project unit",
+    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres-prisma/src packages/postgres-prisma/test packages/postgres-typeorm/src packages/postgres-typeorm/test packages/redis/src packages/redis/test packages/observability/src packages/observability/test packages/keycloak/src packages/keycloak/test packages/lint-config/test features scripts/test-images.ts test-support && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
-    "test:integration": "npm run test:prepare -w @archinest/postgres-prisma && vitest run packages/postgres-prisma/test",
+    "test:integration": "vitest run --project integration",
     "verify": "npm run build && npm run lint && npm run typecheck && npm test",
-    "test:integration:typeorm": "vitest run packages/postgres-typeorm/test && npm run test:esm -w @archinest/postgres-typeorm",
-    "test:integration:keycloak": "vitest run packages/keycloak/test",
     "test:features": "node scripts/features-parallel.mjs",
     "test:features:seq": "node scripts/features-parallel.mjs --sequential",
-    "test:coverage": "vitest run && node scripts/features-parallel.mjs --coverage",
+    "test:coverage": "npm test && node scripts/features-parallel.mjs --coverage",
     "pull-test-images": "grep -h '_IMAGE=' .env.test | cut -d= -f2 | xargs -P 4 -n 1 docker pull"
   },
   "devDependencies": {

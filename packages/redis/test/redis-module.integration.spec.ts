@@ -16,9 +16,15 @@ import {
   WithLock,
   perSecond,
 } from '../src/index.js';
+import { redisServer } from '../../../test-support/index.js';
 import { sleep } from './support/eventually.js';
 
-const redisUrl = process.env['ARCHINEST_TEST_REDIS_URL'];
+const redis = await redisServer();
+const redisUrl = redis?.value;
+
+afterAll(async () => {
+  await redis?.stop();
+});
 
 function configFor(url: string): RedisConfigSection {
   const parsed = new URL(url);

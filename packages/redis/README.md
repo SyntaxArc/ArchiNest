@@ -324,7 +324,7 @@ Integration tests run against real servers and are skipped unless pointed at the
 
 ```
 docker run -d --rm -p 63790:6379 redis:7.4-alpine
-ARCHINEST_TEST_REDIS_URL=redis://127.0.0.1:63790/0 npm run test:integration -w @archinest/redis
+ARCHINEST_TEST_REDIS_URL=redis://127.0.0.1:63790/0 npm run test:integration -- packages/redis/test
 ```
 
 Optional: `ARCHINEST_TEST_REDIS_CLUSTER_NODES` (`host:port`), `ARCHINEST_TEST_REDIS_SENTINEL` (`host:port`, service `mymaster`), `ARCHINEST_TEST_REDIS_TLS_PORT` with `ARCHINEST_TEST_REDIS_TLS_DIR` (`ca.crt`, `client.crt`, `client.key`, server certificate for `localhost`). The integration run uses database 1 for the module tests and flushes it, so point it only at a throwaway server.

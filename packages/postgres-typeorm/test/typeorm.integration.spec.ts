@@ -28,8 +28,14 @@ import {
   revertLastMigration,
   runMigrations,
 } from '../src/index.js';
+import { postgresDatabase } from '../../../test-support/index.js';
 
-const databaseUrl = process.env['ARCHINEST_TEST_DATABASE_URL'];
+const database = await postgresDatabase();
+const databaseUrl = database?.value;
+
+afterAll(async () => {
+  await database?.stop();
+});
 const SCHEMA = 'archinest_typeorm_it';
 
 @Entity('accounts', { schema: SCHEMA })

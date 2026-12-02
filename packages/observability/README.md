@@ -239,7 +239,7 @@ OpenTelemetry's global providers are process wide, so stop the SDK between tests
 
 ### Integration test
 
-`npm run test:integration -w @archinest/observability` starts an `otel/opentelemetry-collector-contrib` container with a file exporter, runs `test/collector.integration.spec.ts` against its gRPC and HTTP receivers for all three protocols, reads what the collector wrote, and stops the container. The spec is skipped unless `ARCHINEST_TEST_OTLP_GRPC_ENDPOINT`, `ARCHINEST_TEST_OTLP_HTTP_ENDPOINT` and `ARCHINEST_TEST_COLLECTOR_OUTPUT` are set. The runner sets them; set them yourself to point at another collector.
+`npm run test:integration -- packages/observability/test` starts an `otel/opentelemetry-collector-contrib` container with a file exporter, runs `test/collector.integration.spec.ts` against its gRPC and HTTP receivers for all three protocols, reads what the collector wrote, and stops the container. Set `ARCHINEST_TEST_OTLP_GRPC_ENDPOINT`, `ARCHINEST_TEST_OTLP_HTTP_ENDPOINT` and `ARCHINEST_TEST_COLLECTOR_OUTPUT` together to use another collector instead.
 
 `test/otlp-wire.spec.ts` needs no Docker. It runs a local OTLP receiver and checks the wire format, auth headers, signal paths, Sentry and Elastic APM routing, and starts real child processes through `@archinest/observability/register` (a plain http app and a Nest app) to prove the ESM hook and instrumentation work end to end. It uses `dist`, so run the build first.
 

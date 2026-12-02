@@ -114,7 +114,7 @@ Unit tests run with `npm test`. The integration suite needs Postgres:
 
 ```
 docker run -d --rm -p 54329:5432 -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=archinest_test postgres:17-alpine
-ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration
+ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration -- packages/postgres-prisma/test
 ```
 
 It generates the fixture client, pushes the schema, and proves nested `@Atomic()` reuse and rollback, search against real rows (filters, sort, pagination, counts, text escaping, stable paging) and the error mapping for unique, foreign key, not found, raw query failures and errors escaping a unit of work.

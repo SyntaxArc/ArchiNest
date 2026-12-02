@@ -20,6 +20,7 @@ const targets = [
   'packages/lint-config/fixtures',
   'scripts',
   'features',
+  'test-support',
 ];
 const extensions = new Set(['.ts', '.js', '.mjs']);
 

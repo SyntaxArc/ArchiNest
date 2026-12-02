@@ -1,11 +1,17 @@
 import 'reflect-metadata';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { CacheError, RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from '../src/index.js';
+import { redisTlsServer } from '../../../test-support/index.js';
 
-const tlsPort = process.env['ARCHINEST_TEST_REDIS_TLS_PORT'];
-const tlsDirectory = process.env['ARCHINEST_TEST_REDIS_TLS_DIR'];
+const tls = await redisTlsServer();
+const tlsPort = tls?.value.port;
+const tlsDirectory = tls?.value.directory;
+
+afterAll(async () => {
+  await tls?.stop();
+});
 
 function secure(host: string): RedisConfigSection {
   const config = new RedisConfigSection();

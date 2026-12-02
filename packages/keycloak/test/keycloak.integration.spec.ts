@@ -13,8 +13,14 @@ import {
   AuthenticatedUser,
   KeycloakAdapter,
 } from '../src/index.js';
+import { keycloakServer } from '../../../test-support/index.js';
 
-const serverUrl = process.env['ARCHINEST_TEST_KEYCLOAK_URL'];
+const keycloakContainer = await keycloakServer();
+const serverUrl = keycloakContainer?.value;
+
+afterAll(async () => {
+  await keycloakContainer?.stop();
+});
 
 function baseConfig(url: string): KeycloakConfigSection {
   const config = new KeycloakConfigSection();

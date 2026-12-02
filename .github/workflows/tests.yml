@@ -316,9 +316,9 @@ jobs:
       - name: Generate the Prisma fixture client
         run: ${{ env.PRISMA_GENERATE }}
 
-      # The container specs run in the integration job.
+      # npm test runs the unit project only; the container specs run in the integration job.
       - name: Run the unit tests
-        run: npm test -- --exclude '**/node_modules/**' --exclude '**/*.integration.spec.ts'
+        run: npm test
 
   integration:
     name: integration (${{ matrix.suite.id }})
@@ -365,7 +365,7 @@ jobs:
         if: env.RUN == 'true'
         env:
           SUITE: ${{ matrix.suite.id }}
-        run: npm run test:integration -- "packages/$SUITE/test"
+        run: npm run test:integration -- --no-file-parallelism "packages/$SUITE/test"
 
   coverage:
     name: coverage
