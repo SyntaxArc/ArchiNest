@@ -4,7 +4,9 @@ Feature: TypeORM Atomic Transactions on PostgreSQL
   Differences from ArchiPy: there are no separate async scenarios because every ArchiNest operation is asynchronous, and the SQLAlchemy atomic marker is observed through TypeOrmAdapter.isInTransaction.
   ArchiPy fetches entities through adapter methods named by sync and async mode; ArchiNest has one adapter, so those scenarios run once.
   ArchiPy raises a database query error for a failing statement; ArchiNest maps driver failures through mapTypeOrmError to the DatabaseError family.
+  ArchiPy sqlalchemy_multiple_databases.feature is not applicable: the modules register one database per application, with no registries of named session managers, and its scenarios run on SQLite.
   Scenarios beyond ArchiPy cover propagation modes, soft deletion, immutable field protection, the health check, migrations and the module options.
+  Not applicable to ArchiNest from atomic_transactions_postgres.feature: the async twins (one asynchronous API); the SQLAlchemy session manager inspection and asyncio extension unit scenarios; the database span scenarios, because the adapters emit no spans; the count cache scenarios (reuse, TTL, separate searches, async), because there is no count cache; searches of select distinct and grouped shapes and a search with its own limit, because the search returns whole entities and owns paging; and prepare threshold and disabled prepared statement settings. ArchiPy create multiple entities and complex relationships scenarios map to the nested commit and the posts scenarios. The prefer TLS mode does not exist in the section, which offers disable, require, verify-ca and verify-full.
 
   Scenario: Create and retrieve entity in atomic transaction
     Given the TypeORM application database is initialized
@@ -130,6 +132,16 @@ Feature: TypeORM Atomic Transactions on PostgreSQL
   Scenario: The section settings are applied to the connection
     Given the TypeORM application database is initialized with application name "bdd-typeorm" and statement timeout 15000 milliseconds
     Then the connection should report application name "bdd-typeorm" and statement timeout "15s"
+
+  Scenario Outline: The driver applies <setting> from the configuration
+    Given the TypeORM application database is initialized with <field> set to <value>
+    Then the connection setting "<setting>" should be "<expected>"
+
+    Examples:
+      | setting           | field                | value  | expected |
+      | statement_timeout | STATEMENT_TIMEOUT_MS | 5000   | 5s       |
+      | lock_timeout      | LOCK_TIMEOUT_MS      | 1500   | 1500ms   |
+      | application_name  | APPLICATION_NAME     | api    | api      |
 
   Scenario Outline: Entities are fetched by UUID through the adapter
     Given the TypeORM application database is initialized

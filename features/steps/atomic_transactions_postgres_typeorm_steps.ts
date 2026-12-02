@@ -74,3 +74,16 @@ Then(
     assert.deepEqual(rows[0], { application_name: applicationName, statement_timeout: timeout });
   },
 );
+
+Given(
+  'the TypeORM application database is initialized with {word} set to {word}',
+  async function (this: ScenarioContext, field: string, value: string) {
+    const settings = { [field]: field.endsWith('_MS') ? Number(value) : value };
+    await startTypeOrm(this, { settings });
+  },
+);
+
+Then('the connection setting {string} should be {string}', async function (this: ScenarioContext, setting: string, expected: string) {
+  const rows = await typeorm(this).db.execute<{ value: string }[]>('SELECT current_setting($1) AS value', [setting]);
+  assert.equal(rows[0]?.value, expected);
+});

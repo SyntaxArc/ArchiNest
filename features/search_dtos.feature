@@ -4,7 +4,7 @@ Feature: Search DTOs
   So that malformed, oversized or stale requests are refused
 
   Mirrors the intent of ArchiPy range_dtos.feature and its pagination and sort DTOs for PaginationDto, SortDto, FilterDto and SearchInputDto.
-  ArchiNest has no range DTOs, so the range order scenarios become page bounds and the item limit.
+  ArchiNest has no range DTOs, so the integer, decimal, date, datetime, open ended and interval range scenarios are not applicable and become page bounds and the item limit. The two search input scenarios of range_dtos.feature map to the search input scenarios here.
   Pagination beyond the item limit raises OutOfRangeError, a subclass of InvalidArgumentError; every other violation raises InvalidArgumentError with the violations in its details.
   Numeric strings are coerced to numbers, and unknown properties are rejected.
 

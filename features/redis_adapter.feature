@@ -1,10 +1,12 @@
-@redis @needs-redis
+@redis @needs-redis @needs-redis-cluster
 Feature: Redis Testing
   As a developer
   I want to test Redis operations against a real container
   So that I can ensure compatibility and reliability of the Redis adapter
   Mirrors ArchiPy redis_adapter.feature for the capabilities the ArchiNest RedisAdapter has. ArchiNest is asynchronous only, so the sync and async twins of each ArchiPy scenario collapse into one scenario and the "sync" wording is dropped. The mock rows live in redis_mock.feature and the cache, lock and rate limit scenarios in redis_cache_lock_rate_limit.feature.
-  Differences from ArchiPy: no array, search, vector, ZUNION COUNT or hash subkey notification commands; no cluster or sentinel container, so cluster behaviour is covered through the CRC16 key slot helper and the non-cluster replies; errors are CacheError subclasses on ioredis instead of redis-py errors.
+  The cluster adapter type runs against a six node cluster (3 primaries, 3 replicas) started from the redis-cluster container on host networking, as ArchiPy does, selected by the needs-redis-cluster tag.
+  Differences from ArchiPy: errors are CacheError subclasses on ioredis instead of redis-py errors, and there is no sentinel container.
+  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; every search, vector, hybrid, alias, aggregation and reducer scenario (RediSearch); stream reads; list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the OpenTelemetry span scenarios of redis_adapter_apm.feature, because the adapter emits no spans; and the sync and async twins, because ArchiNest has one asynchronous API.
 
   @redis-keys
   Scenario Outline: Store and retrieve a simple key-value pair
@@ -17,6 +19,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Remove a key
@@ -31,6 +34,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-lists
   Scenario Outline: Manage a list of items
@@ -43,6 +47,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-hashes
   Scenario Outline: Handle a hash structure
@@ -55,6 +60,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-sets
   Scenario Outline: Manage a set of colors
@@ -67,6 +73,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-cluster
   Scenario Outline: Cluster mock exposes cluster operations without a real cluster
@@ -105,6 +112,81 @@ Feature: Redis Testing
       | ключ                   |
       | a-rather-long-key-name |
 
+  @redis-cluster
+  Scenario: Cluster reports healthy state
+    Given a configured cluster
+    When I query cluster info from the adapter
+    Then cluster state should be ok
+
+  @redis-keys @redis-cluster
+  Scenario Outline: Hash-tagged keys round-trip on cluster
+    Given a configured cluster
+    When I store the key "<key>" with value "<value>" in cluster
+    And I retrieve the value for key "<key>" from cluster
+    Then the retrieved value should be "<value>"
+
+    Examples: Hash-tagged keys
+      | key        | value   |
+      | {user}:1   | alice   |
+      | {order}:99 | shipped |
+
+  @redis-cluster
+  Scenario Outline: Slot lookup in valid range on cluster
+    Given a configured cluster
+    When I get the cluster slot for key "<key>"
+    Then the slot should be between 0 and 16383
+
+    Examples: Keys
+      | key      |
+      | {user}:1 |
+      | order:99 |
+
+  @redis-cluster
+  Scenario: Cluster topology has 3 masters and 3 replicas
+    Given a configured cluster
+    When I query cluster nodes from the adapter
+    Then cluster should have 3 masters and 3 replicas
+
+  @redis-cluster
+  Scenario Outline: Hash-tagged keys share the cluster slot
+    Given a configured cluster
+    When I get the cluster slots for keys "<key1>" and "<key2>"
+    Then both keys should share the same slot
+
+    Examples: Hash-tagged key pairs
+      | key1      | key2      |
+      | {user}:1  | {user}:2  |
+      | {order}:1 | {order}:2 |
+
+  @redis-cluster
+  Scenario Outline: Slot key inspection on cluster
+    Given a configured cluster
+    When I store the key "<key>" with value "<value>" in cluster
+    And I inspect keys in the cluster slot for key "<key>"
+    Then the cluster slot should contain at least 1 key
+    And the cluster slot should include key "<key>"
+
+    Examples: Keys
+      | key        | value   |
+      | {user}:1   | alice   |
+      | {order}:99 | shipped |
+
+  @redis-cluster @redis-routing
+  Scenario Outline: Route multi-key commands across cluster primaries
+    Given a configured <adapter_type>
+    When I read and delete keys spanning two Redis shards
+    Then both shards contribute to the Redis command replies
+
+    Examples: Adapter Types
+      | adapter_type |
+      | cluster      |
+
+  @redis-connection @redis-reconnect
+  Scenario: Replace a server-closed connection
+    Given a configured container
+    When I replace the connection of the adapter by closing every client on the server
+    Then the adapter reconnects and reads the stored value
+
   @redis-keys
   Scenario Outline: Store key with expiry and verify TTL
     Given a configured <adapter_type>
@@ -118,6 +200,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Expiry can be changed and removed
@@ -166,6 +249,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: GetDel returns value and removes key
@@ -179,6 +263,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Append extends string value
@@ -192,6 +277,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Report key type
@@ -224,6 +310,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Mset and mget multiple keys
@@ -235,6 +322,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Find keys by pattern and scan
@@ -248,6 +336,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Scan keys page by page and by type
@@ -291,6 +380,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Compare and act on a key value
@@ -320,6 +410,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-lists
   Scenario Outline: Rpop and lrem modify list
@@ -336,6 +427,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-lists
   Scenario Outline: Pop several list items and drop an emptied list
@@ -372,6 +464,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-sets
   Scenario Outline: Set union across hash-tagged sets
@@ -384,6 +477,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-sets
   Scenario Outline: Scan and pop set members
@@ -400,6 +494,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-sorted-sets
   Scenario Outline: Manage sorted set members
@@ -428,6 +523,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-sorted-sets
   Scenario Outline: Sorted set add options and score ranges
@@ -489,6 +585,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-hashes
   Scenario Outline: Read a whole hash and list its values
@@ -506,6 +603,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-pubsub
   Scenario Outline: Publish message to channel
@@ -516,6 +614,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-pubsub
   Scenario Outline: Subscribe and receive published message
@@ -553,6 +652,7 @@ Feature: Redis Testing
     Examples: Pipeline keys
       | adapter_type | pipe_tag     |
       | container    | bdd-p-cont   |
+      | cluster      | bdd-p-clus   |
 
   @redis-pipeline
   Scenario Outline: Pipelines queue every command family and report failures
@@ -585,6 +685,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: INCREX saturates, floats and rejects conflicting options
@@ -620,6 +721,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-connection
   Scenario Outline: Health check reports the server state
@@ -659,6 +761,7 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+      | cluster      |
 
   @redis-connection @redis-errors
   Scenario: Connection failures surface as CacheError
@@ -687,6 +790,53 @@ Feature: Redis Testing
     Examples: Adapter Types
       | adapter_type |
       | container    |
+
+  @redis-connection @redis-acl
+  Scenario: A Redis ACL user can connect with its username
+    Given a configured container
+    When I create the ACL user "acl-reader" with password "acl-secret" and connect as that user
+    Then the connected Redis user should be "acl-reader"
+
+  @redis-connection @redis-tls @redis-config
+  Scenario Outline: TLS settings reach the <mode> client
+    Given a Redis config in <mode> mode with TLS and the username "acl-tls-user"
+    When I build the Redis adapter from that config
+    Then the client connection should use TLS with the CA bundle and hostname checking enabled
+    And the client connection should use the username "acl-tls-user"
+
+    Examples: Modes
+      | mode       |
+      | standalone |
+      | sentinel   |
+
+  @redis-connection @redis-config
+  Scenario Outline: Retry and client name settings reach the <mode> client
+    Given a Redis config in <mode> mode with 3 retries, the client name "archinest-app" and the sentinel username "sentinel-user"
+    When I build the Redis adapter from that config
+    Then the client connection should retry 3 times and carry the client name "archinest-app"
+    And the sentinel connection should use the username "sentinel-user" when the mode is sentinel
+
+    Examples: Modes
+      | mode       |
+      | standalone |
+      | sentinel   |
+
+  @redis-connection @redis-config
+  Scenario Outline: The database reaches the <mode> client
+    Given a Redis config in <mode> mode with database 3
+    When I build the Redis adapter from that config
+    Then the client connection should use database 3
+
+    Examples: Modes
+      | mode       |
+      | standalone |
+      | sentinel   |
+
+  @redis-connection @redis-config
+  Scenario: Unset retry settings keep the ioredis defaults
+    Given a Redis config in standalone mode with default resilience settings
+    When I build the Redis adapter from that config
+    Then the client connection should not carry a client name or a retry limit
 
   @redis-config
   Scenario Outline: Invalid node addresses are rejected

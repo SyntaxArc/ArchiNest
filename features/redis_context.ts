@@ -1,10 +1,10 @@
-import { RedisConfigSection } from '@archinest/core';
+import { RedisConfigSection, RedisMode } from '@archinest/core';
 import { RedisAdapter, RedisMock } from '@archinest/redis';
 import type { RedisPort } from '@archinest/redis';
 import { ContainerManager } from './test_containers.js';
 import type { ScenarioContext } from './scenario_context.js';
 
-export type AdapterKind = 'mock' | 'container';
+export type AdapterKind = 'mock' | 'container' | 'cluster';
 
 export function containerConfig(database = 0): RedisConfigSection {
   const redis = ContainerManager.get('redis');
@@ -12,6 +12,14 @@ export function containerConfig(database = 0): RedisConfigSection {
   config.HOST = redis.host;
   config.PORT = redis.port;
   config.DATABASE = database;
+  return config;
+}
+
+export function clusterConfig(): RedisConfigSection {
+  const config = new RedisConfigSection();
+  config.MODE = RedisMode.Cluster;
+  config.CLUSTER_NODES = ContainerManager.get('redis-cluster').nodes;
+  config.CLUSTER_READ_FROM_REPLICAS = false;
   return config;
 }
 
@@ -33,8 +41,8 @@ export async function connectAdapter(
   kind: string,
   configure?: (config: RedisConfigSection) => void,
 ): Promise<RedisPort> {
-  if (kind !== 'mock' && kind !== 'container') throw new Error(`unknown adapter type "${kind}"`);
-  const config = kind === 'container' ? containerConfig() : new RedisConfigSection();
+  if (kind !== 'mock' && kind !== 'container' && kind !== 'cluster') throw new Error(`unknown adapter type "${kind}"`);
+  const config = kind === 'container' ? containerConfig() : kind === 'cluster' ? clusterConfig() : new RedisConfigSection();
   configure?.(config);
   if (kind === 'mock') {
     const mock = new RedisMock({ config });
