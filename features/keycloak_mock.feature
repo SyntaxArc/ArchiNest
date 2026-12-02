@@ -5,8 +5,7 @@ Feature: Keycloak Mock and Fake Server Testing
 
   ArchiPy has a Keycloak adapter test suite that needs a container and no offline equivalent for the mock, so this feature has no ArchiPy file to mirror.
   It reuses the wording of keycloak_adapter.feature against KeycloakMock, and drives the real KeycloakAdapter against a local fake HTTP server for the status code error mapping, JWKS caching, outage and admin token scenarios that ArchiPy covers with its async adapter scenarios.
-  The mock verifies a token without a subject by throwing a TypeError, while the adapter maps the same token to KeycloakInvalidTokenError; the scenario states the mock behaviour.
-  The mock also ignores the secret passed when creating a client and generates its own, whereas Keycloak stores the given secret, so the mock client scenario only checks regeneration.
+  The mock maps a token without a subject to KeycloakInvalidTokenError, as the adapter does, and it stores the secret passed when creating a client, as Keycloak does.
 
   @mock
   Scenario Outline: User authentication flow
@@ -116,6 +115,7 @@ Feature: Keycloak Mock and Fake Server Testing
     Then the client credentials token should belong to "service-account-archinest-app"
     When I create the confidential client "mock-client" with the secret "initial-secret" and service accounts
     Then creating the client "mock-client" again should fail with KeycloakResourceExistsError
+    And the secret of the client should be "initial-secret"
     When I regenerate the secret of the client
     Then the secret of the client should differ from "initial-secret"
     And the service account user of the client should be "service-account-mock-client"
@@ -153,7 +153,7 @@ Feature: Keycloak Mock and Fake Server Testing
       | expired        | KeycloakTokenExpiredError |
       | foreign-issuer | KeycloakInvalidTokenError |
       | wrong-type     | KeycloakInvalidTokenError |
-      | no-subject     | TypeError                 |
+      | no-subject     | KeycloakInvalidTokenError |
 
   @mock
   Scenario: Mock tokens are checked against the requested audience
