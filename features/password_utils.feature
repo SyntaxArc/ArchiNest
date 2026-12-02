@@ -1,5 +1,6 @@
 Feature: Password Utilities
   Mirrors ArchiPy password_utils.feature. ArchiNest hashes with scrypt instead of PBKDF2, so the hash scheme scenarios describe scrypt.
+  Not applicable from ArchiPy: the four legacy hash scenarios (legacy format without a scheme prefix, legacy hash with the configured, former default and a different password), because ArchiNest never had a legacy hash format.
 
   Scenario: Hash a password successfully
     Given a password "SecureP@ss123"
