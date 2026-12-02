@@ -3,6 +3,8 @@ Feature: TTL Cache Decorator
   I want to cache method results with TTL expiration
   So that I can improve performance by avoiding redundant computations
 
+  Mirrors ArchiPy cache_decorator.feature with TtlCache. Not applicable from ArchiPy: decorators importing without the cache extra and the async count cache reporting the missing extra (ArchiNest has no extras). ArchiPy decorators.feature (retry, timeout, execution time logging, deprecation and export scenarios) has no ArchiNest counterpart because core offers TtlCache only.
+
   Mirrors ArchiPy cache_decorator.feature for the TtlCache decorator in core.
   ArchiNest decorates methods only, so the function scenarios use a method of a small class.
   JavaScript has no keyword arguments, so the keyword argument scenarios use positional and object arguments.
