@@ -142,6 +142,8 @@ The TypeORM package has its own gated suite: set the same variable and run `npm 
 
 `npm run verify` runs build, lint, typecheck and tests in order.
 
+The Gherkin acceptance features in `features/` run with `npm run test:features` (one Cucumber process per feature, in parallel), `npm run test:features:seq` (one process) and `npm run test:coverage`. They start their own containers through testcontainers, so they need Docker. `npm run pull-test-images` pre-pulls the images. See `features/README.md`.
+
 Source files carry no comments. Naming and structure carry the meaning, and `ARCHITECTURE.md` carries the rationale. `npm run lint` enforces this.
 
 ## Example application

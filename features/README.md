@@ -31,22 +31,38 @@ npm run build
 npm run test:features
 ```
 
-`npm run test:features` runs every feature in parallel worker processes. Arguments pass through to Cucumber, so a subset is selected by listing files:
+`npm run test:features` is a port of ArchiPy's `behave_parallel.py` (`scripts/features-parallel.mjs`). It starts one Cucumber process per feature file, so each feature starts the containers its tags ask for in its own process and features never share state. Arguments before `--` belong to the runner, and arguments after `--` go to every Cucumber process:
 
 ```
-npm run test:features -- features/redis_adapter.feature features/redis_cache_lock_rate_limit.feature
+npm run test:features -- features/redis_adapter.feature features/redis_cache_lock_rate_limit.feature --jobs 2
+npm run test:features -- --exclude features/otel.feature --exclude features/keycloak_adapter.feature
 npm run test:features -- features/jwt_utils.feature:9
-npm run test:features -- --tags "@needs-keycloak"
-npm run test:features -- --name "Hash a password"
+npm run test:features -- --jobs 4 --heavy-jobs 2 -- --tags "@needs-redis"
+npm run test:features -- features/password_utils.feature -- --name "Hash a password"
+npm run test:features:seq
 ```
 
-The number of workers is three, or the number of CPUs when that is lower. Set `FEATURES_WORKERS` to change it, and `FEATURES_WORKERS=1` runs everything in one process. Passing `--parallel` explicitly wins over both. The runner lives in `scripts/run-features.mjs`. It loads the steps through `tsx` with `tsconfig.test.json`, so decorators use the legacy form the packages are compiled with. esbuild emits no decorator metadata, so classes declared inside steps give every Nest injection an explicit `@Inject` token and every TypeORM column an explicit type.
+| Option | Meaning |
+| --- | --- |
+| `FEATURE ...` | feature files to run, default every `features/*.feature`; a `:line` suffix selects a scenario |
+| `-j`, `--jobs N` | features to run at the same time, default `FEATURE_JOBS` or the CPU count capped at 8 |
+| `--heavy-jobs N` | of those, features tagged `@needs-keycloak` to run at the same time, default `FEATURE_HEAVY_JOBS` or 3 |
+| `--exclude FEATURE` | feature file to leave out, repeatable; the core group of the CI workflow is defined this way |
+| `--timeout SECONDS` | stop a feature that runs longer |
+| `--coverage` | collect V8 coverage and write the c8 report at the end |
+| `--sequential` | run all the selected features in one Cucumber process, like `behave` without the runner (`npm run test:features:seq`) |
+
+Scheduling starts the longest feature first, using the durations of the previous run in `.feature-durations.json`, and a feature with no recorded duration is assumed to take 30 seconds. The tags of the feature file decide which features are heavy, because a Keycloak container needs much more memory than the others. The output is one line per finished feature, the last 40 lines of the log of a failed feature, a summary table, and a non-zero exit status when any feature failed. The full output of every feature is in `.feature-logs/<feature>.log`. Both `.feature-logs/` and `.feature-durations.json` are ignored by git. In GitHub Actions the table is also written to the job summary.
+
+The steps load through `tsx` with `tsconfig.test.json`, so decorators use the legacy form the packages are compiled with. esbuild emits no decorator metadata, so classes declared inside steps give every Nest injection an explicit `@Inject` token and every TypeORM column an explicit type.
+
+`npm run pull-test-images` pulls every image listed in `.env.test`, including the Ryuk image, four at a time, so a run does not wait for downloads.
 
 The Prisma features need the generated test client. The runner calls `prisma generate` for the fixture schema in `packages/postgres-prisma/test/fixtures` when `generated/client.ts` is missing or older than `schema.prisma`. Nothing else has to run first, and no database is needed for the generation.
 
 ## Coverage
 
-`npm run test:coverage` runs the Vitest suite and then the features under `c8`. The report is written to `coverage/lcov.info` with a text summary on the console. `.c8rc.json` sets the source to `packages`, includes `packages/*/src`, and excludes specs, test fixtures, generated code and modules that contain only types. Coverage is measured over the features run. The Vitest run is not credited, because V8 coverage cannot see the sources that Vitest transforms. ArchiPy sets no minimum, so none is set here.
+`npm run test:coverage` runs the Vitest suite and then the parallel runner with `--coverage`. Every feature process writes V8 coverage through `NODE_V8_COVERAGE` into `coverage/tmp`, and the runner calls `c8 report` once with `.c8rc.json` after the last feature, the way ArchiPy combines its per-process data files. The report is `coverage/lcov.info` with a text summary on the console. `.c8rc.json` sets the source to `packages`, includes `packages/*/src`, and excludes specs, test fixtures, generated code and modules that contain only types. Coverage is measured over the features run. The Vitest run is not credited, because V8 coverage cannot see the sources that Vitest transforms. ArchiPy sets no minimum, so none is set here. `npm run test:features -- --coverage features/jwt_utils.feature` measures a single feature.
 
 ## Tags and containers
 
@@ -67,11 +83,24 @@ The images are pinned in `.env.test` at the project root, as in ArchiPy (`POSTGR
 
 ## Groups
 
-Features without a tag need no Docker. The tagged ones fall into four groups that can run on their own:
+Features without a tag need no Docker. The tagged ones fall into groups that can run on their own, and the `tests` workflow runs each group as a job, as ArchiPy's workflow does:
 
-- Postgres: `atomic_transactions_postgres_prisma`, `atomic_transactions_postgres_typeorm`, `sql_search_postgres`
-- Redis: `redis_adapter`, `redis_cache_lock_rate_limit`
-- Keycloak: `keycloak_adapter`, `keycloak_adapter_management`, `keycloak_adapter_tokens_orgs`, `keycloak_adapter_clients_tokens`, `keycloak_auth_guards`
-- OTel: `otel`
+| Group | Features |
+| --- | --- |
+| `keycloak_adapter` | `keycloak_adapter` |
+| `keycloak_tokens_groups` | `keycloak_adapter_tokens_orgs`, `keycloak_adapter_management` |
+| `keycloak_clients_tokens` | `keycloak_adapter_clients_tokens` |
+| `keycloak_auth_guards` | `keycloak_auth_guards` |
+| `postgres` | `atomic_transactions_postgres_prisma`, `atomic_transactions_postgres_typeorm`, `sql_search_postgres` |
+| `telemetry` | `otel` |
+| `redis` | `redis_adapter`, `redis_cache_lock_rate_limit` |
+| `core` | every other feature |
 
-Every other feature is in the core group. Run it with `npm run test:features -- --tags "not @needs-postgres and not @needs-redis and not @needs-keycloak and not @needs-otel-collector"`.
+The core group is defined by exclusion, so a new feature file runs there without a change to the workflow. Run a group locally by listing its files, and run core by excluding the others:
+
+```
+npm run test:features -- features/redis_adapter.feature features/redis_cache_lock_rate_limit.feature
+npm run test:features -- $(grep -lE '^@.*needs-' features/*.feature | sed 's/^/--exclude /')
+```
+
+The workflow lists the groups slowest first, runs each on Node 22 and 24, and uses 4 jobs with 2 heavy jobs on a standard 4-CPU runner. A group is skipped when the pull request touches neither its package, its feature files, nor a shared file. The logs of a failed group are uploaded as the `feature-logs-<node>-<group>` artifact.
