@@ -6,17 +6,16 @@ This directory holds ArchiNest's acceptance tests. They are Gherkin features run
 
 ```
 features/
-  <area>.feature          one feature per area, ArchiPy file names where the area exists in ArchiPy
+  <area>.feature            one feature per area, ArchiPy file names where the area exists in ArchiPy
+  environment.ts            Before, After, BeforeAll and AfterAll (ArchiPy environment.py)
+  scenario_context.ts       ScenarioContext, the per-scenario state and cleanup (ArchiPy scenario_context.py)
+  test_containers.ts        on-demand containers (ArchiPy test_containers.py)
+  test_helpers.ts           small shared helpers (ArchiPy test_helpers.py)
+  <area>_*.ts               fixtures and helpers of one area (ArchiPy test_entity.py, test_servers.py, ...)
   steps/
-    <area>.steps.ts       the steps of one feature
-    <area>.<part>.steps.ts  overflow of a large feature, so no file passes about 300 lines
-    common.steps.ts       steps shared by every feature
-  support/
-    world.ts              ScenarioContext, the per-scenario state and cleanup (ArchiPy scenario_context.py)
-    hooks.ts              Before, After, BeforeAll and AfterAll (ArchiPy environment.py)
-    test-containers.ts    on-demand containers (ArchiPy test_containers.py)
-    test-helpers.ts       small shared helpers (ArchiPy test_helpers.py)
-    <area>-*.ts           fixtures and helpers private to one area
+    <area>_steps.ts         the steps of one feature (ArchiPy steps/<area>_steps.py)
+    <area>_<part>_steps.ts  overflow of a large feature, so no file passes about 300 lines
+    common_steps.ts         steps shared by every feature
 ```
 
 Each feature opens with a description that names the ArchiPy feature it mirrors and lists the places where ArchiNest behaves differently. Gherkin comments are not used anywhere, and `scripts/check-no-comments.mjs` rejects them.
@@ -58,7 +57,7 @@ The Prisma features need the generated test client. The runner calls `prisma gen
 | `@needs-keycloak` | Keycloak 26.8 with the `archinest` realm imported from `packages/keycloak/test/fixtures/realm.json` | `quay.io/keycloak/keycloak:26.8.2` |
 | `@needs-otel-collector` | OpenTelemetry collector with the file exporter of `packages/observability/test/collector/collector.yaml` | `otel/opentelemetry-collector-contrib:0.165.0` |
 
-A tag on the Feature line or on a scenario starts the container before the first scenario that needs it. `ContainerManager` in `support/test-containers.ts` maps tags to containers, starts each one at most once per worker process, retries a failed start up to three times, and stops everything in `AfterAll`. The `testcontainers` package also removes leftovers on exit through its Ryuk container. Steps reach a running container with `ContainerManager.get('postgres')` and the other names.
+A tag on the Feature line or on a scenario starts the container before the first scenario that needs it. `ContainerManager` in `test_containers.ts` maps tags to containers, starts each one at most once per worker process, retries a failed start up to three times, and stops everything in `AfterAll`. The `testcontainers` package also removes leftovers on exit through its Ryuk container. Steps reach a running container with `ContainerManager.get('postgres')` and the other names.
 
 Every worker process owns its containers, so a scenario never shares state with a scenario in another worker, and scenarios in one worker run one after another. Scenarios must still be self-contained: they create their data with unique names, and they clean up through `onCleanup` on the world. Postgres scenarios use the databases `archinest_prisma` and `archinest_typeorm` inside the worker's container. `preparePrismaDatabase()` creates the Prisma schema in the first from the fixture schema. The TypeORM features let TypeORM synchronize its test entities.
 

@@ -58,7 +58,7 @@ jobs:
           filters: |
             shared:
               - 'features/steps/**'
-              - 'features/support/**'
+              - 'features/*.ts'
               - 'package*.json'
               - 'tsconfig*.json'
               - 'cucumber.*'

@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import { Given, Then, When } from '@cucumber/cucumber';
+import type { KeycloakConfigSection } from '@archinest/core';
+import { KeycloakModule } from '@archinest/keycloak';
+import { CookieTokenExtractor, httpGet, startGuardedApp } from '../keycloak_guards_app.js';
+import type { HttpReply } from '../keycloak_guards_app.js';
+import { adapterOf, currentTokens, keycloakConfig } from '../keycloak_support.js';
+import { sleep } from '../test_helpers.js';
+import type { ScenarioContext } from '../scenario_context.js';
+
+async function start(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}, global = true): Promise<void> {
+  await startGuardedApp(world, KeycloakModule.forRoot({ config: keycloakConfig(overrides), registerGuards: global }));
+}
+
+function reply(world: ScenarioContext): HttpReply {
+  return world.require<HttpReply>('guards.reply');
+}
+
+async function call(world: ScenarioContext, path: string, headers: Record<string, string>): Promise<void> {
+  world.store('guards.reply', await httpGet(world.require<string>('guards.url'), path, headers));
+}
+
+Given('a Nest application protected by the Keycloak guards', async function (this: ScenarioContext) {
+  await start(this);
+});
+
+Given('a Nest application whose guards are not registered globally', async function (this: ScenarioContext) {
+  await start(this, {}, false);
+});
+
+Given('a Nest application expecting the audience {string}', async function (this: ScenarioContext, audience: string) {
+  await start(this, { EXPECTED_AUDIENCE: audience });
+});
+
+Given('a Nest application with remote introspection', async function (this: ScenarioContext) {
+  await start(this, { REMOTE_INTROSPECTION: true });
+});
+
+Given('a Nest application using a custom token extractor', async function (this: ScenarioContext) {
+  await startGuardedApp(
+    this,
+    KeycloakModule.forRoot({ config: keycloakConfig(), registerGuards: true, tokenExtractor: CookieTokenExtractor }),
+  );
+});
+
+Given('the realm access token lifespan is {int} second', async function (this: ScenarioContext, seconds: number) {
+  const adapter = adapterOf(this);
+  const original = (await adapter.realms.get()).accessTokenLifespan ?? 300;
+  this.onCleanup(() => adapter.realms.update({ accessTokenLifespan: original }));
+  await adapter.realms.update({ accessTokenLifespan: seconds });
+});
+
+When('I wait {int} seconds', async function (this: ScenarioContext, seconds: number) {
+  await sleep(seconds * 1000);
+});
+
+When('I call GET {string} with the access token', async function (this: ScenarioContext, path: string) {
+  await call(this, path, { authorization: `Bearer ${currentTokens(this).accessToken}` });
+});
+
+When('I call GET {string} without a token', async function (this: ScenarioContext, path: string) {
+  await call(this, path, {});
+});
+
+When('I call GET {string} with the token {string}', async function (this: ScenarioContext, path: string, token: string) {
+  await call(this, path, { authorization: `Bearer ${token}` });
+});
+
+When('I call GET {string} with the authorization header {string}', async function (this: ScenarioContext, path: string, value: string) {
+  await call(this, path, { authorization: value });
+});
+
+When('I call GET {string} with the access token in the header {string}', async function (this: ScenarioContext, path: string, header: string) {
+  await call(this, path, { [header]: currentTokens(this).accessToken });
+});
+
+Then('the response status should be {int}', function (this: ScenarioContext, status: number) {
+  assert.equal(reply(this).status, status, JSON.stringify(reply(this).body));
+});
+
+Then('the response field {string} should be {string}', function (this: ScenarioContext, field: string, value: string) {
+  assert.equal(reply(this).body?.[field], value);
+});
+
+Then('the response field {string} should equal the subject of the token', async function (this: ScenarioContext, field: string) {
+  const user = await adapterOf(this).oidc.verifyToken(currentTokens(this).accessToken);
+  assert.equal(reply(this).body?.[field], user.sub);
+});
+
+function missing(world: ScenarioContext, key: string): unknown {
+  const details = reply(world).body?.['details'] as { missing?: Record<string, unknown> } | undefined;
+  return details?.missing?.[key];
+}
+
+Then('the missing any of roles should be {string}', function (this: ScenarioContext, roles: string) {
+  assert.deepEqual(missing(this, 'anyOfRoles'), roles.split(','));
+});
+
+Then('the missing all of roles should be {string}', function (this: ScenarioContext, roles: string) {
+  assert.deepEqual(missing(this, 'allOfRoles'), roles.split(','));
+});
+
+Then('the missing scopes should be {string}', function (this: ScenarioContext, scopes: string) {
+  assert.deepEqual(missing(this, 'scopes'), scopes.split(','));
+});
