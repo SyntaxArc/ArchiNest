@@ -15,7 +15,6 @@ yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
 .env.development
-.env.test
 .env.production
 .temp
 .tmp
