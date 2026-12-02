@@ -140,6 +140,7 @@ When('the user UUID is extracted from {word} {word} subject', function (this: Sc
     valid: { sub: userId(this) },
     missing: {},
     empty: { sub: '' },
+    numeric: { sub: 12345 } as unknown as JWTPayload,
   };
   const payload = subjects[kind] ?? {};
   this.store('error', undefined);

@@ -7,6 +7,8 @@ Feature: Keycloak Auth Guards Testing
   Mirrors ArchiPy keycloak_auth_guards.feature. ArchiPy has FastAPI dependencies and gRPC interceptors; ArchiNest has the Nest KeycloakAuthGuard, RolesGuard, the Public, Roles, AllRoles, Scopes and CurrentUser decorators and a pluggable token extractor.
   Real tokens issued by the Keycloak container drive in-process Nest applications served over HTTP, and the DomainExceptionFilter turns the domain errors into the response bodies asserted here.
   Not applicable: gRPC handlers, UMA permissions, resource ownership and organization ownership, because ArchiNest has no such guards.
+  Not applicable from ArchiPy keycloak_auth_guards.feature, by reason. UMA permissions (3), resource ownership by path parameter and the admin bypass (6), organization and personal ownership, actor and owner helpers and malformed UUID checks (19): ArchiNest has no UMA, ownership or organization concept. gRPC handler scenarios (2). UserInfo organization scenarios (2) and real Keycloak ownership (1): the Nest guard verifies the access token and reads no UserInfo. The ArchiPy scenario about a malformed UserInfo subject is replaced by the subject-less token scenario in keycloak_mock.feature.
+  ArchiPy keycloak_auth_guards_grpc.feature is not ported because there is no gRPC server. The caching scenarios of keycloak_auth_guards_cache_envoy.feature are in the feature of the same name.
 
   @guards
   Scenario: Auth guard sets the auth context for a valid token

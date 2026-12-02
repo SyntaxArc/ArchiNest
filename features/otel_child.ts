@@ -11,6 +11,7 @@ const root = resolve(import.meta.dirname, '..');
 export const FIXTURES = {
   http: resolve(root, 'packages/observability/test/fixtures/app.mjs'),
   nest: resolve(root, 'packages/observability/test/fixtures/nest-app.mjs'),
+  propagation: resolve(root, 'features/otel_apps/nest_propagation_app.mjs'),
 } as const;
 
 export interface ChildRun {

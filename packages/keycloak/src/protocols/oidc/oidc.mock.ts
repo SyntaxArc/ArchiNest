@@ -158,7 +158,11 @@ export class OidcMock extends OidcPort {
     if (options.remote === true && !(await this.introspectToken(accessToken)).active) {
       throw new KeycloakInvalidTokenError({ reason: 'token is not active' });
     }
-    return AuthenticatedUser.fromClaims(claims);
+    try {
+      return AuthenticatedUser.fromClaims(claims);
+    } catch (error) {
+      throw new KeycloakInvalidTokenError({ reason: 'token carries no sub' }, { cause: error });
+    }
   }
 
   private issueForUser(user: MockUser, sessionId: string, scope: string | undefined, clientId: string): Promise<string> {

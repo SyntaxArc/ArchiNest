@@ -90,7 +90,7 @@ Features without a tag need no Docker. The tagged ones fall into groups that can
 | `keycloak_adapter` | `keycloak_adapter` |
 | `keycloak_tokens_groups` | `keycloak_adapter_tokens_orgs`, `keycloak_adapter_management` |
 | `keycloak_clients_tokens` | `keycloak_adapter_clients_tokens` |
-| `keycloak_auth_guards` | `keycloak_auth_guards` |
+| `keycloak_auth_guards` | `keycloak_auth_guards`, `keycloak_auth_guards_cache_envoy` |
 | `postgres` | `atomic_transactions_postgres_prisma`, `atomic_transactions_postgres_typeorm`, `sql_search_postgres` |
 | `telemetry` | `otel` |
 | `redis` | `redis_adapter`, `redis_cache_lock_rate_limit` |

@@ -1,5 +1,6 @@
 Feature: Base Configuration System
   Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. There is no global configuration singleton, no env file, no Vault, no APP_NAME syncing, no pagination limit and no Kafka, Elasticsearch, MinIO, StarRocks, ScyllaDB, SQLite or Temporal sections, so those ArchiPy scenarios are not ported. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
+  Not applicable from ArchiPy: setting and retrieving the global configuration (2), Vault secrets, Vault client and Vault login scenarios (7), APP_NAME syncing and its explicit overrides (2), COUNT_THRESHOLD and the pagination limit (3), the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, and the StarRocks, SQLite, ScyllaDB, Temporal, Elasticsearch and SSL root certificate scenarios, and the removed config keys scenario (ArchiNest has none of these sections or settings).
 
   Scenario Outline: Ensure configuration contains specific attributes
     Given a custom BaseConfig instance

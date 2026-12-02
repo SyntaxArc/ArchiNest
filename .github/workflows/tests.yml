@@ -52,6 +52,7 @@ jobs:
             keycloak_auth_guards:
               - 'packages/keycloak/**'
               - 'features/keycloak_auth_guards.feature'
+              - 'features/keycloak_auth_guards_cache_envoy.feature'
             postgres:
               - 'packages/postgres-prisma/**'
               - 'packages/postgres-typeorm/**'
@@ -82,6 +83,7 @@ jobs:
               - 'features/keycloak_dtos.feature'
               - 'features/keycloak_mock.feature'
               - 'features/observability.feature'
+              - 'features/optional_dependencies.feature'
               - 'features/otel_configuration.feature'
               - 'features/otel_resources_targets.feature'
               - 'features/password_utils.feature'
@@ -128,9 +130,11 @@ jobs:
               - '!features/keycloak_adapter_management.feature'
               - '!features/keycloak_adapter_tokens_orgs.feature'
               - '!features/keycloak_auth_guards.feature'
+              - '!features/keycloak_auth_guards_cache_envoy.feature'
               - '!features/keycloak_dtos.feature'
               - '!features/keycloak_mock.feature'
               - '!features/observability.feature'
+              - '!features/optional_dependencies.feature'
               - '!features/otel.feature'
               - '!features/otel_configuration.feature'
               - '!features/otel_resources_targets.feature'
@@ -217,6 +221,7 @@ jobs:
             name: Keycloak (Nest auth guards)
             features: >-
               features/keycloak_auth_guards.feature
+              features/keycloak_auth_guards_cache_envoy.feature
           - id: postgres
             name: PostgreSQL (Prisma, TypeORM and search)
             features: >-
@@ -242,6 +247,7 @@ jobs:
               features/keycloak_adapter_management.feature
               features/keycloak_adapter_tokens_orgs.feature
               features/keycloak_auth_guards.feature
+              features/keycloak_auth_guards_cache_envoy.feature
               features/otel.feature
               features/redis_adapter.feature
               features/redis_cache_lock_rate_limit.feature

@@ -8,6 +8,7 @@ Feature: Keycloak Management Testing
   Covered: groups with hierarchy, membership and roles, user counts, credentials and sessions, and clients by id with secrets.
   Not applicable, because ArchiNest has no such resource: authentication flows, client scopes, authorization services, UMA, federated identities, user profile, client evaluation and cluster nodes.
   ArchiPy rejects plain dictionaries for typed inputs; ArchiNest inputs are TypeScript interfaces, so that scenario has no runtime equivalent.
+  Not applicable from ArchiPy keycloak_adapter_management.feature: authentication flows, client scope CRUD with mappers, authorization settings, authorization resources, scopes, policies and permissions, UMA resource sets and permission tickets, federated identities, user profile, client evaluation and cluster nodes, and the typed dictionary rejection outline.
 
   @groups
   Scenario Outline: Group CRUD hierarchy membership and roles
