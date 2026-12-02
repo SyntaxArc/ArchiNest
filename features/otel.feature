@@ -5,6 +5,7 @@ Feature: OpenTelemetry decorators
   So that spans and instruments are recorded for observability
 
   Mirrors ArchiPy otel.feature. Every scenario starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. ArchiNest differences: decorators are Traced, TracedRoot, TracedClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TracedRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, gRPC, Temporal, Pushgateway, threads and the Python import machinery have no ArchiNest counterpart and are not ported.
+  Not applicable from ArchiPy otel.feature, by reason. gRPC servers, interceptors and streaming (about 35 scenarios): ArchiNest has no gRPC server. Server-sent events over FastAPI (4) and FastAPI log records (3) and distributed FastAPI and gRPC traces (4): the Nest scenarios cover the HTTP server, and there is no gRPC. Metrics pushgateway (5): there is no push exporter, only OTLP and pull. Temporal replay-safe providers and plugins (9): no Temporal. Python runtime machinery: the threading instrumentor, the logging handler instrumentation, post-fork state, a missing dependency being a no-op, the no-op meter, the init retry back-off (2), shut down provider tracking, the adopted global tracer (3), partial exporter failure, concurrent histogram creation and the instrumentor version range scenarios for httpx2, SQLAlchemy and the Redis search guard (6). Not present in ArchiNest: the metric cardinality limit outline, async cancellation (2), capture_args masking the function's own argument error and a failing metric instrument. Covered in observability.feature and otel_resources_targets.feature: the OTLP endpoints and resources.
 
   Background:
     Given OpenTelemetry is configured with the collector
@@ -77,6 +78,12 @@ Feature: OpenTelemetry decorators
     When I call the traced sync function with a circular payload
     Then the operation should succeed
     And the recorded span should have attribute "code.function.arg.payload" equal to "{\"name\":\"loop\",\"self\":\"[Circular]\"}"
+
+  Scenario: captureArgs survives a payload that cannot be serialized
+    Given a sync function decorated with Traced that captures a payload with a circular reference
+    When I call the traced sync function with an unserializable payload
+    Then the operation should succeed
+    And the recorded span should have attribute "code.function.arg.payload" equal to "{ toJSON: [Function: toJSON] }"
 
   Scenario: static password attribute is redacted
     Given a sync function decorated with Traced and static attribute password "s3cret"
@@ -213,6 +220,13 @@ Feature: OpenTelemetry decorators
     Given OpenTelemetry is reconfigured for pull-only metrics on a free port
     When I call a measured sync function named "test.pull.duration"
     Then the metrics pull scrape endpoint should return 200 containing "test_pull_duration"
+
+  Scenario: metrics pull shutdown stops the scrape
+    Given OpenTelemetry is reconfigured for pull-only metrics on a free port
+    When I call a measured sync function named "test.pull.stop"
+    Then the metrics pull scrape endpoint should return 200 containing "test_pull_stop"
+    When I shut down OpenTelemetry once
+    Then the metrics pull scrape port should refuse connections
 
   Scenario: metrics pull disabled leaves the scrape port closed
     Given OpenTelemetry is reconfigured for OTLP metrics with a reserved pull port

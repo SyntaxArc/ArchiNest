@@ -113,6 +113,10 @@ When('I shut down OpenTelemetry twice', async function (this: ScenarioContext) {
   await shutdownObservability();
 });
 
+When('I shut down OpenTelemetry once', async function () {
+  await shutdownObservability();
+});
+
 Then('the collector should receive the span, the metric and the log record', async function (this: ScenarioContext) {
   await exportAndSettle(this);
   const { service } = session(this);

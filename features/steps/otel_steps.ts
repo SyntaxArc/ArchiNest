@@ -134,6 +134,15 @@ When('I call the traced sync function with a circular payload', async function (
   await invoke(this, { payload });
 });
 
+When('I call the traced sync function with an unserializable payload', async function (this: ScenarioContext) {
+  const payload = {
+    toJSON(): never {
+      throw new Error('cannot serialize');
+    },
+  };
+  await invoke(this, { payload });
+});
+
 When('I call the traced root function under the ambient parent', async function (this: ScenarioContext) {
   await invoke(this, { userId: 1 });
 });
