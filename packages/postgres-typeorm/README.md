@@ -257,7 +257,7 @@ Unit tests run with `npm test`. The integration suite needs Postgres:
 
 ```
 docker run -d --rm -p 54329:5432 -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=archinest_test postgres:17-alpine
-ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration:typeorm
+ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration -- packages/postgres-typeorm/test
 ```
 
 It proves nested `@Atomic()` reuse (same `pg_current_xact_id()`), rollback of both writes, `requires-new`, savepoints, mandatory and never, error mapping against real SQLSTATEs, soft delete, search with joins, planner-estimate totals, health, migrations, and a native-ESM run. The ESM step (`npm run test:esm -w @archinest/postgres-typeorm`) compiles a small app with `tsc` to ES modules, runs `typeorm migration:run` against its data source with the TypeORM CLI, boots it with `NestFactory`, and reverts.

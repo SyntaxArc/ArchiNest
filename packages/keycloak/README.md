@@ -347,6 +347,6 @@ docker run -d --rm --name archinest-kc -p 18080:8080 \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
   -v "$PWD/packages/keycloak/test/fixtures/realm.json:/opt/keycloak/data/import/realm.json:ro" \
   quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm --http-enabled=true
-ARCHINEST_TEST_KEYCLOAK_URL=http://localhost:18080 npm run test:integration:keycloak
+ARCHINEST_TEST_KEYCLOAK_URL=http://localhost:18080 npm run test:integration -- packages/keycloak/test
 docker stop archinest-kc
 ```
