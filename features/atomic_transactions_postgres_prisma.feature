@@ -4,7 +4,9 @@ Feature: Prisma Atomic Transactions on PostgreSQL
   Differences from ArchiPy: there are no separate async scenarios because every ArchiNest operation is asynchronous, and nothing is rolled back by a session manager but by the @Atomic() decorator and AtomicRunner.
   The @Atomic marker scenarios observe PostgresAdapter.isInTransaction, which replaces the SQLAlchemy atomic marker.
   The savepoint scenarios use the nested propagation, which the Prisma adapter of nestjs-cls turns into a savepoint.
+  ArchiPy sqlalchemy_multiple_databases.feature is not applicable: the modules register one database per application, with no registries of named session managers, and its scenarios run on SQLite.
   Scenarios beyond ArchiPy cover the propagation modes of AtomicRunner, the Nest module wiring and the Prisma error mapping.
+  Not applicable to the Prisma driver from atomic_transactions_postgres.feature: the async twins (one asynchronous API); the SQLAlchemy session manager inspection and asyncio extension unit scenarios; the database span scenarios, because the adapters emit no spans; the count cache scenarios (reuse, TTL, separate searches, async), because there is no count cache; searches of select distinct and grouped shapes and a search with its own limit, because the search returns whole entities and owns paging; and prepare threshold and disabled prepared statement settings. The Prisma driver has no adapter that fetches or deletes entities by UUID, no TLS mode or session setting in the url, and no count threshold, so those ArchiPy scenarios run only in the TypeORM feature. ArchiPy create multiple entities and complex relationships scenarios map to the nested commit and the posts scenarios.
 
   Scenario: Create and retrieve entity in atomic transaction
     Given the Prisma application database is initialized
