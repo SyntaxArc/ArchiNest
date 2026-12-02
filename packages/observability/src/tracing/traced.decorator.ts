@@ -60,7 +60,7 @@ export function Traced(options: TracedOptions = {}): MethodDecorator {
       const previous = trace.getSpanContext(context.active());
       const attributes: Attributes = {
         'code.function.name': functionName,
-        ...options.attributes,
+        ...(options.attributes === undefined ? {} : redactSensitive(options.attributes, options.redact)),
         ...(options.captureArgs === undefined
           ? {}
           : captureArguments(original, options.captureArgs, args, options.redact)),

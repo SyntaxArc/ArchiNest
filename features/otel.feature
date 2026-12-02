@@ -4,7 +4,7 @@ Feature: OpenTelemetry decorators
   I want tracing and metrics decorators backed by OpenTelemetry
   So that spans and instruments are recorded for observability
 
-  Mirrors ArchiPy otel.feature. Every scenario starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. ArchiNest differences: decorators are Traced, TracedRoot, TracedClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TracedRoot spans; static span attributes are exported as given and are not redacted. ArchiPy scenarios for FastAPI, gRPC, Temporal, Pushgateway, threads and the Python import machinery have no ArchiNest counterpart and are not ported.
+  Mirrors ArchiPy otel.feature. Every scenario starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. ArchiNest differences: decorators are Traced, TracedRoot, TracedClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TracedRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, gRPC, Temporal, Pushgateway, threads and the Python import machinery have no ArchiNest counterpart and are not ported.
 
   Background:
     Given OpenTelemetry is configured with the collector
@@ -78,10 +78,10 @@ Feature: OpenTelemetry decorators
     Then the operation should succeed
     And the recorded span should have attribute "code.function.arg.payload" equal to "{\"name\":\"loop\",\"self\":\"[Circular]\"}"
 
-  Scenario: a static attribute is exported as given
+  Scenario: static password attribute is redacted
     Given a sync function decorated with Traced and static attribute password "s3cret"
     When I call the traced sync function
-    Then the recorded span should have attribute "password" equal to "s3cret"
+    Then the recorded span should have attribute "password" equal to "***"
 
   Scenario: manual spans record an exception event with ERROR status
     Given an active recording span named "manual_span"

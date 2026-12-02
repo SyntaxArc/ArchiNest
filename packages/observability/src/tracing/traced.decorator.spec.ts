@@ -30,6 +30,9 @@ class OrderLogic {
     return 42;
   }
 
+  @Traced({ attributes: { layer: 'logic', apiKey: 'sk-123', 'user.password': 'pw' } })
+  staticSecrets(): void {}
+
   @Traced({ captureArgs: ['orderId', 'password', 2, 9] })
   capture(orderId: number, password: string, payload: { a: number }): void {
     void orderId;
@@ -97,6 +100,15 @@ describe('@Traced()', () => {
     expect(attributes?.['code.function.arg.password']).toBe('***');
     expect(attributes?.['code.function.arg.payload']).toBe('{"a":1}');
     expect(Object.keys(attributes ?? {}).some((key) => key.endsWith('.9'))).toBe(false);
+  });
+
+  it('redacts sensitive static attributes', () => {
+    new OrderLogic().staticSecrets();
+
+    const attributes = telemetry.spanNamed('OrderLogic.staticSecrets')?.attributes;
+    expect(attributes?.['layer']).toBe('logic');
+    expect(attributes?.['apiKey']).toBe('***');
+    expect(attributes?.['user.password']).toBe('***');
   });
 
   it('records a sync exception, marks the span as failed and rethrows', () => {
