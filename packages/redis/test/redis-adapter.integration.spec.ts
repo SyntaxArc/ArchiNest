@@ -2,9 +2,15 @@ import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from '../src/index.js';
+import { redisServer } from '../../../test-support/index.js';
 import { describePortContract } from './support/contract/index.js';
 
-const redisUrl = process.env['ARCHINEST_TEST_REDIS_URL'];
+const redis = await redisServer();
+const redisUrl = redis?.value;
+
+afterAll(async () => {
+  await redis?.stop();
+});
 
 function configFor(url: string): RedisConfigSection {
   const parsed = new URL(url);

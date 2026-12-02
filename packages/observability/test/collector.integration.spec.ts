@@ -4,14 +4,16 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { trace } from '@opentelemetry/api';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { LogsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
+import { otelCollector } from '../../../test-support/index.js';
 import { Metrics, Traced, createStructuredLogger, shutdownObservability, startObservability } from '../src/index.js';
 
-const grpcEndpoint = process.env['ARCHINEST_TEST_OTLP_GRPC_ENDPOINT'];
-const httpEndpoint = process.env['ARCHINEST_TEST_OTLP_HTTP_ENDPOINT'];
-const outputDir = process.env['ARCHINEST_TEST_COLLECTOR_OUTPUT'];
-const enabled = grpcEndpoint !== undefined && httpEndpoint !== undefined && outputDir !== undefined;
+const collector = await otelCollector();
+const grpcEndpoint = collector?.value.grpcEndpoint;
+const httpEndpoint = collector?.value.httpEndpoint;
+const outputDir = collector?.value.outputDirectory;
+const enabled = collector !== undefined;
 const silent = new Writable({ write: (_chunk, _encoding, callback) => callback() });
 
 class Worker {
@@ -40,6 +42,10 @@ function readSignal(signal: 'traces' | 'metrics' | 'logs'): string {
 
 afterEach(async () => {
   await shutdownObservability();
+});
+
+afterAll(async () => {
+  await collector?.stop();
 });
 
 describe.skipIf(!enabled)('OpenTelemetry Collector', () => {
