@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { GenericContainer, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
@@ -20,6 +21,7 @@ const START_ATTEMPTS = 3;
 export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-postgres': 'postgres',
   'needs-redis': 'redis',
+  'needs-redis-cluster': 'redis-cluster',
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
 };
@@ -134,6 +136,65 @@ export class RedisTestContainer implements TestContainer {
   }
 }
 
+const CLUSTER_NODES = 6;
+
+function probePort(port: number): Promise<boolean> {
+  return new Promise((resolvePort) => {
+    const server = createServer();
+    server.once('error', () => resolvePort(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolvePort(true)));
+  });
+}
+
+async function freeClusterPorts(): Promise<number[]> {
+  const ports: number[] = [];
+  let candidate = 20000 + Math.floor(Math.random() * 20000);
+  while (ports.length < CLUSTER_NODES) {
+    candidate += 1;
+    const free = (await probePort(candidate)) && (await probePort(candidate + 10000));
+    if (free && !ports.includes(candidate)) ports.push(candidate);
+  }
+  return ports;
+}
+
+export class RedisClusterTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+  private ports: number[] = [];
+
+  async start(): Promise<void> {
+    this.ports = await freeClusterPorts();
+    const addresses = this.ports.map((port) => `127.0.0.1:${port}`).join(' ');
+    const script = [
+      `for p in ${this.ports.join(' ')}; do`,
+      'mkdir -p /data/$p && cd /data/$p',
+      'redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" --daemonize yes >/dev/null',
+      'done',
+      `sleep 1; redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/dev/null || exit 1`,
+      `until redis-cli -p ${this.ports[0]} cluster info | grep -q cluster_state:ok; do sleep 0.5; done`,
+      `until [ "$(redis-cli -p ${this.ports[0]} cluster nodes | grep -c slave)" = 3 ]; do sleep 0.5; done`,
+      'echo ARCHINEST_CLUSTER_READY',
+      'exec tail -f /dev/null',
+    ].join('\n');
+    this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
+      .withNetworkMode('host')
+      .withEntrypoint(['sh', '-c', script])
+      .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+    this.ports = [];
+  }
+
+  get nodes(): string[] {
+    if (this.started === undefined) throw new Error('the redis cluster test container is not running');
+    return this.ports.map((port) => `127.0.0.1:${port}`);
+  }
+}
+
 export class KeycloakTestContainer implements TestContainer {
   static readonly realm = 'archinest';
   static readonly adminUser = 'admin';
@@ -221,6 +282,7 @@ export class OtelCollectorTestContainer implements TestContainer {
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
+  'redis-cluster': RedisClusterTestContainer;
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
 }
@@ -230,6 +292,7 @@ export type ContainerName = keyof ContainerMap;
 const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   postgres: () => new PostgresTestContainer(),
   redis: () => new RedisTestContainer(),
+  'redis-cluster': () => new RedisClusterTestContainer(),
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
 };
