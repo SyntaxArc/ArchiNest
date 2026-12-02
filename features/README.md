@@ -46,13 +46,13 @@ npm run test:features:seq
 | --- | --- |
 | `FEATURE ...` | feature files to run, default every `features/*.feature`; a `:line` suffix selects a scenario |
 | `-j`, `--jobs N` | features to run at the same time, default `FEATURE_JOBS` or the CPU count capped at 8 |
-| `--heavy-jobs N` | of those, features tagged `@needs-keycloak` to run at the same time, default `FEATURE_HEAVY_JOBS` or 3 |
+| `--heavy-jobs N` | of those, features tagged `@needs-keycloak` or `@needs-redis-cluster` to run at the same time, default `FEATURE_HEAVY_JOBS` or 3 |
 | `--exclude FEATURE` | feature file to leave out, repeatable; the core group of the CI workflow is defined this way |
 | `--timeout SECONDS` | stop a feature that runs longer |
 | `--coverage` | collect V8 coverage and write the c8 report at the end |
 | `--sequential` | run all the selected features in one Cucumber process, like `behave` without the runner (`npm run test:features:seq`) |
 
-Scheduling starts the longest feature first, using the durations of the previous run in `.feature-durations.json`, and a feature with no recorded duration is assumed to take 30 seconds. The tags of the feature file decide which features are heavy, because a Keycloak container needs much more memory than the others. The output is one line per finished feature, the last 40 lines of the log of a failed feature, a summary table, and a non-zero exit status when any feature failed. The full output of every feature is in `.feature-logs/<feature>.log`. Both `.feature-logs/` and `.feature-durations.json` are ignored by git. In GitHub Actions the table is also written to the job summary.
+Scheduling starts the longest feature first, using the durations of the previous run in `.feature-durations.json`, and a feature with no recorded duration is assumed to take 30 seconds. The tags of the feature file decide which features are heavy, because a Keycloak container or a six-node Redis cluster needs much more than the others. The output is one line per finished feature, the last 40 lines of the log of a failed feature, a summary table, and a non-zero exit status when any feature failed. The full output of every feature is in `.feature-logs/<feature>.log`. Both `.feature-logs/` and `.feature-durations.json` are ignored by git. In GitHub Actions the table is also written to the job summary.
 
 The steps load through `tsx` with `tsconfig.test.json`, so decorators use the legacy form the packages are compiled with. esbuild emits no decorator metadata, so classes declared inside steps give every Nest injection an explicit `@Inject` token and every TypeORM column an explicit type.
 
@@ -70,6 +70,7 @@ The Prisma features need the generated test client. The runner calls `prisma gen
 | --- | --- | --- |
 | `@needs-postgres` | Postgres 17 | `postgres:17-alpine` |
 | `@needs-redis` | Redis 7.4 | `redis:7.4-alpine` |
+| `@needs-redis-cluster` | Redis 7.4 cluster, three primaries and three replicas in one container on host networking | `redis:7.4-alpine` |
 | `@needs-keycloak` | Keycloak 26.8 with the `archinest` realm imported from `packages/keycloak/test/fixtures/realm.json` | `quay.io/keycloak/keycloak:26.8.2` |
 | `@needs-otel-collector` | OpenTelemetry collector with the file exporter of `packages/observability/test/collector/collector.yaml` | `otel/opentelemetry-collector-contrib:0.165.0` |
 

@@ -14,7 +14,7 @@ const cucumber = resolve(root, 'node_modules/@cucumber/cucumber/bin/cucumber.js'
 const prisma = resolve(root, 'node_modules/prisma/build/index.js');
 const c8 = resolve(root, 'node_modules/c8/bin/c8.js');
 
-const HEAVY_TAGS = new Set(['needs-keycloak']);
+const HEAVY_TAGS = new Set(['needs-keycloak', 'needs-redis-cluster']);
 const DEFAULT_DURATION_SECONDS = 30;
 const LOG_TAIL_LINES = 40;
 const NOISE = /^\s*$|testcontainers|ryuk/i;
