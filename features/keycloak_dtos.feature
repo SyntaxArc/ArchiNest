@@ -1,9 +1,5 @@
 @keycloak-dtos
 Feature: Keycloak DTOs
-  As a developer
-  I want Keycloak responses, token claims and settings to keep unknown data and reject typos
-  So that new Keycloak fields survive and misconfiguration is caught early
-
   Mirrors ArchiPy keycloak_dtos.feature as far as ArchiNest has the same surface.
   ArchiNest has no Keycloak DTO classes: responses are typed interfaces with an index signature, so unknown fields are always kept and there is no request DTO to reject typos or to rename fields to wire names.
   The reduced surface that exists is checked here without Docker through KeycloakMock: response representations, verified token claims, AuthenticatedUser and the KeycloakConfigSection, whose unknown environment fields are rejected by the loader.

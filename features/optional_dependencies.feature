@@ -1,4 +1,5 @@
-Feature: Optional Dependencies
+Feature: Optional dependencies
+  Modules that are imported without an extra must not fail when the optional dependency is missing.
   Mirrors ArchiPy optional_dependencies.feature. ArchiPy keeps its extras optional by importing them lazily. ArchiNest keeps them optional by splitting the code into packages: the core package knows no other ArchiNest package, and each integration package declares its driver or SDK as a dependency or a peer dependency.
   Not applicable from ArchiPy: the email adapter without jinja2, the PostgreSQL binary distribution, the framework on demand scenarios for FastAPI and gRPC, the greenlet extra of the async SQLAlchemy packages, the Python 3.15 lazy import scenarios, the cache extra scenarios, the global configuration provider scenario and the client construction scenarios (ArchiNest has no extras and no lazy imports; its adapters are covered by their own features).
 

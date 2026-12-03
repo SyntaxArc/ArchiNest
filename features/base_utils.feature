@@ -1,8 +1,4 @@
 Feature: Base Utilities
-  As a developer
-  I want a deterministic JSON string for any value
-  So that equal values always produce equal cache keys and signatures
-
   The remaining ArchiPy utility features have no ArchiNest counterpart because packages/core has no such helpers: singleton_metaclass, datetime_utils (including the Iran holiday lookup), string_utils (Persian text normalization and masking) and app_utils (FastAPI, gRPC, uvicorn, CORS, GZip, TrustedHost, HTTPS redirect and server-sent events setup).
 
   Mirrors ArchiPy base_utils.feature. Not applicable from ArchiPy base_utils.feature: sanitizing Iranian phone and landline numbers (4 examples), validating a correct and an incorrect Iranian mobile number, landline number and national code (6 scenarios), and rejecting malformed or repeated-digit national codes (1 outline), because packages/core has no phone or national code helpers.
