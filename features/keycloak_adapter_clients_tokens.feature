@@ -11,7 +11,7 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   @realms
   Scenario Outline: Realm administration of token lifetimes
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I set the access token lifespan of the realm to <lifespan> seconds
     And I request a token with username "<username>" and password "<password>"
@@ -23,7 +23,7 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   @realms
   Scenario: Realm keys and brute force detection
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "bruteuser" and password "Pass-123a"
     Then the realm should publish an active RS256 signing key
     When I fail to log in as "bruteuser" with the password "wrong-password"
@@ -33,7 +33,7 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   @tokens
   Scenario Outline: Token exchange
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I have a valid token for "alice" with password "alice-pass"
     When I exchange the token for the audience "<audience>"
     Then the exchanged token should be issued for the audience "<audience>"
@@ -45,19 +45,19 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   @tokens
   Scenario: The authorization code grant rejects an unknown code
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     Then exchanging the authorization code "not-a-code" for tokens should fail with KeycloakInvalidCredentialsError
 
   @tokens
   Scenario: Client credentials with a scope and the revoke endpoint
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     When I request a client credentials token with the scope "openid"
     Then the client credentials response should list the scope "openid"
     And revoking the access token of the client succeeds
 
   @required-actions
   Scenario Outline: Required actions and authentication providers
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I set the required actions of the user to "UPDATE_PROFILE"
     And I add the required actions "VERIFY_EMAIL,UPDATE_PROFILE" to the user
@@ -72,3 +72,14 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     Examples:
       | username   | password  |
       | actionuser | Pass-123a |
+
+  @mock
+  Scenario: Required actions and emails are recorded
+    Given a configured mock Keycloak adapter
+    And I create a user with username "actionuser" and password "Pass-123a"
+    When I set the required actions of the user to "UPDATE_PROFILE"
+    And I add the required actions "VERIFY_EMAIL,UPDATE_PROFILE" to the user
+    Then the user should have exactly the required actions "UPDATE_PROFILE,VERIFY_EMAIL"
+    And the required action providers should include "UPDATE_PASSWORD"
+    When I send the password reset email and the verify email
+    Then the mock should have recorded the email kinds "execute-actions,verify-email"

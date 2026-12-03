@@ -1,4 +1,7 @@
 import { randomBytes } from 'node:crypto';
+import * as core from '@archinest/core';
+import { BaseConfig, BaseError, TypeOrmConfigSection } from '@archinest/core';
+import type { ErrorDetails, ErrorOptions } from '@archinest/core';
 
 export function uniqueName(prefix: string): string {
   return `${prefix}-${randomBytes(4).toString('hex')}`;
@@ -42,4 +45,86 @@ export async function captureError(action: () => unknown): Promise<unknown> {
 
 export function errorName(error: unknown): string {
   return error instanceof Error ? error.constructor.name : typeof error;
+}
+
+export type DomainErrorConstructor = (new (details?: ErrorDetails, options?: ErrorOptions) => BaseError) & {
+  readonly defaultMessage: string;
+  readonly code: string;
+  readonly httpStatus: number;
+};
+
+export function domainErrorNames(): string[] {
+  return Object.entries(core)
+    .filter(([, value]) => typeof value === 'function' && value.prototype instanceof BaseError)
+    .map(([name]) => name)
+    .sort();
+}
+
+export function domainErrorClass(name: string): DomainErrorConstructor {
+  const found = (core as unknown as Record<string, unknown>)[name];
+  if (typeof found !== 'function' || !(found.prototype instanceof BaseError)) {
+    throw new Error(`${name} is not a BaseError subclass exported by @archinest/core`);
+  }
+  return found as DomainErrorConstructor;
+}
+
+export function createDomainError(name: string, details?: ErrorDetails, options?: ErrorOptions): BaseError {
+  if (name === 'InvalidPasswordError') {
+    const requirements = (details?.['requirements'] as string[] | undefined) ?? ['a digit'];
+    return new core.InvalidPasswordError(requirements, options);
+  }
+  return new (domainErrorClass(name))(details, options);
+}
+
+export class BillingSection {
+  CURRENCY = 'USD';
+  RETRIES = 3;
+
+  validate(): string[] {
+    return this.RETRIES < 0 ? ['BILLING__RETRIES must not be negative'] : [];
+  }
+}
+
+export class FeatureConfig extends BaseConfig {}
+
+export class DerivedConfig extends BaseConfig {
+  override customize(): void {
+    this.APP.NAME = `${this.POSTGRES.DATABASE}-service`;
+  }
+}
+
+export class BillingConfig extends BaseConfig {
+  BILLING = new BillingSection();
+}
+
+export class TypeOrmFeatureConfig extends BaseConfig {
+  override POSTGRES = new TypeOrmConfigSection();
+}
+
+export type ConfigConstructor = new () => BaseConfig;
+
+export const CONFIG_CLASSES = {
+  plain: FeatureConfig,
+  derived: DerivedConfig,
+  billing: BillingConfig,
+  typeorm: TypeOrmFeatureConfig,
+} as const satisfies Record<string, ConfigConstructor>;
+
+export type ConfigKind = keyof typeof CONFIG_CLASSES;
+
+export function parseSettings(text: string): Record<string, string> {
+  const settings: Record<string, string> = {};
+  for (const pair of text.split(';')) {
+    const entry = pair.trim();
+    if (entry === '') continue;
+    const separator = entry.indexOf('=');
+    settings[entry.slice(0, separator)] = entry.slice(separator + 1);
+  }
+  return settings;
+}
+
+export function settingAt(config: object, path: string): string {
+  let cursor: unknown = config;
+  for (const segment of path.split('.')) cursor = (cursor as Record<string, unknown>)[segment];
+  return Array.isArray(cursor) ? cursor.join(',') : String(cursor);
 }

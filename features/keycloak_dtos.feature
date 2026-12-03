@@ -1,3 +1,4 @@
+@keycloak-dtos
 Feature: Keycloak DTOs
   As a developer
   I want Keycloak responses, token claims and settings to keep unknown data and reject typos
@@ -6,25 +7,20 @@ Feature: Keycloak DTOs
   Mirrors ArchiPy keycloak_dtos.feature as far as ArchiNest has the same surface.
   ArchiNest has no Keycloak DTO classes: responses are typed interfaces with an index signature, so unknown fields are always kept and there is no request DTO to reject typos or to rename fields to wire names.
   The reduced surface that exists is checked here without Docker through KeycloakMock: response representations, verified token claims, AuthenticatedUser and the KeycloakConfigSection, whose unknown environment fields are rejected by the loader.
+  The authenticated user claims outline maps raw token claims onto AuthenticatedUser and follows the scenarios mirrored from ArchiPy.
   ArchiPy request DTO and wire name scenarios are not ported because ArchiNest sends the input objects as they are.
   Not applicable from ArchiPy keycloak_dtos.feature: the request DTO scenarios (reject unknown fields, wire names, field and wire name validation, plain dictionaries, 4), the explicit attribute and dictionary serialization of response DTOs, the mutation result DTO scenarios (typed result, one result per kind of mutation and the id of a create result, 3), the sync and async connection option scenario (ArchiNest builds one fetch based connection), and the VERIFY_SSL outline is replaced by separate VERIFY_SSL and CA_FILE settings.
 
-  Scenario Outline: Response types keep fields Keycloak adds later
-    Given a Keycloak mock
-    And a Keycloak <resource> created with an unknown field "futureField"
-    Then the <resource> response keeps "futureField" in its representation
+  Scenario Outline: Response DTOs keep fields Keycloak adds later
+    Given a Keycloak <dto> response with an unknown field "futureField"
+    Then the <dto> response keeps "futureField" in its extra fields
 
-    Examples: Resources
-      | resource |
-      | user     |
-      | role     |
-      | client   |
-
-  Scenario: Token claims keep fields Keycloak adds later
-    Given a Keycloak mock
-    When a token is issued with the unknown claim "futureClaim" set to "x"
-    And the token is verified by the mock
-    Then the authenticated user keeps the claim "futureClaim" equal to "x"
+    Examples:
+      | dto                 |
+      | KeycloakUser        |
+      | KeycloakRole        |
+      | KeycloakClient      |
+      | KeycloakTokenClaims |
 
   Scenario: Configuration rejects fields that do not exist
     Given the Keycloak environment variables:
@@ -161,3 +157,19 @@ Feature: Keycloak DTOs
     When the Keycloak user "dup" is created again in the mock
     Then the operation should fail with KeycloakResourceExistsError
     And the error status should be 409
+
+  @claims
+  Scenario Outline: Authenticated user claims
+    Given the token claims:
+      """
+      <claims>
+      """
+    When the claims are mapped to an authenticated user
+    Then the authenticated user outcome should be "<outcome>"
+
+    Examples:
+      | claims                                                                                                | outcome                      |
+      | {"sub":"u1","preferred_username":"alice","scope":"openid  email","realm_access":{"roles":["admin"]}}  | user:alice:admin:openid,email |
+      | {"sub":"u2","realm_access":"nope","resource_access":{"a":"nope","b":{"roles":[1,"ok"]}}}             | user:-::                     |
+      | {"preferred_username":"x"}                                                                            | TypeError                    |
+      | {"sub":""}                                                                                            | TypeError                    |

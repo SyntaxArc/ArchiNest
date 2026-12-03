@@ -14,7 +14,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @tokens
   Scenario Outline: Token introspection
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     Then the introspection of the token should be active for "<username>"
@@ -28,7 +28,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @tokens
   Scenario Outline: Token info retrieval
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     When I validate the token
@@ -42,7 +42,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @roles
   Scenario: Role permission checking
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I have a valid token for "alice" with password "alice-pass"
     When I validate the token
     Then the validated user should have the realm role "user"
@@ -55,7 +55,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @roles
   Scenario Outline: Role removal operations
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I create the realm role "<realm_role>" with description "removable"
     And I create the client role "<client_role>" in the client "archinest-app"
@@ -74,7 +74,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @roles
   Scenario Outline: Role listing and search
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     When I create the realm role "<role>" with description "searchable role"
     Then listing realm roles with the search "<role>" should return only "<role>"
     And listing realm roles should include "admin" and "user"
@@ -86,19 +86,20 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @users
   Scenario Outline: User deletion operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I delete the user
     Then reading the deleted user should fail with KeycloakResourceNotFoundError
     And logging in with the password "<password>" should fail with KeycloakInvalidCredentialsError
 
     Examples:
-      | username   | password  |
-      | deleteuser | Pass-123a |
+      | adapter_type | username   | password  |
+      | container    | deleteuser | Pass-123a |
+      | mock         | deleteuser | Pass-123a |
 
   @organizations
   Scenario: Organizations are not part of the ArchiNest adapter
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I have a valid token for "alice" with password "alice-pass" and scope "openid"
     Then the adapter should expose no organizations resource
     And the access token should carry no organization claim
