@@ -25,7 +25,12 @@ async function startPostgres(): Promise<Service<string>> {
     .withStartupTimeout(120_000)
     .start();
   const url = `postgresql://${credentials}@${container.getHost()}:${container.getMappedPort(5432)}/postgres`;
-  return { value: url, stop: async () => void (await container.stop()) };
+  return {
+    value: url,
+    stop: async () => {
+      await container.stop();
+    },
+  };
 }
 
 export function postgresDatabase(): Promise<Service<string> | undefined> {

@@ -10,7 +10,12 @@ async function startRedis(): Promise<Service<string>> {
     .withStartupTimeout(60_000)
     .start();
   const url = `redis://${container.getHost()}:${container.getMappedPort(6379)}/0`;
-  return { value: url, stop: async () => void (await container.stop()) };
+  return {
+    value: url,
+    stop: async () => {
+      await container.stop();
+    },
+  };
 }
 
 export function redisServer(): Promise<Service<string> | undefined> {
