@@ -36,7 +36,7 @@ jobs:
       # Files owned by a group: the packages it tests and its feature files.
       - name: Changed groups
         id: groups
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           filters: |
             keycloak_adapter:
@@ -96,7 +96,7 @@ jobs:
       # Documentation, the other workflows and the example project cannot affect a test.
       - name: Changed shared files
         id: shared
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: every
           filters: |
