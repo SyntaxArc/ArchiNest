@@ -17,7 +17,12 @@ async function startKeycloak(): Promise<Service<string>> {
     .withStartupTimeout(240_000)
     .start();
   const url = `http://${container.getHost()}:${container.getMappedPort(8080)}`;
-  return { value: url, stop: async () => void (await container.stop()) };
+  return {
+    value: url,
+    stop: async () => {
+      await container.stop();
+    },
+  };
 }
 
 export function keycloakServer(): Promise<Service<string> | undefined> {

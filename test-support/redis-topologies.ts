@@ -111,7 +111,9 @@ async function startSentinel(): Promise<Service<string>> {
     });
     return {
       value: `${LOOPBACK}:${sentinelPort}`,
-      stop: async () => void (await Promise.allSettled(started.map((container) => container.stop()))),
+      stop: async () => {
+        await Promise.allSettled(started.map((container) => container.stop()));
+      },
     };
   } catch (error) {
     await Promise.allSettled(started.map((container) => container.stop()));

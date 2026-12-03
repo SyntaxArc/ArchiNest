@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import type { ConnectionOptions } from 'node:tls';
 import { Cluster, Redis } from 'ioredis';
 import type { ClusterNode, ClusterOptions, RedisOptions } from 'ioredis';
 import { CacheError, RedisMode } from '@archinest/core';
@@ -22,9 +23,9 @@ function parseNode(node: string, defaultPort: number): { host: string; port: num
   return { host: node.slice(0, separator), port: Number(node.slice(separator + 1)) };
 }
 
-export function buildTlsOptions(config: RedisConfigSection): NonNullable<RedisOptions['tls']> | undefined {
+export function buildTlsOptions(config: RedisConfigSection): ConnectionOptions | undefined {
   if (!config.SSL) return undefined;
-  const tls: NonNullable<RedisOptions['tls']> = { rejectUnauthorized: true };
+  const tls: ConnectionOptions = { rejectUnauthorized: true };
   if (config.SSL_CA_CERTS !== '') tls.ca = readFileSync(config.SSL_CA_CERTS);
   if (config.SSL_CERTFILE !== '' && config.SSL_KEYFILE !== '') {
     tls.cert = readFileSync(config.SSL_CERTFILE);

@@ -34,10 +34,8 @@ class OrderLogic {
   staticSecrets(): void {}
 
   @Traced({ captureArgs: ['orderId', 'password', 2, 9] })
-  capture(orderId: number, password: string, payload: { a: number }): void {
-    void orderId;
-    void password;
-    void payload;
+  capture(orderId: number, password: string, payload: { a: number }): number {
+    return orderId + password.length + payload.a;
   }
 
   @Traced()
@@ -234,16 +232,10 @@ describe('@TracedClass()', () => {
 
 describe('parameterNames', () => {
   it('reads simple, default, rest and destructured parameters', () => {
-    function sample(a: number, b = (1 + 2), ...rest: number[]): void {
-      void a;
-      void b;
-      void rest;
+    function sample(a: number, b = (1 + 2), ...rest: number[]): number {
+      return a + b + rest.length;
     }
-    const arrow = ({ x }: { x: number }, [y]: number[], z: string): void => {
-      void x;
-      void y;
-      void z;
-    };
+    const arrow = ({ x }: { x: number }, [y]: number[], z: string): string => `${x}${y}${z}`;
 
     expect(parameterNames(sample)).toEqual(['a', 'b', 'rest']);
     expect(parameterNames(arrow)).toEqual(['', '', 'z']);

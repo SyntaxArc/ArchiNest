@@ -22,6 +22,22 @@ updates:
         patterns:
           - "prisma"
           - "@prisma/*"
+      lint:
+        patterns:
+          - "oxlint"
+          - "oxlint-tsgolint"
+          - "eslint"
+          - "eslint-*"
+          - "@typescript-eslint/*"
+      testcontainers:
+        patterns:
+          - "testcontainers"
+          - "@testcontainers/*"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "npm"
     directory: "/examples/starter"
@@ -44,6 +60,22 @@ updates:
         patterns:
           - "prisma"
           - "@prisma/*"
+      lint:
+        patterns:
+          - "oxlint"
+          - "oxlint-tsgolint"
+          - "eslint"
+          - "eslint-*"
+          - "@typescript-eslint/*"
+      testcontainers:
+        patterns:
+          - "testcontainers"
+          - "@testcontainers/*"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
