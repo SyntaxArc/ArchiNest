@@ -651,10 +651,10 @@ Feature: Atomic Transactions on PostgreSQL
     Then the Postgres url should be "<url>"
 
     Examples:
-      | user   | password | database | url                                                |
-      | app    | secret   | main     | postgresql://app:secret@db.local:5432/main         |
-      | app    |          | main     | postgresql://app@db.local:5432/main                |
-      | a@b    | p:w/d    | my db    | postgresql://a%40b:p%3Aw%2Fd@db.local:5432/my%20db |
+      | user | password | database | url                                                |
+      | app  | secret   | main     | postgresql://app:secret@db.local:5432/main         |
+      | app  |          | main     | postgresql://app@db.local:5432/main                |
+      | a@b  | p:w/d    | my db    | postgresql://a%40b:p%3Aw%2Fd@db.local:5432/my%20db |
 
   Scenario: Driver errors from raw repository use are mapped by the runner
     Given the application database is initialized for typeorm
@@ -770,25 +770,25 @@ Feature: Atomic Transactions on PostgreSQL
       And the total count is not estimated
 
       Examples: Filter operations
-        | field    | operation             | value     | names                   | count |
-        | rank     | equal                 | 2         | bob                     | 1     |
-        | rank     | not-equal             | 2         | alice,carol,dave,Erin   | 4     |
-        | rank     | less-than             | 3         | alice,bob               | 2     |
-        | rank     | less-than-or-equal    | 3         | alice,bob,carol         | 3     |
-        | rank     | greater-than          | 3         | dave,Erin               | 2     |
-        | rank     | greater-than-or-equal | 3         | carol,dave,Erin         | 3     |
-        | rank     | in-list               | [1, 5]    | alice,Erin              | 2     |
-        | rank     | not-in-list           | [1, 5]    | bob,carol,dave          | 3     |
-        | name     | like                  | "a"       | alice,carol,dave        | 3     |
-        | name     | ilike                 | "E"       | alice,dave,Erin         | 3     |
-        | name     | starts-with           | "c"       | carol                   | 1     |
-        | name     | ends-with             | "e"       | alice,dave              | 2     |
-        | name     | contains              | "AR"      | carol                   | 1     |
-        | nickname | is-null               | null      | bob,dave                | 2     |
-        | nickname | is-not-null           | null      | alice,carol,Erin        | 3     |
-        | nickname | less-than             | "d"       | alice,carol,Erin        | 3     |
-        | nickname | equal                 | null      | bob,dave                | 2     |
-        | rank     | less-than             | 0         |                         | 0     |
+        | field    | operation             | value  | names                 | count |
+        | rank     | equal                 | 2      | bob                   | 1     |
+        | rank     | not-equal             | 2      | alice,carol,dave,Erin | 4     |
+        | rank     | less-than             | 3      | alice,bob             | 2     |
+        | rank     | less-than-or-equal    | 3      | alice,bob,carol       | 3     |
+        | rank     | greater-than          | 3      | dave,Erin             | 2     |
+        | rank     | greater-than-or-equal | 3      | carol,dave,Erin       | 3     |
+        | rank     | in-list               | [1, 5] | alice,Erin            | 2     |
+        | rank     | not-in-list           | [1, 5] | bob,carol,dave        | 3     |
+        | name     | like                  | "a"    | alice,carol,dave      | 3     |
+        | name     | ilike                 | "E"    | alice,dave,Erin       | 3     |
+        | name     | starts-with           | "c"    | carol                 | 1     |
+        | name     | ends-with             | "e"    | alice,dave            | 2     |
+        | name     | contains              | "AR"   | carol                 | 1     |
+        | nickname | is-null               | null   | bob,dave              | 2     |
+        | nickname | is-not-null           | null   | alice,carol,Erin      | 3     |
+        | nickname | less-than             | "d"    | alice,carol,Erin      | 3     |
+        | nickname | equal                 | null   | bob,dave              | 2     |
+        | rank     | less-than             | 0      |                       | 0     |
 
     Scenario: A date filter compares by instant
       When the rows are searched with the date filter "joined" "greater-than" "2024-03-01"
@@ -820,14 +820,14 @@ Feature: Atomic Transactions on PostgreSQL
       Then the matching names are "<names>"
 
       Examples: Sort orders
-        | column   | order      | sorts                                           | names                 |
-        | rank     | ASCENDING  | rank ASCENDING                                  | alice,bob,carol,dave,Erin |
-        | rank     | DESCENDING | rank DESCENDING                                 | Erin,dave,carol,bob,alice |
-        | name     | ASCENDING  | name ASCENDING                                  | Erin,alice,bob,carol,dave |
-        | nickname | ASCENDING  | nickname ASCENDING, rank ASCENDING              | bob,dave,Erin,alice,carol |
-        | nickname | DESCENDING | nickname DESCENDING, rank ASCENDING             | carol,alice,Erin,bob,dave |
-        | joined   | DESCENDING | joined DESCENDING                               | Erin,dave,carol,bob,alice |
-        | mixed    | mixed      | nickname ASCENDING, rank DESCENDING             | dave,bob,Erin,alice,carol |
+        | column   | order      | sorts                               | names                     |
+        | rank     | ASCENDING  | rank ASCENDING                      | alice,bob,carol,dave,Erin |
+        | rank     | DESCENDING | rank DESCENDING                     | Erin,dave,carol,bob,alice |
+        | name     | ASCENDING  | name ASCENDING                      | Erin,alice,bob,carol,dave |
+        | nickname | ASCENDING  | nickname ASCENDING, rank ASCENDING  | bob,dave,Erin,alice,carol |
+        | nickname | DESCENDING | nickname DESCENDING, rank ASCENDING | carol,alice,Erin,bob,dave |
+        | joined   | DESCENDING | joined DESCENDING                   | Erin,dave,carol,bob,alice |
+        | mixed    | mixed      | nickname ASCENDING, rank DESCENDING | dave,bob,Erin,alice,carol |
 
     Scenario: Sorting does not change the order of the input rows
       When the rows are searched sorted by rank DESCENDING
@@ -844,11 +844,11 @@ Feature: Atomic Transactions on PostgreSQL
       And the total count is 5
 
       Examples: Pages
-        | page | size | names           |
-        | 1    | 2    | alice,bob       |
-        | 2    | 2    | carol,dave      |
-        | 3    | 2    | Erin            |
-        | 4    | 2    |                 |
+        | page | size | names                     |
+        | 1    | 2    | alice,bob                 |
+        | 2    | 2    | carol,dave                |
+        | 3    | 2    | Erin                      |
+        | 4    | 2    |                           |
         | 1    | 10   | alice,bob,carol,dave,Erin |
 
     Scenario: The total count ignores pagination
@@ -869,10 +869,10 @@ Feature: Atomic Transactions on PostgreSQL
       Then the operation should fail with InvalidArgumentError
 
       Examples: Invalid filters
-        | problem                  | operation   | value |
-        | with an unknown operation | between     | 1     |
-        | list operation on a scalar | in-list     | 1     |
-        | text operation on a number | contains    | 3     |
+        | problem                    | operation | value |
+        | with an unknown operation  | between   | 1     |
+        | list operation on a scalar | in-list   | 1     |
+        | text operation on a number | contains  | 3     |
 
     Scenario: Matching a single row with matchesFilter
       When the row at rank 3 is matched against the filter "name" "equal" "carol"

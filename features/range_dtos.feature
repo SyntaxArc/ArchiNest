@@ -143,14 +143,14 @@ Feature: Range and search input DTOs
     Then the operation should fail with InvalidArgumentError
 
     Examples: Invalid search inputs
-      | problem                 | payload                                           |
-      | an unknown operation    | {"filters": [{"field": "a", "operation": "nope"}]} |
-      | filters that are not a list | {"filters": "a"}                              |
-      | an invalid sort order   | {"sort": [{"column": "a", "order": "up"}]}        |
-      | a sort that is not a list | {"sort": {}}                                    |
-      | a page below one        | {"pagination": {"page": 0}}                       |
-      | a page size above 100   | {"pagination": {"pageSize": 500}}                 |
-      | an unknown property     | {"extra": 1}                                      |
+      | problem                     | payload                                            |
+      | an unknown operation        | {"filters": [{"field": "a", "operation": "nope"}]} |
+      | filters that are not a list | {"filters": "a"}                                   |
+      | an invalid sort order       | {"sort": [{"column": "a", "order": "up"}]}         |
+      | a sort that is not a list   | {"sort": {}}                                       |
+      | a page below one            | {"pagination": {"page": 0}}                        |
+      | a page size above 100       | {"pagination": {"pageSize": 500}}                  |
+      | an unknown property         | {"extra": 1}                                       |
 
   Scenario: A search input reports the nested violations
     When I validate a SearchInputDto from the payload {"pagination": {"page": 0}}
@@ -260,8 +260,8 @@ Feature: Range and search input DTOs
     And the entity deletion state is <is_deleted>
 
     Examples: Entity kinds
-      | kind       | deleted    | has_updated | is_deleted |
-      | base       | none       | does not carry| not-applicable |
-      | updatable  | none       | carries     | not-applicable |
-      | deletable  | none       | carries     | false      |
-      | deletable  | 2026-02-01 | carries     | true       |
+      | kind      | deleted    | has_updated    | is_deleted     |
+      | base      | none       | does not carry | not-applicable |
+      | updatable | none       | carries        | not-applicable |
+      | deletable | none       | carries        | false          |
+      | deletable | 2026-02-01 | carries        | true           |

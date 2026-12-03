@@ -484,13 +484,13 @@ Feature: OpenTelemetry decorators
     Then the redacted URL should be "<redacted>"
 
     Examples:
-      | url                                | redacted                           |
-      | /callback                          | /callback                          |
-      | /callback?page=2                   | /callback?page=2                   |
-      | /callback?token=abc&page=2         | /callback?token=***&page=2         |
-      | /callback?api%5Fkey=abc&flag       | /callback?api%5Fkey=***&flag       |
-      | /callback?PASSWORD=x&secret=y      | /callback?PASSWORD=***&secret=***  |
-      | /callback?bad%E0%A4%A=x&token=y    | /callback?bad%E0%A4%A=x&token=***  |
+      | url                             | redacted                          |
+      | /callback                       | /callback                         |
+      | /callback?page=2                | /callback?page=2                  |
+      | /callback?token=abc&page=2      | /callback?token=***&page=2        |
+      | /callback?api%5Fkey=abc&flag    | /callback?api%5Fkey=***&flag      |
+      | /callback?PASSWORD=x&secret=y   | /callback?PASSWORD=***&secret=*** |
+      | /callback?bad%E0%A4%A=x&token=y | /callback?bad%E0%A4%A=x&token=*** |
 
   Scenario: URL redaction accepts custom fields and censor
     When I redact the URL "/export?ssn=123&page=1" with the fields "ssn" and censor "[hidden]"
@@ -513,19 +513,19 @@ Feature: OpenTelemetry decorators
     Then the picked request id should be "<picked>"
 
     Examples:
-      | header           | picked           |
-      | req-1            | req-1            |
-      | trace:abc.def_9  | trace:abc.def_9  |
+      | header          | picked          |
+      | req-1           | req-1           |
+      | trace:abc.def_9 | trace:abc.def_9 |
 
   Scenario Outline: An unusable request id header value is replaced
     When I pick a request id from the header value "<header>"
     Then the picked request id should be a generated UUID
 
     Examples:
-      | header                  |
-      | has spaces              |
-      | semi;colon              |
-      | <script>                |
+      | header                                                                                                                             |
+      | has spaces                                                                                                                         |
+      | semi;colon                                                                                                                         |
+      | <script>                                                                                                                           |
       | 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 |
 
   Scenario: The first value of a repeated request id header is used
@@ -694,13 +694,13 @@ Feature: OpenTelemetry decorators
     And the failure span should have status <status>
 
     Examples:
-      | failure           | type            | handled | status |
-      | NotFoundError     | NOT_FOUND       | true    | UNSET  |
-      | InternalError     | INTERNAL_ERROR  | false   | ERROR  |
-      | Error             | Error           | false   | ERROR  |
-      | HttpException 404 | HttpException   | true    | UNSET  |
-      | HttpException 502 | HttpException   | false   | ERROR  |
-      | string            | string          | false   | ERROR  |
+      | failure           | type           | handled | status |
+      | NotFoundError     | NOT_FOUND      | true    | UNSET  |
+      | InternalError     | INTERNAL_ERROR | false   | ERROR  |
+      | Error             | Error          | false   | ERROR  |
+      | HttpException 404 | HttpException  | true    | UNSET  |
+      | HttpException 502 | HttpException  | false   | ERROR  |
+      | string            | string         | false   | ERROR  |
 
   Scenario: A counter sums its additions per attribute set
     Given in-memory metrics with the duration buckets "0.1,1"

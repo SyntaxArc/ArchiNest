@@ -18,8 +18,8 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     Then the token should expire in at most <lifespan> seconds
 
     Examples:
-      | username  | password  | lifespan |
-      | lifeuser  | Pass-123a | 120      |
+      | username | password  | lifespan |
+      | lifeuser | Pass-123a | 120      |
 
   @realms
   Scenario: Realm keys and brute force detection
@@ -40,8 +40,8 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     And exchanging the token for the audience "no-such-client" should fail with KeycloakBadRequestError
 
     Examples:
-      | audience                   |
-      | archinest-exchange-target  |
+      | audience                  |
+      | archinest-exchange-target |
 
   @tokens
   Scenario: The authorization code grant rejects an unknown code

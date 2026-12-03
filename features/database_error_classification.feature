@@ -10,27 +10,27 @@ Feature: Database driver error classification
     Then the SQLSTATE class should be "<domain_error>"
 
     Examples:
-      | code         | domain_error                |
-      | 40001        | DatabaseSerializationError  |
-      | 40P01        | DatabaseDeadlockError       |
-      | 57014        | DatabaseTimeoutError        |
-      | 55P03        | DatabaseTimeoutError        |
-      | 23505        | DatabaseConstraintError     |
-      | 23503        | DatabaseConstraintError     |
-      | 23502        | DatabaseIntegrityError      |
-      | 23514        | DatabaseIntegrityError      |
-      | 23P01        | DatabaseIntegrityError      |
-      | 08006        | DatabaseConnectionError     |
-      | 08001        | DatabaseConnectionError     |
-      | 57P01        | DatabaseConnectionError     |
-      | 53300        | DatabaseConnectionError     |
-      | 22001        | InvalidArgumentError        |
-      | 22P02        | InvalidArgumentError        |
-      | ECONNREFUSED | DatabaseConnectionError     |
-      | ETIMEDOUT    | DatabaseConnectionError     |
-      | 42703        | none                        |
-      | 53200        | none                        |
-      | 40003        | none                        |
+      | code         | domain_error               |
+      | 40001        | DatabaseSerializationError |
+      | 40P01        | DatabaseDeadlockError      |
+      | 57014        | DatabaseTimeoutError       |
+      | 55P03        | DatabaseTimeoutError       |
+      | 23505        | DatabaseConstraintError    |
+      | 23503        | DatabaseConstraintError    |
+      | 23502        | DatabaseIntegrityError     |
+      | 23514        | DatabaseIntegrityError     |
+      | 23P01        | DatabaseIntegrityError     |
+      | 08006        | DatabaseConnectionError    |
+      | 08001        | DatabaseConnectionError    |
+      | 57P01        | DatabaseConnectionError    |
+      | 53300        | DatabaseConnectionError    |
+      | 22001        | InvalidArgumentError       |
+      | 22P02        | InvalidArgumentError       |
+      | ECONNREFUSED | DatabaseConnectionError    |
+      | ETIMEDOUT    | DatabaseConnectionError    |
+      | 42703        | none                       |
+      | 53200        | none                       |
+      | 40003        | none                       |
 
   Scenario Outline: Driver error codes map to domain errors
     Given a "<family>" driver error with code "<code>" and message "<message>"
@@ -38,24 +38,24 @@ Feature: Database driver error classification
     Then the domain error should be "<domain_error>"
 
     Examples:
-      | family   | code                         | message                                      | domain_error            |
-      | postgres | 40001                        | could not serialize access                   | DatabaseSerializationError |
-      | postgres | 40P01                        | deadlock detected                            | DatabaseDeadlockError   |
-      | postgres | 57014                        | canceling statement due to statement timeout | DatabaseTimeoutError    |
-      | postgres | 23505                        | duplicate key value                          | DatabaseConstraintError |
-      | postgres | 23502                        | null value in column                         | DatabaseIntegrityError  |
-      | postgres | 08006                        | connection failure                           | DatabaseConnectionError |
-      | postgres | 22P02                        | invalid input syntax                         | InvalidArgumentError    |
-      | postgres | 42703                        | column does not exist                        | DatabaseQueryError      |
-      | mysql    | ER_LOCK_DEADLOCK             | Deadlock found                               | DatabaseDeadlockError   |
-      | mysql    | ER_LOCK_WAIT_TIMEOUT         | Lock wait timeout exceeded                   | DatabaseTimeoutError    |
-      | mysql    | ER_DUP_ENTRY                 | Duplicate entry                              | DatabaseConstraintError |
-      | mysql    | ER_NO_REFERENCED_ROW_2       | Cannot add or update a child row             | DatabaseConstraintError |
-      | mysql    | ER_BAD_NULL_ERROR            | Column cannot be null                        | DatabaseIntegrityError  |
-      | mysql    | ER_DATA_TOO_LONG             | Data too long for column                     | InvalidArgumentError    |
-      | sqlite   | SQLITE_BUSY                  | database is locked                           | DatabaseTimeoutError    |
-      | sqlite   | SQLITE_CONSTRAINT_UNIQUE     | UNIQUE constraint failed                     | DatabaseConstraintError |
-      | sqlite   | SQLITE_CONSTRAINT_NOTNULL    | NOT NULL constraint failed                   | DatabaseIntegrityError  |
+      | family   | code                      | message                                      | domain_error               |
+      | postgres | 40001                     | could not serialize access                   | DatabaseSerializationError |
+      | postgres | 40P01                     | deadlock detected                            | DatabaseDeadlockError      |
+      | postgres | 57014                     | canceling statement due to statement timeout | DatabaseTimeoutError       |
+      | postgres | 23505                     | duplicate key value                          | DatabaseConstraintError    |
+      | postgres | 23502                     | null value in column                         | DatabaseIntegrityError     |
+      | postgres | 08006                     | connection failure                           | DatabaseConnectionError    |
+      | postgres | 22P02                     | invalid input syntax                         | InvalidArgumentError       |
+      | postgres | 42703                     | column does not exist                        | DatabaseQueryError         |
+      | mysql    | ER_LOCK_DEADLOCK          | Deadlock found                               | DatabaseDeadlockError      |
+      | mysql    | ER_LOCK_WAIT_TIMEOUT      | Lock wait timeout exceeded                   | DatabaseTimeoutError       |
+      | mysql    | ER_DUP_ENTRY              | Duplicate entry                              | DatabaseConstraintError    |
+      | mysql    | ER_NO_REFERENCED_ROW_2    | Cannot add or update a child row             | DatabaseConstraintError    |
+      | mysql    | ER_BAD_NULL_ERROR         | Column cannot be null                        | DatabaseIntegrityError     |
+      | mysql    | ER_DATA_TOO_LONG          | Data too long for column                     | InvalidArgumentError       |
+      | sqlite   | SQLITE_BUSY               | database is locked                           | DatabaseTimeoutError       |
+      | sqlite   | SQLITE_CONSTRAINT_UNIQUE  | UNIQUE constraint failed                     | DatabaseConstraintError    |
+      | sqlite   | SQLITE_CONSTRAINT_NOTNULL | NOT NULL constraint failed                   | DatabaseIntegrityError     |
 
   Scenario Outline: SQL Server errors are classified by their error number
     Given a SQL Server driver error with number <number>
@@ -99,9 +99,9 @@ Feature: Database driver error classification
     Then the domain error should be "DatabaseConnectionError"
 
     Examples:
-      | message                                      |
-      | timeout exceeded when trying to connect      |
-      | Connection terminated unexpectedly           |
+      | message                                 |
+      | timeout exceeded when trying to connect |
+      | Connection terminated unexpectedly      |
 
   Scenario: Messages without a driver code are not classified by text
     Given a plain exception with message "deadlock detected"
@@ -146,11 +146,11 @@ Feature: Database driver error classification
     Then the database error test should be <outcome>
 
     Examples:
-      | input                                                                | outcome |
-      | a "postgres" driver error with code "23505" and message "duplicate"  | true    |
-      | a TypeORM entity not found error                                     | true    |
-      | a plain exception with message "boom"                                | false   |
-      | a domain error NotFoundError                                         | false   |
+      | input                                                               | outcome |
+      | a "postgres" driver error with code "23505" and message "duplicate" | true    |
+      | a TypeORM entity not found error                                    | true    |
+      | a plain exception with message "boom"                               | false   |
+      | a domain error NotFoundError                                        | false   |
 
   Scenario Outline: Prisma errors map to domain errors
     Given a Prisma "<kind>" error with code "<code>"
@@ -160,20 +160,20 @@ Feature: Database driver error classification
     And the error status should be <status>
 
     Examples:
-      | kind                            | code  | domain_error               | error_code                  | status |
-      | PrismaClientKnownRequestError   | P2002 | DatabaseConstraintError    | DATABASE_CONSTRAINT_ERROR   | 409    |
-      | PrismaClientKnownRequestError   | P2003 | DatabaseConstraintError    | DATABASE_CONSTRAINT_ERROR   | 409    |
-      | PrismaClientKnownRequestError   | P2011 | DatabaseIntegrityError     | DATABASE_INTEGRITY_ERROR    | 409    |
-      | PrismaClientKnownRequestError   | P2025 | NotFoundError              | NOT_FOUND                   | 404    |
-      | PrismaClientKnownRequestError   | P2034 | DatabaseSerializationError | DATABASE_SERIALIZATION_ERROR | 409   |
-      | PrismaClientKnownRequestError   | P2024 | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR   | 503    |
-      | PrismaClientKnownRequestError   | P1001 | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR   | 503    |
-      | PrismaClientKnownRequestError   | P1008 | DatabaseTimeoutError       | DATABASE_TIMEOUT_ERROR      | 408    |
-      | PrismaClientKnownRequestError   | P2999 | DatabaseQueryError         | DATABASE_QUERY_ERROR        | 500    |
-      | PrismaClientInitializationError | none  | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR   | 503    |
-      | PrismaClientValidationError     | none  | InvalidArgumentError       | INVALID_ARGUMENT            | 400    |
-      | PrismaClientUnknownRequestError | none  | DatabaseQueryError         | DATABASE_QUERY_ERROR        | 500    |
-      | PrismaClientRustPanicError      | none  | DatabaseQueryError         | DATABASE_QUERY_ERROR        | 500    |
+      | kind                            | code  | domain_error               | error_code                   | status |
+      | PrismaClientKnownRequestError   | P2002 | DatabaseConstraintError    | DATABASE_CONSTRAINT_ERROR    | 409    |
+      | PrismaClientKnownRequestError   | P2003 | DatabaseConstraintError    | DATABASE_CONSTRAINT_ERROR    | 409    |
+      | PrismaClientKnownRequestError   | P2011 | DatabaseIntegrityError     | DATABASE_INTEGRITY_ERROR     | 409    |
+      | PrismaClientKnownRequestError   | P2025 | NotFoundError              | NOT_FOUND                    | 404    |
+      | PrismaClientKnownRequestError   | P2034 | DatabaseSerializationError | DATABASE_SERIALIZATION_ERROR | 409    |
+      | PrismaClientKnownRequestError   | P2024 | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR    | 503    |
+      | PrismaClientKnownRequestError   | P1001 | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR    | 503    |
+      | PrismaClientKnownRequestError   | P1008 | DatabaseTimeoutError       | DATABASE_TIMEOUT_ERROR       | 408    |
+      | PrismaClientKnownRequestError   | P2999 | DatabaseQueryError         | DATABASE_QUERY_ERROR         | 500    |
+      | PrismaClientInitializationError | none  | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR    | 503    |
+      | PrismaClientValidationError     | none  | InvalidArgumentError       | INVALID_ARGUMENT             | 400    |
+      | PrismaClientUnknownRequestError | none  | DatabaseQueryError         | DATABASE_QUERY_ERROR         | 500    |
+      | PrismaClientRustPanicError      | none  | DatabaseQueryError         | DATABASE_QUERY_ERROR         | 500    |
 
   Scenario Outline: A Prisma request error with an unlisted code is classified by the SQLSTATE of the driver adapter
     Given a Prisma "PrismaClientKnownRequestError" error with code "P2010" and the driver adapter SQLSTATE "<state>"
@@ -209,10 +209,10 @@ Feature: Database driver error classification
     Then the Prisma error test should be <outcome>
 
     Examples:
-      | input                                                     | outcome |
+      | input                                                            | outcome |
       | a Prisma "PrismaClientKnownRequestError" error with code "P2002" | true    |
-      | a plain exception with message "boom"                     | false   |
-      | a domain error NotFoundError                              | false   |
+      | a plain exception with message "boom"                            | false   |
+      | a domain error NotFoundError                                     | false   |
 
   Scenario: Anything that is not a Prisma error is a query error with the cause
     Given a plain exception with message "boom"
@@ -230,15 +230,15 @@ Feature: Database driver error classification
     Then it should be a subclass of DatabaseQueryError
 
     Examples:
-      | domain_error                |
-      | DatabaseConnectionError     |
-      | DatabaseTimeoutError        |
-      | DatabaseConstraintError     |
-      | DatabaseIntegrityError      |
-      | DatabaseDeadlockError       |
-      | DatabaseSerializationError  |
+      | domain_error                   |
+      | DatabaseConnectionError        |
+      | DatabaseTimeoutError           |
+      | DatabaseConstraintError        |
+      | DatabaseIntegrityError         |
+      | DatabaseDeadlockError          |
+      | DatabaseSerializationError     |
       | DatabaseResourceExhaustedError |
-      | DatabaseUnknownOutcomeError |
+      | DatabaseUnknownOutcomeError    |
 
   Scenario Outline: Database errors carry their HTTP status
     Given the <domain_error> type

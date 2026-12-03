@@ -14,6 +14,8 @@ This repository is the library. It is an npm workspaces monorepo.
 | `@archinest/keycloak` | Keycloak adapter and admin API, JWT verification, auth guards, `@Roles()` and `@CurrentUser()`, and JWT, password and TOTP utilities. See `packages/keycloak/README.md`. |
 | `@archinest/lint-config` | oxlint preset carrying the architecture policies, plus fixtures that prove the rules still fire. |
 
+ArchiNest does not cover all of ArchiPy yet. `docs/archipy-parity-checklist.md` lists what is still missing, package by package, with the ArchiPy module and feature each item should follow.
+
 ## Is this for you
 
 ArchiNest buys enforceable architecture and consistency with ArchiPy services at the cost of meaningfully more structure than idiomatic NestJS. The official Nest and Prisma recipe, with Prisma types used directly in a service, is simpler and correct for a small application.

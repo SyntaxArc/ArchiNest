@@ -149,7 +149,7 @@ Feature: JWT Utilities
     Then the configuration is rejected
 
     Examples: Invalid settings
-      | field                            | value  |
-      | JWT_SECRET_KEY                   | short  |
-      | ACCESS_TOKEN_EXPIRES_IN_SECONDS  | 0      |
-      | REFRESH_TOKEN_EXPIRES_IN_SECONDS | -5     |
+      | field                            | value |
+      | JWT_SECRET_KEY                   | short |
+      | ACCESS_TOKEN_EXPIRES_IN_SECONDS  | 0     |
+      | REFRESH_TOKEN_EXPIRES_IN_SECONDS | -5    |

@@ -14,15 +14,15 @@ Feature: Error Handling
     And the default message should be "<expected_message>"
 
     Examples:
-      | error_class            | expected_code      | expected_message                    |
-      | InvalidPhoneNumberError | INVALID_PHONE      | Invalid Iranian phone number        |
-      | NotFoundError          | NOT_FOUND          | Requested resource not found        |
-      | TokenExpiredError      | TOKEN_EXPIRED      | Authentication token has expired    |
-      | InvalidEmailError      | INVALID_EMAIL      | Invalid email format                |
-      | InvalidNationalCodeError | INVALID_NATIONAL_CODE | Invalid national code format    |
-      | AlreadyExistsError     | ALREADY_EXISTS     | Resource already exists             |
-      | PermissionDeniedError  | PERMISSION_DENIED  | Permission denied for this operation |
-      | RateLimitExceededError | RATE_LIMIT_EXCEEDED | Rate limit has been exceeded       |
+      | error_class              | expected_code         | expected_message                     |
+      | InvalidPhoneNumberError  | INVALID_PHONE         | Invalid Iranian phone number         |
+      | NotFoundError            | NOT_FOUND             | Requested resource not found         |
+      | TokenExpiredError        | TOKEN_EXPIRED         | Authentication token has expired     |
+      | InvalidEmailError        | INVALID_EMAIL         | Invalid email format                 |
+      | InvalidNationalCodeError | INVALID_NATIONAL_CODE | Invalid national code format         |
+      | AlreadyExistsError       | ALREADY_EXISTS        | Resource already exists              |
+      | PermissionDeniedError    | PERMISSION_DENIED     | Permission denied for this operation |
+      | RateLimitExceededError   | RATE_LIMIT_EXCEEDED   | Rate limit has been exceeded         |
 
   @unit
   Scenario Outline: Verify HTTP status codes in error messages
@@ -81,14 +81,14 @@ Feature: Error Handling
     Then the operation should fail with an error that is a <parent>
 
     Examples:
-      | child                   | parent               |
-      | InvalidCredentialsError | UnauthenticatedError |
+      | child                   | parent                |
+      | InvalidCredentialsError | UnauthenticatedError  |
       | AccountLockedError      | PermissionDeniedError |
-      | InvalidEmailError       | InvalidArgumentError |
-      | InvalidPasswordError    | InvalidArgumentError |
-      | DatabaseConstraintError | DatabaseQueryError   |
-      | DatabaseQueryError      | DatabaseError        |
-      | CacheMissError          | CacheError           |
+      | InvalidEmailError       | InvalidArgumentError  |
+      | InvalidPasswordError    | InvalidArgumentError  |
+      | DatabaseConstraintError | DatabaseQueryError    |
+      | DatabaseQueryError      | DatabaseError         |
+      | CacheMissError          | CacheError            |
 
   @nestjs
   Scenario Outline: NestJS handles custom BaseError exceptions
@@ -99,16 +99,16 @@ Feature: Error Handling
     And the response JSON should have the keys "statusCode", "code" and "message"
 
     Examples:
-      | error_type              | http_status | error_code            | expected_message                 |
-      | InvalidPhoneNumberError | 400         | INVALID_PHONE         | Invalid Iranian phone number     |
-      | InvalidNationalCodeError | 400        | INVALID_NATIONAL_CODE | Invalid national code format     |
-      | InvalidEmailError       | 400         | INVALID_EMAIL         | Invalid email format             |
-      | NotFoundError           | 404         | NOT_FOUND             | Requested resource not found     |
-      | AlreadyExistsError      | 409         | ALREADY_EXISTS        | Resource already exists          |
-      | TokenExpiredError       | 401         | TOKEN_EXPIRED         | Authentication token has expired |
-      | PermissionDeniedError   | 403         | PERMISSION_DENIED     | Permission denied for this operation |
-      | RateLimitExceededError  | 429         | RATE_LIMIT_EXCEEDED   | Rate limit has been exceeded     |
-      | DatabaseConstraintError | 409         | DATABASE_CONSTRAINT_ERROR | Database constraint violation |
+      | error_type               | http_status | error_code                | expected_message                     |
+      | InvalidPhoneNumberError  | 400         | INVALID_PHONE             | Invalid Iranian phone number         |
+      | InvalidNationalCodeError | 400         | INVALID_NATIONAL_CODE     | Invalid national code format         |
+      | InvalidEmailError        | 400         | INVALID_EMAIL             | Invalid email format                 |
+      | NotFoundError            | 404         | NOT_FOUND                 | Requested resource not found         |
+      | AlreadyExistsError       | 409         | ALREADY_EXISTS            | Resource already exists              |
+      | TokenExpiredError        | 401         | TOKEN_EXPIRED             | Authentication token has expired     |
+      | PermissionDeniedError    | 403         | PERMISSION_DENIED         | Permission denied for this operation |
+      | RateLimitExceededError   | 429         | RATE_LIMIT_EXCEEDED       | Rate limit has been exceeded         |
+      | DatabaseConstraintError  | 409         | DATABASE_CONSTRAINT_ERROR | Database constraint violation        |
 
   @nestjs
   Scenario: NestJS error with additional data
@@ -131,11 +131,11 @@ Feature: Error Handling
     And the response text should not contain "internal-secret"
 
     Examples:
-      | error_type         | http_status |
-      | InternalError      | 500         |
-      | DatabaseError      | 500         |
-      | StorageError       | 500         |
-      | ServiceUnavailableError | 503    |
+      | error_type              | http_status |
+      | InternalError           | 500         |
+      | DatabaseError           | 500         |
+      | StorageError            | 500         |
+      | ServiceUnavailableError | 503         |
 
   @nestjs
   Scenario: NestJS handles unexpected exceptions
@@ -152,10 +152,10 @@ Feature: Error Handling
     And the response body status should be <http_status>
 
     Examples:
-      | error_class       | code          | http_status |
-      | NotFoundError     | NOT_FOUND     | 404         |
-      | InvalidEmailError | INVALID_EMAIL | 400         |
-      | InternalError     | INTERNAL_ERROR | 500        |
+      | error_class       | code           | http_status |
+      | NotFoundError     | NOT_FOUND      | 404         |
+      | InvalidEmailError | INVALID_EMAIL  | 400         |
+      | InternalError     | INTERNAL_ERROR | 500         |
 
   @unit
   Scenario: A custom error code replaces the default one
@@ -179,13 +179,13 @@ Feature: Error Handling
     And the body details are <expected_details>
 
     Examples: Error bodies
-      | error              | message                  | details          | status | code           | expected_message           | expected_details |
-      | NotFoundError      | Requested resource not found | none         | 404    | NOT_FOUND      | Requested resource not found | absent         |
-      | AlreadyExistsError | Resource already exists  | {"email":"a@b.c"} | 409   | ALREADY_EXISTS | Resource already exists    | {"email":"a@b.c"} |
-      | InvalidArgumentError | bad input              | {"field":"x"}    | 400    | INVALID_ARGUMENT | bad input                | {"field":"x"}    |
-      | PermissionDeniedError | no access             | none             | 403    | PERMISSION_DENIED | no access               | absent           |
-      | InternalError      | connection refused to a db | {"sql":"select 1"} | 500 | INTERNAL_ERROR | Internal server error      | absent           |
-      | BadGatewayError    | upstream said no         | {"upstream":"x"} | 502    | BAD_GATEWAY    | Internal server error      | absent           |
+      | error                 | message                      | details            | status | code              | expected_message             | expected_details  |
+      | NotFoundError         | Requested resource not found | none               | 404    | NOT_FOUND         | Requested resource not found | absent            |
+      | AlreadyExistsError    | Resource already exists      | {"email":"a@b.c"}  | 409    | ALREADY_EXISTS    | Resource already exists      | {"email":"a@b.c"} |
+      | InvalidArgumentError  | bad input                    | {"field":"x"}      | 400    | INVALID_ARGUMENT  | bad input                    | {"field":"x"}     |
+      | PermissionDeniedError | no access                    | none               | 403    | PERMISSION_DENIED | no access                    | absent            |
+      | InternalError         | connection refused to a db   | {"sql":"select 1"} | 500    | INTERNAL_ERROR    | Internal server error        | absent            |
+      | BadGatewayError       | upstream said no             | {"upstream":"x"}   | 502    | BAD_GATEWAY       | Internal server error        | absent            |
 
   @unit
   Scenario: The filter replies with the stable body and the error status
@@ -221,8 +221,8 @@ Feature: Error Handling
     And the HTTP body details are <expected_details>
 
     Examples: HTTP answers
-      | error                | details           | status | code              | expected_details  |
-      | NotFoundError        | none              | 404    | NOT_FOUND         | absent            |
-      | AlreadyExistsError   | {"email":"a@b.c"} | 409    | ALREADY_EXISTS    | {"email":"a@b.c"} |
-      | InvalidArgumentError | {"field":"x"}     | 400    | INVALID_ARGUMENT  | {"field":"x"}     |
-      | InternalError        | {"sql":"select 1"} | 500   | INTERNAL_ERROR    | absent            |
+      | error                | details            | status | code             | expected_details  |
+      | NotFoundError        | none               | 404    | NOT_FOUND        | absent            |
+      | AlreadyExistsError   | {"email":"a@b.c"}  | 409    | ALREADY_EXISTS   | {"email":"a@b.c"} |
+      | InvalidArgumentError | {"field":"x"}      | 400    | INVALID_ARGUMENT | {"field":"x"}     |
+      | InternalError        | {"sql":"select 1"} | 500    | INTERNAL_ERROR   | absent            |

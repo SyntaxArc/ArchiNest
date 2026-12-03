@@ -24,19 +24,19 @@ Feature: Base Configuration System
     Then the setting "<setting>" should be "<value>"
 
     Examples:
-      | setting                   | value                 |
-      | APP.NAME                  | app                   |
-      | APP.ENVIRONMENT           | local                 |
-      | HTTP.SERVE_PORT           | 3000                  |
-      | POSTGRES.PORT             | 5432                  |
-      | POSTGRES.POOL_SIZE        | 10                    |
-      | LOGGING.LEVEL             | info                  |
-      | LOGGING.JSON              | false                 |
-      | AUTH.PASSWORD_MIN_LENGTH  | 12                    |
-      | REDIS.PORT                | 6379                  |
-      | REDIS.MODE                | STANDALONE            |
-      | KEYCLOAK.REALM            | master                |
-      | KEYCLOAK.SERVER_URL       | http://localhost:8080 |
+      | setting                  | value                 |
+      | APP.NAME                 | app                   |
+      | APP.ENVIRONMENT          | local                 |
+      | HTTP.SERVE_PORT          | 3000                  |
+      | POSTGRES.PORT            | 5432                  |
+      | POSTGRES.POOL_SIZE       | 10                    |
+      | LOGGING.LEVEL            | info                  |
+      | LOGGING.JSON             | false                 |
+      | AUTH.PASSWORD_MIN_LENGTH | 12                    |
+      | REDIS.PORT               | 6379                  |
+      | REDIS.MODE               | STANDALONE            |
+      | KEYCLOAK.REALM           | master                |
+      | KEYCLOAK.SERVER_URL      | http://localhost:8080 |
 
   Scenario: Ensure environment settings override BaseConfig's defaults
     Given a custom BaseConfig instance
@@ -57,16 +57,16 @@ Feature: Base Configuration System
     Then the setting "<setting>" should be "<value>"
 
     Examples: Conversions
-      | kind    | settings                     | setting             | value |
-      | number  | HTTP__SERVE_PORT=8080        | HTTP.SERVE_PORT     | 8080  |
-      | boolean | LOGGING__JSON=true           | LOGGING.JSON        | true  |
-      | boolean | LOGGING__JSON=yes            | LOGGING.JSON        | true  |
-      | boolean | LOGGING__JSON=1              | LOGGING.JSON        | true  |
-      | boolean | LOGGING__JSON=on             | LOGGING.JSON        | true  |
-      | boolean | AUTH__PASSWORD_REQUIRE_DIGIT=off | AUTH.PASSWORD_REQUIRE_DIGIT | false |
-      | boolean | AUTH__PASSWORD_REQUIRE_DIGIT=NO  | AUTH.PASSWORD_REQUIRE_DIGIT | false |
-      | list    | REDIS__CLUSTER_NODES=a:1, b:2,,c:3 | REDIS.CLUSTER_NODES | a:1,b:2,c:3 |
-      | text    | APP__NAME=billing            | APP.NAME            | billing |
+      | kind    | settings                           | setting                     | value       |
+      | number  | HTTP__SERVE_PORT=8080              | HTTP.SERVE_PORT             | 8080        |
+      | boolean | LOGGING__JSON=true                 | LOGGING.JSON                | true        |
+      | boolean | LOGGING__JSON=yes                  | LOGGING.JSON                | true        |
+      | boolean | LOGGING__JSON=1                    | LOGGING.JSON                | true        |
+      | boolean | LOGGING__JSON=on                   | LOGGING.JSON                | true        |
+      | boolean | AUTH__PASSWORD_REQUIRE_DIGIT=off   | AUTH.PASSWORD_REQUIRE_DIGIT | false       |
+      | boolean | AUTH__PASSWORD_REQUIRE_DIGIT=NO    | AUTH.PASSWORD_REQUIRE_DIGIT | false       |
+      | list    | REDIS__CLUSTER_NODES=a:1, b:2,,c:3 | REDIS.CLUSTER_NODES         | a:1,b:2,c:3 |
+      | text    | APP__NAME=billing                  | APP.NAME                    | billing     |
 
   Scenario Outline: A configuration with <problem> is rejected
     Given a custom BaseConfig instance
@@ -74,13 +74,13 @@ Feature: Base Configuration System
     Then the configuration is rejected with the issue "<issue>"
 
     Examples: Environment problems
-      | problem                       | settings                          | issue                                          |
-      | a non numeric port            | HTTP__SERVE_PORT=eighty           | HTTP__SERVE_PORT must be a number              |
-      | an empty number               | POSTGRES__PORT=                   | POSTGRES__PORT must be a number                |
-      | an unrecognised boolean       | LOGGING__JSON=maybe               | LOGGING__JSON must be a boolean                |
-      | an unknown field              | POSTGRES__NOPE=1                  | POSTGRES__NOPE does not match any config field |
-      | a nested path below a value   | POSTGRES__HOST__DEEP=1            | POSTGRES__HOST__DEEP does not match any config field |
-      | an unset field of a section   | APP__MISSING=1                    | APP__MISSING does not match any config field   |
+      | problem                     | settings                | issue                                                |
+      | a non numeric port          | HTTP__SERVE_PORT=eighty | HTTP__SERVE_PORT must be a number                    |
+      | an empty number             | POSTGRES__PORT=         | POSTGRES__PORT must be a number                      |
+      | an unrecognised boolean     | LOGGING__JSON=maybe     | LOGGING__JSON must be a boolean                      |
+      | an unknown field            | POSTGRES__NOPE=1        | POSTGRES__NOPE does not match any config field       |
+      | a nested path below a value | POSTGRES__HOST__DEEP=1  | POSTGRES__HOST__DEEP does not match any config field |
+      | an unset field of a section | APP__MISSING=1          | APP__MISSING does not match any config field         |
 
   Scenario Outline: Environment entries that cannot address a section are ignored
     Given a custom BaseConfig instance
@@ -89,12 +89,12 @@ Feature: Base Configuration System
     And the setting "POSTGRES.HOST" should be "localhost"
 
     Examples: Ignored entries
-      | settings                     |
-      | PATH=/usr/bin                |
-      | UNKNOWN__FIELD=1             |
-      | POSTGRES_HOST=elsewhere      |
-      | __HOST=elsewhere             |
-      | POSTGRES____HOST=elsewhere   |
+      | settings                   |
+      | PATH=/usr/bin              |
+      | UNKNOWN__FIELD=1           |
+      | POSTGRES_HOST=elsewhere    |
+      | __HOST=elsewhere           |
+      | POSTGRES____HOST=elsewhere |
 
   Scenario: Every problem is reported in one ConfigError
     Given a custom BaseConfig instance
@@ -126,41 +126,41 @@ Feature: Base Configuration System
     Then the configuration should be <outcome>
 
     Examples: Configuration checks
-      | section  | problem                                  | settings                                                                    | outcome  |
-      | Redis    | cluster mode without nodes               | REDIS__MODE=CLUSTER                                                         | rejected |
-      | Redis    | cluster mode with nodes                  | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=a:7000,b:7001                     | accepted |
-      | Redis    | a cluster node with a bad port           | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=a:99999                           | rejected |
-      | Redis    | a cluster node without a host            | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=:7000                             | rejected |
-      | Redis    | standalone mode without a host           | REDIS__HOST=                                                                | rejected |
-      | Redis    | sentinel mode without a service name     | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s:26379                         | rejected |
-      | Redis    | sentinel mode with a service name        | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s:26379; REDIS__SENTINEL_SERVICE_NAME=main | accepted |
-      | Redis    | a sentinel node without a port           | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s; REDIS__SENTINEL_SERVICE_NAME=main | rejected |
-      | Redis    | an unknown mode                          | REDIS__MODE=RING                                                            | rejected |
-      | Redis    | a client certificate without a key       | REDIS__SSL=true; REDIS__SSL_CERTFILE=/tmp/client.crt                        | rejected |
-      | Redis    | a CA file with TLS disabled              | REDIS__SSL_CA_CERTS=/tmp/ca.crt                                             | rejected |
-      | Redis    | an invalid protocol                      | REDIS__PROTOCOL=4                                                           | rejected |
-      | Redis    | a zero socket timeout                    | REDIS__SOCKET_TIMEOUT=0                                                     | rejected |
-      | Redis    | a negative database                      | REDIS__DATABASE=-1                                                          | rejected |
-      | Redis    | a port out of range                      | REDIS__PORT=70000                                                           | rejected |
-      | Keycloak | a server URL that is not a URL           | KEYCLOAK__SERVER_URL=not a url                                              | rejected |
-      | Keycloak | a server URL that is not http            | KEYCLOAK__SERVER_URL=ftp://keycloak.local                                   | rejected |
-      | Keycloak | an empty realm                           | KEYCLOAK__REALM=                                                            | rejected |
-      | Keycloak | a zero timeout                           | KEYCLOAK__TIMEOUT_SECONDS=0                                                 | rejected |
-      | Keycloak | negative retries                         | KEYCLOAK__MAX_RETRIES=-1                                                    | rejected |
-      | Keycloak | a negative token leeway                  | KEYCLOAK__TOKEN_LEEWAY_SECONDS=-1                                           | rejected |
-      | Keycloak | a client certificate without a key       | KEYCLOAK__CLIENT_CERT_FILE=/tmp/client.crt                                  | rejected |
-      | Keycloak | a client certificate with a key          | KEYCLOAK__CLIENT_CERT_FILE=/tmp/client.crt; KEYCLOAK__CLIENT_KEY_FILE=/tmp/client.key | accepted |
-      | Keycloak | an https server URL                      | KEYCLOAK__SERVER_URL=https://sso.example.test                               | accepted |
-      | Postgres | a port of zero                           | POSTGRES__PORT=0                                                            | rejected |
-      | Postgres | a pool size of zero                      | POSTGRES__POOL_SIZE=0                                                       | rejected |
-      | Http     | a port above the range                   | HTTP__SERVE_PORT=70000                                                      | rejected |
-      | Http     | an ephemeral port of zero                | HTTP__SERVE_PORT=0                                                          | accepted |
-      | App      | an unknown environment                   | APP__ENVIRONMENT=moon                                                       | rejected |
-      | Logging  | an unknown level                         | LOGGING__LEVEL=loud                                                         | rejected |
-      | Auth     | a short signing key                      | AUTH__JWT_SECRET_KEY=short                                                  | rejected |
-      | Auth     | a minimum password length below four     | AUTH__PASSWORD_MIN_LENGTH=3                                                 | rejected |
-      | Auth     | a hash cost that is not a power of two   | AUTH__PASSWORD_HASH_COST=1000                                               | rejected |
-      | Auth     | TOTP digits above eight                  | AUTH__TOTP_DIGITS=9                                                         | rejected |
+      | section  | problem                                | settings                                                                               | outcome  |
+      | Redis    | cluster mode without nodes             | REDIS__MODE=CLUSTER                                                                    | rejected |
+      | Redis    | cluster mode with nodes                | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=a:7000,b:7001                                | accepted |
+      | Redis    | a cluster node with a bad port         | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=a:99999                                      | rejected |
+      | Redis    | a cluster node without a host          | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=:7000                                        | rejected |
+      | Redis    | standalone mode without a host         | REDIS__HOST=                                                                           | rejected |
+      | Redis    | sentinel mode without a service name   | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s:26379                                    | rejected |
+      | Redis    | sentinel mode with a service name      | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s:26379; REDIS__SENTINEL_SERVICE_NAME=main | accepted |
+      | Redis    | a sentinel node without a port         | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s; REDIS__SENTINEL_SERVICE_NAME=main       | rejected |
+      | Redis    | an unknown mode                        | REDIS__MODE=RING                                                                       | rejected |
+      | Redis    | a client certificate without a key     | REDIS__SSL=true; REDIS__SSL_CERTFILE=/tmp/client.crt                                   | rejected |
+      | Redis    | a CA file with TLS disabled            | REDIS__SSL_CA_CERTS=/tmp/ca.crt                                                        | rejected |
+      | Redis    | an invalid protocol                    | REDIS__PROTOCOL=4                                                                      | rejected |
+      | Redis    | a zero socket timeout                  | REDIS__SOCKET_TIMEOUT=0                                                                | rejected |
+      | Redis    | a negative database                    | REDIS__DATABASE=-1                                                                     | rejected |
+      | Redis    | a port out of range                    | REDIS__PORT=70000                                                                      | rejected |
+      | Keycloak | a server URL that is not a URL         | KEYCLOAK__SERVER_URL=not a url                                                         | rejected |
+      | Keycloak | a server URL that is not http          | KEYCLOAK__SERVER_URL=ftp://keycloak.local                                              | rejected |
+      | Keycloak | an empty realm                         | KEYCLOAK__REALM=                                                                       | rejected |
+      | Keycloak | a zero timeout                         | KEYCLOAK__TIMEOUT_SECONDS=0                                                            | rejected |
+      | Keycloak | negative retries                       | KEYCLOAK__MAX_RETRIES=-1                                                               | rejected |
+      | Keycloak | a negative token leeway                | KEYCLOAK__TOKEN_LEEWAY_SECONDS=-1                                                      | rejected |
+      | Keycloak | a client certificate without a key     | KEYCLOAK__CLIENT_CERT_FILE=/tmp/client.crt                                             | rejected |
+      | Keycloak | a client certificate with a key        | KEYCLOAK__CLIENT_CERT_FILE=/tmp/client.crt; KEYCLOAK__CLIENT_KEY_FILE=/tmp/client.key  | accepted |
+      | Keycloak | an https server URL                    | KEYCLOAK__SERVER_URL=https://sso.example.test                                          | accepted |
+      | Postgres | a port of zero                         | POSTGRES__PORT=0                                                                       | rejected |
+      | Postgres | a pool size of zero                    | POSTGRES__POOL_SIZE=0                                                                  | rejected |
+      | Http     | a port above the range                 | HTTP__SERVE_PORT=70000                                                                 | rejected |
+      | Http     | an ephemeral port of zero              | HTTP__SERVE_PORT=0                                                                     | accepted |
+      | App      | an unknown environment                 | APP__ENVIRONMENT=moon                                                                  | rejected |
+      | Logging  | an unknown level                       | LOGGING__LEVEL=loud                                                                    | rejected |
+      | Auth     | a short signing key                    | AUTH__JWT_SECRET_KEY=short                                                             | rejected |
+      | Auth     | a minimum password length below four   | AUTH__PASSWORD_MIN_LENGTH=3                                                            | rejected |
+      | Auth     | a hash cost that is not a power of two | AUTH__PASSWORD_HASH_COST=1000                                                          | rejected |
+      | Auth     | TOTP digits above eight                | AUTH__TOTP_DIGITS=9                                                                    | rejected |
 
   Scenario Outline: A TypeORM section with <problem> is <outcome>
     Given a custom BaseConfig instance with a TypeORM Postgres section
@@ -168,15 +168,15 @@ Feature: Base Configuration System
     Then the configuration should be <outcome>
 
     Examples: TypeORM checks
-      | problem                           | settings                                  | outcome  |
-      | the defaults                      | POSTGRES__SCHEMA=public                   | accepted |
-      | an unknown SSL mode               | POSTGRES__SSL_MODE=sometimes              | rejected |
-      | a client certificate without a key | POSTGRES__SSL_CERT=/tmp/client.crt       | rejected |
-      | an empty schema                   | POSTGRES__SCHEMA=                         | rejected |
-      | a negative statement timeout      | POSTGRES__STATEMENT_TIMEOUT_MS=-1         | rejected |
-      | a fractional lock timeout         | POSTGRES__LOCK_TIMEOUT_MS=1.5             | rejected |
-      | a zero count threshold            | POSTGRES__COUNT_THRESHOLD=0               | rejected |
-      | a verified TLS mode               | POSTGRES__SSL_MODE=verify-full            | accepted |
+      | problem                            | settings                           | outcome  |
+      | the defaults                       | POSTGRES__SCHEMA=public            | accepted |
+      | an unknown SSL mode                | POSTGRES__SSL_MODE=sometimes       | rejected |
+      | a client certificate without a key | POSTGRES__SSL_CERT=/tmp/client.crt | rejected |
+      | an empty schema                    | POSTGRES__SCHEMA=                  | rejected |
+      | a negative statement timeout       | POSTGRES__STATEMENT_TIMEOUT_MS=-1  | rejected |
+      | a fractional lock timeout          | POSTGRES__LOCK_TIMEOUT_MS=1.5      | rejected |
+      | a zero count threshold             | POSTGRES__COUNT_THRESHOLD=0        | rejected |
+      | a verified TLS mode                | POSTGRES__SSL_MODE=verify-full     | accepted |
 
   Scenario Outline: The <setting> environment is reported as <value>
     Given a custom BaseConfig instance
@@ -197,10 +197,10 @@ Feature: Base Configuration System
     Then the Keycloak issuer should be "<issuer>"
 
     Examples: Issuers
-      | case                       | settings                                                                  | issuer                                |
-      | derived from server and realm | KEYCLOAK__SERVER_URL=http://sso.local:8080; KEYCLOAK__REALM=shop          | http://sso.local:8080/realms/shop     |
-      | derived without a trailing slash | KEYCLOAK__SERVER_URL=http://sso.local:8080///; KEYCLOAK__REALM=shop   | http://sso.local:8080/realms/shop     |
-      | taken from the expected issuer | KEYCLOAK__EXPECTED_ISSUER=https://public.example.test/realms/shop        | https://public.example.test/realms/shop |
+      | case                             | settings                                                            | issuer                                  |
+      | derived from server and realm    | KEYCLOAK__SERVER_URL=http://sso.local:8080; KEYCLOAK__REALM=shop    | http://sso.local:8080/realms/shop       |
+      | derived without a trailing slash | KEYCLOAK__SERVER_URL=http://sso.local:8080///; KEYCLOAK__REALM=shop | http://sso.local:8080/realms/shop       |
+      | taken from the expected issuer   | KEYCLOAK__EXPECTED_ISSUER=https://public.example.test/realms/shop   | https://public.example.test/realms/shop |
 
   Scenario: Redis passwords are kept out of enumeration
     Given a custom BaseConfig instance
@@ -214,10 +214,10 @@ Feature: Base Configuration System
     Then the PostgreSQL URL should be "<url>"
 
     Examples: URLs
-      | case                       | host      | port | user  | password | database | url                                              |
-      | plain parts                | db.local  | 5432 | app   | secret   | shop     | postgresql://app:secret@db.local:5432/shop       |
-      | an empty password          | db.local  | 5432 | app   |          | shop     | postgresql://app@db.local:5432/shop              |
-      | reserved characters        | db.local  | 5433 | a@b   | p@ss:/?# | my db    | postgresql://a%40b:p%40ss%3A%2F%3F%23@db.local:5433/my%20db |
+      | case                | host     | port | user | password | database | url                                                         |
+      | plain parts         | db.local | 5432 | app  | secret   | shop     | postgresql://app:secret@db.local:5432/shop                  |
+      | an empty password   | db.local | 5432 | app  |          | shop     | postgresql://app@db.local:5432/shop                         |
+      | reserved characters | db.local | 5433 | a@b  | p@ss:/?# | my db    | postgresql://a%40b:p%40ss%3A%2F%3F%23@db.local:5433/my%20db |
 
   Scenario: The TypeORM data source follows the configured connection parts
     Given the TypeORM connection to "db.local" port 6000 as "app" on the database "shop" with a pool of 7
@@ -238,9 +238,9 @@ Feature: Base Configuration System
     Then the data source TLS setting should be <tls>
 
     Examples: TLS modes
-      | mode     | tls                       |
-      | disable  | disabled                  |
-      | require  | enabled                   |
+      | mode    | tls      |
+      | disable | disabled |
+      | require | enabled  |
 
   Scenario: Connection overrides win over the configuration
     Given the TypeORM connection to "db.local" port 6000 as "app" on the database "shop" with a pool of 7

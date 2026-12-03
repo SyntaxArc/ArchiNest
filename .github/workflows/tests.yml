@@ -56,16 +56,15 @@ jobs:
             postgres:
               - 'packages/postgres-prisma/**'
               - 'packages/postgres-typeorm/**'
-              - 'features/atomic_transactions_postgres_prisma.feature'
-              - 'features/atomic_transactions_postgres_typeorm.feature'
-              - 'features/sql_search_postgres.feature'
+              - 'features/atomic_transactions_postgres.feature'
             telemetry:
               - 'packages/observability/**'
               - 'features/otel.feature'
+              - 'features/otel_configuration.feature'
             redis:
               - 'packages/redis/**'
               - 'features/redis_adapter.feature'
-              - 'features/redis_cache_lock_rate_limit.feature'
+              - 'features/cache_decorator.feature'
             core:
               - 'packages/keycloak/**'
               - 'packages/redis/**'
@@ -73,23 +72,14 @@ jobs:
               - 'packages/postgres-prisma/**'
               - 'packages/postgres-typeorm/**'
               - 'features/base_config.feature'
-              - 'features/base_dtos_entities.feature'
-              - 'features/cache_decorator.feature'
+              - 'features/base_utils.feature'
               - 'features/database_error_classification.feature'
-              - 'features/domain_exception_filter.feature'
               - 'features/error_handling.feature'
-              - 'features/json_utils.feature'
               - 'features/jwt_utils.feature'
               - 'features/keycloak_dtos.feature'
-              - 'features/keycloak_mock.feature'
-              - 'features/observability.feature'
               - 'features/optional_dependencies.feature'
-              - 'features/otel_configuration.feature'
-              - 'features/otel_resources_targets.feature'
               - 'features/password_utils.feature'
-              - 'features/redis_mock.feature'
-              - 'features/search_dtos.feature'
-              - 'features/search_in_memory.feature'
+              - 'features/range_dtos.feature'
               - 'features/totp_utils.feature'
 
       # Any other changed file (shared code under packages/core, the steps, the dependencies, ...) can affect every group.
@@ -115,15 +105,12 @@ jobs:
               - '!packages/postgres-typeorm/**'
               - '!packages/observability/**'
               - '!packages/lint-config/**'
-              - '!features/atomic_transactions_postgres_prisma.feature'
-              - '!features/atomic_transactions_postgres_typeorm.feature'
+              - '!features/atomic_transactions_postgres.feature'
               - '!features/base_config.feature'
-              - '!features/base_dtos_entities.feature'
+              - '!features/base_utils.feature'
               - '!features/cache_decorator.feature'
               - '!features/database_error_classification.feature'
-              - '!features/domain_exception_filter.feature'
               - '!features/error_handling.feature'
-              - '!features/json_utils.feature'
               - '!features/jwt_utils.feature'
               - '!features/keycloak_adapter.feature'
               - '!features/keycloak_adapter_clients_tokens.feature'
@@ -132,19 +119,12 @@ jobs:
               - '!features/keycloak_auth_guards.feature'
               - '!features/keycloak_auth_guards_cache_envoy.feature'
               - '!features/keycloak_dtos.feature'
-              - '!features/keycloak_mock.feature'
-              - '!features/observability.feature'
               - '!features/optional_dependencies.feature'
               - '!features/otel.feature'
               - '!features/otel_configuration.feature'
-              - '!features/otel_resources_targets.feature'
               - '!features/password_utils.feature'
+              - '!features/range_dtos.feature'
               - '!features/redis_adapter.feature'
-              - '!features/redis_cache_lock_rate_limit.feature'
-              - '!features/redis_mock.feature'
-              - '!features/search_dtos.feature'
-              - '!features/search_in_memory.feature'
-              - '!features/sql_search_postgres.feature'
               - '!features/totp_utils.feature'
 
   dependencies:
@@ -225,23 +205,22 @@ jobs:
           - id: postgres
             name: PostgreSQL (Prisma, TypeORM and search)
             features: >-
-              features/atomic_transactions_postgres_prisma.feature
-              features/atomic_transactions_postgres_typeorm.feature
-              features/sql_search_postgres.feature
+              features/atomic_transactions_postgres.feature
           - id: telemetry
-            name: Telemetry (OpenTelemetry collector)
+            name: Telemetry (OpenTelemetry)
             features: >-
               features/otel.feature
+              features/otel_configuration.feature
           - id: redis
-            name: Redis
+            name: Redis (adapter, lock, rate limit and cache)
             features: >-
               features/redis_adapter.feature
-              features/redis_cache_lock_rate_limit.feature
+              features/cache_decorator.feature
           - id: core
             name: Core and utilities
             exclude: >-
-              features/atomic_transactions_postgres_prisma.feature
-              features/atomic_transactions_postgres_typeorm.feature
+              features/atomic_transactions_postgres.feature
+              features/cache_decorator.feature
               features/keycloak_adapter.feature
               features/keycloak_adapter_clients_tokens.feature
               features/keycloak_adapter_management.feature
@@ -249,9 +228,8 @@ jobs:
               features/keycloak_auth_guards.feature
               features/keycloak_auth_guards_cache_envoy.feature
               features/otel.feature
+              features/otel_configuration.feature
               features/redis_adapter.feature
-              features/redis_cache_lock_rate_limit.feature
-              features/sql_search_postgres.feature
         node-version: ["22", "24"]
     steps:
       - uses: actions/checkout@v7

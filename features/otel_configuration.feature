@@ -103,10 +103,10 @@ Feature: OpenTelemetry configuration
     Then the OpenTelemetry config is <outcome>
 
     Examples:
-      | protocol      | outcome |
-      | grpc          | valid   |
-      | http/protobuf | valid   |
-      | http/json     | valid   |
+      | protocol       | outcome |
+      | grpc           | valid   |
+      | http/protobuf  | valid   |
+      | http/json      | valid   |
       | carrier-pigeon | invalid |
 
   Scenario Outline: The propagators follow the configuration
@@ -120,12 +120,12 @@ Feature: OpenTelemetry configuration
     Then the OpenTelemetry config is <outcome>
 
     Examples:
-      | propagators                | outcome |
+      | propagators                 | outcome |
       | ["tracecontext", "baggage"] | valid   |
-      | ["b3"]                     | valid   |
-      | ["b3multi"]                | valid   |
-      | ["none"]                   | valid   |
-      | ["tracecontext", "zipkin"] | invalid |
+      | ["b3"]                      | valid   |
+      | ["b3multi"]                 | valid   |
+      | ["none"]                    | valid   |
+      | ["tracecontext", "zipkin"]  | invalid |
 
   Scenario Outline: The instrumentation <name> is <outcome>
     Given an OpenTelemetry config built from:
@@ -138,21 +138,21 @@ Feature: OpenTelemetry configuration
     Then the OpenTelemetry config is <outcome>
 
     Examples:
-      | name     | outcome |
-      | http     | valid   |
-      | nestjs   | valid   |
-      | pg       | valid   |
-      | ioredis  | valid   |
-      | redis    | valid   |
-      | undici   | valid   |
-      | typeorm  | valid   |
-      | prisma   | valid   |
-      | kafka    | invalid |
+      | name    | outcome |
+      | http    | valid   |
+      | nestjs  | valid   |
+      | pg      | valid   |
+      | ioredis | valid   |
+      | redis   | valid   |
+      | undici  | valid   |
+      | typeorm | valid   |
+      | prisma  | valid   |
+      | kafka   | invalid |
 
   Scenario: The duration histogram buckets come from the configuration
     Given the OpenTelemetry environment variables:
-      | name                              | value        |
-      | OTEL__METRICS_DURATION_BUCKETS_S  | 0.1, 1, 10   |
+      | name                             | value      |
+      | OTEL__METRICS_DURATION_BUCKETS_S | 0.1, 1, 10 |
     When the OpenTelemetry configuration is loaded from the environment
     Then the effective setting "METRICS_DURATION_BUCKETS_S" is ["0.1", "1", "10"]
 
@@ -167,23 +167,23 @@ Feature: OpenTelemetry configuration
     Then the OpenTelemetry config is <outcome>
 
     Examples:
-      | buckets          | outcome |
-      | ["0.1", "1"]     | valid   |
-      | ["0", "1"]       | valid   |
-      | ["abc"]          | invalid |
-      | ["-1"]           | invalid |
+      | buckets      | outcome |
+      | ["0.1", "1"] | valid   |
+      | ["0", "1"]   | valid   |
+      | ["abc"]      | invalid |
+      | ["-1"]       | invalid |
 
   Scenario: The settings load from SECTION__FIELD environment variables
     Given the OpenTelemetry environment variables:
-      | name                      | value                 |
-      | OTEL__IS_ENABLED          | true                  |
-      | OTEL__SERVICE_NAME        | orders                |
-      | OTEL__PROTOCOL            | http/protobuf         |
-      | OTEL__OTLP_ENDPOINT       | http://collector:4318 |
+      | name                      | value                   |
+      | OTEL__IS_ENABLED          | true                    |
+      | OTEL__SERVICE_NAME        | orders                  |
+      | OTEL__PROTOCOL            | http/protobuf           |
+      | OTEL__OTLP_ENDPOINT       | http://collector:4318   |
       | OTEL__OTLP_HEADERS        | x-team=core, x-env=prod |
-      | OTEL__TRACES_SAMPLE_RATIO | 0.5                   |
-      | OTEL__METRICS_ENABLED     | false                 |
-      | OTEL__INSTRUMENTATIONS    | http,pg               |
+      | OTEL__TRACES_SAMPLE_RATIO | 0.5                     |
+      | OTEL__METRICS_ENABLED     | false                   |
+      | OTEL__INSTRUMENTATIONS    | http,pg                 |
     When the OpenTelemetry configuration is loaded from the environment
     Then the effective setting "IS_ENABLED" is true
     And the effective setting "SERVICE_NAME" is "orders"
@@ -195,10 +195,10 @@ Feature: OpenTelemetry configuration
 
   Scenario: Invalid environment values are all reported when the configuration loads
     Given the OpenTelemetry environment variables:
-      | name                      | value             |
-      | OTEL__PROTOCOL            | carrier-pigeon    |
-      | OTEL__TRACES_SAMPLE_RATIO | 1.5               |
-      | OTEL__OTLP_ENDPOINT       | localhost:4317    |
+      | name                      | value               |
+      | OTEL__PROTOCOL            | carrier-pigeon      |
+      | OTEL__TRACES_SAMPLE_RATIO | 1.5                 |
+      | OTEL__OTLP_ENDPOINT       | localhost:4317      |
       | OTEL__PROPAGATORS         | tracecontext,zipkin |
     When the OpenTelemetry configuration is loaded from the environment
     Then the operation should fail with ConfigError
@@ -267,13 +267,13 @@ Feature: OpenTelemetry configuration
     Then the Sentry DSN "<dsn>" is <outcome> for the DSN check
 
     Examples:
-      | dsn                                  | outcome |
-      | https://abc@o1.ingest.sentry.io/42   | valid   |
-      | http://abc@localhost:9000/1          | valid   |
-      | https://o1.ingest.sentry.io/42       | invalid |
-      | https://abc@o1.ingest.sentry.io      | invalid |
-      | ftp://abc@host/1                     | invalid |
-      | nonsense                             | invalid |
+      | dsn                                | outcome |
+      | https://abc@o1.ingest.sentry.io/42 | valid   |
+      | http://abc@localhost:9000/1        | valid   |
+      | https://o1.ingest.sentry.io/42     | invalid |
+      | https://abc@o1.ingest.sentry.io    | invalid |
+      | ftp://abc@host/1                   | invalid |
+      | nonsense                           | invalid |
 
   Scenario: Sensitive field names are redacted by default
     Given an OpenTelemetry config built from:
@@ -322,11 +322,11 @@ Feature: OpenTelemetry configuration
       }
       """
     And the standard OTEL environment:
-      | name                                | value                   |
-      | OTEL_EXPORTER_OTLP_TRACES_ENDPOINT  | http://traces:4318      |
-      | OTEL_EXPORTER_OTLP_METRICS_ENDPOINT | http://metrics:4318     |
-      | OTEL_EXPORTER_OTLP_LOGS_ENDPOINT    | http://logs:4318        |
-      | OTEL_RESOURCE_ATTRIBUTES            | team=core,tier=backend  |
+      | name                                | value                  |
+      | OTEL_EXPORTER_OTLP_TRACES_ENDPOINT  | http://traces:4318     |
+      | OTEL_EXPORTER_OTLP_METRICS_ENDPOINT | http://metrics:4318    |
+      | OTEL_EXPORTER_OTLP_LOGS_ENDPOINT    | http://logs:4318       |
+      | OTEL_RESOURCE_ATTRIBUTES            | team=core,tier=backend |
     When the standard environment is applied
     Then the effective setting "TRACES_ENDPOINT" is "http://traces:4318"
     And the effective setting "METRICS_ENDPOINT" is "http://metrics:4318"
@@ -430,18 +430,18 @@ Feature: OpenTelemetry configuration
     Then the target should have url "<url>", source "<source>" and authorization "<authorization>"
 
     Examples:
-      | signal  | protocol      | endpoint                 | apm                    | secret | key | dsn                                      | override                   | url                                                         | source          | authorization |
-      | traces  | grpc          | http://otel:4317         |                        |        |     |                                          |                            | http://otel:4317                                            | otlp-endpoint   | none          |
-      | traces  | http/protobuf | http://otel:4318/        |                        |        |     |                                          |                            | http://otel:4318/v1/traces                                  | otlp-endpoint   | none          |
-      | metrics | http/json     | http://otel:4318         |                        |        |     |                                          |                            | http://otel:4318/v1/metrics                                 | otlp-endpoint   | none          |
-      | logs    | http/protobuf | http://otel:4318         |                        |        |     |                                          |                            | http://otel:4318/v1/logs                                    | otlp-endpoint   | none          |
-      | traces  | http/protobuf | http://otel:4318         |                        |        |     |                                          | http://edge:9/custom       | http://edge:9/custom                                        | signal-endpoint | none          |
-      | traces  | http/protobuf | http://otel:4318         | http://apm:8200        | tok    |     |                                          |                            | http://apm:8200/v1/traces                                   | apm             | Bearer tok    |
-      | traces  | http/protobuf | http://otel:4318         | http://apm:8200        |        | k1  |                                          |                            | http://apm:8200/v1/traces                                   | apm             | ApiKey k1     |
-      | traces  | grpc          | http://otel:4317         | http://apm:8200        |        |     |                                          |                            | http://apm:8200                                             | apm             | none          |
-      | traces  | grpc          | http://otel:4317         |                        |        |     | https://pub@sentry.example.com/42        |                            | https://sentry.example.com/api/42/integration/otlp/v1/traces | sentry          | sentry sentry_key=pub |
-      | logs    | grpc          | http://otel:4317         |                        |        |     | https://pub@sentry.example.com/42        |                            | https://sentry.example.com/api/42/integration/otlp/v1/logs  | sentry          | sentry sentry_key=pub |
-      | metrics | grpc          | http://otel:4317         |                        |        |     | https://pub@sentry.example.com/42        |                            | none                                                        | none            | none          |
+      | signal  | protocol      | endpoint          | apm             | secret | key | dsn                               | override             | url                                                          | source          | authorization         |
+      | traces  | grpc          | http://otel:4317  |                 |        |     |                                   |                      | http://otel:4317                                             | otlp-endpoint   | none                  |
+      | traces  | http/protobuf | http://otel:4318/ |                 |        |     |                                   |                      | http://otel:4318/v1/traces                                   | otlp-endpoint   | none                  |
+      | metrics | http/json     | http://otel:4318  |                 |        |     |                                   |                      | http://otel:4318/v1/metrics                                  | otlp-endpoint   | none                  |
+      | logs    | http/protobuf | http://otel:4318  |                 |        |     |                                   |                      | http://otel:4318/v1/logs                                     | otlp-endpoint   | none                  |
+      | traces  | http/protobuf | http://otel:4318  |                 |        |     |                                   | http://edge:9/custom | http://edge:9/custom                                         | signal-endpoint | none                  |
+      | traces  | http/protobuf | http://otel:4318  | http://apm:8200 | tok    |     |                                   |                      | http://apm:8200/v1/traces                                    | apm             | Bearer tok            |
+      | traces  | http/protobuf | http://otel:4318  | http://apm:8200 |        | k1  |                                   |                      | http://apm:8200/v1/traces                                    | apm             | ApiKey k1             |
+      | traces  | grpc          | http://otel:4317  | http://apm:8200 |        |     |                                   |                      | http://apm:8200                                              | apm             | none                  |
+      | traces  | grpc          | http://otel:4317  |                 |        |     | https://pub@sentry.example.com/42 |                      | https://sentry.example.com/api/42/integration/otlp/v1/traces | sentry          | sentry sentry_key=pub |
+      | logs    | grpc          | http://otel:4317  |                 |        |     | https://pub@sentry.example.com/42 |                      | https://sentry.example.com/api/42/integration/otlp/v1/logs   | sentry          | sentry sentry_key=pub |
+      | metrics | grpc          | http://otel:4317  |                 |        |     | https://pub@sentry.example.com/42 |                      | none                                                         | none            | none                  |
 
   Scenario: Sentry targets always use HTTP protobuf
     Given an OTLP configuration with protocol "grpc" and endpoint "http://otel:4317"
@@ -465,25 +465,25 @@ Feature: OpenTelemetry configuration
     Then the section field "<field>" should be "<expected>"
 
     Examples:
-      | name                              | value                | field                | expected             |
-      | OTEL_SERVICE_NAME                 | checkout             | SERVICE_NAME         | checkout             |
-      | OTEL_EXPORTER_OTLP_ENDPOINT       | http://otel:4318     | OTLP_ENDPOINT        | http://otel:4318     |
-      | OTEL_EXPORTER_OTLP_TRACES_ENDPOINT | http://t:4318/x     | TRACES_ENDPOINT      | http://t:4318/x      |
-      | OTEL_EXPORTER_OTLP_METRICS_ENDPOINT | http://m:4318/x    | METRICS_ENDPOINT     | http://m:4318/x      |
-      | OTEL_EXPORTER_OTLP_LOGS_ENDPOINT  | http://l:4318/x      | LOGS_ENDPOINT        | http://l:4318/x      |
-      | OTEL_EXPORTER_OTLP_PROTOCOL       | http/json            | PROTOCOL             | http/json            |
-      | OTEL_EXPORTER_OTLP_PROTOCOL       | carrier-pigeon       | PROTOCOL             | grpc                 |
-      | OTEL_EXPORTER_OTLP_HEADERS        | a=1,b=2              | OTLP_HEADERS         | a=1,b=2              |
-      | OTEL_EXPORTER_OTLP_COMPRESSION    | gzip                 | OTLP_COMPRESSION     | gzip                 |
-      | OTEL_EXPORTER_OTLP_TIMEOUT        | 2500                 | OTLP_TIMEOUT_MS      | 2500                 |
-      | OTEL_EXPORTER_OTLP_TIMEOUT        | soon                 | OTLP_TIMEOUT_MS      | 10000                |
-      | OTEL_TRACES_SAMPLER               | always_off           | TRACES_SAMPLER       | always_off           |
-      | OTEL_TRACES_SAMPLER_ARG           | 0.5                  | TRACES_SAMPLE_RATIO  | 0.5                  |
-      | OTEL_TRACES_SAMPLER_ARG           | 2                    | TRACES_SAMPLE_RATIO  | 0.1                  |
-      | OTEL_PROPAGATORS                  | b3,baggage           | PROPAGATORS          | b3,baggage           |
-      | OTEL_RESOURCE_ATTRIBUTES          | team=core,tier=1     | RESOURCE_ATTRIBUTES  | team=core,tier=1     |
-      | OTEL_METRIC_EXPORT_INTERVAL       | 5000                 | METRIC_EXPORT_INTERVAL_MS | 5000            |
-      | OTEL_SDK_DISABLED                 | true                 | IS_ENABLED           | false                |
+      | name                                | value            | field                     | expected         |
+      | OTEL_SERVICE_NAME                   | checkout         | SERVICE_NAME              | checkout         |
+      | OTEL_EXPORTER_OTLP_ENDPOINT         | http://otel:4318 | OTLP_ENDPOINT             | http://otel:4318 |
+      | OTEL_EXPORTER_OTLP_TRACES_ENDPOINT  | http://t:4318/x  | TRACES_ENDPOINT           | http://t:4318/x  |
+      | OTEL_EXPORTER_OTLP_METRICS_ENDPOINT | http://m:4318/x  | METRICS_ENDPOINT          | http://m:4318/x  |
+      | OTEL_EXPORTER_OTLP_LOGS_ENDPOINT    | http://l:4318/x  | LOGS_ENDPOINT             | http://l:4318/x  |
+      | OTEL_EXPORTER_OTLP_PROTOCOL         | http/json        | PROTOCOL                  | http/json        |
+      | OTEL_EXPORTER_OTLP_PROTOCOL         | carrier-pigeon   | PROTOCOL                  | grpc             |
+      | OTEL_EXPORTER_OTLP_HEADERS          | a=1,b=2          | OTLP_HEADERS              | a=1,b=2          |
+      | OTEL_EXPORTER_OTLP_COMPRESSION      | gzip             | OTLP_COMPRESSION          | gzip             |
+      | OTEL_EXPORTER_OTLP_TIMEOUT          | 2500             | OTLP_TIMEOUT_MS           | 2500             |
+      | OTEL_EXPORTER_OTLP_TIMEOUT          | soon             | OTLP_TIMEOUT_MS           | 10000            |
+      | OTEL_TRACES_SAMPLER                 | always_off       | TRACES_SAMPLER            | always_off       |
+      | OTEL_TRACES_SAMPLER_ARG             | 0.5              | TRACES_SAMPLE_RATIO       | 0.5              |
+      | OTEL_TRACES_SAMPLER_ARG             | 2                | TRACES_SAMPLE_RATIO       | 0.1              |
+      | OTEL_PROPAGATORS                    | b3,baggage       | PROPAGATORS               | b3,baggage       |
+      | OTEL_RESOURCE_ATTRIBUTES            | team=core,tier=1 | RESOURCE_ATTRIBUTES       | team=core,tier=1 |
+      | OTEL_METRIC_EXPORT_INTERVAL         | 5000             | METRIC_EXPORT_INTERVAL_MS | 5000             |
+      | OTEL_SDK_DISABLED                   | true             | IS_ENABLED                | false            |
 
   Scenario: A value that was set explicitly wins over the standard variable
     Given an OpenTelemetry section with SERVICE_NAME "explicit"
@@ -630,14 +630,14 @@ Feature: OpenTelemetry configuration
     And the OTLP target source is "<source>"
 
     Examples:
-      | signal  | source          | protocol      | url                                             | config                                                                                           |
-      | traces  | otlp-endpoint   | grpc          | http://localhost:4317                           | {}                                                                                               |
-      | traces  | otlp-endpoint   | http/protobuf | http://collector:4318/v1/traces                 | {"PROTOCOL": "http/protobuf", "OTLP_ENDPOINT": "http://collector:4318/"}                       |
-      | metrics | otlp-endpoint   | http/json     | http://collector:4318/v1/metrics                | {"PROTOCOL": "http/json", "OTLP_ENDPOINT": "http://collector:4318"}                            |
-      | logs    | signal-endpoint | grpc          | http://logs:4317                                | {"LOGS_ENDPOINT": "http://logs:4317"}                                                          |
-      | traces  | sentry          | http/protobuf | https://o1.ingest.sentry.io/api/42/integration/otlp/v1/traces | {"SENTRY_DSN": "https://abc@o1.ingest.sentry.io/42"}                                       |
-      | traces  | apm             | grpc          | http://apm:8200                                 | {"APM_SERVER_URL": "http://apm:8200"}                                                          |
-      | logs    | apm             | http/protobuf | http://apm:8200/v1/logs                         | {"APM_SERVER_URL": "http://apm:8200", "PROTOCOL": "http/protobuf"}                             |
+      | signal  | source          | protocol      | url                                                           | config                                                                   |
+      | traces  | otlp-endpoint   | grpc          | http://localhost:4317                                         | {}                                                                       |
+      | traces  | otlp-endpoint   | http/protobuf | http://collector:4318/v1/traces                               | {"PROTOCOL": "http/protobuf", "OTLP_ENDPOINT": "http://collector:4318/"} |
+      | metrics | otlp-endpoint   | http/json     | http://collector:4318/v1/metrics                              | {"PROTOCOL": "http/json", "OTLP_ENDPOINT": "http://collector:4318"}      |
+      | logs    | signal-endpoint | grpc          | http://logs:4317                                              | {"LOGS_ENDPOINT": "http://logs:4317"}                                    |
+      | traces  | sentry          | http/protobuf | https://o1.ingest.sentry.io/api/42/integration/otlp/v1/traces | {"SENTRY_DSN": "https://abc@o1.ingest.sentry.io/42"}                     |
+      | traces  | apm             | grpc          | http://apm:8200                                               | {"APM_SERVER_URL": "http://apm:8200"}                                    |
+      | logs    | apm             | http/protobuf | http://apm:8200/v1/logs                                       | {"APM_SERVER_URL": "http://apm:8200", "PROTOCOL": "http/protobuf"}       |
 
   Scenario: Sentry does not receive metrics
     Given an OpenTelemetry config built from:
@@ -673,9 +673,9 @@ Feature: OpenTelemetry configuration
     Then the OTLP target header "Authorization" is "<header>"
 
     Examples:
-      | kind   | field            | header         |
-      | bearer | APM_SECRET_TOKEN | Bearer s3cret  |
-      | api key| APM_API_KEY      | ApiKey s3cret  |
+      | kind    | field            | header        |
+      | bearer  | APM_SECRET_TOKEN | Bearer s3cret |
+      | api key | APM_API_KEY      | ApiKey s3cret |
 
   Scenario: A malformed Sentry DSN is refused when resolving the target
     Given an OpenTelemetry config built from:

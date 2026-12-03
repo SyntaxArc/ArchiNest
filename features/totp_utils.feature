@@ -158,8 +158,8 @@ Feature: TOTPUtils functionality
     Then the configuration is rejected
 
     Examples: Invalid settings
-      | field                | value |
-      | TOTP_DIGITS          | 5     |
-      | TOTP_DIGITS          | 9     |
-      | TOTP_PERIOD_SECONDS  | 0     |
-      | TOTP_WINDOW          | -1    |
+      | field               | value |
+      | TOTP_DIGITS         | 5     |
+      | TOTP_DIGITS         | 9     |
+      | TOTP_PERIOD_SECONDS | 0     |
+      | TOTP_WINDOW         | -1    |

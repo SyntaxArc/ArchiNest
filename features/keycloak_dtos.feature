@@ -24,39 +24,39 @@ Feature: Keycloak DTOs
 
   Scenario: Configuration rejects fields that do not exist
     Given the Keycloak environment variables:
-      | name                    | value |
-      | KEYCLOAK__TYPO_FIELD    | x     |
+      | name                 | value |
+      | KEYCLOAK__TYPO_FIELD | x     |
     When the Keycloak configuration is loaded from the environment
     Then the operation should fail with ConfigError
     And the Keycloak configuration issues include "KEYCLOAK__TYPO_FIELD does not match any config field"
 
   Scenario: A client key without a client certificate is rejected
     Given the Keycloak environment variables:
-      | name                      | value         |
-      | KEYCLOAK__CLIENT_KEY_FILE | /etc/key.pem  |
+      | name                      | value        |
+      | KEYCLOAK__CLIENT_KEY_FILE | /etc/key.pem |
     When the Keycloak configuration is loaded from the environment
     Then the operation should fail with ConfigError
     And the Keycloak configuration issues include "KEYCLOAK__CLIENT_CERT_FILE and KEYCLOAK__CLIENT_KEY_FILE must be set together"
 
   Scenario Outline: Configuration serializes the <field> setting from the environment
     Given the Keycloak environment variables:
-      | name                  | value   |
-      | KEYCLOAK__<field>     | <value> |
+      | name              | value   |
+      | KEYCLOAK__<field> | <value> |
     When the Keycloak configuration is loaded from the environment
     Then the Keycloak setting "<field>" is <expected>
 
     Examples: Settings
-      | field                    | value              | expected           |
-      | CLIENT_ID                | portal             | "portal"           |
-      | VERIFY_SSL               | false              | false              |
-      | VERIFY_SSL               | False              | false              |
-      | VERIFY_SSL               | 0                  | false              |
-      | VERIFY_SSL               | true               | true               |
-      | VERIFY_SSL               | 1                  | true               |
-      | CA_FILE                  | /etc/ssl/private-ca.pem | "/etc/ssl/private-ca.pem" |
-      | TIMEOUT_SECONDS          | 4                  | 4                  |
-      | REMOTE_INTROSPECTION     | true               | true               |
-      | JWKS_CACHE_TTL_SECONDS   | 60                 | 60                 |
+      | field                  | value                   | expected                  |
+      | CLIENT_ID              | portal                  | "portal"                  |
+      | VERIFY_SSL             | false                   | false                     |
+      | VERIFY_SSL             | False                   | false                     |
+      | VERIFY_SSL             | 0                       | false                     |
+      | VERIFY_SSL             | true                    | true                      |
+      | VERIFY_SSL             | 1                       | true                      |
+      | CA_FILE                | /etc/ssl/private-ca.pem | "/etc/ssl/private-ca.pem" |
+      | TIMEOUT_SECONDS        | 4                       | 4                         |
+      | REMOTE_INTROSPECTION   | true                    | true                      |
+      | JWKS_CACHE_TTL_SECONDS | 60                      | 60                        |
 
   Scenario: Claims are mapped onto the attributes of the authenticated user
     Given token claims:
@@ -127,23 +127,23 @@ Feature: Keycloak DTOs
     Then the authenticated user check "<check>" is <expected>
 
     Examples: Role and scope checks
-      | check                                       | expected |
-      | hasRealmRole admin                          | true     |
-      | hasRealmRole root                           | false    |
-      | hasClientRole portal reports:read           | true     |
-      | hasClientRole portal missing                | false    |
-      | hasClientRole other reports:read            | false    |
-      | hasRole admin                               | true     |
-      | hasRole reports:read                        | false    |
-      | hasRole reports:read portal                 | true     |
-      | hasAnyRole root,admin                       | true     |
-      | hasAnyRole root,missing                     | false    |
-      | hasAllRoles admin,reports:read portal       | true     |
-      | hasAllRoles admin,root                      | false    |
-      | hasScope openid                             | true     |
-      | hasScope email                              | false    |
-      | hasAllScopes openid,profile                 | true     |
-      | hasAllScopes openid,email                   | false    |
+      | check                                 | expected |
+      | hasRealmRole admin                    | true     |
+      | hasRealmRole root                     | false    |
+      | hasClientRole portal reports:read     | true     |
+      | hasClientRole portal missing          | false    |
+      | hasClientRole other reports:read      | false    |
+      | hasRole admin                         | true     |
+      | hasRole reports:read                  | false    |
+      | hasRole reports:read portal           | true     |
+      | hasAnyRole root,admin                 | true     |
+      | hasAnyRole root,missing               | false    |
+      | hasAllRoles admin,reports:read portal | true     |
+      | hasAllRoles admin,root                | false    |
+      | hasScope openid                       | true     |
+      | hasScope email                        | false    |
+      | hasAllScopes openid,profile           | true     |
+      | hasAllScopes openid,email             | false    |
 
   Scenario: Missing resources raise typed Keycloak errors
     Given a Keycloak mock
@@ -168,8 +168,8 @@ Feature: Keycloak DTOs
     Then the authenticated user outcome should be "<outcome>"
 
     Examples:
-      | claims                                                                                                | outcome                      |
-      | {"sub":"u1","preferred_username":"alice","scope":"openid  email","realm_access":{"roles":["admin"]}}  | user:alice:admin:openid,email |
-      | {"sub":"u2","realm_access":"nope","resource_access":{"a":"nope","b":{"roles":[1,"ok"]}}}             | user:-::                     |
-      | {"preferred_username":"x"}                                                                            | TypeError                    |
-      | {"sub":""}                                                                                            | TypeError                    |
+      | claims                                                                                               | outcome                       |
+      | {"sub":"u1","preferred_username":"alice","scope":"openid  email","realm_access":{"roles":["admin"]}} | user:alice:admin:openid,email |
+      | {"sub":"u2","realm_access":"nope","resource_access":{"a":"nope","b":{"roles":[1,"ok"]}}}             | user:-::                      |
+      | {"preferred_username":"x"}                                                                           | TypeError                     |
+      | {"sub":""}                                                                                           | TypeError                     |

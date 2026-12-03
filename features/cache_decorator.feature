@@ -364,10 +364,10 @@ Feature: TTL Cache Decorator
     Then the cache key of "<namespace>" with the <kind> argument "<argument>" should be "<key>"
 
     Examples: Argument kinds
-      | kind    | namespace | argument | key |
-      | number  | user      | 42       | user:42 |
+      | kind    | namespace | argument | key        |
+      | number  | user      | 42       | user:42    |
       | string  | user      | alice    | user:alice |
-      | boolean | flag      | true     | flag:true |
+      | boolean | flag      | true     | flag:true  |
       | null    | thing     | null     | thing:null |
 
   @redis @needs-redis @redis-cache
@@ -450,6 +450,6 @@ Feature: TTL Cache Decorator
     Then the cache outcome should be "<outcome>"
 
     Examples: Failure modes
-      | mode   | outcome |
+      | mode   | outcome            |
       | open   | continues uncached |
-      | closed | CacheError |
+      | closed | CacheError         |

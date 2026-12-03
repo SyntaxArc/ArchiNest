@@ -14,14 +14,14 @@ Feature: Base Utilities
     Then the stable string is <expected>
 
     Examples: Objects
-      | value                                | expected                             |
-      | {"b": 1, "a": {"d": 1, "c": 2}}      | {"a":{"c":2,"d":1},"b":1}            |
-      | {"z": [{"y": 1, "x": 2}], "a": null} | {"a":null,"z":[{"x":2,"y":1}]}       |
-      | []                                   | []                                   |
-      | {}                                   | {}                                   |
-      | "text"                               | "text"                               |
-      | 5                                    | 5                                    |
-      | null                                 | null                                 |
+      | value                                | expected                       |
+      | {"b": 1, "a": {"d": 1, "c": 2}}      | {"a":{"c":2,"d":1},"b":1}      |
+      | {"z": [{"y": 1, "x": 2}], "a": null} | {"a":null,"z":[{"x":2,"y":1}]} |
+      | []                                   | []                             |
+      | {}                                   | {}                             |
+      | "text"                               | "text"                         |
+      | 5                                    | 5                              |
+      | null                                 | null                           |
 
   Scenario: Arrays keep their order
     When I stringify the value [3, 1, 2] stably

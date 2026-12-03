@@ -18,16 +18,16 @@ Feature: Optional Dependencies
 
     Examples:
       | package          | driver                  |
-      | redis           | ioredis      |
-      | postgres-typeorm | typeorm     |
-      | postgres-prisma | @prisma/client |
-      | observability   | @opentelemetry/sdk-node |
+      | redis            | ioredis                 |
+      | postgres-typeorm | typeorm                 |
+      | postgres-prisma  | @prisma/client          |
+      | observability    | @opentelemetry/sdk-node |
 
   Scenario Outline: The observability package treats <name> as an optional peer dependency
     Then the observability package should declare "<name>" as an optional peer dependency
 
     Examples:
-      | name                                    |
-      | pino-pretty                             |
-      | @prisma/instrumentation                 |
-      | @opentelemetry/instrumentation-typeorm  |
+      | name                                   |
+      | pino-pretty                            |
+      | @prisma/instrumentation                |
+      | @opentelemetry/instrumentation-typeorm |

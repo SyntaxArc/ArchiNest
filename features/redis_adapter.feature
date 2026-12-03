@@ -19,9 +19,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Remove a key
@@ -35,9 +35,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-lists @needs-redis-cluster
   Scenario Outline: Manage a list of items
@@ -49,9 +49,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-hashes @needs-redis-cluster
   Scenario Outline: Handle a hash structure
@@ -63,9 +63,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-sets @needs-redis-cluster
   Scenario Outline: Manage a set of colors
@@ -77,9 +77,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-cluster @needs-redis-cluster
   Scenario: Cluster reports healthy state
@@ -95,7 +95,7 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | container |
+      | container    |
 
   @redis-keys @redis-cluster @needs-redis-cluster
   Scenario Outline: Hash-tagged keys round-trip on cluster
@@ -105,8 +105,8 @@ Feature: Redis Testing
     Then the retrieved value should be "<value>"
 
     Examples: Hash-tagged keys
-      | key        | value |
-      | {user}:1   | alice |
+      | key        | value   |
+      | {user}:1   | alice   |
       | {order}:99 | shipped |
 
   @redis-cluster @needs-redis-cluster
@@ -116,7 +116,7 @@ Feature: Redis Testing
     Then the slot should be between 0 and 16383
 
     Examples: Keys
-      | key |
+      | key      |
       | {user}:1 |
       | order:99 |
 
@@ -133,8 +133,8 @@ Feature: Redis Testing
     Then both keys should share the same slot
 
     Examples: Hash-tagged key pairs
-      | key1      | key2 |
-      | {user}:1  | {user}:2 |
+      | key1      | key2      |
+      | {user}:1  | {user}:2  |
       | {order}:1 | {order}:2 |
 
   @redis-cluster @needs-redis-cluster
@@ -146,8 +146,8 @@ Feature: Redis Testing
     And the cluster slot should include key "<key>"
 
     Examples: Keys
-      | key        | value |
-      | {user}:1   | alice |
+      | key        | value   |
+      | {user}:1   | alice   |
       | {order}:99 | shipped |
 
   @redis-keys @needs-redis-cluster
@@ -162,9 +162,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: GetSet returns old value
@@ -177,9 +177,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: GetDel returns value and removes key
@@ -192,9 +192,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Append extends string value
@@ -207,9 +207,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys
   Scenario Outline: Report key type
@@ -220,16 +220,16 @@ Feature: Redis Testing
 
     Examples: Key types
       | adapter_type | redis_type |
-      | mock         | string |
-      | mock         | list |
-      | mock         | hash |
-      | mock         | set |
-      | mock         | zset |
-      | container    | string |
-      | container    | list |
-      | container    | hash |
-      | container    | set |
-      | container    | zset |
+      | mock         | string     |
+      | mock         | list       |
+      | mock         | hash       |
+      | mock         | set        |
+      | mock         | zset       |
+      | container    | string     |
+      | container    | list       |
+      | container    | hash       |
+      | container    | set        |
+      | container    | zset       |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Increment and decrement counter
@@ -246,9 +246,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Mset and mget multiple keys
@@ -259,9 +259,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Find keys by pattern and scan
@@ -274,9 +274,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-lists @needs-redis-cluster
   Scenario Outline: Lpush and lpop preserve order
@@ -288,9 +288,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-lists @needs-redis-cluster
   Scenario Outline: Rpop and lrem modify list
@@ -306,9 +306,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-sets @needs-redis-cluster
   Scenario Outline: Set membership and removal
@@ -325,9 +325,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-sets @needs-redis-cluster
   Scenario Outline: Set union across hash-tagged sets
@@ -339,9 +339,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-sorted-sets @needs-redis-cluster
   Scenario Outline: Manage sorted set members
@@ -369,9 +369,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-hashes @needs-redis-cluster
   Scenario Outline: Hash field operations
@@ -390,9 +390,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-pubsub @needs-redis-cluster
   Scenario Outline: Publish message to channel
@@ -402,9 +402,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-pubsub
   Scenario Outline: Subscribe and receive published message
@@ -415,8 +415,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-pipeline @needs-redis-cluster
   Scenario Outline: Pipeline executes commands atomically
@@ -427,7 +427,7 @@ Feature: Redis Testing
     Then the retrieved value should be "v"
 
     Examples: Pipeline keys
-      | adapter_type | pipe_tag |
+      | adapter_type | pipe_tag   |
       | mock         | bdd-p-mock |
       | container    | bdd-p-cont |
       | cluster      | bdd-p-clus |
@@ -448,9 +448,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-hashes @needs-redis-cluster
   Scenario Outline: Read a whole hash and list its values
@@ -467,9 +467,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-sets @needs-redis-cluster
   Scenario Outline: Scan and pop set members
@@ -485,9 +485,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Count and delete several keys
@@ -502,9 +502,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-connection @needs-redis-cluster
   Scenario Outline: Ping the server
@@ -514,9 +514,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-connection @redis-acl
   Scenario: A Redis ACL user can connect with its username
@@ -532,9 +532,9 @@ Feature: Redis Testing
     And the client connection should use the username "acl-tls-user"
 
     Examples: Modes
-      | mode |
+      | mode       |
       | standalone |
-      | sentinel |
+      | sentinel   |
 
   @redis-connection @redis-config
   Scenario Outline: Retry and client name settings reach the <mode> client
@@ -544,9 +544,9 @@ Feature: Redis Testing
     And the sentinel connection should use the username "sentinel-user" when the mode is sentinel
 
     Examples: Modes
-      | mode |
+      | mode       |
       | standalone |
-      | sentinel |
+      | sentinel   |
 
   @redis-connection @redis-config
   Scenario Outline: The database reaches the <mode> client
@@ -555,9 +555,9 @@ Feature: Redis Testing
     Then the client connection should use database 3
 
     Examples: Modes
-      | mode |
+      | mode       |
       | standalone |
-      | sentinel |
+      | sentinel   |
 
   @redis-connection @redis-config
   Scenario: Unset retry settings keep the ioredis defaults
@@ -571,8 +571,8 @@ Feature: Redis Testing
     Then the Redis config should be rejected
 
     Examples: Settings
-      | settings |
-      | a client certificate but no key |
+      | settings                          |
+      | a client certificate but no key   |
       | a CA bundle while TLS is disabled |
 
   @redis-connection
@@ -583,7 +583,7 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | container |
+      | container    |
 
   @redis-mock @redis-cluster
   Scenario: The mock cluster uses the real CRC16 key slot
@@ -602,11 +602,11 @@ Feature: Redis Testing
     Then the Redis config should be rejected
 
     Examples: Nodes
-      | mode     | node |
+      | mode     | node      |
       | sentinel | sentinel1 |
       | sentinel | host:port |
-      | cluster  | host:abc |
-      | cluster  | :7000 |
+      | cluster  | host:abc  |
+      | cluster  | :7000     |
 
   @redis-config
   Scenario: Credentials stay out of the config repr
@@ -625,9 +625,9 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
-      | cluster |
+      | mock         |
+      | container    |
+      | cluster      |
 
   @redis-connection @redis-errors
   Scenario: Connection failures surface as CacheError
@@ -643,7 +643,7 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | cluster |
+      | cluster      |
 
   @redis-connection @redis-reconnect
   Scenario: Replace a server-closed connection
@@ -662,20 +662,20 @@ Feature: Redis Testing
     Then the key slot of "<first>" should equal the key slot of "<second>"
 
     Examples: Hash tags
-      | first         | second |
-      | {user}:1      | {user}:2 |
+      | first         | second    |
+      | {user}:1      | {user}:2  |
       | {order}:99    | x{order}y |
-      | a{tag}b{tag2} | c{tag}d |
+      | a{tag}b{tag2} | c{tag}d   |
 
   @redis-cluster
   Scenario Outline: Key slots are in the valid range without a cluster connection
     Then the key slot of "<key>" should be in the valid range
 
     Examples: Keys
-      | key |
-      | plain |
-      | {tag}:value |
-      | ключ |
+      | key                    |
+      | plain                  |
+      | {tag}:value            |
+      | ключ                   |
       | a-rather-long-key-name |
 
   @redis-keys
@@ -695,8 +695,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-keys
   Scenario Outline: Conditional set options
@@ -712,8 +712,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-keys
   Scenario Outline: Scan keys page by page and by type
@@ -729,8 +729,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-keys
   Scenario Outline: Deleting keys while scanning still visits every key
@@ -742,8 +742,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-keys
   Scenario Outline: Compare and act on a key value
@@ -760,8 +760,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-lists
   Scenario Outline: Pop several list items and drop an emptied list
@@ -780,8 +780,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-sorted-sets
   Scenario Outline: Sorted set add options and score ranges
@@ -809,8 +809,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-sorted-sets
   Scenario Outline: Combine sorted sets with an aggregator
@@ -824,8 +824,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-pubsub
   Scenario Outline: Pattern subscribers receive the matching channel and pattern
@@ -839,8 +839,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-pipeline
   Scenario Outline: Pipelines queue every command family and report failures
@@ -854,8 +854,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-keys
   Scenario Outline: INCREX saturates, floats and rejects conflicting options
@@ -880,8 +880,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-connection
   Scenario Outline: Health check reports the server state
@@ -893,7 +893,7 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | container |
+      | container    |
 
   @redis-connection
   Scenario Outline: Read and write server configuration and flush the database
@@ -907,8 +907,8 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | mock |
-      | container |
+      | mock         |
+      | container    |
 
   @redis-connection
   Scenario Outline: Protocol, client name and retry settings reach the client
@@ -920,7 +920,7 @@ Feature: Redis Testing
 
     Examples: Adapter Types
       | adapter_type |
-      | container |
+      | container    |
 
   @redis-module
   Scenario: RedisModule wires the adapter, resource ports and services
@@ -996,25 +996,25 @@ Feature: Redis Testing
   Scenario: The mock replies like the documented command contract
     Given a configured mock
     When I execute these mock commands in order
-      | command                              | reply                      |
-      | strings.set k v                      | true                       |
-      | strings.get k                        | "v"                        |
-      | strings.get missing                  | null                       |
-      | strings.incrBy c 5                   | 5                          |
-      | strings.mget k missing               | ["v",null]                 |
-      | lists.rpush l a b c                  | 3                          |
-      | lists.lrange l 0 -1                  | ["a","b","c"]              |
-      | lists.lpop l 2                       | ["a","b"]                  |
-      | sets.sadd s a b a                    | 2                          |
-      | sets.sismember s a                   | true                       |
-      | hashes.hset h f v                    | 1                          |
-      | hashes.hgetall h                     | {"f":"v"}                  |
-      | sortedSets.zadd z a=1,b=2            | 2                          |
-      | sortedSets.zrange z 0 -1             | ["a","b"]                  |
-      | sortedSets.zscore z b                | 2                          |
-      | keys.type z                          | "zset"                     |
-      | keys.delete k c                      | 2                          |
-      | keys.exists k c                      | 0                          |
+      | command                   | reply         |
+      | strings.set k v           | true          |
+      | strings.get k             | "v"           |
+      | strings.get missing       | null          |
+      | strings.incrBy c 5        | 5             |
+      | strings.mget k missing    | ["v",null]    |
+      | lists.rpush l a b c       | 3             |
+      | lists.lrange l 0 -1       | ["a","b","c"] |
+      | lists.lpop l 2            | ["a","b"]     |
+      | sets.sadd s a b a         | 2             |
+      | sets.sismember s a        | true          |
+      | hashes.hset h f v         | 1             |
+      | hashes.hgetall h          | {"f":"v"}     |
+      | sortedSets.zadd z a=1,b=2 | 2             |
+      | sortedSets.zrange z 0 -1  | ["a","b"]     |
+      | sortedSets.zscore z b     | 2             |
+      | keys.type z               | "zset"        |
+      | keys.delete k c           | 2             |
+      | keys.exists k c           | 0             |
 
   @redis-mock
   Scenario Outline: The mock supports <resource> commands with the contract reply
@@ -1024,14 +1024,14 @@ Feature: Redis Testing
 
     Examples: Commands
       | resource    | command                     | reply |
-      | strings     | strings.append k abc        | 3 |
-      | strings     | strings.decrBy n 2          | -2 |
-      | lists       | lists.llen nothing          | 0 |
-      | sets        | sets.scard nothing          | 0 |
-      | hashes      | hashes.hlen nothing         | 0 |
-      | sorted sets | sortedSets.zcard nothing    | 0 |
-      | keys        | keys.ttl nothing            | -2 |
-      | pubsub      | pubsub.publish nobody hello | 0 |
+      | strings     | strings.append k abc        | 3     |
+      | strings     | strings.decrBy n 2          | -2    |
+      | lists       | lists.llen nothing          | 0     |
+      | sets        | sets.scard nothing          | 0     |
+      | hashes      | hashes.hlen nothing         | 0     |
+      | sorted sets | sortedSets.zcard nothing    | 0     |
+      | keys        | keys.ttl nothing            | -2    |
+      | pubsub      | pubsub.publish nobody hello | 0     |
 
   @redis-lock
   Scenario: Acquire and release a lock
@@ -1114,12 +1114,12 @@ Feature: Redis Testing
 
     Examples: Windows
       | calls | components           | milliseconds |
-      | 5     | seconds 1            | 1000 |
-      | 3     | minutes 1            | 60000 |
-      | 2     | hours 1              | 3600000 |
-      | 1     | days 1               | 86400000 |
-      | 4     | minutes 1 seconds 30 | 90000 |
-      | 6     | milliseconds 250     | 250 |
+      | 5     | seconds 1            | 1000         |
+      | 3     | minutes 1            | 60000        |
+      | 2     | hours 1              | 3600000      |
+      | 1     | days 1               | 86400000     |
+      | 4     | minutes 1 seconds 30 | 90000        |
+      | 6     | milliseconds 250     | 250          |
 
   @redis-rate-limit
   Scenario: The window shorthands cover a second, a minute, an hour and a day
@@ -1131,11 +1131,11 @@ Feature: Redis Testing
     Then the operation should fail with InvalidArgumentError
 
     Examples: Inputs
-      | input |
-      | zero calls |
-      | a fractional count |
+      | input               |
+      | zero calls          |
+      | a fractional count  |
       | a negative duration |
-      | no duration at all |
+      | no duration at all  |
 
   @redis-rate-limit
   Scenario: Calls within the limit are allowed and then rejected
@@ -1206,8 +1206,8 @@ Feature: Redis Testing
     Then the rate limit outcome should be "<outcome>"
 
     Examples: Failure modes
-      | mode   | outcome |
-      | open   | allowed |
+      | mode   | outcome    |
+      | open   | allowed    |
       | closed | CacheError |
 
   @redis-rate-limit @redis-http

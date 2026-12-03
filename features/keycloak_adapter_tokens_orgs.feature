@@ -23,8 +23,8 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     Then refreshing the revoked token should fail with KeycloakInvalidCredentialsError
 
     Examples:
-      | username   | password  |
-      | introuser  | Pass-123a |
+      | username  | password  |
+      | introuser | Pass-123a |
 
   @tokens
   Scenario Outline: Token info retrieval
@@ -37,8 +37,8 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And the validated user actor id should equal the subject of the user
 
     Examples:
-      | username  | password  |
-      | infouser  | Pass-123a |
+      | username | password  |
+      | infouser | Pass-123a |
 
   @roles
   Scenario: Role permission checking
@@ -69,7 +69,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And assigning the unknown realm role "no-such-role" should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | username   | password  | realm_role  | client_role |
+      | username   | password  | realm_role   | client_role  |
       | removeuser | Pass-123a | bdd-remove-r | bdd-remove-c |
 
   @roles

@@ -374,16 +374,16 @@ Feature: Keycloak Authentication Testing
     And the mapped error is a <error>
 
     Examples:
-      | operation   | status | message                                  | error                              | code                             | exposure |
-      | create_user | 409    | User exists with same username           | KeycloakResourceExistsError        | KEYCLOAK_RESOURCE_EXISTS         | exposes  |
-      | update_user | 409    | Conflict detected                        | KeycloakConflictError              | KEYCLOAK_CONFLICT                | exposes  |
-      | get_user    | 400    | invalid email                            | KeycloakBadRequestError            | KEYCLOAK_BAD_REQUEST             | exposes  |
-      | get_user    | 403    | not allowed                              | KeycloakInsufficientPermissionsError | KEYCLOAK_INSUFFICIENT_PERMISSIONS | exposes  |
-      | get_user    | 404    | User not found                           | KeycloakResourceNotFoundError      | KEYCLOAK_RESOURCE_NOT_FOUND      | exposes  |
-      | get_user    | 429    | Too many requests                        | KeycloakRateLimitedError           | KEYCLOAK_RATE_LIMITED            | hides    |
-      | get_user    | 500    | invalid jdbc:postgresql://db:5432/kc     | KeycloakInternalError              | KEYCLOAK_ERROR                   | hides    |
-      | get_user    | 502    | upstream client connect error            | KeycloakUnavailableError           | KEYCLOAK_UNAVAILABLE             | hides    |
-      | get_user    | 503    | role cache unavailable                   | KeycloakUnavailableError           | KEYCLOAK_UNAVAILABLE             | hides    |
+      | operation   | status | message                              | error                                | code                              | exposure |
+      | create_user | 409    | User exists with same username       | KeycloakResourceExistsError          | KEYCLOAK_RESOURCE_EXISTS          | exposes  |
+      | update_user | 409    | Conflict detected                    | KeycloakConflictError                | KEYCLOAK_CONFLICT                 | exposes  |
+      | get_user    | 400    | invalid email                        | KeycloakBadRequestError              | KEYCLOAK_BAD_REQUEST              | exposes  |
+      | get_user    | 403    | not allowed                          | KeycloakInsufficientPermissionsError | KEYCLOAK_INSUFFICIENT_PERMISSIONS | exposes  |
+      | get_user    | 404    | User not found                       | KeycloakResourceNotFoundError        | KEYCLOAK_RESOURCE_NOT_FOUND       | exposes  |
+      | get_user    | 429    | Too many requests                    | KeycloakRateLimitedError             | KEYCLOAK_RATE_LIMITED             | hides    |
+      | get_user    | 500    | invalid jdbc:postgresql://db:5432/kc | KeycloakInternalError                | KEYCLOAK_ERROR                    | hides    |
+      | get_user    | 502    | upstream client connect error        | KeycloakUnavailableError             | KEYCLOAK_UNAVAILABLE              | hides    |
+      | get_user    | 503    | role cache unavailable               | KeycloakUnavailableError             | KEYCLOAK_UNAVAILABLE              | hides    |
 
   @http
   Scenario: Local token checks fetch the realm JWKS once and report a Keycloak outage as unavailable
