@@ -11,6 +11,7 @@ Feature: TTL Cache Decorator
   Equal numbers of different types do not exist in JavaScript, so the type scenarios use strings and numbers.
   Concurrent callers of an async method are not coalesced, so that scenario checks results and later hits.
   There is no optional cache extra in ArchiNest, so the import scenarios are replaced by method target checks.
+  Redis-backed counterpart: the Cacheable, CachePut and CacheEvict decorators and the CacheService keep entries in Redis with a TTL instead of a per-process LRU, so there is no maxSize, no perInstance and no copyResults; the key builder renders numbers and numeric strings alike so equal values of different types share an entry; unserialisable arguments are hashed instead of bypassing the cache. Their scenarios follow the TtlCache ones, carry the needs-redis tag and reuse the TtlCache wording where the behaviour matches.
 
   Scenario: Basic function caching
     Given a function decorated with TtlCache
@@ -239,3 +240,216 @@ Feature: TTL Cache Decorator
     Given a class with a plain method
     When I clear the cache of the plain method
     Then the operation should fail with TypeError
+
+  @redis @needs-redis @redis-cache
+  Scenario: Basic method caching
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 5
+    Then the catalog method should be executed
+    And the catalog result should be 10
+    When I call the catalog method again with argument 5
+    Then the catalog method should not be executed again
+    And the catalog result should be 10
+
+  @redis @needs-redis @redis-cache
+  Scenario: Different arguments create separate cache entries with the Redis cache decorators
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 5
+    Then the catalog method should be executed
+    When I call the catalog method with argument 10
+    Then the catalog method should be executed
+    And the catalog execution count should be 2
+
+  @redis @needs-redis @redis-cache
+  Scenario: Cache expiration after TTL with the Redis cache decorators
+    Given a catalog service whose methods use the cache decorators
+    When I call the short-lived catalog method with argument 5
+    Then the catalog method should be executed
+    When I pause for 1500 milliseconds
+    And I call the short-lived catalog method with argument 5
+    Then the catalog method should be executed again
+    And the catalog execution count should be 2
+
+  @redis @needs-redis @redis-cache
+  Scenario: Cache respects an explicit key function
+    Given a catalog service whose methods use the cache decorators
+    When I call the keyed catalog method with the arguments 1 and 2
+    And I call the keyed catalog method with the arguments 1 and 3
+    Then the catalog execution count should be 1
+
+  @redis @needs-redis @redis-cache
+  Scenario: Null values are cached by default
+    Given a catalog service whose methods use the cache decorators
+    When I call the nullable catalog method with argument 1
+    And I call the nullable catalog method with argument 1
+    Then the catalog execution count should be 1
+    And the catalog result should be null
+
+  @redis @needs-redis @redis-cache
+  Scenario: Null values are skipped when cacheNull is false
+    Given a catalog service whose methods use the cache decorators
+    When I call the non-null catalog method with argument 1
+    And I call the non-null catalog method with argument 1
+    Then the catalog execution count should be 2
+
+  @redis @needs-redis @redis-cache
+  Scenario: Exceptions are not cached with the Redis cache decorators
+    Given a catalog service whose methods use the cache decorators
+    When I call the failing catalog method
+    Then the catalog call should fail with "catalog failure"
+    When I call the failing catalog method
+    Then the catalog execution count should be 2
+
+  @redis @needs-redis @redis-cache
+  Scenario: Condition and unless decide what is cached
+    Given a catalog service whose methods use the cache decorators
+    When I call the conditional catalog method with argument 0
+    And I call the conditional catalog method with argument 0
+    Then the catalog execution count should be 2
+    When I call the conditional catalog method with argument 60
+    And I call the conditional catalog method with argument 60
+    Then the catalog execution count should be 4
+    When I call the conditional catalog method with argument 7
+    And I call the conditional catalog method with argument 7
+    Then the catalog execution count should be 5
+
+  @redis @needs-redis @redis-cache
+  Scenario: Clear cache functionality with the Redis cache decorators
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 5
+    And I evict the catalog entry for argument 5
+    And I call the catalog method with argument 5
+    Then the catalog execution count should be 2
+
+  @redis @needs-redis @redis-cache
+  Scenario: Clear all caches pattern with the Redis cache decorators
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 1
+    And I call the catalog method with argument 2
+    And I evict every catalog entry
+    Then the catalog cache should hold 0 entries
+    When I call the catalog method with argument 1
+    Then the catalog execution count should be 3
+
+  @redis @needs-redis @redis-cache
+  Scenario: Evict entries by pattern and before invocation
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 11
+    And I call the catalog method with argument 12
+    And I call the catalog method with argument 21
+    And I evict the catalog entries matching the prefix "1"
+    Then the catalog cache should hold 1 entries
+    When I call the failing evicting catalog method for argument 21
+    Then the catalog call should fail with "evicted then failed"
+    And the catalog cache should hold 0 entries
+
+  @redis @needs-redis @redis-cache
+  Scenario: A cache put always runs the method and refreshes the entry
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 5
+    And I put the catalog entry for argument 5 with the result 99
+    And I call the catalog method again with argument 5
+    Then the catalog result should be 99
+    And the catalog execution count should be 1
+
+  @redis @needs-redis @redis-cache
+  Scenario: Concurrent callers share the cache without errors with the Redis cache decorators
+    Given a catalog service whose methods use the cache decorators
+    When 8 callers request the slow catalog method with argument 3 at once
+    Then the catalog execution count should be 1
+    And every concurrent caller should receive 6
+
+  @redis @needs-redis @redis-cache
+  Scenario Outline: Cache keys render <kind> arguments deterministically
+    Then the cache key of "<namespace>" with the <kind> argument "<argument>" should be "<key>"
+
+    Examples: Argument kinds
+      | kind    | namespace | argument | key |
+      | number  | user      | 42       | user:42 |
+      | string  | user      | alice    | user:alice |
+      | boolean | flag      | true     | flag:true |
+      | null    | thing     | null     | thing:null |
+
+  @redis @needs-redis @redis-cache
+  Scenario: Long string parts are replaced by a digest
+    Then the cache key of "blob" with a string argument of 200 characters should end in a 16 character digest
+    And two different long strings should produce two different keys
+
+  @redis @needs-redis @redis-cache
+  Scenario: Equal values of different types share an entry
+    Given a catalog service whose methods use the cache decorators
+    When I call the catalog method with argument 5
+    And I call the catalog method with the text argument "5"
+    Then the catalog execution count should be 1
+
+  @redis @needs-redis @redis-cache
+  Scenario: Object arguments are hashed in a stable order
+    Then the cache key of an object with its fields in two orders should be identical
+    And the cache key of a date should be its ISO time
+    And a custom separator and part length are honoured
+
+  @redis @needs-redis @redis-cache
+  Scenario: A cache decorator without the Redis module fails with a clear error
+    When I call a cached method on an instance created outside the Nest container
+    Then the operation should fail with Error
+    And the failure message should mention "found no CacheService"
+
+  @redis @needs-redis @redis-cache
+  Scenario: Decorators reject anything that is not a method
+    Then decorating a property with Cacheable should fail with "can only decorate methods"
+
+  @redis @needs-redis @redis-cache-service
+  Scenario: The cache service stores JSON under a prefix with a TTL
+    Given a cache service with the prefix "bdd:" and a default TTL of 120 seconds
+    When I set the cache entry "profile" to the JSON {"name":"Alice"}
+    Then the cache entry "profile" should read back as {"name":"Alice"}
+    And the raw Redis key "bdd:profile" should exist with a TTL between 100 and 120 seconds
+    And the cache should report that "profile" exists
+    When I delete the cache entry "profile"
+    Then the cache should report that "profile" does not exist
+
+  @redis @needs-redis @redis-cache-service
+  Scenario: Entries can be kept without a TTL or given a jittered one
+    Given a cache service with the prefix "bdd:" and a default TTL of 120 seconds
+    When I set the cache entry "forever" to the JSON 1 without a TTL
+    Then the raw Redis key "bdd:forever" should have no expiry
+    Given a cache service with a jitter ratio of 0.5 and a default TTL of 100 seconds
+    When I set the cache entry "jittered" to the JSON 1
+    Then the raw Redis key "jittered" should exist with a TTL between 100 and 150 seconds
+
+  @redis @needs-redis @redis-cache-service
+  Scenario: Cache lookups load once and honour shouldCache
+    Given a cache service with the prefix "bdd:" and a default TTL of 120 seconds
+    When I get or set the cache entry "loaded" with a loader returning 7
+    And I get or set the cache entry "loaded" with a loader returning 8
+    Then the cache loader should have run 1 times
+    And the loaded cache value should be 7
+    When I get or set the cache entry "skipped" with a loader returning -1 that should not be cached
+    Then the cache entry "skipped" should not exist
+
+  @redis @needs-redis @redis-cache-service
+  Scenario: Entries that cannot be decoded are treated as a miss
+    Given a cache service with the prefix "bdd:" and a default TTL of 120 seconds
+    When the raw Redis key "bdd:broken" holds the text "not json"
+    Then the cache entry "broken" should read back as undefined
+
+  @redis @needs-redis @redis-cache-service
+  Scenario: Pattern deletion removes only matching entries
+    Given a cache service with the prefix "bdd:" and a default TTL of 120 seconds
+    When I set the cache entry "list:1" to the JSON 1
+    And I set the cache entry "list:2" to the JSON 2
+    And I set the cache entry "other" to the JSON 3
+    And I delete the cache entries matching "list:*"
+    Then the cache delete should have removed 2 entries
+    And the cache entry "other" should read back as 3
+
+  @redis @needs-redis @redis-cache-service
+  Scenario Outline: The cache service <mode> when Redis is unreachable
+    Given a cache service over an unreachable Redis server that fails <mode>
+    When I read and write the cache entry "down"
+    Then the cache outcome should be "<outcome>"
+
+    Examples: Failure modes
+      | mode   | outcome |
+      | open   | continues uncached |
+      | closed | CacheError |
