@@ -12,7 +12,7 @@ Feature: Keycloak Management Testing
 
   @groups
   Scenario Outline: Group CRUD hierarchy membership and roles
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I create the realm role "<role>" with description "group role"
     When I create the group "<group>" and the child group "<child>"
@@ -32,12 +32,13 @@ Feature: Keycloak Management Testing
     Then reading the deleted group should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | username  | password  | role          | group        | child       | tier |
-      | groupuser | Pass-123a | bdd-group-r1  | bdd-group-g1 | bdd-child-1 | gold |
+      | adapter_type | username  | password  | role         | group        | child       | tier |
+      | container    | groupuser | Pass-123a | bdd-group-r1 | bdd-group-g1 | bdd-child-1 | gold |
+      | mock         | groupuser | Pass-123a | bdd-group-r1 | bdd-group-g1 | bdd-child-1 | gold |
 
   @users
   Scenario Outline: User counts, credentials, groups and sessions
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     Then the total user count should include the user
     And the user should have a password credential
@@ -52,7 +53,7 @@ Feature: Keycloak Management Testing
 
   @clients
   Scenario Outline: Clients by UUID with secrets and service accounts
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     When I create the confidential client "<client>" with the secret "<secret>" and service accounts
     Then creating the client "<client>" again should fail with KeycloakResourceExistsError
     And the client "<client>" should be found by its uuid and by its client id
@@ -67,11 +68,12 @@ Feature: Keycloak Management Testing
     Then reading the deleted client should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | client         | secret         | description |
-      | bdd-client-one | initial-secret | updated     |
+      | adapter_type | client         | secret         | description |
+      | container    | bdd-client-one | initial-secret | updated     |
+      | mock         | bdd-client-one | initial-secret | updated     |
 
   @realms
   Scenario: Keycloak rejects unknown fields in realm updates
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     When I update the realm with the unknown field "notARealmField"
     Then the operation should fail with an error that is a KeycloakBadRequestError

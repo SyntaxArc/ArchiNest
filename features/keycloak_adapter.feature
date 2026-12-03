@@ -6,13 +6,14 @@ Feature: Keycloak Authentication Testing
 
   Mirrors ArchiPy keycloak_adapter.feature against a real Keycloak 26 container with the archinest realm imported.
   Differences from ArchiPy: ArchiNest has one asynchronous KeycloakAdapter, so the sync and async dimension and the envoy dimension are gone.
+  Like ArchiPy redis_adapter.feature, scenarios that both the real adapter and the KeycloakMock can run use the adapter_type column with the values container and mock.
   The adapter is bound to one realm and cannot create realms, so realm scenarios read and update the imported archinest realm instead.
   Not ported: realm signing key rotation, cache clearing, admin client thread checks and the config repr check, because ArchiNest has no equivalent surface.
-  The JWKS fetch count, admin token refresh and status code error mapping scenarios run against a local fake server in keycloak_mock.feature.
+  The mock only scenarios (refresh token rotation, health and reset, token defects and audience) and the scenarios that drive the real adapter against a local fake HTTP server (status code error mapping, JWKS fetch count, outage and admin token refresh) follow the scenarios mirrored from ArchiPy.
 
   @realms
   Scenario: Basic realm and client operations
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     When I read the realm configuration
     Then the realm "archinest" should exist
     And the realm should publish signing keys
@@ -20,7 +21,7 @@ Feature: Keycloak Authentication Testing
 
   @realms
   Scenario Outline: Realm update
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     When I update the realm display name to "<new_display_name>"
     Then the realm should have display name "<new_display_name>"
 
@@ -31,7 +32,7 @@ Feature: Keycloak Authentication Testing
 
   @tokens
   Scenario Outline: User authentication flow
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     When I create a user with username "<username>" and password "<password>"
     And I request a token with username "<username>" and password "<password>"
     Then the user creation should succeed
@@ -39,13 +40,15 @@ Feature: Keycloak Authentication Testing
     And the token response should contain "access_token" and "refresh_token"
 
     Examples:
-      | username  | password  |
-      | testuser  | Pass-123a |
-      | asyncuser | Async-123 |
+      | adapter_type | username  | password  |
+      | container    | testuser  | Pass-123a |
+      | container    | asyncuser | Async-123 |
+      | mock         | testuser  | Pass-123a |
+      | mock         | asyncuser | Async-123 |
 
   @tokens
   Scenario Outline: Token operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     When I refresh the token
@@ -53,13 +56,15 @@ Feature: Keycloak Authentication Testing
     And the token response should contain "access_token" and "refresh_token"
 
     Examples:
-      | username  | password  |
-      | testuser  | Pass-123a |
-      | asyncuser | Async-123 |
+      | adapter_type | username  | password  |
+      | container    | testuser  | Pass-123a |
+      | container    | asyncuser | Async-123 |
+      | mock         | testuser  | Pass-123a |
+      | mock         | asyncuser | Async-123 |
 
   @users
   Scenario Outline: User information operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>" and scope "openid"
     When I request user info with the token
@@ -67,13 +72,15 @@ Feature: Keycloak Authentication Testing
     And the user info should contain "sub" and "preferred_username"
 
     Examples:
-      | username  | password  |
-      | testuser  | Pass-123a |
-      | asyncuser | Async-123 |
+      | adapter_type | username  | password  |
+      | container    | testuser  | Pass-123a |
+      | container    | asyncuser | Async-123 |
+      | mock         | testuser  | Pass-123a |
+      | mock         | asyncuser | Async-123 |
 
   @users
   Scenario: User info without the openid scope is refused
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "noopenid" and password "Pass-123a"
     And I have a valid token for "noopenid" with password "Pass-123a" and scope "profile"
     When I request user info with the token
@@ -81,7 +88,7 @@ Feature: Keycloak Authentication Testing
 
   @tokens
   Scenario Outline: Token validation
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     When I validate the token
@@ -89,27 +96,29 @@ Feature: Keycloak Authentication Testing
     And the validated user should be named "<username>"
 
     Examples:
-      | username  | password  |
-      | testuser  | Pass-123a |
-      | asyncuser | Async-123 |
+      | adapter_type | username  | password  |
+      | container    | testuser  | Pass-123a |
+      | container    | asyncuser | Async-123 |
+      | mock         | testuser  | Pass-123a |
+      | mock         | asyncuser | Async-123 |
 
   @tokens
   Scenario: Local token checks report a Keycloak outage as unavailable
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "outageuser" and password "Pass-123a"
     And I have a valid token for "outageuser" with password "Pass-123a"
     Then an adapter pointing at an unreachable Keycloak reports "KEYCLOAK_UNAVAILABLE" when validating the token
 
   @tokens
   Scenario: Forged tokens are mapped to an error
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     Then reading the claims of a token signed by an unknown key is mapped to "KEYCLOAK_INVALID_TOKEN"
     And reading a token that is not a JWT is mapped to "KEYCLOAK_INVALID_TOKEN"
     And reading a tampered token is mapped to "KEYCLOAK_INVALID_TOKEN"
 
   @tokens
   Scenario: Local token checks enforce the configured issuer, audience and token type
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     And I create a user with username "claimsuser" and password "Pass-123a"
     And I have a valid token for "claimsuser" with password "Pass-123a"
     Then an adapter expecting EXPECTED_ISSUER "https://evil.example" rejects the access token
@@ -120,17 +129,22 @@ Feature: Keycloak Authentication Testing
     And the ID token is rejected as a bearer token
 
   @tokens
-  Scenario: Remote introspection notices a revoked session
-    Given a configured Keycloak adapter
+  Scenario Outline: Remote introspection notices a revoked session
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "remoteuser" and password "Pass-123a"
     And I have a valid token for "remoteuser" with password "Pass-123a"
     When I log out with the refresh token
     Then the local validation of the token should still succeed
     And the remote validation of the token should fail with KeycloakInvalidTokenError
 
+    Examples:
+      | adapter_type |
+      | container    |
+      | mock         |
+
   @users
   Scenario Outline: User retrieval operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I retrieve the user by id
     And I retrieve the user by username "<username>"
@@ -138,24 +152,27 @@ Feature: Keycloak Authentication Testing
     And retrieving the username "<missing>" should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | username  | password  | missing        |
-      | getuser   | Pass-123a | nobody-here    |
-      | otheruser | Async-123 | ghost-account  |
+      | adapter_type | username  | password  | missing       |
+      | container    | getuser   | Pass-123a | nobody-here   |
+      | container    | otheruser | Async-123 | ghost-account |
+      | mock         | getuser   | Pass-123a | nobody-here   |
+      | mock         | otheruser | Async-123 | ghost-account |
 
   @users
   Scenario Outline: Email-based user retrieval
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     When I create a user with username "<username>" and email "<email>"
     Then the user should be retrievable by the email "<email>"
     And retrieving the email "<missing>" should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | username   | email                 | missing            |
-      | emailuser  | emailuser@example.com | nobody@example.com |
+      | adapter_type | username  | email                 | missing            |
+      | container    | emailuser | emailuser@example.com | nobody@example.com |
+      | mock         | emailuser | emailuser@example.com | nobody@example.com |
 
   @roles
   Scenario Outline: Realm role management
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I create the realm role "<role>" with description "<description>"
     And I assign the realm role "<role>" to the user
@@ -168,12 +185,13 @@ Feature: Keycloak Authentication Testing
     And deleting the realm role "<role>" should leave it not found
 
     Examples:
-      | username | password  | role         | description   |
-      | roleuser | Pass-123a | bdd-realm-r1 | Temporary one |
+      | adapter_type | username | password  | role         | description   |
+      | container    | roleuser | Pass-123a | bdd-realm-r1 | Temporary one |
+      | mock         | roleuser | Pass-123a | bdd-realm-r1 | Temporary one |
 
   @roles
   Scenario Outline: Client role management
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I create the client role "<role>" in the client "archinest-app"
     And I assign the client role "<role>" of "archinest-app" to the user
@@ -184,12 +202,13 @@ Feature: Keycloak Authentication Testing
     And listing the roles of the client "no-such-client" should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | username   | password  | role         |
-      | crroleuser | Pass-123a | bdd-client-1 |
+      | adapter_type | username   | password  | role         |
+      | container    | crroleuser | Pass-123a | bdd-client-1 |
+      | mock         | crroleuser | Pass-123a | bdd-client-1 |
 
   @users
   Scenario Outline: User search operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and email "<username>@example.com"
     When I search users with "<term>"
     Then the search results should contain the user
@@ -197,12 +216,13 @@ Feature: Keycloak Authentication Testing
     And searching users with exact username "<missing>" should return nothing
 
     Examples:
-      | username   | term  | missing       |
-      | searchable | searc | not-searchable |
+      | adapter_type | username   | term  | missing        |
+      | container    | searchable | searc | not-searchable |
+      | mock         | searchable | searc | not-searchable |
 
   @users
   Scenario Outline: User update operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I update the user first name to "<first_name>" and attribute team to "<team>"
     Then the user first name should be "<first_name>"
@@ -210,12 +230,13 @@ Feature: Keycloak Authentication Testing
     And creating another user with the username "<username>" should fail with KeycloakResourceExistsError
 
     Examples:
-      | username   | password  | first_name | team |
-      | updateuser | Pass-123a | Robert     | red  |
+      | adapter_type | username   | password  | first_name | team |
+      | container    | updateuser | Pass-123a | Robert     | red  |
+      | mock         | updateuser | Pass-123a | Robert     | red  |
 
   @users
   Scenario Outline: Password reset operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     When I set the password of the user to "<new_password>"
     Then logging in with the password "<new_password>" should succeed
@@ -228,12 +249,13 @@ Feature: Keycloak Authentication Testing
     Then the user should have a password credential
 
     Examples:
-      | username  | password  | new_password | temporary  |
-      | resetuser | Pass-123a | Fresh-456b   | Temp-789c  |
+      | adapter_type | username  | password  | new_password | temporary |
+      | container    | resetuser | Pass-123a | Fresh-456b   | Temp-789c |
+      | mock         | resetuser | Pass-123a | Fresh-456b   | Temp-789c |
 
   @sessions
   Scenario Outline: Session management
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     Then the user should have an active session
@@ -244,12 +266,13 @@ Feature: Keycloak Authentication Testing
     Then the user should have no sessions
 
     Examples:
-      | username    | password  |
-      | sessionuser | Pass-123a |
+      | adapter_type | username    | password  |
+      | container    | sessionuser | Pass-123a |
+      | mock         | sessionuser | Pass-123a |
 
   @tokens
   Scenario Outline: Logout operations
-    Given a configured Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     When I log out with the refresh token
@@ -257,24 +280,134 @@ Feature: Keycloak Authentication Testing
     And the introspection of the token should be inactive
 
     Examples:
-      | username   | password  |
-      | logoutuser | Pass-123a |
+      | adapter_type | username   | password  |
+      | container    | logoutuser | Pass-123a |
+      | mock         | logoutuser | Pass-123a |
 
   @tokens
-  Scenario: Client credentials token
-    Given a configured Keycloak adapter
+  Scenario Outline: Client credentials token
+    Given a configured <adapter_type> Keycloak adapter
     When I request a client credentials token
     Then the client credentials token should belong to "service-account-archinest-app"
 
+    Examples:
+      | adapter_type |
+      | container    |
+      | mock         |
+
   @health
   Scenario: Health checks report the Keycloak state
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     Then the health check should report "up" with the issuer of the realm
     And an adapter pointing at an unreachable Keycloak reports health "down"
     And the discovery document and the JWKS should be published
 
   @admin
   Scenario: Admin credentials
-    Given a configured Keycloak adapter
+    Given a configured container Keycloak adapter
     Then an adapter using the master admin user and password can read the realm
     And an adapter with a wrong admin secret fails with code "KEYCLOAK_ERROR" and status 500
+
+  @mock
+  Scenario: Token operations rotate the refresh token
+    Given a configured mock Keycloak adapter
+    And I create a user with username "rotator" and password "Pass-123a"
+    And I have a valid token for "rotator" with password "Pass-123a"
+    When I refresh the token
+    Then the token refresh should succeed
+    And refreshing the previous refresh token should fail with KeycloakInvalidCredentialsError
+
+  @users
+  Scenario Outline: Wrong passwords and disabled users are rejected
+    Given a configured <adapter_type> Keycloak adapter
+    And I create a user with username "lockeduser" and password "Pass-123a"
+    Then logging in with the password "wrong" should fail with KeycloakInvalidCredentialsError
+    When I disable the user
+    Then logging in with the password "Pass-123a" should fail with KeycloakInvalidCredentialsError
+    When I enable the user
+    And I set the password of the user to "Fresh-456b"
+    Then logging in with the password "Fresh-456b" should succeed
+    And creating another user with the username "lockeduser" should fail with KeycloakResourceExistsError
+    And retrieving the username "nobody" should fail with KeycloakResourceNotFoundError
+
+    Examples:
+      | adapter_type |
+      | container    |
+      | mock         |
+
+  @mock
+  Scenario: Health checks and reset
+    Given a configured mock Keycloak adapter
+    And I create a user with username "resetuser" and password "Pass-123a"
+    Then the mock health should be "up"
+    When I mark the mock unhealthy
+    Then the mock health should be "down"
+    When I reset the mock
+    Then the mock should have no users
+
+  @mock
+  Scenario Outline: Mock tokens with defects are rejected
+    Given a configured mock Keycloak adapter
+    And a mock access token with the defect "<defect>"
+    When I validate the token
+    Then the operation should fail with <error>
+
+    Examples:
+      | defect         | error                     |
+      | expired        | KeycloakTokenExpiredError |
+      | foreign-issuer | KeycloakInvalidTokenError |
+      | wrong-type     | KeycloakInvalidTokenError |
+      | no-subject     | KeycloakInvalidTokenError |
+
+  @mock
+  Scenario: Mock tokens are checked against the requested audience
+    Given a configured mock Keycloak adapter
+    And a mock access token for the audience "billing"
+    Then validating the token for the audience "billing" should succeed
+    And validating the token for the audience "shipping" should fail with KeycloakInvalidTokenError
+
+  @http
+  Scenario Outline: Keycloak errors map by status code and expose the upstream message only for 4xx
+    Given a fake Keycloak server
+    When a Keycloak error with status <status> and message "<message>" is mapped for operation "<operation>"
+    Then the mapped error has code "<code>" and <exposure> the upstream message
+    And the mapped error is a <error>
+
+    Examples:
+      | operation   | status | message                                  | error                              | code                             | exposure |
+      | create_user | 409    | User exists with same username           | KeycloakResourceExistsError        | KEYCLOAK_RESOURCE_EXISTS         | exposes  |
+      | update_user | 409    | Conflict detected                        | KeycloakConflictError              | KEYCLOAK_CONFLICT                | exposes  |
+      | get_user    | 400    | invalid email                            | KeycloakBadRequestError            | KEYCLOAK_BAD_REQUEST             | exposes  |
+      | get_user    | 403    | not allowed                              | KeycloakInsufficientPermissionsError | KEYCLOAK_INSUFFICIENT_PERMISSIONS | exposes  |
+      | get_user    | 404    | User not found                           | KeycloakResourceNotFoundError      | KEYCLOAK_RESOURCE_NOT_FOUND      | exposes  |
+      | get_user    | 429    | Too many requests                        | KeycloakRateLimitedError           | KEYCLOAK_RATE_LIMITED            | hides    |
+      | get_user    | 500    | invalid jdbc:postgresql://db:5432/kc     | KeycloakInternalError              | KEYCLOAK_ERROR                   | hides    |
+      | get_user    | 502    | upstream client connect error            | KeycloakUnavailableError           | KEYCLOAK_UNAVAILABLE             | hides    |
+      | get_user    | 503    | role cache unavailable                   | KeycloakUnavailableError           | KEYCLOAK_UNAVAILABLE             | hides    |
+
+  @http
+  Scenario: Local token checks fetch the realm JWKS once and report a Keycloak outage as unavailable
+    Given a fake Keycloak server that publishes a signing key
+    When 3 tokens signed by that key are validated by one adapter
+    Then the JWKS endpoint should have been fetched 1 times
+    When the fake Keycloak server is stopped
+    Then a new adapter validating a token signed by that key reports "KEYCLOAK_UNAVAILABLE"
+
+  @http
+  Scenario Outline: The admin token is shared by concurrent calls and refreshed when rejected
+    Given a fake Keycloak server that issues admin tokens valid for <lifetime> seconds
+    When <calls> concurrent admin calls run
+    Then the admin token endpoint should have been called <token_requests> times
+
+    Examples:
+      | lifetime | calls | token_requests |
+      | 300      | 1     | 1              |
+      | 300      | 5     | 1              |
+      | 5        | 5     | 1              |
+
+  @http
+  Scenario: A rejected admin token is refreshed once and the call retried
+    Given a fake Keycloak server that rejects the first admin token
+    When 1 concurrent admin calls run
+    Then the admin token endpoint should have been called 2 times
+    And the operation should succeed

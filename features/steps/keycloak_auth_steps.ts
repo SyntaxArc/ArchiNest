@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
-import type { KeycloakConfigSection } from '@archinest/core';
 import { KeycloakModule } from '@archinest/keycloak';
-import { CookieTokenExtractor, httpGet, startGuardedApp } from '../keycloak_guards_app.js';
-import type { HttpReply } from '../keycloak_guards_app.js';
-import { adapterOf, currentTokens, keycloakConfig } from '../keycloak_support.js';
-import { sleep } from '../test_helpers.js';
+import type { TokenSet } from '@archinest/keycloak';
+import type { KeycloakConfigSection } from '@archinest/core';
+import { CookieTokenExtractor, httpGet, startGuardedApp } from '../test_servers.js';
+import type { HttpReply } from '../test_servers.js';
+import { adapterOf, currentTokens, keycloakConfig, mockOf, newAdapter } from './keycloak_adapter_steps.js';
 import type { ScenarioContext } from '../scenario_context.js';
+import { captureError, sleep } from '../test_helpers.js';
+
+Given('a Nest application protected by the Keycloak mock guards', async function (this: ScenarioContext) {
+  await startGuardedApp(this, KeycloakModule.forTesting({ mock: mockOf(this), registerGuards: true }));
+});
 
 async function start(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}, global = true): Promise<void> {
   await startGuardedApp(world, KeycloakModule.forRoot({ config: keycloakConfig(overrides), registerGuards: global }));
@@ -102,4 +107,36 @@ Then('the missing all of roles should be {string}', function (this: ScenarioCont
 
 Then('the missing scopes should be {string}', function (this: ScenarioContext, scopes: string) {
   assert.deepEqual(missing(this, 'scopes'), scopes.split(','));
+});
+
+Given('a Keycloak adapter that caches remote lookups for {int} seconds', function (this: ScenarioContext, seconds: number) {
+  this.store('kc.adapter', newAdapter(this, { REMOTE_CACHE_TTL_SECONDS: seconds }));
+});
+
+Given('I keep the token as the first token', function (this: ScenarioContext) {
+  this.store('kc.firstTokens', currentTokens(this));
+});
+
+When('I verify the token remotely', async function (this: ScenarioContext) {
+  const error = await captureError(() => adapterOf(this).oidc.verifyToken(currentTokens(this).accessToken, { remote: true }));
+  this.store('error', error);
+});
+
+When('I verify the first token remotely', async function (this: ScenarioContext) {
+  const tokens = this.require<TokenSet>('kc.firstTokens');
+  const error = await captureError(() => adapterOf(this).oidc.verifyToken(tokens.accessToken, { remote: true }));
+  this.store('error', error);
+});
+
+When('the cached lookups have expired', async function () {
+  await sleep(1500);
+});
+
+Then('the remote verification should have succeeded', function (this: ScenarioContext) {
+  assert.equal(this.get('error'), undefined);
+});
+
+Then('the first token should still pass the remote verification', async function (this: ScenarioContext) {
+  const tokens = this.require<TokenSet>('kc.firstTokens');
+  await adapterOf(this).oidc.verifyToken(tokens.accessToken, { remote: true });
 });
