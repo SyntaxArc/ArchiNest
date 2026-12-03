@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import * as core from '@archinest/core';
 import { BaseError, classifySqlState } from '@archinest/core';
+import { isPrismaError, mapPrismaError } from '@archinest/postgres-prisma';
 import { isDatabaseError, mapTypeOrmError } from '@archinest/postgres-typeorm';
 import { EntityNotFoundError, QueryFailedError } from 'typeorm';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -41,7 +42,7 @@ Given('a SQL Server driver error with number {int}', function (this: ScenarioCon
   this.store('input', failedQuery(driver));
 });
 
-Given('a TypeORM query failure whose driver error has SQLSTATE {string}', function (this: ScenarioContext, code: string) {
+Given('an adapted driver error whose cause has SQLSTATE {string}', function (this: ScenarioContext, code: string) {
   const driver = driverError('adapted failure', { code });
   this.store('driver', driver);
   this.store('input', failedQuery(driver));
@@ -126,4 +127,36 @@ Then('the database error test should be {word}', function (this: ScenarioContext
 
 Then('it should be a subclass of {word}', function (this: ScenarioContext, name: string) {
   assert.ok(this.require<BaseError>('error') instanceof errorClass(name));
+});
+
+function prismaError(name: string, fields: Record<string, unknown>): Error {
+  return Object.assign(new Error('Invalid prisma invocation: SELECT secret FROM "Account"'), { name, ...fields });
+}
+
+Given('a Prisma {string} error with code {string}', function (this: ScenarioContext, kind: string, code: string) {
+  this.store('input', prismaError(kind, code === 'none' ? {} : { code }));
+});
+
+Given(
+  'a Prisma {string} error with code {string} and the driver adapter SQLSTATE {string}',
+  function (this: ScenarioContext, kind: string, code: string, state: string) {
+    const meta = { driverAdapterError: { name: 'DriverAdapterError', cause: { originalCode: state, originalMessage: 'driver text' } } };
+    this.store('input', prismaError(kind, { code, meta }));
+  },
+);
+
+When('the Prisma error is mapped', function (this: ScenarioContext) {
+  this.store('error', mapPrismaError(this.require<unknown>('input')));
+});
+
+When('the error is tested with isPrismaError', function (this: ScenarioContext) {
+  this.store('tested', isPrismaError(this.require<unknown>('input')));
+});
+
+Then('the original Prisma error should be its cause', function (this: ScenarioContext) {
+  assert.equal(this.require<BaseError>('error').cause, this.require<unknown>('input'));
+});
+
+Then('the Prisma error test should be {word}', function (this: ScenarioContext, outcome: string) {
+  assert.equal(this.require<boolean>('tested'), outcome === 'true');
 });
