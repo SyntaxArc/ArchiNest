@@ -1,4 +1,4 @@
-import { OtelConfigSection, LogsExporter, OtlpProtocol, TracesSampler } from '@archinest/core';
+import { LogsExporter, OtelConfigSection, OtlpProtocol, TracesSampler } from '@archinest/core';
 import { shutdownObservability, startObservability } from '@archinest/observability';
 import { ContainerManager } from './test_containers.js';
 import type { CollectorSignal } from './test_containers.js';
