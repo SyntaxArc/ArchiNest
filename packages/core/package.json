@@ -27,7 +27,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "jose": "6.2.18"
+    "jose": "6.2.19"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",
