@@ -1,33 +1,37 @@
 name: Comment on issues after a merge
 
+# GitHub blocks pull_request_target on public repositories unless an Actions policy allows it. A push to master runs
+# with a token that can write to issues, and it covers pull requests from forks too: the merged pull requests of the
+# pushed commit are looked up through the API, and only their number, title, URL and body are read.
 on:
-  # pull_request_target gives a token that can write to issues for pull requests from forks too. Nothing from the pull
-  # request is checked out or run: only its number, title, URL and body are read, through environment variables.
-  pull_request_target:
-    types: [closed]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
 
 jobs:
   comment:
-    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      issues: write
-      pull-requests: read
     steps:
-    - name: Comment on the issues the pull request refers to
+    - name: Comment on the issues the merged pull requests refer to
       env:
         GH_TOKEN: ${{ github.token }}
         REPO: ${{ github.repository }}
-        PR_URL: ${{ github.event.pull_request.html_url }}
-        PR_TITLE: ${{ github.event.pull_request.title }}
-        PR_BODY: ${{ github.event.pull_request.body }}
+        SHA: ${{ github.sha }}
       run: |
-        # "Closes #1", "Fixes #2", "Resolves #3" and "Part of #4" in the pull request description.
-        printf '%s' "$PR_BODY" \
-          | grep -oiE '(part of|closes|fixes|resolves) #[0-9]+' \
-          | grep -oE '[0-9]+$' \
-          | sort -un \
-          | while read -r issue; do
-              gh issue comment "$issue" --repo "$REPO" --body "Merged $PR_URL: $PR_TITLE"
+        gh api "repos/$REPO/commits/$SHA/pulls" \
+          --jq '.[] | select(.merged_at != null) | [.number, .html_url, .title, (.body // "" | @base64)] | @tsv' \
+          | while IFS=$'\t' read -r number url title body; do
+              # "Closes #1", "Fixes #2", "Resolves #3" and "Part of #4" in the pull request description.
+              printf '%s' "$body" | base64 -d \
+                | grep -oiE '(part of|closes|fixes|resolves) #[0-9]+' \
+                | grep -oE '[0-9]+$' \
+                | sort -un \
+                | while read -r issue; do
+                    gh issue comment "$issue" --repo "$REPO" --body "Merged $url: $title"
+                  done || true
             done

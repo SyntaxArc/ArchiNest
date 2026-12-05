@@ -1,7 +1,10 @@
 name: Label pull requests
 
+# GitHub blocks pull_request_target on public repositories unless an Actions policy allows it, so the labels are set
+# from a pull_request run. Its token can write only for branches of this repository: pull requests from forks and from
+# Dependabot (labelled through dependabot.yml) are skipped.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -10,6 +13,7 @@ permissions:
 
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
