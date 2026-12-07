@@ -59,7 +59,7 @@
     "@opentelemetry/instrumentation-nestjs-core": "0.72.1",
     "@opentelemetry/instrumentation-pg": "0.78.0",
     "@opentelemetry/instrumentation-redis": "0.73.0",
-    "@opentelemetry/instrumentation-undici": "0.35.1",
+    "@opentelemetry/instrumentation-undici": "0.36.1",
     "@opentelemetry/otlp-exporter-base": "0.301.2",
     "@opentelemetry/propagator-b3": "3.1.1",
     "@opentelemetry/resources": "3.1.1",
