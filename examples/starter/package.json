@@ -53,7 +53,7 @@
   "devDependencies": {
     "@archinest/lint-config": "file:../../packages/lint-config",
     "@nestjs/testing": "12.6.3",
-    "@swc/core": "1.16.22",
+    "@swc/core": "1.16.30",
     "@testcontainers/postgresql": "12.2.2",
     "@testcontainers/redis": "12.2.2",
     "@types/node": "22.20.7",
