@@ -55,3 +55,14 @@ Feature: Keycloak Authentication Flows, Mappers and UMA Testing
       | adapter_type | username     | password | resource     | resource2     | client_name    |
       | container    | umauser-cont | pass123  | uma-doc-cont | uma-doc2-cont | uma-check-cont |
       | mock         | umauser-mock | pass123  | uma-doc-mock | uma-doc2-mock | uma-check-mock |
+
+  @components
+  Scenario Outline: Component listing
+    Given a configured <adapter_type> Keycloak adapter
+    When I get all components
+    Then the components request should succeed
+
+    Examples:
+      | adapter_type |
+      | container    |
+      | mock         |

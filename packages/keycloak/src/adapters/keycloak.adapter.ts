@@ -17,6 +17,11 @@ import { AuthzPermissionsAdapter } from '../resources/authorization-policies/aut
 import { ComponentsAdapter } from '../resources/components/components.adapter.js';
 import { UmaAdapter } from '../protocols/uma/uma.adapter.js';
 import { AuthzenAdapter } from '../protocols/authzen/authzen.adapter.js';
+import { AuthenticationFlowsAdapter } from '../resources/authentication-flows/authentication-flows.adapter.js';
+import { AuthenticatorsAdapter } from '../resources/authenticators/authenticators.adapter.js';
+import { ClientCertificatesAdapter } from '../resources/client-certificates/client-certificates.adapter.js';
+import { ClientInitialAccessAdapter } from '../resources/client-initial-access/client-initial-access.adapter.js';
+import { ClientRegistrationPolicyAdapter } from '../resources/client-registration-policy/client-registration-policy.adapter.js';
 import { AttackDetectionAdapter } from '../resources/attack-detection/attack-detection.adapter.js';
 import { ClientEvaluationAdapter } from '../resources/clients/client-evaluation.adapter.js';
 import { ClientsAdapter } from '../resources/clients/clients.adapter.js';
@@ -49,6 +54,11 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
   readonly realmEvents: RealmEventsAdapter;
   readonly clientPolicies: ClientPoliciesAdapter;
   readonly attackDetection: AttackDetectionAdapter;
+  readonly clientRegistrationPolicy: ClientRegistrationPolicyAdapter;
+  readonly clientInitialAccess: ClientInitialAccessAdapter;
+  readonly clientCertificates: ClientCertificatesAdapter;
+  readonly authenticators: AuthenticatorsAdapter;
+  readonly authenticationFlows: AuthenticationFlowsAdapter;
   readonly authzen: AuthzenAdapter;
   readonly uma: UmaAdapter;
   readonly components: ComponentsAdapter;
@@ -83,6 +93,11 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
     this.realmEvents = new RealmEventsAdapter(this.connection);
     this.clientPolicies = new ClientPoliciesAdapter(this.connection);
     this.attackDetection = new AttackDetectionAdapter(this.connection);
+    this.clientRegistrationPolicy = new ClientRegistrationPolicyAdapter(this.connection);
+    this.clientInitialAccess = new ClientInitialAccessAdapter(this.connection);
+    this.clientCertificates = new ClientCertificatesAdapter(this.connection);
+    this.authenticators = new AuthenticatorsAdapter(this.connection);
+    this.authenticationFlows = new AuthenticationFlowsAdapter(this.connection);
     this.authzen = new AuthzenAdapter(this.connection);
     this.uma = new UmaAdapter(this.connection, config);
     this.components = new ComponentsAdapter(this.connection);

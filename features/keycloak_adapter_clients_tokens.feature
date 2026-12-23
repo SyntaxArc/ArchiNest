@@ -98,6 +98,32 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     When I send the password reset email and the verify email
     Then the mock should have recorded the email kinds "execute-actions,verify-email"
 
+  @attackdetection
+  Scenario Outline: Realm keys, attack detection, initial access tokens and client certificates
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I create a user with username "<username>" and password "<password>"
+    Then the realm keys and the client registration policy providers are listed
+    And the brute force status of user "<username>" is read and cleared
+    And a client initial access token is created, listed and deleted
+    And the client "<client_name>" generates and downloads a certificate
+
+    Examples:
+      | adapter_type | username       | password | client_name      |
+      | container    | misc-user-cont | pass123  | misc-client-cont |
+      | mock         | misc-user-mock | pass123  | misc-client-mock |
+
+  @identityproviders
+  Scenario Outline: Identity providers with mappers
+    Given a configured <adapter_type> Keycloak adapter
+    When I create the identity provider "<idp_alias>" with a mapper "<mapper>"
+    Then the identity provider "<idp_alias>" and its mapper "<mapper>" are listed, read, updated and deleted
+
+    Examples:
+      | adapter_type | idp_alias | mapper      |
+      | container    | idp-cont  | mapper-cont |
+      | mock         | idp-mock  | mapper-mock |
+
   @tokens
   Scenario Outline: Token exchange and the JWT authorization grant
     Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
@@ -125,3 +151,17 @@ Feature: Keycloak Clients, Keys and Tokens Testing
       | adapter_type | username     | password | resource     | scope | client_name     |
       | container    | rptuser-cont | pass123  | rpt-doc-cont | read  | rpt-client-cont |
       | mock         | rptuser-mock | pass123  | rpt-doc-mock | read  | rpt-client-mock |
+
+  @roles
+  Scenario Outline: Required actions, authentication providers and roles by name
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    Then the authenticator, form and client authenticator providers are listed
+    And the required actions are listed, updated and reordered, and their settings are described
+    When I manage the realm role "<role>" and the client role "<client_role>" of client "<client_name>" by name
+    Then the roles "<role>" and "<client_role>" are listed with composites, users and groups
+
+    Examples:
+      | adapter_type | role            | client_role      | client_name       |
+      | container    | named-role-cont | named-crole-cont | named-client-cont |
+      | mock         | named-role-mock | named-crole-mock | named-client-mock |

@@ -72,7 +72,7 @@ export class IdentityProvidersMock extends IdentityProvidersPort {
 
   async listMapperTypes(alias: string): Promise<Record<string, unknown>> {
     this.require(alias);
-    return { 'hardcoded-attribute-idp-mapper': {}, 'oidc-username-idp-mapper': {} };
+    return { 'hardcoded-attribute-idp-mapper': {}, 'oidc-hardcoded-role-idp-mapper': {}, 'oidc-username-idp-mapper': {} };
   }
 
   async listMappers(alias: string): Promise<KeycloakIdentityProviderMapper[]> {
