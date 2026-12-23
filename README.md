@@ -2,6 +2,8 @@
 
 ArchiPy's layer-first architecture, vocabulary and unit of work, carried into NestJS by extending the framework's own primitives instead of replacing them.
 
+**Documentation:** <https://syntaxarc.github.io/ArchiNest/>
+
 This repository is the library. It is an npm workspaces monorepo.
 
 | Package | Role |
@@ -14,12 +16,14 @@ This repository is the library. It is an npm workspaces monorepo.
 | `@archinest/starrocks` | StarRocks on the TypeORM adapter and the MySQL protocol. |
 | `@archinest/redis` | `RedisAdapter` on ioredis, `RedisMock`, streams, search, client-side caching, cache decorators, distributed locks and rate limiting. |
 | `@archinest/elasticsearch` | Elasticsearch adapter. |
+| `@archinest/scylladb` | ScyllaDB and Cassandra adapter with CQL, table helpers and prepared statements. |
 | `@archinest/kafka` | Kafka producer, consumer and admin adapters. |
 | `@archinest/minio` | S3-compatible object storage, including presigned URLs and large uploads. |
 | `@archinest/email` | SMTP with connection pooling, attachments and templates. |
 | `@archinest/vault` | Vault KV v2 secrets, dynamic leases and the transit engine. |
 | `@archinest/keycloak` | Keycloak adapter and admin API, mock, JWT verification, auth guards, `@Roles()` and `@CurrentUser()`. |
 | `@archinest/grpc` | gRPC interceptors, error mapping, metrics, rate limiting, protobuf DTOs, TLS and streaming helpers; Keycloak guards in `@archinest/grpc/keycloak`. |
+| `@archinest/temporal` | Temporal client, workers, schedules, and base classes for workflows and activities. |
 | `@archinest/observability` | OpenTelemetry traces, metrics and logs, OTLP or Pushgateway export, a structured logger with trace correlation, `@Traced()` and health endpoints. |
 | `@archinest/parsian-ipg` | Parsian Shaparak payment gateway. |
 | `@archinest/saman-ipg` | Saman Shaparak payment gateway, classic and Neo-PG. |
