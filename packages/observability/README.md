@@ -78,12 +78,14 @@ app.enableShutdownHooks();
 | `METRICS_PULL_HOST`, `METRICS_PULL_PORT` | `0.0.0.0`, `8200` | Scrape server bind address, `/metrics` |
 | `METRICS_DURATION_BUCKETS_S` | 5 ms to 10 s | Boundaries for histograms whose unit is `s` |
 | `LOGS_EXPORTER`, `LOGS_LEVEL` | `console`, `info` | `console` keeps logs on stdout only, `otlp` also exports them |
-| `INSTRUMENTATIONS` | all | `http`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `typeorm`, `prisma` |
+| `INSTRUMENTATIONS` | all | `http`, `grpc`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `typeorm`, `prisma` |
 | `EXCLUDED_URLS` | `/health` | Regular expressions matched against the path, skipped by http instrumentation and by the interceptors |
 | `APM_SERVER_URL`, `APM_SECRET_TOKEN`, `APM_API_KEY` | empty | Elastic APM server over OTLP |
 | `SENTRY_DSN` | empty | Sentry OTLP intake derived from the DSN |
 | `REDACT_FIELDS`, `REDACT_CENSOR` | credential names, `***` | Redaction of logs and captured arguments |
 | `USE_STANDARD_ENV` | `false` | Let `OTEL_*` variables fill settings still at their defaults |
+
+The `grpc` instrumentation opens a client and a server span per call and carries the trace context in the call metadata with the configured propagators. The spans are named `grpc.<package.Service>/<Method>`. Start the process with `node --import @archinest/observability/register`, so that `@grpc/grpc-js` is instrumented before it is loaded.
 
 The database instrumentations emit only the stable `db.system.name`. Elastic APM Server 9.6 reads the older `db.system` to recognise a database span, so every span with `db.system.name` also gets `db.system`, with the older value where the two differ (`microsoft.sql_server` becomes `mssql`).
 

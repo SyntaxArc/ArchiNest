@@ -46,7 +46,7 @@ export async function createGrpcApp(
   const guard = rateLimitGuard(config, options);
   const serverInterceptors = [
     ...(config.OTEL.IS_ENABLED && config.OTEL.METRICS_ENABLED
-      ? [grpcServerMetricsInterceptor(options.metrics)]
+      ? [grpcServerMetricsInterceptor({ durationBuckets: config.OTEL.METRICS_DURATION_BUCKETS_S.map(Number), ...options.metrics })]
       : []),
     ...(options.serverInterceptors ?? []),
   ];

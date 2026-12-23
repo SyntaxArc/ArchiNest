@@ -204,6 +204,7 @@ export const FIXTURES = {
   http: resolve(root, 'packages/observability/test/fixtures/app.mjs'),
   nest: resolve(root, 'packages/observability/test/fixtures/nest-app.mjs'),
   propagation: resolve(root, 'features/otel_apps/nest_propagation_app.mjs'),
+  grpcTrace: resolve(root, 'features/otel_apps/grpc_trace_app.mjs'),
   adapterSpans: resolve(root, 'features/otel_apps/adapter_spans_app.mjs'),
 } as const;
 
