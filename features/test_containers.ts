@@ -31,6 +31,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-pushgateway': 'pushgateway',
   'needs-kafka': 'kafka',
   'needs-elasticsearch': 'elasticsearch',
+  'needs-temporal': 'temporal',
   'needs-mailpit': 'mailpit',
   'needs-mailpit-plain': 'mailpit-plain',
   'needs-vault': 'vault',
@@ -626,6 +627,37 @@ export class StarRocksTestContainer implements TestContainer {
   }
 }
 
+export class TemporalTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('TEMPORAL'))
+      .withCommand(['server', 'start-dev', '--ip', '0.0.0.0', '--headless'])
+      .withExposedPorts(7233)
+      .withWaitStrategy(Wait.forListeningPorts())
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(7233);
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the temporal test container is not running');
+    return this.started;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -637,6 +669,7 @@ interface ContainerMap {
   kafka: KafkaTestContainer;
   mailpit: MailpitTestContainer;
   elasticsearch: ElasticsearchTestContainer;
+  temporal: TemporalTestContainer;
   'mailpit-plain': MailpitTestContainer;
   vault: VaultTestContainer;
   mysql: MySQLTestContainer;
@@ -656,6 +689,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   kafka: () => new KafkaTestContainer(),
   mailpit: () => new MailpitTestContainer(),
   elasticsearch: () => new ElasticsearchTestContainer(),
+  temporal: () => new TemporalTestContainer(),
   'mailpit-plain': () => new MailpitTestContainer(false),
   vault: () => new VaultTestContainer(),
   mysql: () => new MySQLTestContainer(),

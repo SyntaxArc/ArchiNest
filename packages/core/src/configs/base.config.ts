@@ -10,6 +10,7 @@ import {
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
+  TemporalConfigSection,
   VaultConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
@@ -42,6 +43,7 @@ export abstract class BaseConfig {
   EMAIL = new EmailConfigSection();
   ELASTIC = new ElasticsearchConfigSection();
   VAULT = new VaultConfigSection();
+  TEMPORAL = new TemporalConfigSection();
 
   customize(): void {}
 }
