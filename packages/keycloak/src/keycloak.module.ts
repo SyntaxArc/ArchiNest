@@ -11,6 +11,7 @@ import type {
 import { APP_GUARD } from '@nestjs/core';
 import { KeycloakAdapter } from './adapters/keycloak.adapter.js';
 import { KeycloakMock } from './mocks/keycloak.mock.js';
+import { KeycloakRemoteCache } from './nest/remote-cache.js';
 import { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';
 import { RolesGuard } from './nest/roles.guard.js';
 import { BearerTokenExtractor, KeycloakTokenExtractor } from './nest/token-extractor.js';
@@ -65,6 +66,7 @@ export interface KeycloakModuleAsyncOptions extends Pick<ModuleMetadata, 'import
 
 export interface KeycloakTestingModuleOptions {
   mock?: KeycloakMock;
+  config?: Partial<KeycloakConfigSection>;
   registerGuards?: boolean;
   tokenExtractor?: Type<KeycloakTokenExtractor>;
 }
@@ -117,7 +119,7 @@ function resourceProviders(): Provider[] {
 }
 
 function guardProviders(registerGuards: boolean | undefined): Provider[] {
-  const providers: Provider[] = [KeycloakAuthGuard, RolesGuard];
+  const providers: Provider[] = [KeycloakRemoteCache, KeycloakAuthGuard, RolesGuard];
   if (registerGuards === true) {
     providers.push({ provide: APP_GUARD, useClass: KeycloakAuthGuard }, { provide: APP_GUARD, useClass: RolesGuard });
   }
@@ -155,6 +157,7 @@ export class KeycloakModule {
         KeycloakPort,
         ...RESOURCE_TOKENS,
         KeycloakTokenExtractor,
+        KeycloakRemoteCache,
         KeycloakAuthGuard,
         RolesGuard,
       ],
@@ -163,8 +166,7 @@ export class KeycloakModule {
 
   static forTesting(options: KeycloakTestingModuleOptions = {}): DynamicModule {
     const mock = options.mock ?? new KeycloakMock();
-    const config = new KeycloakConfigSection();
-    config.CLIENT_ID = mock.clientId;
+    const config = Object.assign(new KeycloakConfigSection(), { CLIENT_ID: mock.clientId }, options.config);
     return {
       module: KeycloakModule,
       global: true,
@@ -182,6 +184,7 @@ export class KeycloakModule {
         KeycloakPort,
         ...RESOURCE_TOKENS,
         KeycloakTokenExtractor,
+        KeycloakRemoteCache,
         KeycloakAuthGuard,
         RolesGuard,
       ],

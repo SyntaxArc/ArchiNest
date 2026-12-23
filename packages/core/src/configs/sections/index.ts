@@ -70,8 +70,6 @@ export {
   ElasticsearchTlsConfigSection,
 } from './elasticsearch.section.js';
 export type { ElasticsearchNodeSelector, ElasticsearchTlsVersion } from './elasticsearch.section.js';
-export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
-export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
 export {
   VaultAppRoleConfigSection,
   VaultAuthMethod,

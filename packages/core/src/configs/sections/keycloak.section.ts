@@ -28,6 +28,7 @@ export class KeycloakConfigSection {
 
   REMOTE_INTROSPECTION = false;
   REMOTE_CACHE_TTL_SECONDS = 0;
+  REQUIRE_ORGANIZATION = false;
 
   get issuer(): string {
     return this.EXPECTED_ISSUER !== '' ? this.EXPECTED_ISSUER : `${this.baseUrl}/realms/${this.REALM}`;

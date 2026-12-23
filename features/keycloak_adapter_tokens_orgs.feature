@@ -7,7 +7,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
   Mirrors ArchiPy keycloak_adapter_tokens_orgs.feature against a real Keycloak 26 container.
   The organization scenarios use the configured realm with organizations enabled instead of creating a realm and a client per example, and each organization gets one domain.
   The envoy rows of ArchiPy, which reach Keycloak through an Envoy proxy, are not ported.
-    Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
+  Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
 
   @tokens
   Scenario Outline: Token introspection

@@ -15,9 +15,10 @@ export class RealmsAdapter extends RealmsPort {
     return asArray(await this.call('GET', '', { query: { briefRepresentation }, realm: '' }));
   }
 
-  async create(input: KeycloakRealm, skipExists = false): Promise<RealmCreation> {
+  async create(input: KeycloakRealm, skipExists = true): Promise<RealmCreation> {
     try {
-      await this.call('POST', '', { json: input, creating: true, realm: '' });
+      const json = { enabled: true, displayName: input.realm, ...input };
+      await this.call('POST', '', { json, creating: true, realm: '' });
     } catch (error) {
       if (skipExists && error instanceof KeycloakResourceExistsError) return { realm: input.realm, status: 'already_exists' };
       throw error;
