@@ -1,3 +1,4 @@
+import { trackCountThreshold } from './count-threshold.js';
 import { PostgresConfigSection } from './postgres.section.js';
 
 export class TypeOrmConfigSection extends PostgresConfigSection {
@@ -7,10 +8,15 @@ export class TypeOrmConfigSection extends PostgresConfigSection {
   SYNCHRONIZE = false;
   MIGRATIONS_RUN = false;
   MIGRATIONS_TABLE = 'migrations';
-  COUNT_THRESHOLD = 10000;
+  declare COUNT_THRESHOLD: number;
   COUNT_CACHE_IS_ENABLED = false;
   COUNT_CACHE_MAX_SIZE = 1000;
   COUNT_CACHE_TTL_SECONDS = 60;
+
+  constructor() {
+    super();
+    trackCountThreshold(this);
+  }
 
   override validate(): string[] {
     const issues = super.validate();

@@ -5,10 +5,11 @@ import type { Histogram, MeterProvider, UpDownCounter } from '@opentelemetry/api
 
 export interface GrpcMetricsOptions {
   meterProvider?: MeterProvider;
+  durationBuckets?: readonly number[];
 }
 
 const METER_NAME = 'archinest.grpc';
-const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
+const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 const SERVER_ERRORS: ReadonlySet<status> = new Set([
   status.UNKNOWN,
   status.DEADLINE_EXCEEDED,
@@ -23,13 +24,13 @@ interface Instruments {
   active: UpDownCounter;
 }
 
-function createInstruments(provider: MeterProvider): Instruments {
+function createInstruments(provider: MeterProvider, buckets: readonly number[]): Instruments {
   const meter = provider.getMeter(METER_NAME);
   return {
     duration: meter.createHistogram('rpc.server.call.duration', {
       unit: 's',
       description: 'gRPC server call duration',
-      advice: { explicitBucketBoundaries: DURATION_BUCKETS },
+      advice: { explicitBucketBoundaries: [...buckets] },
     }),
     active: meter.createUpDownCounter('rpc.server.active_requests', {
       unit: '{request}',
@@ -58,7 +59,10 @@ function trackCall(instruments: Instruments, path: string): (code: status) => vo
 export function grpcServerMetricsInterceptor(options: GrpcMetricsOptions = {}): ServerInterceptor {
   let instruments: Instruments | undefined;
   return (method, call) => {
-    instruments ??= createInstruments(options.meterProvider ?? metrics.getMeterProvider());
+    instruments ??= createInstruments(
+      options.meterProvider ?? metrics.getMeterProvider(),
+      options.durationBuckets ?? DURATION_BUCKETS,
+    );
     const finish = trackCall(instruments, method.path);
     return new ServerInterceptingCall(call, {
       start: (next) => next({ onCancel: () => finish(status.CANCELLED) }),

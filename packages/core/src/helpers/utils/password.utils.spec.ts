@@ -122,3 +122,10 @@ describe('PasswordUtils', () => {
     expect(passwords.generatePassword()).toHaveLength(16);
   });
 });
+
+describe('verifyPassword with a truncated hash', () => {
+  it('refuses a stored value whose derived key is empty', async () => {
+    const utils = new PasswordUtils(new AuthConfigSection());
+    await expect(utils.verifyPassword('anything', 'scrypt$16384$8$1$c2FsdA==$')).resolves.toBe(false);
+  });
+});

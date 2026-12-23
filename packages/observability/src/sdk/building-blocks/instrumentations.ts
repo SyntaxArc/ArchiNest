@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import { AwsInstrumentation } from '@opentelemetry/instrumentation-aws-sdk';
 import { CassandraDriverInstrumentation } from '@opentelemetry/instrumentation-cassandra-driver';
+import { GrpcInstrumentation } from '@opentelemetry/instrumentation-grpc';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis';
 import { MySQL2Instrumentation } from '@opentelemetry/instrumentation-mysql2';
@@ -61,6 +62,7 @@ export function createInstrumentations(config: OtelConfigSection): {
       }),
     );
   }
+  if (requested.has('grpc')) add('grpc', new GrpcInstrumentation());
   if (requested.has('nestjs')) add('nestjs', new NestInstrumentation());
   if (requested.has('pg')) add('pg', new PgInstrumentation());
   if (requested.has('mysql2')) add('mysql2', new MySQL2Instrumentation());
