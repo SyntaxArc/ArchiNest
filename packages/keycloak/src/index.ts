@@ -70,3 +70,8 @@ export { AuthenticationFlowsPort } from './resources/authentication-flows/authen
 export type * from './resources/authentication-flows/authentication-flows.types.js';
 export { AuthenticatorsPort } from './resources/authenticators/authenticators.port.js';
 export type * from './resources/authenticators/authenticators.types.js';
+export { ClientCertificatesPort } from './resources/client-certificates/client-certificates.port.js';
+export type * from './resources/client-certificates/client-certificates.types.js';
+export { ClientInitialAccessPort } from './resources/client-initial-access/client-initial-access.port.js';
+export type * from './resources/client-initial-access/client-initial-access.types.js';
+export { ClientRegistrationPolicyPort } from './resources/client-registration-policy/client-registration-policy.port.js';

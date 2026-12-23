@@ -1,6 +1,6 @@
 import type { KeycloakGroup } from '../groups/groups.types.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
-import type { KeycloakRealm, PartialExportOptions, PartialImportInput, PartialImportResult, RealmCreation, RealmKey } from './realms.types.js';
+import type { KeycloakRealm, PartialExportOptions, PartialImportInput, PartialImportResult, RealmCreation, RealmKey, RealmKeys } from './realms.types.js';
 
 export abstract class RealmsPort {
   abstract list(briefRepresentation?: boolean): Promise<KeycloakRealm[]>;
@@ -8,6 +8,7 @@ export abstract class RealmsPort {
   abstract get(realm?: string): Promise<KeycloakRealm>;
   abstract update(input: Partial<KeycloakRealm>, realm?: string): Promise<void>;
   abstract delete(realm: string): Promise<void>;
+  abstract getKeys(realm?: string): Promise<RealmKeys>;
   abstract listKeys(realm?: string): Promise<RealmKey[]>;
   abstract getClientSessionStats(realm?: string): Promise<Record<string, unknown>[]>;
   abstract listCredentialRegistrators(realm?: string): Promise<string[]>;

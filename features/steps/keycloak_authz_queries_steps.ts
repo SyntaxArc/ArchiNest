@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { Then } from '@cucumber/cucumber';
+import { Then, When } from '@cucumber/cucumber';
 import { PROTOCOL_MAPPER_CONFIGS } from '@archinest/core';
 import type { ScenarioContext } from '../scenario_context.js';
 import { adapterOf, ignoringErrors } from './keycloak_adapter_steps.js';
@@ -89,3 +89,11 @@ Then(
     await ignoringErrors(() => components.getSubTypes(first?.id ?? '', 'org.keycloak.keys.KeyProvider'))();
   },
 );
+
+When('I get all components', async function (this: ScenarioContext) {
+  this.store('kc.components', await adapterOf(this).components.list());
+});
+
+Then('the components request should succeed', function (this: ScenarioContext) {
+  assert.ok(this.require<unknown[]>('kc.components').length > 0);
+});

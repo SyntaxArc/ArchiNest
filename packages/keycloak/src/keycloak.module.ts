@@ -30,6 +30,9 @@ import { UmaPort } from './protocols/uma/uma.port.js';
 import { AuthzenPort } from './protocols/authzen/authzen.port.js';
 import { AuthenticationFlowsPort } from './resources/authentication-flows/authentication-flows.port.js';
 import { AuthenticatorsPort } from './resources/authenticators/authenticators.port.js';
+import { ClientCertificatesPort } from './resources/client-certificates/client-certificates.port.js';
+import { ClientInitialAccessPort } from './resources/client-initial-access/client-initial-access.port.js';
+import { ClientRegistrationPolicyPort } from './resources/client-registration-policy/client-registration-policy.port.js';
 import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
 import { ClientEvaluationPort } from './resources/clients/client-evaluation.port.js';
 import { ClientsPort } from './resources/clients/clients.port.js';
@@ -98,6 +101,9 @@ const RESOURCE_PORTS = [
   [AuthzenPort, 'authzen'],
   [AuthenticationFlowsPort, 'authenticationFlows'],
   [AuthenticatorsPort, 'authenticators'],
+  [ClientCertificatesPort, 'clientCertificates'],
+  [ClientInitialAccessPort, 'clientInitialAccess'],
+  [ClientRegistrationPolicyPort, 'clientRegistrationPolicy'],
 ] as const;
 
 const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);
