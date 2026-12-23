@@ -1,4 +1,4 @@
-import { KeycloakMissingTokenError, resolveOwner } from '@archinest/core';
+import { ActorType, KeycloakMissingTokenError, resolveOwner } from '@archinest/core';
 import type { Actor, Owner } from '@archinest/core';
 import { createParamDecorator } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
@@ -7,7 +7,7 @@ import type { KeycloakRequestLike } from './token-extractor.js';
 
 export function authenticatedActor(user: AuthenticatedUser | undefined): Actor {
   if (user === undefined) throw new KeycloakMissingTokenError();
-  return user.currentActor ?? { id: user.sub, type: 'USER' };
+  return user.currentActor ?? { id: user.sub, type: ActorType.User };
 }
 
 export function authenticatedOwner(user: AuthenticatedUser | undefined): Owner {

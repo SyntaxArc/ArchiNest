@@ -20,7 +20,8 @@ export {
 } from './nest/auth.decorators.js';
 export { authenticatedActor, authenticatedOwner, CurrentActor, CurrentOwner } from './nest/ownership.js';
 export { KeycloakRemoteCache } from './nest/remote-cache.js';
-export type { ResourceOwnerOptions } from './nest/resource-owner.js';
+export { assertResourceOwner, withOrganizationContext } from './nest/resource-owner.js';
+export type { OrganizationContext, ResourceOwnerOptions, ResourceOwnership } from './nest/resource-owner.js';
 export { AuthenticatedUser } from './nest/authenticated-user.js';
 export type { SessionDetails, TokenClaims } from './nest/authenticated-user.js';
 export { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';

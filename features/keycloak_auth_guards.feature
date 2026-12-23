@@ -8,9 +8,9 @@ Feature: Keycloak Auth Guards Testing
   The guards registered for KeycloakMock reject expired, malformed and subject-less tokens and enforce roles, scopes and client roles without Docker, and run after the scenarios mirrored from ArchiPy.
   Real tokens issued by the Keycloak container drive in-process Nest applications served over HTTP, and the DomainExceptionFilter turns the domain errors into the response bodies asserted here.
   Organizations come from UserInfo, which the guard reads only when the token scope asks for organizations; resource ownership, permissions and the organization requirement are the ResourceOwner, RequirePermissions and RequireOrganization decorators, and CurrentOwner and CurrentActor replace get_authenticated_owner and get_authenticated_actor.
-  Not applicable: the gRPC handler scenarios and transports (there is no gRPC guard here), the envoy rows (no Envoy container), and "Owner claim details must match the ownership identity" (an Owner is only built by resolveOwner, so inconsistent claim details cannot be supplied).
+  Not applicable here: the gRPC handler scenarios and transports (the gRPC guard lives in @archinest/grpc), the envoy rows (no Envoy container), and "Owner claim details must match the ownership identity" (an Owner is only built by resolveOwner, so inconsistent claim details cannot be supplied).
   Differences: a malformed subject or organization identifier is rejected when the owner is resolved rather than when the context is built, and guard failures use the KEYCLOAK_ error codes.
-  ArchiPy keycloak_auth_guards_grpc.feature is not ported. The caching scenarios of keycloak_auth_guards_cache_envoy.feature are in the feature of the same name.
+  ArchiPy keycloak_auth_guards_grpc.feature is mirrored by the feature of that name for @archinest/grpc. The caching scenarios of keycloak_auth_guards_cache_envoy.feature are in the feature of the same name.
 
   @guards
   Scenario: Auth NestJS guard sets the auth context for a valid token

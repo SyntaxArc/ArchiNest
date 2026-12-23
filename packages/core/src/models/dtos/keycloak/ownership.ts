@@ -1,8 +1,6 @@
 import { KeycloakInsufficientPermissionsError, KeycloakInvalidTokenError } from '../../errors/keycloak.errors.js';
-
-export type OwnerType = 'USER' | 'ORGANIZATION';
-
-export type ActorType = 'USER' | 'CLIENT';
+import { ActorType } from '../../types/actor.type.js';
+import { OwnerType } from '../../types/owner.type.js';
 
 export interface Actor {
   readonly id: string;
@@ -52,8 +50,8 @@ export function parseActorChain(act: unknown): Actor[] {
   while (isRecord(current) && chain.length < MAX_ACTOR_DEPTH) {
     const sub = text(current['sub']);
     const clientId = text(current['client_id']) ?? text(current['azp']);
-    if (sub !== undefined) chain.push({ id: sub, type: 'USER' });
-    else if (clientId !== undefined) chain.push({ id: clientId, type: 'CLIENT' });
+    if (sub !== undefined) chain.push({ id: sub, type: ActorType.User });
+    else if (clientId !== undefined) chain.push({ id: clientId, type: ActorType.Client });
     current = current['act'];
   }
   return chain;
@@ -120,7 +118,7 @@ export function resolveOwner(context: OwnershipContext): Owner {
       throw denied('inconsistent organization selection');
     }
     const ownerId = uuid(selected.id, 'organization');
-    return Object.freeze({ ownerId, type: 'ORGANIZATION', organization: selected });
+    return Object.freeze({ ownerId, type: OwnerType.Organization, organization: selected });
   }
   if (
     organizations.length > 0 ||
@@ -131,7 +129,7 @@ export function resolveOwner(context: OwnershipContext): Owner {
   }
   return Object.freeze({
     ownerId: sub,
-    type: 'USER',
+    type: OwnerType.User,
     ...(context.userInfo === undefined ? {} : { user: context.userInfo }),
   });
 }

@@ -1,4 +1,9 @@
-import { KeycloakConfigSection, KeycloakInsufficientPermissionsError, KeycloakMissingTokenError } from '@archinest/core';
+import {
+  InvalidArgumentError,
+  KeycloakConfigSection,
+  KeycloakInsufficientPermissionsError,
+  KeycloakMissingTokenError,
+} from '@archinest/core';
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -15,6 +20,7 @@ import {
 import type { AuthenticatedUser } from './authenticated-user.js';
 import { KeycloakRemoteCache } from './remote-cache.js';
 import { assertResourceOwner } from './resource-owner.js';
+import type { ResourceOwnerOptions } from './resource-owner.js';
 import { KeycloakTokenExtractor } from './token-extractor.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
@@ -35,6 +41,12 @@ function assertRoles(user: AuthenticatedUser, required: RoleRequirements, client
     missing['scopes'] = scopes.filter((scope) => !user.hasScope(scope));
   }
   if (Object.keys(missing).length > 0) throw new KeycloakInsufficientPermissionsError({ missing });
+}
+
+function resourceIdOf(request: KeycloakRequestLike, options: ResourceOwnerOptions): string {
+  const resourceId = request.params?.[options.param];
+  if (resourceId === undefined || resourceId === '') throw new InvalidArgumentError({ argument: options.param });
+  return resourceId;
 }
 
 @Injectable()
@@ -64,7 +76,7 @@ export class RolesGuard implements CanActivate {
     const user = request.user;
     if (user === undefined) throw new KeycloakMissingTokenError();
     const clientId = this.config.CLIENT_ID === '' ? undefined : this.config.CLIENT_ID;
-    if (owner !== undefined) assertResourceOwner(user, request.params ?? {}, owner, clientId);
+    if (owner !== undefined) assertResourceOwner(user, { ...owner, resourceId: resourceIdOf(request, owner), clientId });
     assertRoles(user, required, clientId);
     if (permissions.length > 0) await this.assertPermissions(request, permissions);
     return true;

@@ -16,12 +16,12 @@ export class RealmsMock extends RealmsPort {
     return this.store.realmState.all().map((realm) => ({ ...realm.representation }));
   }
 
-  async create(input: KeycloakRealm, skipExists = false): Promise<RealmCreation> {
+  async create(input: KeycloakRealm, skipExists = true): Promise<RealmCreation> {
     if (this.store.realmState.find(input.realm) !== undefined) {
       if (skipExists) return { realm: input.realm, status: 'already_exists' };
       throw new KeycloakResourceExistsError({ realm: input.realm });
     }
-    this.store.realmState.add(mockRealm({ ...input }));
+    this.store.realmState.add(mockRealm({ enabled: true, displayName: input.realm, ...input }));
     return { realm: input.realm, status: 'created' };
   }
 

@@ -1,11 +1,13 @@
-import { isOrganizationScope, KeycloakConfigSection, KeycloakMissingTokenError, selectOrganization } from '@archinest/core';
+import { isOrganizationScope, KeycloakConfigSection, KeycloakMissingTokenError } from '@archinest/core';
 import { Injectable, Logger } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { OidcPort } from '../protocols/oidc/oidc.port.js';
+import type { KeycloakUserInfo } from '../protocols/oidc/oidc.types.js';
 import { OrganizationRequirementMetadata, PublicMetadata } from './auth.decorators.js';
 import type { AuthenticatedUser } from './authenticated-user.js';
 import { KeycloakRemoteCache } from './remote-cache.js';
+import { withOrganizationContext } from './resource-owner.js';
 import { KeycloakTokenExtractor } from './token-extractor.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
@@ -31,11 +33,10 @@ export class KeycloakAuthGuard implements CanActivate {
     const token = this.extractor.extract(request);
     if (token === undefined) throw new KeycloakMissingTokenError();
     const verified = (await this.oidc.verifyToken(token)).withSession({ token });
-    const user = await this.withUserInfo(verified, token);
     const required =
       this.reflector.getAllAndOverride(OrganizationRequirementMetadata, targets) ?? this.config.REQUIRE_ORGANIZATION;
-    const selectedOrganization = selectOrganization(user.organizations, user.scopes, required);
-    request.user = user.withSession({ selectedOrganization });
+    const user = withOrganizationContext(verified, { userInfo: await this.organizationInfo(verified, token), required });
+    request.user = user;
     if (user.isImpersonated) {
       const actors = user.actorChain.map((actor) => actor.id).join(', ');
       this.logger.log(`Impersonated request: subject=${user.sub} actors=${actors}`);
@@ -43,9 +44,8 @@ export class KeycloakAuthGuard implements CanActivate {
     return true;
   }
 
-  private async withUserInfo(user: AuthenticatedUser, token: string): Promise<AuthenticatedUser> {
-    if (!user.scopes.some(isOrganizationScope)) return user;
-    const userInfo = await this.cache.lookup('userinfo', token, () => this.oidc.getUserInfo(token), () => true);
-    return user.withSession({ userInfo });
+  private async organizationInfo(user: AuthenticatedUser, token: string): Promise<KeycloakUserInfo | undefined> {
+    if (!user.scopes.some(isOrganizationScope)) return undefined;
+    return this.cache.lookup('userinfo', token, () => this.oidc.getUserInfo(token), () => true);
   }
 }

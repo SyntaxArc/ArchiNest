@@ -34,6 +34,10 @@ function realmAdapter(world: ScenarioContext, adapterType: string, realm: string
   return adapter;
 }
 
+export function realmAdministratorOf(world: ScenarioContext): KeycloakPort {
+  return world.has('kc.mock') ? adapterOf(world) : realmAdapter(world, 'container', 'archinest');
+}
+
 Given('a {word} Keycloak adapter pointed at a new realm {string}', async function (this: ScenarioContext, adapterType: string, name: string) {
   const adapter = realmAdapter(this, adapterType, name);
   if (adapterType === 'container') await adapter.realms.create({ realm: name, enabled: true });

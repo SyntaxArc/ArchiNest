@@ -5,6 +5,7 @@ import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { adapterOf } from './keycloak_adapter_steps.js';
 import { holdDefaultRole } from './keycloak_authz_steps.js';
+import { realmAdministratorOf } from './keycloak_realms_extra_steps.js';
 
 function resourceId(world: ScenarioContext, name: string): string {
   return world.require<UmaResource>(`kc.uma.resource.${name}`)._id ?? '';
@@ -109,9 +110,9 @@ Then(
 Then(
   'creating the realm {string} again with skip_exists reports it as existing and without skip_exists fails',
   async function (this: ScenarioContext, realm: string) {
-    const { realms } = adapterOf(this);
-    assert.equal((await realms.create({ realm }, true)).status, 'already_exists');
-    const error = await captureError(() => realms.create({ realm }));
+    const { realms } = realmAdministratorOf(this);
+    assert.equal((await realms.create({ realm })).status, 'already_exists');
+    const error = await captureError(() => realms.create({ realm }, false));
     assert.equal((error as Error).constructor.name, 'KeycloakResourceExistsError');
   },
 );

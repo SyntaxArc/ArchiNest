@@ -1,10 +1,22 @@
-import { ConfigurationError, InvalidArgumentError, KeycloakInsufficientPermissionsError } from '@archinest/core';
+import { ConfigurationError, KeycloakInsufficientPermissionsError, selectOrganization } from '@archinest/core';
 import type { AuthenticatedUser } from './authenticated-user.js';
 
 export interface ResourceOwnerOptions {
   resourceType: string;
   param: string;
   adminRoles?: string[];
+}
+
+export interface ResourceOwnership {
+  resourceId: string;
+  resourceType?: string | undefined;
+  adminRoles?: readonly string[] | undefined;
+  clientId?: string | undefined;
+}
+
+export interface OrganizationContext {
+  userInfo?: Readonly<Record<string, unknown>> | undefined;
+  required?: boolean;
 }
 
 export function requireResourceOptions(options: ResourceOwnerOptions): ResourceOwnerOptions {
@@ -14,16 +26,17 @@ export function requireResourceOptions(options: ResourceOwnerOptions): ResourceO
   return options;
 }
 
-export function assertResourceOwner(
-  user: AuthenticatedUser,
-  params: Readonly<Record<string, string | undefined>>,
-  options: ResourceOwnerOptions,
-  clientId: string | undefined,
-): void {
-  const resourceId = params[options.param];
-  if (resourceId === undefined || resourceId === '') {
-    throw new InvalidArgumentError({ argument: options.param });
-  }
-  if (resourceId === user.sub || user.hasAnyRole(options.adminRoles ?? [], clientId)) return;
-  throw new KeycloakInsufficientPermissionsError({ resourceId, resourceType: options.resourceType });
+export function assertResourceOwner(user: AuthenticatedUser, ownership: ResourceOwnership): void {
+  const { resourceId, resourceType, adminRoles = [], clientId } = ownership;
+  if (resourceId === user.sub || user.hasAnyRole(adminRoles, clientId)) return;
+  throw new KeycloakInsufficientPermissionsError({
+    resourceId,
+    ...(resourceType === undefined ? {} : { resourceType }),
+  });
+}
+
+export function withOrganizationContext(user: AuthenticatedUser, context: OrganizationContext = {}): AuthenticatedUser {
+  const enriched = context.userInfo === undefined ? user : user.withSession({ userInfo: context.userInfo });
+  const selectedOrganization = selectOrganization(enriched.organizations, enriched.scopes, context.required ?? false);
+  return enriched.withSession({ selectedOrganization });
 }

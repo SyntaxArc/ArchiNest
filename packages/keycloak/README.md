@@ -149,6 +149,8 @@ The guard reads `Authorization: Bearer <token>` through `BearerTokenExtractor`. 
 
 When the token scope asks for organizations, `KeycloakAuthGuard` reads UserInfo and takes the `organization` claim from it, so access tokens can stay minimal. A request that names several organizations is rejected unless it asks for `organization:*`. `CurrentOwner` and `resolveOwner` from `@archinest/core` reject wildcard, incomplete and inconsistent organization contexts instead of falling back to the user.
 
+Guards for other transports reuse the same checks: `assertResourceOwner`, `withOrganizationContext`, `authenticatedActor` and `authenticatedOwner` take an `AuthenticatedUser` and no request, and `OidcPort.checkPermissions` asks for one UMA permission.
+
 UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under a digest of the token; `KeycloakRemoteCache.clear()` drops them.
 
 ## Adapter
