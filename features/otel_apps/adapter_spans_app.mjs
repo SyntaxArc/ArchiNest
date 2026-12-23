@@ -63,7 +63,10 @@ const operations = {
   async elasticsearch(settings) {
     const { ElasticsearchConfigSection } = await import('@archinest/core');
     const { ElasticsearchAdapter } = await import('@archinest/elasticsearch');
-    const adapter = new ElasticsearchAdapter(Object.assign(new ElasticsearchConfigSection(), settings));
+    const { AUTH, ...rest } = settings;
+    const config = Object.assign(new ElasticsearchConfigSection(), rest);
+    Object.assign(config.AUTH, AUTH);
+    const adapter = new ElasticsearchAdapter(config);
     await adapter.index('span-index', { title: 'span' }, '1', { refresh: true });
     await adapter.search('span-index', { query: { match: { title: 'span' } } });
     await adapter.close();
@@ -75,9 +78,11 @@ const operations = {
     const { MinioConfigSection } = await import('@archinest/core');
     const { MinioAdapter } = await import('@archinest/minio');
     const adapter = new MinioAdapter(Object.assign(new MinioConfigSection(), settings));
-    await adapter.makeBucket('apm-bucket');
-    await adapter.putObjectStream('apm-bucket', 'apm-object', Buffer.from('apm'));
-    await adapter.getObjectStream('apm-bucket', 'apm-object');
+    const { randomUUID } = await import('node:crypto');
+    const bucket = `apm-${randomUUID()}`;
+    await adapter.makeBucket(bucket);
+    await adapter.putObjectStream(bucket, 'apm-object', Buffer.from('apm'));
+    await adapter.getObjectStream(bucket, 'apm-object');
     await adapter.close();
   },
   async keycloakRealm({ realm, displayName, ...settings }) {
