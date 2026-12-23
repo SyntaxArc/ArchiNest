@@ -3,6 +3,8 @@ import {
   AuthConfigSection,
   DatetimeConfigSection,
   FileConfigSection,
+  GrpcConfigSection,
+  GrpcRateLimitConfigSection,
   HttpConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
@@ -30,6 +32,8 @@ export abstract class BaseConfig {
   FILE = new FileConfigSection();
   DATETIME = new DatetimeConfigSection();
   MINIO = new MinioConfigSection();
+  GRPC = new GrpcConfigSection();
+  GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
 
   customize(): void {}
 }

@@ -51,3 +51,10 @@ export type {
   MinioProxiesConfig,
   MinioRetryMode,
 } from './minio.section.js';
+export {
+  GrpcConfigSection,
+  GrpcRateLimitConfigSection,
+  GrpcStubTlsConfigSection,
+  GrpcTlsConfigSection,
+} from './grpc.section.js';
+export type { GrpcChannelSettings, GrpcCompression } from './grpc.section.js';
