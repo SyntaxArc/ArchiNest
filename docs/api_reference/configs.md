@@ -1,0 +1,28 @@
+---
+title: Configs
+description: API reference for BaseConfig, the environment loader and every configuration section.
+---
+
+# Configs
+
+Import from `@archinest/core`. A section is a class with default values; `buildConfig` fills it from environment variables named `SECTION__FIELD` and validates it. The defaults are shown with each field.
+
+[Configuration tutorial](../tutorials/config_management.md)
+
+## Base config
+
+--8<-- "core/configs/base.config.md"
+
+--8<-- "core/configs/env-loader.md"
+
+--8<-- "core/configs/config-template.md"
+
+## Sections
+
+--8<-- "core/configs/sections.md"
+
+## Vault settings source
+
+Reads secrets from [Vault](../tutorials/adapters/vault.md) into the environment before the configuration is built.
+
+--8<-- "core/configs/vault.md"

@@ -1,0 +1,236 @@
+---
+title: ScyllaDB
+description: Use the ArchiNest ScyllaDB adapter for CQL queries, table helpers, batches, TTL and tests.
+---
+
+# ScyllaDB
+
+`@archinest/scylladb` provides an adapter for ScyllaDB and Cassandra on top of `cassandra-driver`. It offers raw CQL,
+table helpers, prepared statement caching, retries, a health check and the errors of `@archinest/core`.
+
+## Installation
+
+```bash
+npm install @archinest/core @archinest/scylladb @nestjs/common @nestjs/core reflect-metadata rxjs
+```
+
+## Configuration
+
+`BaseConfig` has a `SCYLLADB` section. Nested fields are named `SCYLLADB__SECTION__FIELD`, and lists take comma
+separated values or a JSON array.
+
+```bash
+SCYLLADB__CONTACT_POINTS=node1.example.com,node2.example.com
+SCYLLADB__KEYSPACE=shop
+SCYLLADB__USERNAME=app
+SCYLLADB__PASSWORD=change-me
+SCYLLADB__LOCAL_DC=datacenter1
+SCYLLADB__CONSISTENCY_LEVEL=LOCAL_QUORUM
+SCYLLADB__TLS__IS_ENABLED=true
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `CONTACT_POINTS`, `PORT` | `127.0.0.1`, `9042` | Initial nodes |
+| `KEYSPACE` | empty | Keyspace selected on connect |
+| `USERNAME`, `PASSWORD` | empty | Set both or neither |
+| `LOCAL_DC` | empty | Prefer this datacenter |
+| `PROTOCOL_VERSION` | `4` | `3` or `4` |
+| `CONNECT_TIMEOUT`, `REQUEST_TIMEOUT` | `10`, `10` | Seconds |
+| `HEALTH_CHECK_TIMEOUT` | `5` | Seconds |
+| `CONSISTENCY_LEVEL` | `ONE` | Default consistency |
+| `SERIAL_CONSISTENCY_LEVEL` | empty | `SERIAL` or `LOCAL_SERIAL` for conditional writes |
+| `ADDRESS_TRANSLATION_ENABLED` | `false` | Use the first contact point for every node address |
+| `PREPARED_CACHE__IS_ENABLED`, `__SIZE`, `__TTL_SECONDS` | `true`, `100`, `3600` | Prepared statement cache |
+| `RETRY__POLICY` | `EXPONENTIAL_BACKOFF` | Or `FALLTHROUGH` for no retries |
+| `RETRY__MAX_NUM_RETRIES`, `__MIN_INTERVAL`, `__MAX_INTERVAL` | `3`, `0.1`, `10` | Attempts and delay in seconds |
+| `RECONNECTION__POLICY` | empty | Driver default, `CONSTANT` or `EXPONENTIAL` |
+| `SPECULATIVE_EXECUTION__DELAY` | unset | Seconds before the query also goes to another node |
+| `HEARTBEAT__IDLE_INTERVAL` | unset | Seconds of idleness before a heartbeat |
+| `REPLICATION__STRATEGY` | `NetworkTopologyStrategy` | Or `SimpleStrategy` |
+| `REPLICATION__CONFIG` | `{"datacenter1":1}` | Replicas per datacenter |
+| `ENABLE_CONNECTION_POOL_MONITORING` | `false` | Fill `getPoolStats()` |
+
+!!! warning "Production settings"
+    TLS is off by default, so the password travels unencrypted. Enable `TLS__IS_ENABLED`, and keep
+    `TLS__VERIFY_MODE` at `CERT_REQUIRED`. `TLS__CA_FILE`, `TLS__CERT_FILE`, `TLS__KEY_FILE` and `TLS__SERVER_NAME`
+    are optional. The default replication keeps one copy of the data.
+
+## Module wiring
+
+```ts title="src/app.module.ts"
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { BaseConfig, buildConfig } from '@archinest/core';
+import { ScyllaDBModule } from '@archinest/scylladb';
+
+export class AppConfig extends BaseConfig {}
+
+const config = buildConfig(AppConfig);
+
+@Module({
+  imports: [ScyllaDBModule.forRoot({ config: config.SCYLLADB })],
+})
+export class AppModule {}
+```
+
+The module is global, connects at startup and closes on shutdown. Inject `ScyllaDBPort`, or `ScyllaDBAdapter`.
+`forRootAsync` takes `inject` and `useFactory`. Outside NestJS, `await ScyllaDBAdapter.create(config)` returns a
+connected adapter, and `close()` releases it.
+
+## Usage
+
+### Keyspace and tables
+
+```ts title="src/repositories/schema.ts"
+import type { ScyllaDBPort } from '@archinest/scylladb';
+
+export async function createSchema(scylla: ScyllaDBPort): Promise<void> {
+  await scylla.createKeyspace('shop', 3);
+  await scylla.useKeyspace('shop');
+  await scylla.createTable(
+    'CREATE TABLE IF NOT EXISTS sessions (user_id uuid, id uuid, device text, PRIMARY KEY (user_id, id))',
+  );
+}
+```
+
+`createKeyspace` takes the replication strategy from the configuration; the second argument replaces the replica
+count. `useKeyspace` changes the keyspace for every user of the adapter.
+
+### Insert, select, update and delete
+
+The helpers bind values as parameters and accept only plain identifiers for table and column names.
+
+```ts title="src/repositories/session.repository.ts"
+import { Injectable } from '@nestjs/common';
+import { ScyllaDBPort, type ScyllaDBRow } from '@archinest/scylladb';
+
+@Injectable()
+export class SessionRepository {
+  constructor(private readonly scylla: ScyllaDBPort) {}
+
+  async open(userId: string, id: string, device: string): Promise<void> {
+    await this.scylla.insert('sessions', { user_id: userId, id, device }, { ttl: 1800 });
+  }
+
+  list(userId: string): Promise<ScyllaDBRow[]> {
+    return this.scylla.select('sessions', { columns: ['id', 'device'], conditions: { user_id: userId }, limit: 50 });
+  }
+
+  async rename(userId: string, id: string, device: string): Promise<void> {
+    await this.scylla.update('sessions', { device }, { user_id: userId, id });
+  }
+
+  async close(userId: string, id: string): Promise<void> {
+    await this.scylla.delete('sessions', { user_id: userId, id });
+  }
+
+  has(userId: string, id: string): Promise<boolean> {
+    return this.scylla.exists('sessions', { user_id: userId, id });
+  }
+}
+```
+
+`ttl` is in seconds, on `insert` and `update`. `select` reads all result pages. `count` and `exists` with conditions
+add `ALLOW FILTERING`, which is expensive unless the conditions include the partition key. A count of a whole large
+table is expensive too.
+
+### CQL, prepared statements and batches
+
+`execute` takes `?` or `:name` placeholders. A batch runs statements together; keep them in one partition.
+
+```ts
+import type { ScyllaDBPort } from '@archinest/scylladb';
+
+export async function claimDevice(scylla: ScyllaDBPort, userId: string, id: string): Promise<boolean> {
+  const result = await scylla.execute('INSERT INTO sessions (user_id, id) VALUES (?, ?) IF NOT EXISTS', [userId, id]);
+  return result.wasApplied();
+}
+
+export async function renameAll(scylla: ScyllaDBPort, userId: string, ids: readonly string[]): Promise<void> {
+  const statement = await scylla.prepare('UPDATE sessions SET device = ? WHERE user_id = ? AND id = ?');
+  await scylla.batchExecute(
+    ids.map((id) => [statement, ['shared', userId, id]] as const),
+    'UNLOGGED',
+  );
+}
+```
+
+!!! note
+    `insert` with `ifNotExists: true` returns nothing, so it cannot tell whether the row was written. Use `execute`
+    and `wasApplied()` when you need to know.
+
+The batch type is `LOGGED` (default), `UNLOGGED` or `COUNTER`.
+
+### Retries
+
+The adapter retries `execute` and the table helpers with a doubling delay when the cluster reports that it is
+unavailable or a read timed out. Write timeouts and overloaded nodes are retried only for operations that are safe to
+repeat: the helpers other than a conditional insert, and prepared statements marked `isIdempotent`. Raw `execute`,
+`createTable` and `batchExecute` are not treated as safe to repeat.
+
+### Health and pool statistics
+
+`healthCheck()` never throws. `getPoolStats()` returns connections and in-flight queries per node when monitoring is
+enabled.
+
+```ts
+import type { ScyllaDBPort } from '@archinest/scylladb';
+
+export async function isReady(scylla: ScyllaDBPort): Promise<boolean> {
+  const { status } = await scylla.healthCheck();
+  return status === 'healthy';
+}
+```
+
+## Error handling
+
+| Failure | Error |
+| --- | --- |
+| Table does not exist | `NotFoundError` |
+| No node available, or cluster unavailable | `ServiceUnavailableError` |
+| Read, write or client timeout | `ConnectionTimeoutError` |
+| Wrong user name or password | `InvalidCredentialsError` |
+| Invalid query, argument or permission | `InvalidArgumentError` |
+| Protocol mismatch | `ConfigurationError` |
+| Socket failure | `NetworkError` |
+| Other connection failure at startup | `DatabaseConnectionError` |
+| Other query failure | `DatabaseQueryError` |
+
+The driver error is kept as `cause`. An invalid configuration raises `InvalidArgumentError` before any connection,
+and calling a closed adapter raises `ServiceUnavailableError`.
+
+## Testing
+
+`ScyllaDBModule.forTesting({ port })` binds `ScyllaDBPort` to an object you supply. Stub the methods that the code
+under test calls.
+
+```ts title="src/demo.ts"
+import 'reflect-metadata';
+import { Test } from '@nestjs/testing';
+import { ScyllaDBModule, type ScyllaDBPort } from '@archinest/scylladb';
+import { SessionRepository } from './repositories/session.repository.js';
+
+const stub: Partial<ScyllaDBPort> = { exists: async (_table, conditions) => conditions['id'] === 'known' };
+
+const app = await Test.createTestingModule({
+  imports: [ScyllaDBModule.forTesting({ port: stub as ScyllaDBPort })],
+  providers: [SessionRepository],
+}).compile();
+const sessions = app.get(SessionRepository);
+
+console.log(await sessions.has('user', 'known'), await sessions.has('user', 'other'));
+await app.close();
+```
+
+```text title="Output"
+true false
+```
+
+## See also
+
+- [API reference](../../api_reference/adapters/scylladb.md)
+- [Configuration](../config_management.md)
+- [Error Handling](../error_handling.md)
+- [Health Checks and Shutdown](../health_checks.md)
+- [Observability](../observability.md): the `cassandra-driver` instrumentation traces queries

@@ -39,10 +39,15 @@
     "test:features": "node scripts/features-parallel.mjs",
     "test:features:seq": "node scripts/features-parallel.mjs --sequential",
     "test:coverage": "npm test && node scripts/features-parallel.mjs --coverage",
+    "docs:build": "node scripts/docs/build.mjs",
+    "docs:serve": "node scripts/docs/build.mjs --serve",
+    "docs:examples": "node scripts/docs/check-examples.mjs && node scripts/docs/smoke-quickstart.mjs",
+    "docs:check": "npm run docs:build && npm run docs:examples",
     "pull-test-images": "grep -h '_IMAGE=' .env.test | cut -d= -f2 | xargs -P 4 -n 1 docker pull"
   },
   "devDependencies": {
     "@cucumber/cucumber": "13.3.0",
+    "@nestjs/schedule": "12.0.5",
     "@swc/core": "1.16.32",
     "@temporalio/activity": "1.28.0",
     "@temporalio/client": "1.28.0",

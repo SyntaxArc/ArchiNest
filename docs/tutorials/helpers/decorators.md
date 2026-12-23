@@ -1,0 +1,367 @@
+---
+title: Decorator Tutorials
+description: Retry, time out, time, cache, deprecate and run methods in a transaction with the decorators of ArchiNest.
+---
+
+# Decorator Tutorials
+
+Method decorators add one behaviour to a method of a class. They are written for classes, so put them on the methods
+of your providers. Stacked decorators wrap from the bottom up: the one written first runs outermost.
+
+## Installation
+
+```bash
+npm install @archinest/core @nestjs/common reflect-metadata rxjs
+```
+
+## Retry
+
+[`@Retry`](../../api_reference/helpers/decorators.md#core.Retry) calls an async method again when it fails.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `maxRetries` | 3 | The total number of attempts, including the first |
+| `delay` | 1 | Seconds to wait before the next attempt |
+| `backoff` | 1 | Factor applied to the delay after each attempt |
+| `jitter` | 0 | Random extra wait, as a fraction of the delay |
+| `retryOn` | every error | Error classes worth another attempt |
+| `ignore` | none | Error classes never retried, even when `retryOn` matches |
+| `resourceType` | none | Added to the details of the final error |
+
+An error that is not retried passes through unchanged. When all attempts fail, the method throws
+`ResourceExhaustedError` with the last error as `cause`.
+
+```ts
+import 'reflect-metadata';
+import { Logger } from '@nestjs/common';
+import { ConnectionTimeoutError, ResourceExhaustedError, Retry } from '@archinest/core';
+
+Logger.overrideLogger(false);
+
+class RateClient {
+  calls = 0;
+
+  @Retry({ maxRetries: 3, delay: 0.01, backoff: 2, retryOn: [ConnectionTimeoutError] })
+  async fetch(failures: number): Promise<string> {
+    this.calls += 1;
+    if (this.calls <= failures) throw new ConnectionTimeoutError();
+    return 'ok';
+  }
+}
+
+const client = new RateClient();
+console.log(await client.fetch(2), client.calls);
+
+try {
+  await new RateClient().fetch(5);
+} catch (error) {
+  console.log(error instanceof ResourceExhaustedError);
+}
+```
+
+```text title="Output"
+ok 3
+true
+```
+
+Retry only operations that are safe to repeat.
+
+## Timeout
+
+[`@Timeout(seconds)`](../../api_reference/helpers/decorators.md#core.Timeout) rejects with `DeadlineExceededError`
+when an async method takes longer.
+
+```ts
+import { setTimeout as sleep } from 'node:timers/promises';
+import { DeadlineExceededError, Timeout } from '@archinest/core';
+
+class Report {
+  @Timeout(0.01)
+  async build(): Promise<string> {
+    await sleep(100);
+    return 'done';
+  }
+}
+
+try {
+  await new Report().build();
+} catch (error) {
+  if (error instanceof DeadlineExceededError) console.log(error.code, error.details);
+}
+```
+
+```text title="Output"
+DEADLINE_EXCEEDED { timeout: 0.01, operation: 'build' }
+```
+
+!!! warning
+    The timeout stops the waiting, not the work. The method keeps running, so also give the underlying call its own
+    timeout or an `AbortSignal`.
+
+## Timing
+
+[`@Timing()`](../../api_reference/helpers/decorators.md#core.Timing) logs how long a method took, on the `debug`
+level of the Nest logger with the context `timing`. It does nothing when debug logs are off.
+
+```ts
+import { Timing } from '@archinest/core';
+
+class Pricing {
+  @Timing()
+  total(values: number[]): number {
+    return values.reduce((sum, value) => sum + value, 0);
+  }
+}
+
+console.log(new Pricing().total([1, 2, 3]));
+```
+
+```text title="Output"
+… DEBUG [timing] total took … seconds to execute.…
+6
+```
+
+## TTL cache
+
+[`@TtlCache`](../../api_reference/helpers/decorators.md#core.TtlCache) keeps results in memory of the process.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `ttlSeconds` | 300 | A number, or a function that is read once when the class is defined |
+| `maxSize` | 100 | Entries kept; the least recently used one is dropped first |
+| `perInstance` | `false` | Give each instance its own cache |
+| `copyResults` | `false` | Return a `structuredClone` so that callers cannot change the cached value |
+
+The key is built from the arguments. Calls with a function, a symbol or a circular object are not cached. Errors are
+not cached. For an async method the resolved value is cached, and calls made while the first one is still pending run
+the method again.
+
+```ts
+import { TtlCache, clearTtlCache, ttlCacheSize } from '@archinest/core';
+
+class Catalog {
+  loads = 0;
+
+  @TtlCache({ ttlSeconds: 60 })
+  async title(id: number): Promise<string> {
+    this.loads += 1;
+    return `product ${id}`;
+  }
+}
+
+const catalog = new Catalog();
+await catalog.title(1);
+console.log(await catalog.title(1), catalog.loads, ttlCacheSize(catalog, 'title'));
+
+clearTtlCache(catalog, 'title');
+await catalog.title(1);
+console.log(catalog.loads);
+```
+
+```text title="Output"
+product 1 1 1
+2
+```
+
+!!! warning "The cache is shared by all instances"
+    Without `perInstance: true`, two instances with different settings see each other's results, because the instance
+    is not part of the key.
+
+For a cache that several processes share, see [Caching](../cache.md).
+
+## Singleton
+
+`@Singleton()` is a class decorator that returns one instance for every `new`. See [Singleton](singleton.md).
+
+## Deprecation
+
+| Decorator | Effect |
+| --- | --- |
+| `@MethodDeprecationWarning(message?)` | Emits a `DeprecationWarning` on each call, then runs the method |
+| `@MethodDeprecationError({ operation?, lang? })` | Throws `DeprecationError` instead of running the method |
+| `@ClassDeprecationWarning(message?)` | Emits a warning on each construction |
+| `@ClassDeprecationError({ operation?, lang? })` | Throws on construction |
+
+`lang` sets the language of the error message. It defaults to English for methods and to Persian for classes.
+
+```ts
+import { DeprecationError, MethodDeprecationError, MethodDeprecationWarning } from '@archinest/core';
+
+class Orders {
+  @MethodDeprecationWarning('list() is replaced by search()')
+  list(): string[] {
+    return [];
+  }
+
+  @MethodDeprecationError({ operation: 'orders.export' })
+  export(): void {}
+}
+
+process.on('warning', (warning) => console.log(warning.name, warning.message));
+new Orders().list();
+
+try {
+  new Orders().export();
+} catch (error) {
+  if (error instanceof DeprecationError) console.log(error.code, error.details);
+}
+```
+
+```text title="Output"
+DEPRECATED_FEATURE { deprecatedFeature: 'orders.export' }
+DeprecationWarning list() is replaced by search()
+```
+
+## Atomic { #atomic }
+
+`@Atomic()` runs a method in one unit of work: the transaction commits when the method returns and rolls back when it
+throws. Every repository that uses the adapter inside the method joins that transaction without passing it around.
+Put it on logic methods, not on repositories or controllers.
+
+The runner comes from the database module, for example `PostgresModule`, `TypeOrmModule`, `SQLiteModule`,
+`MySQLModule` or `StarRocksModule`. Without one, the decorated method throws an `InternalError` that says so.
+
+The following application records audit entries in SQLite.
+
+```ts
+import 'reflect-metadata';
+import { Injectable, Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { Column, Entity } from 'typeorm';
+import { Atomic } from '@archinest/core';
+import { SQLiteBaseEntity, SQLiteModule, TypeOrmAdapterPort } from '@archinest/sqlite';
+
+@Entity('audit_entries')
+class AuditEntry extends SQLiteBaseEntity {
+  @Column({ type: 'varchar' })
+  action!: string;
+}
+
+@Injectable()
+class AuditLogic {
+  constructor(private readonly database: TypeOrmAdapterPort) {}
+
+  @Atomic()
+  async record(action: string, fail = false): Promise<void> {
+    await this.database.create(Object.assign(new AuditEntry(), { action }));
+    if (fail) throw new Error('rejected');
+  }
+
+  @Atomic({ propagation: 'nested' })
+  async tryNotify(): Promise<void> {
+    await this.record('notified');
+    throw new Error('mail server down');
+  }
+
+  @Atomic()
+  async ship(): Promise<void> {
+    await this.record('shipped');
+    await this.tryNotify().catch(() => undefined);
+  }
+
+  async actions(): Promise<string[]> {
+    const { items } = await this.database.search(AuditEntry);
+    return items.map((entry) => entry.action);
+  }
+}
+
+@Module({ imports: [SQLiteModule.forTesting({ entities: [AuditEntry] })], providers: [AuditLogic] })
+class AuditModule {}
+
+const app = await NestFactory.createApplicationContext(AuditModule, { logger: false });
+const audit = app.get(AuditLogic);
+
+await audit.record('created');
+await audit.record('deleted', true).catch(() => undefined);
+await audit.ship();
+console.log((await audit.actions()).sort());
+await app.close();
+```
+
+```text title="Output"
+[ 'created', 'shipped' ]
+```
+
+The failed `record` left nothing behind. `tryNotify` ran in a savepoint, so its failure undid only its own writes
+and `ship` still committed.
+
+### Propagation
+
+The `propagation` option says what happens when a unit of work is, or is not, already open.
+
+| Value | With an open transaction | Without one |
+| --- | --- | --- |
+| `required` (default) | Joins it | Starts one |
+| `requires-new` | Starts a separate one | Starts one |
+| `nested` | Creates a savepoint | Starts one |
+| `supports` | Joins it | Runs without a transaction |
+| `mandatory` | Joins it | Fails |
+| `never` | Fails | Runs without a transaction |
+| `not-supported` | Runs outside it | Runs without a transaction |
+
+`requires-new` needs a second connection from the pool. StarRocks has no savepoints, so `nested` fails there. The
+in-memory adapter for tests does not isolate or roll back every mode as a database does.
+
+### Named databases
+
+Register a second database with a `name`, and pass the same name to `@Atomic`. The adapter of a named database is
+injected by its token. Keep one default database as well.
+
+```ts
+import { Inject, Injectable } from '@nestjs/common';
+import { TypeOrmModule, TypeOrmAdapter, getTypeOrmAdapterToken } from '@archinest/postgres-typeorm';
+import { Atomic, PostgresConfigSection } from '@archinest/core';
+
+export const databases = [
+  TypeOrmModule.forRoot({ config: new PostgresConfigSection() }),
+  TypeOrmModule.forRoot({ name: 'reports', config: new PostgresConfigSection() }),
+];
+
+@Injectable()
+export class ReportLogic {
+  constructor(@Inject(getTypeOrmAdapterToken('reports')) private readonly reports: TypeOrmAdapter) {}
+
+  @Atomic('reports', { propagation: 'requires-new' })
+  async publish(action: string): Promise<void> {
+    await this.reports.create(Object.assign(new AuditEntry(), { action }));
+  }
+}
+```
+
+A transaction covers one database. An `@Atomic()` method that calls an `@Atomic('reports')` method does not commit
+both together.
+
+### Isolation
+
+`@Atomic` has no isolation option. Isolation is a setting of the connection:
+
+| Database | Where to set it | Default |
+| --- | --- | --- |
+| PostgreSQL with TypeORM | `overrides: { isolationLevel: 'SERIALIZABLE' }` of the module | The server's |
+| PostgreSQL with Prisma | `transactionOptions` of the Prisma client | The server's |
+| MySQL | `MYSQL__ISOLATION_LEVEL` | `REPEATABLE READ` |
+| StarRocks | Fixed | `READ COMMITTED` |
+
+```ts
+import { PostgresConfigSection } from '@archinest/core';
+import { TypeOrmModule } from '@archinest/postgres-typeorm';
+
+export const strict = TypeOrmModule.forRoot({
+  config: new PostgresConfigSection(),
+  overrides: { isolationLevel: 'SERIALIZABLE' },
+});
+```
+
+With `SERIALIZABLE`, retry serialization failures as shown in [Error handling](../error_handling.md).
+
+## Testing
+
+A decorated class works outside Nest, except for `@Atomic`, which needs a runner from a module. Test it with
+`forTesting()` of the database module.
+
+## See also
+
+- [Decorator reference](../../api_reference/helpers/decorators.md)
+- [Singleton](singleton.md)
+- [Interceptors](interceptors.md)
+- [Error handling](../error_handling.md)

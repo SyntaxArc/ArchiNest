@@ -2,7 +2,7 @@
 
 This review compares the ArchiNest library with ArchiPy's source tree (`SyntaxArc/ArchiPy`, read on 2026-11-25), not only its documentation. It covers placement and layout: which package owns which concept, and how files are organised inside a package. It is not a line-by-line code review.
 
-The target layout that comes out of it is in [ARCHITECTURE.md § Library architecture](../ARCHITECTURE.md#library-architecture).
+The target layout that comes out of it is in [ARCHITECTURE.md § Library architecture](https://github.com/SyntaxArc/ArchiNest/blob/master/ARCHITECTURE.md#library-architecture).
 
 ## What ArchiPy actually looks like
 

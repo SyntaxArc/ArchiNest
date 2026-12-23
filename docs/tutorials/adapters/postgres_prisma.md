@@ -1,0 +1,283 @@
+---
+title: PostgreSQL with Prisma
+description: "Use the ArchiNest Prisma module for PostgreSQL: the client, CRUD, transactions, search and tests."
+---
+
+# PostgreSQL with Prisma
+
+`@archinest/postgres-prisma` wires a Prisma client into NestJS. It provides transactions through `@Atomic()`, maps
+Prisma errors to the errors of `@archinest/core`, and adds a search helper. Queries stay plain Prisma. The client is
+generated in your application, so the package never imports `@prisma/client`. To use TypeORM instead, see
+[PostgreSQL with TypeORM](postgres_typeorm.md).
+
+## Installation
+
+```bash
+npm install @archinest/core @archinest/postgres-prisma @prisma/client @prisma/adapter-pg pg @nestjs/common @nestjs/core reflect-metadata rxjs
+npm install --save-dev prisma
+```
+
+`@prisma/client` 7.10 or a later 7.x is required.
+
+## Configuration
+
+The connection comes from the `POSTGRES` section, with environment names `POSTGRES__FIELD`.
+
+```bash
+POSTGRES__HOST=localhost
+POSTGRES__DATABASE=app
+POSTGRES__USERNAME=app
+POSTGRES__PASSWORD=change-me
+POSTGRES__SSL_MODE=verify-full
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `HOST`, `PORT` | `localhost`, `5432` | Server |
+| `USERNAME`, `PASSWORD`, `DATABASE` | `postgres`, empty, `app` | Credentials and database |
+| `POOL_SIZE` | `10` | Connections in the pool |
+| `SSL_MODE` | `disable` | `disable`, `require`, `verify-ca` or `verify-full` |
+| `SSL_ROOT_CERT`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Certificate and key go together |
+| `APPLICATION_NAME` | empty | Shown in `pg_stat_activity` |
+| `CONNECT_TIMEOUT_MS`, `IDLE_TIMEOUT_MS` | `0` | Pool timeouts, `0` keeps the driver default |
+| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | `0` | Server side limits, off at `0` |
+
+`buildPostgresPoolConfig` turns the section into the options of the `pg` pool, including every field above.
+`buildPostgresUrl` builds only a connection string from host, port, user, password and database, so TLS and timeouts
+are not part of it.
+
+## Schema
+
+Define the models in your Prisma schema and run `prisma generate`. `prismaEntityModel` prints a model with the
+ArchiNest columns (`uuid`, `createdAt` and, on request, `updatedAt`, `deletedAt` and others) to paste into it.
+
+```ts
+import { prismaEntityModel } from '@archinest/postgres-prisma';
+
+console.log(prismaEntityModel('Account', { deletable: true, fields: ['email String @unique'] }));
+```
+
+```text title="Output"
+model Account {
+  uuid String @id @default(uuid()) @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  deletedAt DateTime? @db.Timestamptz(6)
+  email String @unique
+}
+```
+
+Migrations are Prisma's own: `prisma migrate dev` while developing and `prisma migrate deploy` in production.
+
+The examples below use a schema with a `User` model (`uuid`, unique `email` and `username`, timestamps and
+`isDeleted`).
+
+## Module wiring
+
+Create the client with the `pg` driver adapter and pass it to `PostgresModule`.
+
+```ts title="src/app.module.ts"
+import { Module } from '@nestjs/common';
+import { BaseConfig, buildConfig } from '@archinest/core';
+import { PostgresModule, buildPostgresPoolConfig } from '@archinest/postgres-prisma';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client.js';
+
+export class AppConfig extends BaseConfig {}
+
+const config = buildConfig(AppConfig);
+
+@Module({
+  imports: [
+    PostgresModule.forRoot({
+      client: new PrismaClient({ adapter: new PrismaPg(buildPostgresPoolConfig(config.POSTGRES)) }),
+    }),
+  ],
+})
+export class AppModule {}
+```
+
+`forRootAsync` takes `inject` and `useFactory` that returns `{ client }`. The module is global and exports
+`PostgresAdapter` and `AtomicRunner`. It connects the client at startup and disconnects it on shutdown, which needs
+`app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
+
+## Usage
+
+### Create, read, update and delete
+
+Inject `PostgresAdapter` into a repository. Its `client` is the open transaction client inside `@Atomic()`, and the
+plain client otherwise, so always go through it. Wrap calls in `mapPrismaError` when a caller outside a transaction
+must see ArchiNest errors.
+
+```ts title="src/repositories/user/user.repository.ts"
+import { Injectable } from '@nestjs/common';
+import { PostgresAdapter, mapPrismaError } from '@archinest/postgres-prisma';
+import type { PrismaClient, User } from '../../generated/prisma/client.js';
+
+@Injectable()
+export class UserRepository {
+  constructor(private readonly postgres: PostgresAdapter<PrismaClient>) {}
+
+  async create(email: string, username: string): Promise<User> {
+    try {
+      return await this.postgres.client.user.create({ data: { email, username } });
+    } catch (error) {
+      throw mapPrismaError(error);
+    }
+  }
+
+  findByUuid(uuid: string): Promise<User | null> {
+    return this.postgres.client.user.findFirst({ where: { uuid, isDeleted: false } });
+  }
+
+  async softDelete(uuid: string): Promise<void> {
+    await this.postgres.client.user.update({ where: { uuid }, data: { isDeleted: true } });
+  }
+}
+```
+
+Prisma has no soft delete of its own, so the repository filters deleted rows.
+
+### Transactions
+
+Put `@Atomic()` on the logic method. Nested calls join the open transaction, and only the outermost one commits.
+Prisma errors that leave the method are mapped.
+
+```ts title="src/logics/user/user.logic.ts"
+import { Injectable } from '@nestjs/common';
+import { Atomic, NotFoundError } from '@archinest/core';
+import { UserRepository } from '../../repositories/user/user.repository.js';
+
+@Injectable()
+export class UserLogic {
+  constructor(private readonly users: UserRepository) {}
+
+  @Atomic()
+  async remove(uuid: string): Promise<void> {
+    if ((await this.users.findByUuid(uuid)) === null) throw new NotFoundError({ uuid });
+    await this.users.softDelete(uuid);
+  }
+}
+```
+
+`@Atomic({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
+[Atomic transactions](../helpers/decorators.md#atomic).
+
+### Search
+
+`searchPrisma` runs a `SearchQuery` on a model delegate. `where` is added to the filters.
+
+```ts title="src/repositories/user/user-search.repository.ts"
+import { Injectable } from '@nestjs/common';
+import { FilterOperationType, SortOrderType, type SearchResult } from '@archinest/core';
+import { PostgresAdapter, searchPrisma } from '@archinest/postgres-prisma';
+import type { PrismaClient, User } from '../../generated/prisma/client.js';
+
+@Injectable()
+export class UserSearchRepository {
+  constructor(private readonly postgres: PostgresAdapter<PrismaClient>) {}
+
+  byName(term: string, page: number): Promise<SearchResult<User>> {
+    return searchPrisma<User>(
+      this.postgres.client.user,
+      {
+        filters: [{ field: 'username', operation: FilterOperationType.Contains, value: term }],
+        sort: [{ column: 'createdAt', order: SortOrderType.Descending }],
+        pagination: { page, pageSize: 20 },
+      },
+      { where: { isDeleted: false } },
+    );
+  }
+}
+```
+
+| `FilterOperationType` | Prisma condition |
+| --- | --- |
+| `Equal`, `NotEqual` | equality, `not` |
+| `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual` | `lt`, `lte`, `gt`, `gte` |
+| `InList`, `NotInList` | `in`, `notIn` |
+| `IsNull`, `IsNotNull` | `null`, `not: null` |
+| `Like` | `contains`, case sensitive |
+| `ILike`, `Contains` | `contains`, case insensitive |
+| `StartsWith`, `EndsWith` | `startsWith`, `endsWith`, case sensitive |
+
+A plain object as a filter value and the field names `AND`, `OR` and `NOT` are rejected, so request data cannot
+become a Prisma operator. A paged search without a sort orders by `uuid`; set `fallbackSortColumn` for a model with
+another key. `page * pageSize` may not pass `maxItems`, which defaults to `PAGINATION.MAX_ITEMS` (`10000`). See
+[Search Totals](search_totals.md) for the total.
+
+### Raw SQL
+
+`execute` and `scalars` run parameterised SQL in the current transaction. `explain` returns the query plan and
+`estimateRows` the planner's row estimate.
+
+```ts title="src/repositories/user/user-report.repository.ts"
+import { Injectable } from '@nestjs/common';
+import { PostgresAdapter } from '@archinest/postgres-prisma';
+
+@Injectable()
+export class UserReportRepository {
+  constructor(private readonly postgres: PostgresAdapter) {}
+
+  async recentCount(): Promise<number> {
+    const [count] = await this.postgres.scalars<bigint>(
+      "SELECT COUNT(*) FROM users WHERE created_at > NOW() - INTERVAL '30 days'",
+    );
+    return Number(count);
+  }
+}
+```
+
+## Error handling
+
+| Cause | Error |
+| --- | --- |
+| Unique (`P2002`) or foreign key (`P2003`) violation | `DatabaseConstraintError` |
+| Null constraint (`P2011`) | `DatabaseIntegrityError` |
+| Record not found (`P2025`) | `NotFoundError` |
+| Write conflict or deadlock (`P2034`) | `DatabaseSerializationError` |
+| Operation timeout (`P1008`) | `DatabaseTimeoutError` |
+| Server unreachable or pool timeout | `DatabaseConnectionError` |
+| Invalid query arguments, such as an unknown field | `InvalidArgumentError` |
+| Other request errors | Classified by the SQLSTATE of the database, else `DatabaseQueryError` |
+
+`isPrismaError` tells whether an error is one the mapper handles.
+
+## Testing
+
+Replace the repository to test a logic without a database. `@Atomic()` needs an `AtomicRunner`, and one that only
+calls the work is enough.
+
+```ts title="src/demo.ts"
+import 'reflect-metadata';
+import { Test } from '@nestjs/testing';
+import { AtomicRunner } from '@archinest/core';
+import { UserLogic } from './logics/user/user.logic.js';
+import { UserRepository } from './repositories/user/user.repository.js';
+
+const app = await Test.createTestingModule({
+  providers: [
+    UserLogic,
+    { provide: UserRepository, useValue: { findByUuid: async () => null } },
+    { provide: AtomicRunner, useValue: { run: (work: () => Promise<unknown>) => work() } },
+  ],
+}).compile();
+
+await app.get(UserLogic).remove('missing').catch((error: Error) => console.log(error.name));
+await app.close();
+```
+
+```text title="Output"
+NotFoundError
+```
+
+`searchPrisma` accepts any object with `findMany` and `count`, so a repository test can pass a stub delegate.
+Rollback, constraints and raw SQL need a real PostgreSQL server.
+
+## See also
+
+- [API reference](../../api_reference/adapters/postgres_prisma.md)
+- [PostgreSQL with TypeORM](postgres_typeorm.md)
+- [Search Totals](search_totals.md)
+- [Atomic transactions](../helpers/decorators.md#atomic)
+- [Error Handling](../error_handling.md) and [Configuration](../config_management.md)

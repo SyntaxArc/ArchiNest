@@ -1,0 +1,32 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../../.docs-examples/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  uuid      String   @id @default(uuid()) @db.Uuid
+  email     String   @unique
+  username  String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  isDeleted Boolean  @default(false) @map("is_deleted")
+  orders    Order[]
+
+  @@map("users")
+}
+
+model Order {
+  uuid      String   @id @default(uuid()) @db.Uuid
+  userUuid  String   @map("user_uuid") @db.Uuid
+  total     Decimal
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userUuid], references: [uuid])
+
+  @@map("orders")
+}

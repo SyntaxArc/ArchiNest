@@ -1,0 +1,82 @@
+name: Docs Check
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'docs/**'
+      - 'overrides/**'
+      - 'zensical.toml'
+      - 'scripts/docs/**'
+      - 'packages/*/src/**'
+      - 'packages/*/package.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/docs-check.yml'
+  workflow_dispatch:
+
+# A new push to a pull request cancels the previous run for that ref.
+concurrency:
+  group: docs-check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    name: site, links and layout
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: docs
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install the site generator and the browser
+        run: |
+          pip install -r scripts/docs/requirements.txt playwright==1.56.0
+          playwright install --with-deps --only-shell chromium
+
+      # The API reference reads the declarations the packages build.
+      - name: Build the packages
+        run: npm run build
+
+      # Fails on a public export without a page, a broken link or a missing heading.
+      - name: Build the site in strict mode
+        run: npm run docs:build
+
+      - name: Check layout, search and navigation in Chromium
+        run: python scripts/docs/check_browser.py
+
+  examples:
+    name: examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-node
+        with:
+          suffix: docs
+
+      - name: Build the packages
+        run: npm run build
+
+      # Type-checks every ts block, runs the ones with an Output block and starts the quickstart service.
+      - name: Check the examples
+        run: npm run docs:examples
+
+  docs-check:
+    needs: [site, examples]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.site.result }}" = success && test "${{ needs.examples.result }}" = success

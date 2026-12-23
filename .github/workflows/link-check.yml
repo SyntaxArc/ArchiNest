@@ -30,11 +30,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The pages of the site under docs/ are checked by docs-check.yml, which knows the generated API headings.
       # Relative links and heading anchors only. The Markdown files hold no external links apart from example hosts in
       # code samples, so a network check would only add flakiness.
       - uses: lycheeverse/lychee-action@v2
         with:
           args: >-
             --offline --no-progress --include-fragments
-            'README.md' 'ARCHITECTURE.md' 'NOTES.md' 'docs/**/*.md' 'packages/*/README.md' 'examples/starter/*.md'
+            'README.md' 'ARCHITECTURE.md' 'NOTES.md' 'packages/*/README.md' 'examples/starter/*.md'
           fail: true

@@ -88,4 +88,7 @@ documentation:
   - changed-files:
       - any-glob-to-any-file:
           - "docs/**"
+          - "overrides/**"
+          - "zensical.toml"
+          - "scripts/docs/**"
           - "**/*.md"

@@ -1,0 +1,174 @@
+---
+title: Email
+description: Send email over SMTP with attachments and templates using the ArchiNest email adapter.
+---
+
+# Email
+
+`@archinest/email` sends mail over SMTP through `EmailPort`. The adapter keeps a small pool of connections, retries
+failed sends and creates an OpenTelemetry span for each message.
+
+## Installation
+
+```bash
+npm install @archinest/email @archinest/core @nestjs/common @nestjs/core @opentelemetry/api@~1.10.0 reflect-metadata rxjs
+```
+
+Add `nunjucks` if you send templates.
+
+## Configuration
+
+The `EMAIL` section reads `EMAIL__*` variables.
+
+```bash
+EMAIL__SMTP_SERVER=smtp.example.com
+EMAIL__SMTP_PORT=587
+EMAIL__USERNAME=mailer@example.com
+EMAIL__PASSWORD=change-me
+EMAIL__FROM_ADDRESS=no-reply@example.com
+```
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `SMTP_SERVER`, `SMTP_PORT` | empty, `587` | Server |
+| `USERNAME`, `PASSWORD` | empty | Set both or neither |
+| `FROM_ADDRESS` | empty | Falls back to `USERNAME` |
+| `TLS.MODE` | `starttls` | `starttls`, `implicit` or `none` |
+| `TLS.CA_FILE` | empty | Private certificate authority |
+| `MAX_RETRIES` | `3` | Attempts per message |
+| `POOL.SIZE` | `5` | Connections |
+| `POOL.CONNECTION_TIMEOUT` | `30` | Seconds to wait for a free connection |
+| `POOL.CONNECTION_REFRESH_SECONDS` | `300` | Reconnect after this idle time |
+| `ATTACHMENTS.MAX_SIZE` | 5 MiB | Limit of one attachment |
+| `ATTACHMENTS.URL_TIMEOUT` | `30` | Seconds |
+| `ATTACHMENTS.URL_ALLOWED_HOSTS` | unset | Hosts that may be downloaded from |
+
+!!! note
+    `starttls` requires the server to offer STARTTLS. `TLS.MODE=none` cannot be combined with a user name.
+
+## Module wiring
+
+```ts title="src/email-setup.ts"
+import { EmailConfigSection } from '@archinest/core';
+import { EmailModule } from '@archinest/email';
+
+const config = new EmailConfigSection();
+config.SMTP_SERVER = 'localhost';
+config.SMTP_PORT = 1025;
+config.TLS.MODE = 'none';
+
+export const emailModule = EmailModule.forRoot({ config });
+```
+
+In a service, pass `config.EMAIL`.
+
+## Send messages
+
+```ts title="src/logics/account/welcome.logic.ts"
+import { Injectable } from '@nestjs/common';
+import { EmailPort } from '@archinest/email';
+
+@Injectable()
+export class WelcomeLogic {
+  constructor(private readonly email: EmailPort) {}
+
+  async welcome(address: string, name: string): Promise<void> {
+    await this.email.sendEmail(address, 'Welcome', `Hello ${name}`);
+  }
+}
+```
+
+The first argument is one address or a list. The fourth argument holds `cc`, `bcc`, `attachments`, `html`,
+`template` and `templateVars`. Line breaks in an address, subject or file name are rejected.
+
+### HTML and templates
+
+With `html: true` the body is sent as HTML. A `template` is a Nunjucks string that replaces the body.
+
+```ts
+import { EmailPort } from '@archinest/email';
+
+export async function sendInvoice(email: EmailPort, address: string, total: number): Promise<void> {
+  await email.sendEmail(address, 'Your invoice', '', {
+    html: true,
+    template: '<p>Total: {{ total }}</p>',
+    templateVars: { total },
+  });
+}
+```
+
+!!! warning
+    Templates are rendered without HTML escaping. Use the `escape` filter, `{{ name | e }}`, for user input.
+
+### Attachments
+
+A string in `attachments` is a file path. For other sources, build an `EmailAttachmentDto` with `AttachmentHandler`.
+
+```ts
+import { EmailAttachmentType } from '@archinest/core';
+import { AttachmentHandler, EmailPort } from '@archinest/email';
+
+export async function sendReport(email: EmailPort, address: string): Promise<void> {
+  const report = await new AttachmentHandler().createAttachment(
+    Buffer.from('id,total\n1,10\n'),
+    'report.csv',
+    EmailAttachmentType.Binary,
+  );
+  await email.sendEmail(address, 'Report', 'Attached.', { attachments: [report, '/var/data/terms.pdf'] });
+}
+```
+
+The types are `File`, `Binary`, `Base64` and `Url`. A URL is downloaded over HTTP or HTTPS without following
+redirects. `new AttachmentHandler()` uses the default limits, so pass `config.EMAIL.ATTACHMENTS` to apply yours.
+
+!!! warning
+    Never build a file path or a URL from user input without checking it. Set `URL_ALLOWED_HOSTS` if users can
+    choose a URL.
+
+## Delivery and errors
+
+A send is retried up to `MAX_RETRIES` times, but not after a permanent SMTP reply (500 or higher). A retry after a
+lost connection can deliver a message twice.
+
+| Failure | Error class |
+| --- | --- |
+| Server unreachable, rejected message, or no free connection | `UnavailableError` |
+| Bad address, header, template or attachment | `InvalidArgumentError` |
+| Invalid settings, or `nunjucks` is missing | `ConfigurationError` |
+
+The classes are in `@archinest/core`. Each send creates an `email.send` span, see
+[Observability](../observability.md).
+
+## Testing
+
+Provide a fake `EmailPort`, and assert on what it received.
+
+```ts title="src/welcome-demo.ts"
+import 'reflect-metadata';
+import { Test } from '@nestjs/testing';
+import { EmailModule, EmailPort } from '@archinest/email';
+import { WelcomeLogic } from './logics/account/welcome.logic.js';
+
+class RecordingEmail extends EmailPort {
+  async sendEmail(toEmail: string | readonly string[], subject: string): Promise<void> {
+    console.log(toEmail, subject);
+  }
+}
+
+const moduleRef = await Test.createTestingModule({
+  imports: [EmailModule.forTesting({ port: new RecordingEmail() })],
+  providers: [WelcomeLogic],
+}).compile();
+
+await moduleRef.get(WelcomeLogic).welcome('ada@example.com', 'Ada');
+await moduleRef.close();
+```
+
+```text title="Output"
+ada@example.com Welcome
+```
+
+## See also
+
+- [Testing strategy](../testing_strategy.md)
+- [Email API reference](../../api_reference/adapters/email.md#email.EmailAdapter)

@@ -1,0 +1,52 @@
+{% extends "main.html" %}
+
+{% block htmltitle %}
+<title>Page not found · {{ config.site_name }}</title>
+{% endblock %}
+
+{% block extrahead %}
+{{ super() }}
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="{{ 'assets/stylesheets/404.css' | url }}">
+{% endblock %}
+
+{% block site_nav %}{% endblock %}
+
+{% block content %}
+<div class="docs-404">
+  <nav id="docs-recovery" aria-label="Find documentation">
+    <div class="docs-404__hero">
+      <p class="docs-404__status">HTTP 404</p>
+      <h1>Page not found</h1>
+      <p>The link may be out of date. Try searching the docs.</p>
+      <a class="md-button md-button--primary" href="{{ '.' | url }}">Documentation home</a>
+    </div>
+
+    <h2>Browse the docs</h2>
+    <ul class="docs-404__links">
+      <li>
+        <a href="{{ 'getting-started/quickstart/' | url }}">
+          <strong>Quickstart</strong>
+          <span>Build your first ArchiNest app.</span>
+        </a>
+      </li>
+      <li>
+        <a href="{{ 'tutorials/' | url }}">
+          <strong>Tutorials</strong>
+          <span>Work with adapters and helpers.</span>
+        </a>
+      </li>
+      <li>
+        <a href="{{ 'api_reference/' | url }}">
+          <strong>API Reference</strong>
+          <span>Look up classes and functions.</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <p class="docs-404__report">
+    <a href="{{ config.repo_url }}/issues/new?template=documentation_improvement.yml">Report a broken link</a>
+  </p>
+</div>
+{% endblock %}

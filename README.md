@@ -78,7 +78,7 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }]
 ```
 
-Messages are localised by the filter, not by the error class. The filter looks the error code up in a Persian catalogue when its `language` option is `fa`, and keeps the English message otherwise.
+Messages are localised by the filter, not by the error class. The filter looks the error code up in a Persian catalogue when its `language` option is `LanguageType.Fa`, and keeps the English message otherwise. `AppUtils.createHttpApp` passes `APP.LANGUAGE`, which is Persian by default.
 
 `AppUtils.createHttpApp` builds the Nest application from the `HTTP` section: CORS, gzip, trusted hosts, HTTPS redirect, body and form limits, validation, and the catch-all `ApplicationExceptionFilter` answering in `APP.LANGUAGE`. One difference from ArchiPy is deliberate: CORS credentials are off by default, and the configuration is rejected when they are combined with an origin list or expression that matches any origin.
 

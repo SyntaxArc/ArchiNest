@@ -21,3 +21,8 @@ lerna-debug.log*
 
 .feature-logs/
 .feature-durations.json
+
+# Documentation
+/site/
+/.docs-api/
+/.docs-examples/

@@ -314,7 +314,7 @@ Rule: `redis.<cmd>` becomes `redis.<group>.<cmd>`. The command name is unchanged
 | `HEALTH_CHECK_INTERVAL`, `SOCKET_KEEPALIVE`, `RETRY_ON_TIMEOUT`, `CLUSTER_REQUIRE_FULL_COVERAGE` | Not available in ioredis |
 | `decode_responses` | Always strings |
 | `RedisMock` over fakeredis | `RedisMock` written for this package, no extra dependency |
-| `increx` needs Redis 8.8 | A Lua script with the same arguments, works on any Redis with scripting |
+| `increx` needs Redis 8.8 | A Lua script with the same arguments, works on Redis 6.0 and later |
 | Sync and async adapter pairs | One async adapter |
 | RediSearch handles, vector search, array commands | Not ported |
 

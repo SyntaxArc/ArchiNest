@@ -1,0 +1,83 @@
+.md-tabs,
+.md-header__button[for="__drawer"] {
+  display: none;
+}
+
+.md-header__button.md-logo {
+  display: block;
+}
+
+.docs-404 {
+  max-width: 43rem;
+  margin: clamp(1rem, 5vw, 3.5rem) auto;
+}
+
+.md-typeset .docs-404__status {
+  margin: 0 0 0.55rem;
+  color: var(--md-default-fg-color--light);
+  font-family: var(--md-code-font-family);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+}
+
+.md-typeset .docs-404 h1 {
+  margin: 0;
+  color: var(--md-default-fg-color);
+  font-size: clamp(2rem, 6vw, 3.1rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.docs-404__hero .md-button {
+  margin-top: 0.35rem;
+}
+
+.md-typeset .docs-404 h2 {
+  margin: 1.65rem 0 0.65rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.md-typeset .docs-404 ul.docs-404__links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.md-typeset ul.docs-404__links > li {
+  display: flex;
+  margin: 0;
+}
+
+.docs-404__links a {
+  display: block;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--docs-border);
+  border-radius: 0.6rem;
+}
+
+.docs-404__links a:hover,
+.docs-404__links a:focus-visible {
+  border-color: currentColor;
+}
+
+.docs-404__links span {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--md-default-fg-color);
+  font-size: 0.72rem;
+}
+
+.docs-404__report {
+  font-size: 0.72rem;
+}
+
+.docs-404__report a {
+  text-decoration: underline;
+}

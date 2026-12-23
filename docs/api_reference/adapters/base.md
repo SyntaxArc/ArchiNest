@@ -1,0 +1,22 @@
+---
+title: Base SQL
+description: API reference for the SQL contracts shared by the Prisma and TypeORM adapters.
+---
+
+# Base SQL
+
+Import from `@archinest/core`. The core package holds the parts of the SQL adapters that need no driver: the error mapper, isolation levels, search totals and the unit of work contract. The implementations live in [Prisma](postgres_prisma.md) and [TypeORM](postgres_typeorm.md).
+
+[Tutorial](../../tutorials/adapters/search_totals.md) · [`TypeOrmConfigSection`](../configs.md#core.TypeOrmConfigSection)
+
+## SQL adapter base
+
+Shared by every relational adapter.
+
+--8<-- "core/adapters.md"
+
+## Unit of work
+
+`@Atomic()` opens a transaction or joins the one already open. See [Atomic transactions](../../tutorials/helpers/decorators.md#atomic).
+
+--8<-- "core/atomic.md"
