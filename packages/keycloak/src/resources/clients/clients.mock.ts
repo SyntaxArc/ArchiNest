@@ -28,11 +28,16 @@ export class ClientsMock extends ClientsPort {
   }
 
   async get(id: string): Promise<KeycloakClient> {
-    return { ...this.store.requireClient(id).representation };
+    return this.view(this.store.requireClient(id).representation);
   }
 
   async getByClientId(clientId: string): Promise<KeycloakClient> {
-    return { ...this.store.clientByClientId(clientId).representation };
+    return this.view(this.store.clientByClientId(clientId).representation);
+  }
+
+  private view(representation: KeycloakClient): KeycloakClient {
+    const nodes = [...(this.store.client.nodes.get(representation.id) ?? [])];
+    return { ...representation, registeredNodes: Object.fromEntries(nodes.map((node) => [node, 0])) };
   }
 
   async create(input: CreateClientInput): Promise<string> {
