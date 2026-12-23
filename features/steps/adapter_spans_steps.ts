@@ -40,6 +40,11 @@ When('I set and get a key through the Redis adapter', async function (this: Scen
   await runAdapter(this, 'redis', { host: redis.host, port: redis.port });
 });
 
+When('I search a Redis index through the adapter', async function (this: ScenarioContext) {
+  const redis = ContainerManager.get('redis');
+  await runAdapter(this, 'redisSearch', { host: redis.host, port: redis.port });
+});
+
 When('I run a query through the {word} SQLAlchemy adapter', async function (this: ScenarioContext, database: string) {
   assert.equal(database, 'postgres');
   const url = new URL(await ContainerManager.get('postgres').ensureDatabase('archinest_typeorm'));

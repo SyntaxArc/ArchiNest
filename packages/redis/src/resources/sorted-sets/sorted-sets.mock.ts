@@ -1,3 +1,5 @@
+import { globMatcher } from '../../internal/glob.js';
+import type { ScanOptions } from '../../ports/redis.types.js';
 import { replyError, resolveRange } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
 import { SortedSetsPort } from './sorted-sets.port.js';
@@ -237,5 +239,10 @@ export class SortedSetsMock extends SortedSetsPort {
     options?: O,
   ): Promise<ZRangeResult<O>> {
     return this.combine('ZINTER', keys, options, true);
+  }
+
+  async *zscanIter(name: string, options: ScanOptions = {}): AsyncIterable<ScoredMember> {
+    const matches = globMatcher(options.match ?? '*');
+    yield* this.sorted(name, 'ZSCAN').filter((entry) => matches(entry.member));
   }
 }

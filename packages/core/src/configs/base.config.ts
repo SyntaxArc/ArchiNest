@@ -6,6 +6,7 @@ import {
   GrpcConfigSection,
   GrpcRateLimitConfigSection,
   HttpConfigSection,
+  KafkaConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
@@ -34,6 +35,7 @@ export abstract class BaseConfig {
   MINIO = new MinioConfigSection();
   GRPC = new GrpcConfigSection();
   GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
+  KAFKA = new KafkaConfigSection();
 
   customize(): void {}
 }

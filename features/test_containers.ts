@@ -25,6 +25,8 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
   'needs-minio': 'minio',
+  'needs-pushgateway': 'pushgateway',
+  'needs-kafka': 'kafka',
 };
 
 export interface TestContainer {
@@ -168,20 +170,27 @@ export class RedisClusterTestContainer implements TestContainer {
     const script = [
       `for p in ${this.ports.join(' ')}; do`,
       'mkdir -p /data/$p && cd /data/$p',
-      'redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" --daemonize yes >/dev/null',
+      'docker-entrypoint.sh redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" >/data/$p.log 2>&1 &',
       'done',
-      `sleep 1; redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/dev/null || exit 1`,
+      `for p in ${this.ports.join(' ')}; do n=0; until redis-cli -p $p ping 2>/dev/null | grep -q PONG; do n=$((n+1)); if [ $n -gt 120 ]; then echo "node $p did not start"; tail -n 20 /data/$p.log; exit 1; fi; sleep 0.5; done; done`,
+      `redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/data/create.log 2>&1 || { tail -n 20 /data/create.log; exit 1; }`,
       `until redis-cli -p ${this.ports[0]} cluster info | grep -q cluster_state:ok; do sleep 0.5; done`,
       `until [ "$(redis-cli -p ${this.ports[0]} cluster nodes | grep -c slave)" = 3 ]; do sleep 0.5; done`,
       'echo ARCHINEST_CLUSTER_READY',
       'exec tail -f /dev/null',
     ].join('\n');
-    this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
-      .withNetworkMode('host')
-      .withEntrypoint(['sh', '-c', script])
-      .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
-      .withStartupTimeout(120_000)
-      .start();
+    const output: string[] = [];
+    try {
+      this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
+        .withNetworkMode('host')
+        .withEntrypoint(['sh', '-c', script])
+        .withLogConsumer((stream) => stream.on('data', (chunk) => output.push(String(chunk))))
+        .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
+        .withStartupTimeout(180_000)
+        .start();
+    } catch (error) {
+      throw new Error(`the redis cluster container did not start: ${output.join('').slice(-2000)}`, { cause: error });
+    }
   }
 
   async stop(): Promise<void> {
@@ -306,6 +315,93 @@ export class MinioTestContainer implements TestContainer {
   }
 }
 
+export interface PushgatewayGroup {
+  labels: Record<string, string>;
+  last_push_successful: boolean;
+  [metric: string]: unknown;
+}
+
+export class PushgatewayTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('PUSHGATEWAY'))
+      .withCommand(['--web.enable-admin-api'])
+      .withExposedPorts(9091)
+      .withWaitStrategy(Wait.forHttp('/-/ready', 9091).forStatusCode(200))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the pushgateway test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9091)}`;
+  }
+
+  async groups(): Promise<PushgatewayGroup[]> {
+    const response = await fetch(`${this.url}/api/v1/metrics`);
+    return ((await response.json()) as { data: PushgatewayGroup[] }).data;
+  }
+
+  async clear(): Promise<void> {
+    await fetch(`${this.url}/api/v1/admin/wipe`, { method: 'PUT' });
+  }
+}
+
+export class KafkaTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+  private port = 0;
+
+  async start(): Promise<void> {
+    this.port = await freePort();
+    this.started = await new GenericContainer(testImage('KAFKA'))
+      .withEnvironment({
+        KAFKA_NODE_ID: '1',
+        KAFKA_PROCESS_ROLES: 'broker,controller',
+        KAFKA_LISTENERS: `PLAINTEXT://0.0.0.0:${this.port},CONTROLLER://0.0.0.0:9093`,
+        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://localhost:${this.port}`,
+        KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER',
+        KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT',
+        KAFKA_CONTROLLER_QUORUM_VOTERS: '1@localhost:9093',
+        KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1',
+        KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1',
+        KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1',
+        KAFKA_LOG_DIRS: '/var/lib/kafka/data',
+        KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true',
+      })
+      .withExposedPorts({ container: this.port, host: this.port })
+      .withWaitStrategy(Wait.forLogMessage(/Kafka Server started/))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get bootstrapServer(): string {
+    if (this.started === undefined) throw new Error('the kafka test container is not running');
+    return `localhost:${this.port}`;
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => (address === null || typeof address === 'string' ? reject(new Error('no free port')) : resolvePort(address.port)));
+    });
+  });
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -313,6 +409,8 @@ interface ContainerMap {
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
   minio: MinioTestContainer;
+  pushgateway: PushgatewayTestContainer;
+  kafka: KafkaTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -324,6 +422,8 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
   minio: () => new MinioTestContainer(),
+  pushgateway: () => new PushgatewayTestContainer(),
+  kafka: () => new KafkaTestContainer(),
 };
 
 export class ContainerManager {

@@ -1,15 +1,24 @@
 import { createHash } from 'node:crypto';
-import { KeycloakInvalidTokenError, KeycloakInternalError, KeycloakUnavailableError } from '@archinest/core';
+import {
+  BaseError,
+  KeycloakInsufficientPermissionsError,
+  KeycloakInternalError,
+  KeycloakInvalidTokenError,
+  KeycloakUnavailableError,
+} from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
 import type { JSONWebKeySet } from 'jose';
 import type { KeycloakConnection } from '../../internal/keycloak.connection.js';
 import { asRecord } from '../../internal/payload.js';
 import { AuthenticatedUser } from '../../nest/authenticated-user.js';
 import { OidcPort } from './oidc.port.js';
+import { grantedPermissions, requestRpt } from './uma-ticket-grant.js';
 import type {
   ClientCredentialsOptions,
   KeycloakUserInfo,
   PasswordGrantOptions,
+  PermissionPair,
+  RptPermission,
   TokenExchangeOptions,
   TokenIntrospection,
   TokenSet,
@@ -20,6 +29,7 @@ import { JwksProvider, TokenVerifier } from './token-verifier.js';
 
 const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exchange';
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
+const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 
 interface IntrospectionCacheEntry {
   result: TokenIntrospection;
@@ -153,6 +163,49 @@ export class OidcAdapter extends OidcPort {
       kind: 'other',
     });
     return asRecord(response.data);
+  }
+
+  getTokenInfo(accessToken: string): Promise<Record<string, unknown>> {
+    return this.verifier.verify(accessToken);
+  }
+
+  async getPublicKey(): Promise<string> {
+    const response = await this.connection.request({ method: 'GET', path: this.connection.realmPath, kind: 'other' });
+    const key = asRecord(response.data)['public_key'];
+    if (typeof key !== 'string') throw new KeycloakInternalError({ reason: 'realm response carried no public_key' });
+    return `-----BEGIN PUBLIC KEY-----\n${key}\n-----END PUBLIC KEY-----`;
+  }
+
+  jwtBearerGrant(assertion: string, scope = 'openid'): Promise<TokenSet> {
+    return this.connection.tokenRequest({ grant_type: JWT_BEARER_GRANT, scope, assertion });
+  }
+
+  requestRpt(accessToken: string, audience: string, permissions: string[] = []): Promise<TokenSet> {
+    return requestRpt(this.connection, accessToken, audience, permissions);
+  }
+
+  async checkPermissions(accessToken: string, resource: string, scope: string): Promise<boolean> {
+    try {
+      return (await this.checkPermissionsBatch(accessToken, [[resource, scope]])).length > 0;
+    } catch (error) {
+      if (error instanceof BaseError) return false;
+      throw error;
+    }
+  }
+
+  async checkPermissionsBatch(accessToken: string, permissions: readonly PermissionPair[]): Promise<PermissionPair[]> {
+    if (permissions.length === 0) return [];
+    const asked = permissions.map(([resource, scope]) => `${resource}#${scope}`);
+    let granted: RptPermission[];
+    try {
+      granted = await grantedPermissions(this.connection, accessToken, this.config.CLIENT_ID, asked);
+    } catch (error) {
+      if (error instanceof KeycloakInsufficientPermissionsError) return [];
+      throw error;
+    }
+    return permissions.filter(([resource, scope]) =>
+      granted.some((entry) => entry.rsname === resource && entry.scopes?.includes(scope)),
+    );
   }
 
   private async assertActive(accessToken: string): Promise<void> {

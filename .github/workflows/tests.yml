@@ -52,7 +52,6 @@ jobs:
             keycloak_auth_guards:
               - 'packages/keycloak/**'
               - 'features/keycloak_auth_guards.feature'
-              - 'features/keycloak_auth_guards_cache_envoy.feature'
             postgres:
               - 'packages/postgres-prisma/**'
               - 'packages/postgres-typeorm/**'
@@ -69,6 +68,16 @@ jobs:
               - 'packages/minio/**'
               - 'features/minio_adapter.feature'
               - 'features/fastapi_minio_upload.feature'
+            kafka_a:
+              - 'packages/kafka/**'
+              - 'features/kafka_adapters.feature'
+            kafka_b:
+              - 'packages/kafka/**'
+              - 'features/kafka_clients_spans.feature'
+            keycloak_mappers_envoy:
+              - 'packages/keycloak/**'
+              - 'features/keycloak_adapter_authn_mappers.feature'
+              - 'features/keycloak_auth_guards_cache_envoy.feature'
             core:
               - 'packages/**'
               - 'features/*.feature'
@@ -96,6 +105,7 @@ jobs:
               - '!packages/postgres-typeorm/**'
               - '!packages/observability/**'
               - '!packages/minio/**'
+              - '!packages/kafka/**'
               - '!packages/sqlite/**'
               - '!packages/lint-config/**'
               - '!features/*.feature'
@@ -174,7 +184,6 @@ jobs:
             name: Keycloak (Nest auth guards)
             features: >-
               features/keycloak_auth_guards.feature
-              features/keycloak_auth_guards_cache_envoy.feature
           - id: postgres
             name: PostgreSQL (Prisma, TypeORM and search)
             features: >-
@@ -194,9 +203,26 @@ jobs:
             features: >-
               features/minio_adapter.feature
               features/fastapi_minio_upload.feature
+          - id: kafka_a
+            name: Kafka (admin, producers and consumers)
+            features: >-
+              features/kafka_adapters.feature
+          - id: kafka_b
+            name: Kafka (clients and spans)
+            features: >-
+              features/kafka_clients_spans.feature
+          - id: keycloak_mappers_envoy
+            name: Keycloak (authentication flows, mappers and Envoy guards)
+            features: >-
+              features/keycloak_adapter_authn_mappers.feature
+              features/keycloak_auth_guards_cache_envoy.feature
           - id: core
             name: Core and utilities
             exclude: >-
+              features/keycloak_adapter_authn_mappers.feature
+              features/keycloak_auth_guards_cache_envoy.feature
+              features/kafka_clients_spans.feature
+              features/kafka_adapters.feature
               features/atomic_transactions_postgres.feature
               features/cache_decorator.feature
               features/fastapi_minio_upload.feature
@@ -205,7 +231,6 @@ jobs:
               features/keycloak_adapter_management.feature
               features/keycloak_adapter_tokens_orgs.feature
               features/keycloak_auth_guards.feature
-              features/keycloak_auth_guards_cache_envoy.feature
               features/minio_adapter.feature
               features/otel.feature
               features/otel_configuration.feature

@@ -13,6 +13,7 @@
     "packages/keycloak",
     "packages/minio",
     "packages/grpc",
+    "packages/kafka",
     "packages/lint-config"
   ],
   "engines": {

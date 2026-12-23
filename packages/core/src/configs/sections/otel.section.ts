@@ -23,6 +23,7 @@ export enum TracesSampler {
 export enum MetricsExporter {
   Otlp = 'otlp',
   Pull = 'pull',
+  Pushgateway = 'pushgateway',
 }
 
 export enum LogsExporter {
@@ -103,6 +104,13 @@ export class OtelConfigSection {
   METRICS_PULL_PORT = 8200;
   METRICS_DURATION_BUCKETS_S: string[] = ['0.005', '0.01', '0.025', '0.05', '0.1', '0.25', '0.5', '1', '2.5', '5', '10'];
 
+  PUSHGATEWAY_URL = '';
+  PUSHGATEWAY_JOB = '';
+  PUSHGATEWAY_INTERVAL_MS = 60000;
+  PUSHGATEWAY_TIMEOUT_MS = 10000;
+  PUSHGATEWAY_GROUPING_KEY: string[] = [];
+  PUSHGATEWAY_DELETE_ON_SHUTDOWN = true;
+
   LOGS_EXPORTER: LogsExporter = LogsExporter.Console;
   LOGS_LEVEL: LogLevel = LogLevel.Info;
 
@@ -153,7 +161,17 @@ export class OtelConfigSection {
     if (this.METRICS_DURATION_BUCKETS_S.some((bucket) => !Number.isFinite(Number(bucket)) || Number(bucket) < 0)) {
       issues.push('OTEL__METRICS_DURATION_BUCKETS_S must contain non-negative numbers');
     }
+    for (const field of ['PUSHGATEWAY_INTERVAL_MS', 'PUSHGATEWAY_TIMEOUT_MS'] as const) {
+      if (!Number.isInteger(this[field]) || this[field] < 1) issues.push(`OTEL__${field} must be a positive integer`);
+    }
+    if (this.METRICS_ENABLED && this.METRICS_EXPORTER === MetricsExporter.Pushgateway && this.PUSHGATEWAY_URL === '') {
+      issues.push('OTEL__PUSHGATEWAY_URL is required when OTEL__METRICS_EXPORTER is pushgateway');
+    }
+    if (this.PUSHGATEWAY_GROUPING_KEY.some((label) => !isPair(label))) {
+      issues.push('OTEL__PUSHGATEWAY_GROUPING_KEY entries must look like key=value');
+    }
     const urls: Array<[string, string]> = [
+      ['PUSHGATEWAY_URL', this.PUSHGATEWAY_URL],
       ['OTLP_ENDPOINT', this.OTLP_ENDPOINT],
       ['TRACES_ENDPOINT', this.TRACES_ENDPOINT],
       ['METRICS_ENDPOINT', this.METRICS_ENDPOINT],

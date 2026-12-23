@@ -6,3 +6,4 @@ export { LanguageType } from './language.type.js';
 export { OwnerType } from './owner.type.js';
 export { PersianDigitType } from './persian-digit.type.js';
 export { TimeIntervalUnitType } from './time-interval-unit.type.js';
+export * from './redis-search.types.js';

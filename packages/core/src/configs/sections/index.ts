@@ -58,3 +58,5 @@ export {
   GrpcTlsConfigSection,
 } from './grpc.section.js';
 export type { GrpcChannelSettings, GrpcCompression } from './grpc.section.js';
+export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
+export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';

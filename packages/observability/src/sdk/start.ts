@@ -11,6 +11,7 @@ import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import type { Resource } from '@opentelemetry/resources';
 import { ConfigurationError, LogsExporter, MetricsExporter } from '@archinest/core';
 import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
+import { PushgatewayMetricReader } from '../metrics/pushgateway.reader.js';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './building-blocks/exporters.js';
 import { createInstrumentations } from './building-blocks/instrumentations.js';
 import type { InstrumentationReport } from './building-blocks/instrumentations.js';
@@ -87,6 +88,7 @@ function buildMetricReaders(
     });
     return [exporter];
   }
+  if (config.METRICS_EXPORTER === MetricsExporter.Pushgateway) return [new PushgatewayMetricReader(config)];
   const target = resolveOtlpTarget(config, 'metrics');
   if (target === undefined) return [];
   targets.metrics = target;

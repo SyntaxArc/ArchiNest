@@ -47,3 +47,11 @@ export interface VerifyTokenOptions {
   audience?: string | string[];
   remote?: boolean;
 }
+
+export interface RptPermission {
+  rsid?: string;
+  rsname?: string;
+  scopes?: string[];
+}
+
+export type PermissionPair = readonly [resource: string, scope: string];
