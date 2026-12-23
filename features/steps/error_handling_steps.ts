@@ -3,9 +3,10 @@ import type { ArgumentsHost } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { BaseError, DatabaseQueryError, DomainExceptionFilter, RateLimitExceededError, toErrorBody } from '@archinest/core';
+import { BaseError, captureException, DatabaseQueryError, DomainExceptionFilter, errorMessageFor, LanguageType, localizeError, RateLimitExceededError, toErrorBody } from '@archinest/core';
+import { Logger } from '@nestjs/common';
 import type { ErrorResponseBody } from '@archinest/core';
-import { captureError, createDomainError, domainErrorClass, domainErrorNames } from '../test_helpers.js';
+import { createDomainError, domainErrorClass, domainErrorNames } from '../test_helpers.js';
 import { startErrorHandlingApp, startThrowingApp } from '../test_servers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
@@ -70,11 +71,90 @@ When('the error is converted to a response body', function (this: ScenarioContex
   this.store('body', toErrorBody(this.require<BaseError>('error')));
 });
 
-When('the error is captured', async function (this: ScenarioContext) {
+function recordErrorLog(world: ScenarioContext): string[] {
+  const lines: string[] = [];
+  const original = Object.getOwnPropertyDescriptor(Logger.prototype, 'error');
+  Logger.prototype.error = (message: unknown): void => {
+    lines.push(String(message));
+  };
+  world.onCleanup(() => {
+    if (original !== undefined) Object.defineProperty(Logger.prototype, 'error', original);
+  });
+  return lines;
+}
+
+When('the error is captured', function (this: ScenarioContext) {
+  this.store('error-log', recordErrorLog(this));
+  captureException(this.require<Error>('raised'));
+});
+
+Then('it should be logged', function (this: ScenarioContext) {
   const raised = this.require<Error>('raised');
-  this.store('captured', await captureError(() => {
-    throw raised;
-  }));
+  assert.ok(this.require<string[]>('error-log').some((line) => line.includes(`${raised.name}: ${raised.message}`)));
+});
+
+When('an endpoint raises an unexpected plain exception while errors are captured', async function (this: ScenarioContext) {
+  this.store('error-log', recordErrorLog(this));
+  await request(this, '/raise/unexpected/plain');
+});
+
+Then('the captured error log should hold a {string} with message {string}', function (this: ScenarioContext, kind: string, message: string) {
+  assert.ok(this.require<string[]>('error-log').some((line) => line.includes(`${kind}: ${message}`)));
+});
+
+When('an endpoint receives invalid request data {string}', async function (this: ScenarioContext, description: string) {
+  const payloads: Record<string, Record<string, unknown>> = {
+    'missing required field': { age: 30 },
+    'invalid field type': { name: 'Ali', age: 'not_a_number' },
+    'out of range value': { name: 'Ali', age: 200 },
+  };
+  const response = await fetch(`${origin(this)}/raise/profile`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payloads[description]),
+  });
+  const text = await response.text();
+  this.store('http', { status: response.status, text, json: JSON.parse(text) as Record<string, unknown> });
+});
+
+Then('the response detail should contain {string}', function (this: ScenarioContext, key: string) {
+  const details = outcome(this).json?.['details'] as { validationErrors?: Record<string, unknown>[] } | undefined;
+  assert.ok(details?.validationErrors?.every((entry) => key in entry));
+});
+
+When('an endpoint raises {string} error with language {string}', async function (this: ScenarioContext, name: string, language: string) {
+  this.store('raised-type', name);
+  await request(this, `/raise/${name}?lang=${language}`);
+});
+
+Then('the response message should be in {string} language', function (this: ScenarioContext, language: string) {
+  assert.equal(/[\u0600-\u06ff]/u.test(String(outcome(this).json?.['message'])), language === 'FA');
+});
+
+Then('the message should match the expected {string} message', function (this: ScenarioContext, language: string) {
+  const error = createDomainError(this.require<string>('raised-type'));
+  const expected = errorMessageFor(error.code, language === 'FA' ? LanguageType.FA : LanguageType.EN, error.message);
+  assert.equal(outcome(this).json?.['message'], expected);
+});
+
+When(
+  'an endpoint raises {string} validation error with value {string} in language {string}',
+  async function (this: ScenarioContext, name: string, value: string, language: string) {
+    await request(this, `/raise/invalid/${name}?value=${encodeURIComponent(value)}&lang=${language}`);
+  },
+);
+
+Then('the response message should contain {string}', function (this: ScenarioContext, part: string) {
+  assert.ok(String(outcome(this).json?.['message']).includes(part));
+});
+
+Then('the English message should be {string}', function (this: ScenarioContext, message: string) {
+  assert.equal(this.require<BaseError>('error').message, message);
+  assert.equal(domainErrorClass(this.require<BaseError>('error').constructor.name).defaultMessage, message);
+});
+
+Then('the Persian message should be {string}', function (this: ScenarioContext, message: string) {
+  assert.equal(localizeError(this.require<BaseError>('error'), LanguageType.FA), message);
 });
 
 When('the error is wrapped as the cause of a DatabaseQueryError', function (this: ScenarioContext) {
@@ -104,11 +184,6 @@ When('a RateLimitExceededError is created with a retry delay of {int} seconds', 
   this.store('error', new RateLimitExceededError({ retryAfterSeconds: seconds }));
 });
 
-Then('the default message should be {string}', function (this: ScenarioContext, message: string) {
-  assert.equal(this.require<BaseError>('error').message, message);
-  assert.equal(domainErrorClass(this.require<BaseError>('error').constructor.name).defaultMessage, message);
-});
-
 Then('the response body should contain code {string}', function (this: ScenarioContext, code: string) {
   assert.equal(body(this).code, code);
 });
@@ -119,12 +194,6 @@ Then('the response body should contain message {string}', function (this: Scenar
 
 Then('the response body status should be {int}', function (this: ScenarioContext, status: number) {
   assert.equal(body(this).statusCode, status);
-});
-
-Then('it should carry the message {string}', function (this: ScenarioContext, message: string) {
-  const captured = this.require<Error>('captured');
-  assert.equal(captured.message, message);
-  assert.equal(captured, this.require<Error>('raised'));
 });
 
 Then('the wrapped error should keep the original as its cause', function (this: ScenarioContext) {

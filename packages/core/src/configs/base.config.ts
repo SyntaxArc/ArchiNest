@@ -1,6 +1,8 @@
 import {
   AppConfigSection,
   AuthConfigSection,
+  DatetimeConfigSection,
+  FileConfigSection,
   HttpConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
@@ -18,6 +20,8 @@ export abstract class BaseConfig {
   AUTH = new AuthConfigSection();
   REDIS = new RedisConfigSection();
   OTEL = new OtelConfigSection();
+  FILE = new FileConfigSection();
+  DATETIME = new DatetimeConfigSection();
 
   customize(): void {}
 }

@@ -1,8 +1,8 @@
 @unit
 Feature: Error Handling
-  Mirrors ArchiPy error_handling.feature. ArchiNest errors are classes with a static code, HTTP status and default message, a runtime details record and an optional cause. A DomainExceptionFilter turns them into a stable JSON body of statusCode, code, message and optional details, and server errors never expose their message or details. The FastAPI scenarios are ported to a real NestJS HTTP application, so "FastAPI handles custom BaseError exceptions" becomes "NestJS handles custom BaseError exceptions". A plain Error is left to Nest and answers 500 without a code.
-  Not applicable from ArchiPy: the FastAPI error message localization outline and the English and Persian message checks (ArchiNest has no Persian messages), the FastAPI validation errors from Pydantic and the rejected input echo scenarios (ArchiNest has no Pydantic request validation), the captured error log scenario for unexpected exceptions, the phone number, email and national code validation outline (its error types are rows of "NestJS handles custom BaseError exceptions", without languages), and every gRPC scenario (sync and async handlers, INVALID_ARGUMENT mapping, the internal flag, additional data serialization, trailing metadata and message verification, and the gRPC status checks), because ArchiNest has no gRPC server or status codes.
-  The filter scenarios of the former domain_exception_filter.feature follow the scenarios mirrored from ArchiPy: the error body, the stable reply of the filter over a fake HTTP adapter and the answers of a Nest application. A plain Error thrown by a route is covered by "NestJS handles unexpected exceptions".
+  Mirrors ArchiPy error_handling.feature. ArchiNest errors are classes with a static code, HTTP status and default message, a runtime details record and an optional cause. Persian messages are not stored on the errors: an exception filter translates them from a catalogue keyed by error code. A DomainExceptionFilter answers BaseError with a stable JSON body of statusCode, code, message and optional details, an ApplicationExceptionFilter also captures errors and answers anything unexpected as UNKNOWN_ERROR, and server errors never expose their message or details. The FastAPI scenarios are ported to a real NestJS HTTP application, so "FastAPI handles custom BaseError exceptions" becomes "NestJS handles custom BaseError exceptions", and the Pydantic validation scenarios use a ValidationPipe with class-validator.
+  Not applicable from ArchiPy: every gRPC scenario (sync and async handlers, INVALID_ARGUMENT mapping, the internal flag, additional data serialization, trailing metadata and message verification, and the gRPC status checks), because ArchiNest has no gRPC server or status codes.
+  The filter scenarios of the former domain_exception_filter.feature follow the scenarios mirrored from ArchiPy: the error body, the stable reply of the filter over a fake HTTP adapter and the answers of a Nest application.
 
   Background:
     Given a NestJS test application
@@ -11,18 +11,19 @@ Feature: Error Handling
   Scenario Outline: Verify error message type details
     Given an error type "<error_class>"
     Then the error code should be "<expected_code>"
-    And the default message should be "<expected_message>"
+    And the English message should be "<expected_message_en>"
+    And the Persian message should be "<expected_message_fa>"
 
     Examples:
-      | error_class              | expected_code         | expected_message                     |
-      | InvalidPhoneNumberError  | INVALID_PHONE         | Invalid Iranian phone number         |
-      | NotFoundError            | NOT_FOUND             | Requested resource not found         |
-      | TokenExpiredError        | TOKEN_EXPIRED         | Authentication token has expired     |
-      | InvalidEmailError        | INVALID_EMAIL         | Invalid email format                 |
-      | InvalidNationalCodeError | INVALID_NATIONAL_CODE | Invalid national code format         |
-      | AlreadyExistsError       | ALREADY_EXISTS        | Resource already exists              |
-      | PermissionDeniedError    | PERMISSION_DENIED     | Permission denied for this operation |
-      | RateLimitExceededError   | RATE_LIMIT_EXCEEDED   | Rate limit has been exceeded         |
+      | error_class              | expected_code         | expected_message_en                  | expected_message_fa                   |
+      | InvalidPhoneNumberError  | INVALID_PHONE         | Invalid Iranian phone number         | شماره تلفن همراه ایران نامعتبر است    |
+      | NotFoundError            | NOT_FOUND             | Requested resource not found         | منبع درخواستی یافت نشد                |
+      | TokenExpiredError        | TOKEN_EXPIRED         | Authentication token has expired     | توکن احراز هویت منقضی شده است.        |
+      | InvalidEmailError        | INVALID_EMAIL         | Invalid email format                 | فرمت ایمیل نامعتبر است                |
+      | InvalidNationalCodeError | INVALID_NATIONAL_CODE | Invalid national code format         | فرمت کد ملی وارد شده اشتباه است       |
+      | AlreadyExistsError       | ALREADY_EXISTS        | Resource already exists              | منبع از قبل موجود است                 |
+      | PermissionDeniedError    | PERMISSION_DENIED     | Permission denied for this operation | دسترسی برای انجام این عملیات وجود ندارد. |
+      | RateLimitExceededError   | RATE_LIMIT_EXCEEDED   | Rate limit has been exceeded         | محدودیت نرخ درخواست به پایان رسیده است |
 
   @unit
   Scenario Outline: Verify HTTP status codes in error messages
@@ -57,7 +58,7 @@ Feature: Error Handling
   Scenario: Capture an error
     Given a raised error "TypeError" with message "Something went wrong"
     When the error is captured
-    Then it should carry the message "Something went wrong"
+    Then it should be logged
 
   @unit
   Scenario: Wrap an error as a cause
@@ -138,11 +139,37 @@ Feature: Error Handling
       | ServiceUnavailableError | 503         |
 
   @nestjs
+  Scenario Outline: NestJS handles validation errors from class-validator
+    When an endpoint receives invalid request data "<invalid_data_description>"
+    Then the response should have HTTP status code 422
+    And the response should contain error code "VALIDATION_ERROR"
+    And the response detail should contain "field"
+
+    Examples:
+      | invalid_data_description |
+      | missing required field   |
+      | invalid field type       |
+      | out of range value       |
+
+  @nestjs
   Scenario: NestJS handles unexpected exceptions
     When an endpoint raises an unexpected plain exception
     Then the response should have HTTP status code 500
+    And the response should contain error code "UNKNOWN_ERROR"
     And the response text should not contain "internal secret detail"
-    And the response should not contain an error code
+
+  @nestjs
+  Scenario: NestJS validation errors do not echo the rejected input
+    When an endpoint receives invalid request data "invalid field type"
+    Then the response should have HTTP status code 422
+    And the response text should not contain "not_a_number"
+
+  @nestjs
+  Scenario: NestJS unexpected exceptions are logged with the real cause and hidden from the client
+    When an endpoint raises an unexpected plain exception while errors are captured
+    Then the response should have HTTP status code 500
+    And the response text should not contain "internal secret detail"
+    And the captured error log should hold a "Error" with message "internal secret detail"
 
   @nestjs
   Scenario Outline: NestJS error response format verification
@@ -156,6 +183,35 @@ Feature: Error Handling
       | NotFoundError     | NOT_FOUND      | 404         |
       | InvalidEmailError | INVALID_EMAIL  | 400         |
       | InternalError     | INTERNAL_ERROR | 500         |
+
+  @nestjs
+  Scenario Outline: NestJS error message localization
+    When an endpoint raises "<error_type>" error with language "<lang>"
+    Then the response message should be in "<lang>" language
+    And the message should match the expected "<lang>" message
+
+    Examples:
+      | error_type           | lang |
+      | NotFoundError        | EN   |
+      | NotFoundError        | FA   |
+      | InvalidArgumentError | EN   |
+      | InvalidArgumentError | FA   |
+
+  @nestjs @validation
+  Scenario Outline: NestJS handles validation errors for phone number, email, and national code
+    When an endpoint raises "<error_type>" validation error with value "<invalid_value>" in language "<lang>"
+    Then the response should have HTTP status code 400
+    And the response should contain error code "<error_code>"
+    And the response message should contain "<expected_message_part>"
+
+    Examples:
+      | error_type               | invalid_value | error_code            | expected_message_part | lang |
+      | InvalidPhoneNumberError  | 08123456789   | INVALID_PHONE         | Invalid Iranian phone | EN   |
+      | InvalidPhoneNumberError  | 08123456789   | INVALID_PHONE         | شماره تلفن همراه      | FA   |
+      | InvalidEmailError        | invalid-email | INVALID_EMAIL         | Invalid email format  | EN   |
+      | InvalidEmailError        | invalid-email | INVALID_EMAIL         | فرمت ایمیل            | FA   |
+      | InvalidNationalCodeError | 1234567890    | INVALID_NATIONAL_CODE | Invalid national code | EN   |
+      | InvalidNationalCodeError | 1234567890    | INVALID_NATIONAL_CODE | کد ملی                | FA   |
 
   @unit
   Scenario: A custom error code replaces the default one
@@ -226,3 +282,10 @@ Feature: Error Handling
       | AlreadyExistsError   | {"email":"a@b.c"}  | 409    | ALREADY_EXISTS   | {"email":"a@b.c"} |
       | InvalidArgumentError | {"field":"x"}      | 400    | INVALID_ARGUMENT | {"field":"x"}     |
       | InternalError        | {"sql":"select 1"} | 500    | INTERNAL_ERROR   | absent            |
+
+  @nestjs
+  Scenario: A plain Error is left to Nest by the domain filter
+    Given a Nest application whose route throws a plain Error
+    When the client requests the route
+    Then the HTTP status is 500
+    And the HTTP body has no code
