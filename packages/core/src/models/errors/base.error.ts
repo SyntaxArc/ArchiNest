@@ -9,9 +9,11 @@ export interface ErrorOptions {
 export abstract class BaseError extends Error {
   static readonly code: string = 'UNKNOWN_ERROR';
   static readonly httpStatus: number = 500;
+  static readonly grpcStatus: number = 13;
   static readonly defaultMessage: string = 'An unknown error occurred';
   readonly code: string;
   readonly httpStatus: number;
+  readonly grpcStatus: number;
   readonly details: ErrorDetails | undefined;
 
   constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
@@ -20,6 +22,7 @@ export abstract class BaseError extends Error {
     this.name = defaults.name;
     this.code = options.code ?? defaults.code;
     this.httpStatus = defaults.httpStatus;
+    this.grpcStatus = defaults.grpcStatus;
     this.details = details;
   }
 }

@@ -8,6 +8,8 @@ import { GenericContainer, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
 import pg from 'pg';
 import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
+import { generateServerCertificate } from '../test-support/certificates.js';
+import type { CertificateAuthority } from '../test-support/certificates.js';
 
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -24,6 +26,12 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-redis-cluster': 'redis-cluster',
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
+  'needs-minio': 'minio',
+  'needs-pushgateway': 'pushgateway',
+  'needs-kafka': 'kafka',
+  'needs-elasticsearch': 'elasticsearch',
+  'needs-mailpit': 'mailpit',
+  'needs-mailpit-plain': 'mailpit-plain',
 };
 
 export interface TestContainer {
@@ -167,20 +175,27 @@ export class RedisClusterTestContainer implements TestContainer {
     const script = [
       `for p in ${this.ports.join(' ')}; do`,
       'mkdir -p /data/$p && cd /data/$p',
-      'redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" --daemonize yes >/dev/null',
+      'docker-entrypoint.sh redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" >/data/$p.log 2>&1 &',
       'done',
-      `sleep 1; redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/dev/null || exit 1`,
+      `for p in ${this.ports.join(' ')}; do n=0; until redis-cli -p $p ping 2>/dev/null | grep -q PONG; do n=$((n+1)); if [ $n -gt 120 ]; then echo "node $p did not start"; tail -n 20 /data/$p.log; exit 1; fi; sleep 0.5; done; done`,
+      `redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/data/create.log 2>&1 || { tail -n 20 /data/create.log; exit 1; }`,
       `until redis-cli -p ${this.ports[0]} cluster info | grep -q cluster_state:ok; do sleep 0.5; done`,
       `until [ "$(redis-cli -p ${this.ports[0]} cluster nodes | grep -c slave)" = 3 ]; do sleep 0.5; done`,
       'echo ARCHINEST_CLUSTER_READY',
       'exec tail -f /dev/null',
     ].join('\n');
-    this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
-      .withNetworkMode('host')
-      .withEntrypoint(['sh', '-c', script])
-      .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
-      .withStartupTimeout(120_000)
-      .start();
+    const output: string[] = [];
+    try {
+      this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
+        .withNetworkMode('host')
+        .withEntrypoint(['sh', '-c', script])
+        .withLogConsumer((stream) => stream.on('data', (chunk) => output.push(String(chunk))))
+        .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
+        .withStartupTimeout(180_000)
+        .start();
+    } catch (error) {
+      throw new Error(`the redis cluster container did not start: ${output.join('').slice(-2000)}`, { cause: error });
+    }
   }
 
   async stop(): Promise<void> {
@@ -279,12 +294,236 @@ export class OtelCollectorTestContainer implements TestContainer {
   }
 }
 
+export class MinioTestContainer implements TestContainer {
+  static readonly accessKey = 'test_access_key';
+  static readonly secretKey = 'test_secret_key';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('MINIO'))
+      .withEnvironment({ MINIO_ROOT_USER: MinioTestContainer.accessKey, MINIO_ROOT_PASSWORD: MinioTestContainer.secretKey })
+      .withCommand(['server', '/data'])
+      .withExposedPorts(9000)
+      .withWaitStrategy(Wait.forHttp('/minio/health/live', 9000).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get endpoint(): string {
+    if (this.started === undefined) throw new Error('the minio test container is not running');
+    return `${this.started.getHost()}:${this.started.getMappedPort(9000)}`;
+  }
+}
+
+export interface PushgatewayGroup {
+  labels: Record<string, string>;
+  last_push_successful: boolean;
+  [metric: string]: unknown;
+}
+
+export class PushgatewayTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('PUSHGATEWAY'))
+      .withCommand(['--web.enable-admin-api'])
+      .withExposedPorts(9091)
+      .withWaitStrategy(Wait.forHttp('/-/ready', 9091).forStatusCode(200))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the pushgateway test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9091)}`;
+  }
+
+  async groups(): Promise<PushgatewayGroup[]> {
+    const response = await fetch(`${this.url}/api/v1/metrics`);
+    return ((await response.json()) as { data: PushgatewayGroup[] }).data;
+  }
+
+  async clear(): Promise<void> {
+    await fetch(`${this.url}/api/v1/admin/wipe`, { method: 'PUT' });
+  }
+}
+
+export class KafkaTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+  private port = 0;
+
+  async start(): Promise<void> {
+    this.port = await freePort();
+    this.started = await new GenericContainer(testImage('KAFKA'))
+      .withEnvironment({
+        KAFKA_NODE_ID: '1',
+        KAFKA_PROCESS_ROLES: 'broker,controller',
+        KAFKA_LISTENERS: `PLAINTEXT://0.0.0.0:${this.port},CONTROLLER://0.0.0.0:9093`,
+        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://localhost:${this.port}`,
+        KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER',
+        KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT',
+        KAFKA_CONTROLLER_QUORUM_VOTERS: '1@localhost:9093',
+        KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1',
+        KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1',
+        KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1',
+        KAFKA_LOG_DIRS: '/var/lib/kafka/data',
+        KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true',
+      })
+      .withExposedPorts({ container: this.port, host: this.port })
+      .withWaitStrategy(Wait.forLogMessage(/Kafka Server started/))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get bootstrapServer(): string {
+    if (this.started === undefined) throw new Error('the kafka test container is not running');
+    return `localhost:${this.port}`;
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => (address === null || typeof address === 'string' ? reject(new Error('no free port')) : resolvePort(address.port)));
+    });
+  });
+}
+
+export class MailpitTestContainer implements TestContainer {
+  static readonly username = 'mailer@example.com';
+  static readonly password = 's3cret';
+  private started?: StartedTestContainer;
+  private certificates?: CertificateAuthority;
+
+  constructor(private readonly withTls = true) {}
+
+  async start(): Promise<void> {
+    let container = new GenericContainer(testImage('MAILPIT'))
+      .withExposedPorts(1025, 8025)
+      .withEnvironment({ MP_SMTP_DISABLE_RDNS: 'true', MP_DISABLE_VERSION_CHECK: 'true' });
+    if (this.withTls) {
+      this.certificates = generateServerCertificate();
+      container = container
+        .withCopyFilesToContainer(
+          ['cert.pem', 'key.pem'].map((name) => ({
+            source: join(this.certificates?.directory ?? '', name),
+            target: `/certs/${name}`,
+            mode: 0o644,
+          })),
+        )
+        .withEnvironment({
+          MP_SMTP_DISABLE_RDNS: 'true',
+          MP_DISABLE_VERSION_CHECK: 'true',
+          MP_SMTP_AUTH: `${MailpitTestContainer.username}:${MailpitTestContainer.password}`,
+          MP_SMTP_TLS_CERT: '/certs/cert.pem',
+          MP_SMTP_TLS_KEY: '/certs/key.pem',
+        });
+    }
+    this.started = await container
+      .withWaitStrategy(
+        Wait.forAll([Wait.forLogMessage(/\[http\] accessible via/), Wait.forLogMessage(/\[smtpd\] starting on/)]),
+      )
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.certificates?.remove();
+    this.started = undefined;
+    this.certificates = undefined;
+  }
+
+  get host(): string {
+    const host = this.running().getHost();
+    return host === 'localhost' ? '127.0.0.1' : host;
+  }
+
+  get smtpPort(): number {
+    return this.running().getMappedPort(1025);
+  }
+
+  get apiUrl(): string {
+    return `http://${this.host}:${this.running().getMappedPort(8025)}`;
+  }
+
+  get caFile(): string {
+    return this.certificates === undefined ? '' : join(this.certificates.directory, 'cert.pem');
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the mailpit test container is not running');
+    return this.started;
+  }
+}
+
+export class ElasticsearchTestContainer implements TestContainer {
+  static readonly username = 'elastic';
+  static readonly password = 'test_password';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('ELASTIC'))
+      .withEnvironment({
+        'discovery.type': 'single-node',
+        'xpack.security.enabled': 'true',
+        'xpack.security.http.ssl.enabled': 'false',
+        'xpack.ml.enabled': 'false',
+        'cluster.routing.allocation.disk.threshold_enabled': 'false',
+        ELASTIC_PASSWORD: ElasticsearchTestContainer.password,
+        ES_JAVA_OPTS: '-Xms512m -Xmx512m',
+      })
+      .withExposedPorts(9200)
+      .withWaitStrategy(
+        Wait.forHttp('/_cluster/health?wait_for_status=yellow&timeout=1s', 9200)
+          .withBasicCredentials(ElasticsearchTestContainer.username, ElasticsearchTestContainer.password)
+          .forStatusCode(200),
+      )
+      .withStartupTimeout(180_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the elasticsearch test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9200)}`;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
   'redis-cluster': RedisClusterTestContainer;
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
+  minio: MinioTestContainer;
+  pushgateway: PushgatewayTestContainer;
+  kafka: KafkaTestContainer;
+  mailpit: MailpitTestContainer;
+  elasticsearch: ElasticsearchTestContainer;
+  'mailpit-plain': MailpitTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -295,6 +534,12 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   'redis-cluster': () => new RedisClusterTestContainer(),
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
+  minio: () => new MinioTestContainer(),
+  pushgateway: () => new PushgatewayTestContainer(),
+  kafka: () => new KafkaTestContainer(),
+  mailpit: () => new MailpitTestContainer(),
+  elasticsearch: () => new ElasticsearchTestContainer(),
+  'mailpit-plain': () => new MailpitTestContainer(false),
 };
 
 export class ContainerManager {

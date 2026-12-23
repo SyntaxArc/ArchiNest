@@ -50,6 +50,12 @@ const COMPARISONS: Readonly<Partial<Record<FilterOperationType, string>>> = {
   [FilterOperationType.GreaterThanOrEqual]: '>=',
 };
 
+const BACKSLASH_LITERAL_TYPES: ReadonlySet<string> = new Set(['mysql', 'mariadb', 'aurora-mysql']);
+
+function escapeClause(qb: SelectQueryBuilder<ObjectLiteral>): string {
+  return BACKSLASH_LITERAL_TYPES.has(qb.connection.options.type) ? "ESCAPE '\\\\'" : "ESCAPE '\\'";
+}
+
 export function applyFilter<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, filter: Filter): SelectQueryBuilder<T> {
   validateFilter(filter);
   const column = resolveField(qb, filter.field);
@@ -77,10 +83,11 @@ export function applyFilter<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, 
         : qb.andWhere(`${column} NOT IN (:...${parameter})`, { [parameter]: value });
     default: {
       const pattern = textPattern(operation, value as string);
+      const escape = escapeClause(qb);
       const insensitive = operation === FilterOperationType.ILike || operation === FilterOperationType.Contains;
-      if (!insensitive) return qb.andWhere(`${column} LIKE :${parameter} ESCAPE '\\'`, { [parameter]: pattern });
-      if (isPostgres(qb)) return qb.andWhere(`${column} ILIKE :${parameter} ESCAPE '\\'`, { [parameter]: pattern });
-      return qb.andWhere(`LOWER(${column}) LIKE LOWER(:${parameter}) ESCAPE '\\'`, { [parameter]: pattern });
+      if (!insensitive) return qb.andWhere(`${column} LIKE :${parameter} ${escape}`, { [parameter]: pattern });
+      if (isPostgres(qb)) return qb.andWhere(`${column} ILIKE :${parameter} ${escape}`, { [parameter]: pattern });
+      return qb.andWhere(`LOWER(${column}) LIKE LOWER(:${parameter}) ${escape}`, { [parameter]: pattern });
     }
   }
 }

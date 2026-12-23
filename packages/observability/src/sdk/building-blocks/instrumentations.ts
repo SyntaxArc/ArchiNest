@@ -60,7 +60,7 @@ export function createInstrumentations(config: OtelConfigSection): {
   }
   if (requested.has('nestjs')) add('nestjs', new NestInstrumentation());
   if (requested.has('pg')) add('pg', new PgInstrumentation());
-  if (requested.has('ioredis')) add('ioredis', new IORedisInstrumentation());
+  if (requested.has('ioredis')) add('ioredis', new IORedisInstrumentation({ requireParentSpan: false }));
   if (requested.has('redis')) add('redis', new RedisInstrumentation());
   if (requested.has('undici')) add('undici', new UndiciInstrumentation());
   if (requested.has('typeorm')) {

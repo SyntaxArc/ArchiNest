@@ -4,9 +4,9 @@ Feature: Atomic Transactions on PostgreSQL
   The search scenarios of ArchiPy run through searchPrisma for the Prisma driver and TypeOrmAdapter.search for the TypeORM driver. The final Rule runs the same search semantics over plain rows through searchInMemory, matchesFilter and sortRows from core, with no database.
   Differences from ArchiPy: there are no separate async scenarios because every ArchiNest operation is asynchronous, nothing is rolled back by a session manager but by the @Atomic() decorator and AtomicRunner, and the atomic marker is observed through the isInTransaction flag of the adapter. Filter operations carry ArchiNest names, text operations escape LIKE wildcards, and a missing sort falls back to ordering by uuid so pages stay stable.
   ArchiPy fetches entities through adapter methods named by sync and async mode; ArchiNest has one adapter, so those scenarios run once. ArchiPy raises a database query error for a failing statement; ArchiNest maps driver failures through mapTypeOrmError and mapPrismaError to the DatabaseError family.
-  ArchiPy sqlalchemy_multiple_databases.feature is not applicable: the modules register one database per application, with no registries of named session managers, and its scenarios run on SQLite.
-  The Prisma driver always counts exactly, so the count threshold and estimate scenarios apply only to the TypeORM driver. The Prisma driver has no adapter that fetches or deletes entities by UUID and no TLS mode or session setting in the url, so those scenarios run only for the TypeORM driver.
-  Not applicable from atomic_transactions_postgres.feature: the async twins (one asynchronous API); the SQLAlchemy session manager inspection and asyncio extension unit scenarios; the database span scenarios, because the adapters emit no spans; the count cache scenarios (reuse, TTL, separate searches, async), because there is no count cache; the search output DTO scenario, because the result carries only the totalCountEstimated flag; searches of select distinct and grouped shapes and a search with its own limit, because the search returns whole entities and owns paging; the prefer TLS mode, because the section offers disable, require, verify-ca and verify-full; and prepare threshold and disabled prepared statement settings. ArchiPy create multiple entities and complex relationships scenarios map to the nested commit and the posts scenarios.
+  ArchiPy sqlalchemy_multiple_databases.feature has its own feature file. The TLS mode prefer of ArchiPy has no counterpart because node-postgres has no fallback to an unencrypted connection, and there is no prepared statement threshold setting.
+  The Prisma driver always counts exactly, so the count threshold and estimate scenarios apply only to the TypeORM driver. The Prisma driver has no adapter that fetches or deletes entities by UUID, so those scenarios run only for the TypeORM driver; it takes its TLS mode and session settings from buildPostgresPoolConfig.
+  Not applicable from atomic_transactions_postgres.feature: the async twins (one asynchronous API); the SQLAlchemy session manager inspection and asyncio extension unit scenarios; the count cache scenarios (reuse, TTL, separate searches, async), because there is no count cache; the search output DTO scenario, because the result carries only the totalCountEstimated flag; searches of select distinct and grouped shapes and a search with its own limit, because the search returns whole entities and owns paging; the prefer TLS mode, because the section offers disable, require, verify-ca and verify-full; and prepare threshold and disabled prepared statement settings. ArchiPy create multiple entities and complex relationships scenarios map to the nested commit and the posts scenarios.
   Scenarios beyond ArchiPy cover the propagation modes of AtomicRunner, the Nest module wiring, the Prisma and TypeORM error mapping, soft deletion, immutable field protection, the health check, migrations and the module options.
 
   Scenario Outline: Create and retrieve entity in atomic transaction
@@ -577,25 +577,31 @@ Feature: Atomic Transactions on PostgreSQL
     Examples:
       | adapter_type | statement_kind |
       | typeorm      | execute        |
+      | typeorm      | scalars        |
 
-  Scenario Outline: TLS modes of the driver against a server without TLS
-    When I connect to postgres through the driver with TLS mode <tls_mode>
+  Scenario Outline: TLS modes of the <kind> driver against a server without TLS
+    When I connect to postgres through the <kind> driver with TLS mode <tls_mode>
     Then the connection should be <outcome>
 
     Examples:
-      | tls_mode | outcome     |
-      | disable  | unencrypted |
-      | require  | rejected    |
+      | kind    | tls_mode | outcome     |
+      | prisma  | none     | unencrypted |
+      | prisma  | require  | rejected    |
+      | typeorm | none     | unencrypted |
+      | typeorm | require  | rejected    |
 
-  Scenario Outline: The driver applies <setting> from the configuration
-    When I read <setting> from a postgres connection configured with <field> <value>
+  Scenario Outline: The <kind> driver applies <setting> from the configuration
+    When I read <setting> from a <kind> postgres connection configured with <field> <value>
     Then the session setting should be <expected>
 
     Examples:
-      | setting           | field                | value | expected |
-      | statement_timeout | STATEMENT_TIMEOUT_MS | 5000  | 5s       |
-      | lock_timeout      | LOCK_TIMEOUT_MS      | 1500  | 1500ms   |
-      | application_name  | APPLICATION_NAME     | "api" | api      |
+      | kind    | setting           | field                | value | expected |
+      | prisma  | statement_timeout | STATEMENT_TIMEOUT_MS | 5000  | 5s       |
+      | prisma  | lock_timeout      | LOCK_TIMEOUT_MS      | 1500  | 1500ms   |
+      | prisma  | application_name  | APPLICATION_NAME     | "api" | api      |
+      | typeorm | statement_timeout | STATEMENT_TIMEOUT_MS | 5000  | 5s       |
+      | typeorm | lock_timeout      | LOCK_TIMEOUT_MS      | 1500  | 1500ms   |
+      | typeorm | application_name  | APPLICATION_NAME     | "api" | api      |
 
   Scenario Outline: The <adapter_type> module is wired through <style>
     Given the application database is initialized for <adapter_type> through <style>
@@ -748,6 +754,16 @@ Feature: Atomic Transactions on PostgreSQL
       | adapter_type |
       | prisma       |
       | typeorm      |
+
+  @needs-otel-collector
+  Scenario Outline: SQLAlchemy queries emit database spans
+    Given adapter spans are exported to the collector
+    When I run a query through the <db_type> SQLAlchemy adapter
+    Then the collector should have a database span for "<system>" containing statement "span_probe"
+
+    Examples:
+      | db_type  | system     |
+      | postgres | postgresql |
 
   Rule: In-memory search
     There is no ArchiPy feature for this area; these scenarios follow the search scenarios above, run against searchInMemory, matchesFilter and sortRows from core, so that mocks and unit tests behave like the SQL adapters.

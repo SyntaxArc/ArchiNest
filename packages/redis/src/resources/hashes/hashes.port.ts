@@ -1,4 +1,4 @@
-import type { RedisValue } from '../../ports/redis.types.js';
+import type { RedisValue, ScanOptions } from '../../ports/redis.types.js';
 
 export abstract class HashesPort {
   abstract hset(name: string, field: string, value: RedisValue): Promise<number>;
@@ -12,4 +12,5 @@ export abstract class HashesPort {
   abstract hvals(name: string): Promise<string[]>;
   abstract hlen(name: string): Promise<number>;
   abstract hincrBy(name: string, field: string, amount?: number): Promise<number>;
+  abstract hscanIter(name: string, options?: ScanOptions): AsyncIterable<[string, string]>;
 }

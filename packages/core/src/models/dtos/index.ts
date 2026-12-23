@@ -3,4 +3,16 @@ export { FilterDto } from './filter.dto.js';
 export { PaginationDto } from './pagination.dto.js';
 export { SearchInputDto } from './search-input.dto.js';
 export { SortDto } from './sort.dto.js';
+export {
+  BaseRangeDto,
+  DateRangeDto,
+  DatetimeIntervalRangeDto,
+  DatetimeRangeDto,
+  DecimalRangeDto,
+  IntegerRangeDto,
+} from './range.dto.js';
+export { ExactSearchOutputDto, SearchOutputDto } from './search-output.dto.js';
+export * from './redis-search/index.js';
 export * from './keycloak/index.js';
+export { EmailAttachmentDto } from './email.dto.js';
+export type { EmailAttachmentFields } from './email.dto.js';
