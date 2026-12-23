@@ -17,6 +17,7 @@ import { createInstrumentations } from './building-blocks/instrumentations.js';
 import type { InstrumentationReport } from './building-blocks/instrumentations.js';
 import { resolveOtlpTarget } from './building-blocks/otlp-targets.js';
 import type { OtlpTarget } from './building-blocks/otlp-targets.js';
+import { patchPreloadedBuiltins } from './building-blocks/preloaded.js';
 import { createPropagator } from './building-blocks/propagators.js';
 import { createResource } from './building-blocks/resource.js';
 import { createSampler } from './building-blocks/sampler.js';
@@ -149,6 +150,7 @@ export function startObservability(
       instrumentations: created.instrumentations,
     });
     sdk.start();
+    if (created.instrumentations.length > 0) patchPreloadedBuiltins();
     const flushables: Array<{ forceFlush(): Promise<void> }> = [
       ...spanProcessors,
       ...metricReaders,
