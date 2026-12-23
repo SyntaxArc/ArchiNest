@@ -1,23 +1,24 @@
-import * as http from 'node:http';
-import * as https from 'node:https';
+import type * as Http from 'node:http';
+import { loadNodeHttp } from './node-http.utils.js';
 
 export interface HttpExchangeRequest {
   method: 'GET' | 'POST';
-  headers?: http.OutgoingHttpHeaders;
+  headers?: Http.OutgoingHttpHeaders;
   body?: string;
-  agent?: http.Agent;
+  agent?: Http.Agent;
   timeoutMs: number;
 }
 
 export interface HttpExchangeResponse {
   status: number;
-  headers: http.IncomingHttpHeaders;
+  headers: Http.IncomingHttpHeaders;
   text: string;
 }
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
-export function httpExchange(url: string, request: HttpExchangeRequest): Promise<HttpExchangeResponse> {
+export async function httpExchange(url: string, request: HttpExchangeRequest): Promise<HttpExchangeResponse> {
+  const { http, https } = await loadNodeHttp();
   const target = new URL(url);
   const client = target.protocol === 'http:' ? http : https;
   const headers = { ...request.headers };
