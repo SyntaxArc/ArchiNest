@@ -42,6 +42,18 @@ Feature: Keycloak Authentication Flows, Mappers and UMA Testing
       | container    | typed-scope-envoy | tier  | origin       | typed-client-envoy | typed-audience-envoy | envoy  |
       | mock         | typed-scope-mock  | tier  | origin       | typed-client-mock  | typed-audience-mock  | direct |
 
+  @tokens
+  Scenario Outline: Chaining identity across two realms with token exchange and the JWT authorization grant
+    Given a configured <adapter_type> Keycloak adapter via <via>
+    When I set up domain A "<realm_a>" with client "<client_a>", user "<username>" and domain B "<realm_b>" as an audience
+    And I set up domain B "<realm_b>" with client "<client_b>" trusting domain A through the identity provider "<alias>"
+    Then a token from domain A is exchanged for a JWT assertion and redeemed in domain B
+
+    Examples:
+      | adapter_type | realm_a       | realm_b       | client_a | client_b | username  | alias   | via    |
+      | container    | chain-a-cont  | chain-b-cont  | clienta  | clientb  | chainuser | domaina | direct |
+      | container    | chain-a-envoy | chain-b-envoy | clienta  | clientb  | chainuser | domaina | envoy  |
+
   @authz
   Scenario Outline: UMA permission checks with several permissions and creating an existing realm
     Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>" via <via>
