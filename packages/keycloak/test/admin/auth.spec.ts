@@ -165,9 +165,9 @@ describe('error mapping on the admin API', () => {
     admin('POST', '/clients', { status: 409 });
 
     await expect(adapter.users.create({ username: 'a' })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
-    await expect(adapter.roles.createRealm({ name: 'a' })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+    await expect(adapter.roles.createRealm({ name: 'a' }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
     await expect(adapter.groups.create('a')).rejects.toBeInstanceOf(KeycloakResourceExistsError);
-    await expect(adapter.clients.create({ clientId: 'a' })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+    await expect(adapter.clients.create({ clientId: 'a' }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
   });
 
   it('exposes the Keycloak message for client errors only', async () => {

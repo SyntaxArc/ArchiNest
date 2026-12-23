@@ -29,8 +29,11 @@ export class RolesMock extends RolesPort {
     return { ...this.store.requireRealmRole(name) };
   }
 
-  async createRealm(role: KeycloakRole): Promise<void> {
-    if (this.store.realmRoles.has(role.name)) throw new KeycloakResourceExistsError({ role: role.name });
+  async createRealm(role: KeycloakRole, skipExists = true): Promise<void> {
+    if (this.store.realmRoles.has(role.name)) {
+      if (skipExists) return;
+      throw new KeycloakResourceExistsError({ role: role.name });
+    }
     this.store.realmRoles.set(role.name, { ...role, id: randomUUID(), clientRole: false });
   }
 
@@ -57,9 +60,12 @@ export class RolesMock extends RolesPort {
     return { ...this.clientRole(clientId, name) };
   }
 
-  async createClient(clientId: string, role: KeycloakRole): Promise<void> {
+  async createClient(clientId: string, role: KeycloakRole, skipExists = true): Promise<void> {
     const client = this.store.clientByClientId(clientId);
-    if (client.roles.has(role.name)) throw new KeycloakResourceExistsError({ role: role.name });
+    if (client.roles.has(role.name)) {
+      if (skipExists) return;
+      throw new KeycloakResourceExistsError({ role: role.name });
+    }
     client.roles.set(role.name, { ...role, id: randomUUID(), clientRole: true });
   }
 

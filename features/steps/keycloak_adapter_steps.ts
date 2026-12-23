@@ -427,7 +427,7 @@ Then('the token of the user should carry the realm role {string}', async functio
 });
 
 Then('creating the realm role {string} again should fail with {word}', async function (this: ScenarioContext, role: string, name: string) {
-  await expectFailure(() => adapterOf(this).roles.createRealm({ name: role }), name);
+  await expectFailure(() => adapterOf(this).roles.createRealm({ name: role }, false), name);
 });
 
 Then('deleting the realm role {string} should leave it not found', async function (this: ScenarioContext, role: string) {
