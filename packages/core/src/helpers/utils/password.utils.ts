@@ -46,6 +46,7 @@ export class PasswordUtils {
     const parallel = Number(rawParallel);
     if (![cost, block, parallel].every((value) => Number.isInteger(value) && value > 0)) return false;
     const expected = Buffer.from(rawHash, 'base64');
+    if (expected.length === 0) return false;
     try {
       const actual = await scryptAsync(password, Buffer.from(rawSalt, 'base64'), expected.length, {
         N: cost,
