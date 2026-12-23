@@ -102,3 +102,11 @@ export async function storedEvents(
     { timeoutMs: 30_000, intervalMs: 500, description },
   ).catch(() => assert.fail(`${description} were not stored; matched ${found.length}`));
 }
+
+export async function storedServiceMetric(
+  service: string,
+  matches: (document: Record<string, unknown>) => boolean,
+  description: string,
+): Promise<void> {
+  await stored<Record<string, unknown>>('metrics-apm*', service, matches, description);
+}
