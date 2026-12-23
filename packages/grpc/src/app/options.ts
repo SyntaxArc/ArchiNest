@@ -4,6 +4,7 @@ import type { Options as ProtoLoaderOptions } from '@grpc/proto-loader';
 import { Transport } from '@nestjs/microservices';
 import type { GrpcOptions } from '@nestjs/microservices';
 import { grpcChannelCredentials, grpcServerCredentials } from './credentials.js';
+import { keepRepeatedAuthorization } from './repeated-authorization.js';
 
 export interface GrpcProtoOptions {
   package: string | string[];
@@ -33,6 +34,7 @@ export function grpcServerOptions(config: GrpcConfigSection, setup: GrpcServerSe
       protoPath: setup.protoPath,
       ...(setup.loader === undefined ? {} : { loader: setup.loader }),
       credentials: grpcServerCredentials(config.TLS),
+      onLoadPackageDefinition: (_definition, server) => keepRepeatedAuthorization(server),
       channelOptions: {
         ...config.SERVER_OPTIONS,
         ...(setup.serverInterceptors === undefined ? {} : { interceptors: setup.serverInterceptors }),
