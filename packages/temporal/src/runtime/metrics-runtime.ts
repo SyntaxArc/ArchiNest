@@ -18,6 +18,7 @@ export class TemporalRuntimeManager {
   private readonly logger = new Logger('TemporalRuntime');
   private runtime: Runtime | undefined;
   private settings: Record<string, unknown> = {};
+  private options: RuntimeOptions | undefined;
 
   static shared(): TemporalRuntimeManager {
     TemporalRuntimeManager.instance ??= new TemporalRuntimeManager();
@@ -27,12 +28,19 @@ export class TemporalRuntimeManager {
   constructor(
     private readonly install: (options: RuntimeOptions) => Runtime = (options) => Runtime.install(options),
     private readonly isAlive: (runtime: Runtime) => boolean = installed,
+    private readonly forget: (options: RuntimeOptions) => void = forgetDefaults,
   ) {}
 
   getRuntime(settings: TemporalRuntimeSettings = {}): Runtime | undefined {
     const coreLogLevel = settings.coreLogLevel ?? '';
-    if (settings.metricsEnabled !== true && coreLogLevel === '') return undefined;
-    if (this.runtime !== undefined && this.isAlive(this.runtime)) {
+    this.dropStopped();
+    if (settings.metricsEnabled !== true && coreLogLevel === '') {
+      if (this.settings['metricsEnabled'] === true) {
+        this.logger.warn('Temporal Runtime already exports SDK metrics for this process; turning metrics off here has no effect');
+      }
+      return undefined;
+    }
+    if (this.runtime !== undefined) {
       const current = settings as Record<string, unknown>;
       const changed = [...new Set([...Object.keys(current), ...Object.keys(this.settings)])]
         .filter((key) => JSON.stringify(current[key]) !== JSON.stringify(this.settings[key]))
@@ -41,7 +49,8 @@ export class TemporalRuntimeManager {
       return this.runtime;
     }
     try {
-      this.runtime = this.install(runtimeOptions(settings));
+      this.options = runtimeOptions(settings);
+      this.runtime = this.install(this.options);
     } catch (error) {
       throw new ConfigurationError(
         { operation: 'temporal_runtime', reason: 'cannot build the Temporal Runtime telemetry' },
@@ -57,6 +66,17 @@ export class TemporalRuntimeManager {
     this.runtime = undefined;
     this.settings = {};
   }
+
+  private dropStopped(): void {
+    if (this.runtime === undefined || this.isAlive(this.runtime)) return;
+    if (this.options !== undefined) this.forget(this.options);
+    this.runtime = undefined;
+    this.settings = {};
+  }
+}
+
+function forgetDefaults(options: RuntimeOptions): void {
+  if (Reflect.get(Runtime, 'defaultOptions') === options) Reflect.set(Runtime, 'defaultOptions', {});
 }
 
 function installed(runtime: Runtime): boolean {
