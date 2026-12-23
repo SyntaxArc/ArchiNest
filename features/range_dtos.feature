@@ -3,9 +3,56 @@ Feature: Range and search input DTOs
   I want request ranges validated before they reach a query
   So that inverted, oversized or stale ranges are refused
 
-  ArchiNest has no range DTOs, so the ArchiPy scenarios for integer, decimal, date, datetime, open ended and interval ranges are not applicable: A <kind> range is checked for order, A range with only <open_end> is accepted, A decimal range reads <value> as a decimal and An interval range of <interval> from <hours_ago_from> to <hours_ago_to> hours ago is <outcome>. Their intent, refusing inverted and oversized requests, is covered by the page bounds and the item limit of the pagination scenarios below.
-  The two search input scenarios of ArchiPy are mirrored first. The scenarios that follow cover PaginationDto, SortDto, FilterDto and SearchInputDto. Pagination beyond the item limit raises OutOfRangeError, a subclass of InvalidArgumentError; every other violation raises InvalidArgumentError with the violations in its details. Numeric strings are coerced to numbers, and unknown properties are rejected.
+  Mirrors ArchiPy range_dtos.feature. The range DTOs take from and to instead of from_ and to. Dates and datetimes are read from ISO 8601 text and text without an offset is UTC. A decimal range keeps its bounds as decimal text, so no precision is lost, and compares them exactly. An inverted range raises OutOfRangeError and an unreadable bound raises InvalidArgumentError.
+  The range and search input scenarios of ArchiPy are mirrored first. The scenarios that follow cover PaginationDto, SortDto, FilterDto, SearchInputDto and the search output DTOs. Pagination beyond the item limit raises OutOfRangeError, a subclass of InvalidArgumentError; every other violation raises InvalidArgumentError with the violations in its details. Numeric strings are coerced to numbers, and unknown properties are rejected.
   ArchiPy has no feature file for its BaseDTO and BaseEntity, so the final scenarios, which cover BaseDto and the entity bases, follow the ArchiNest unit specs and the validation behaviour described in ARCHITECTURE.md. BaseDto validation whitelists properties and forbids unknown ones, and reports every violation in the details of an InvalidArgumentError. Entities are immutable value holders built from their props; UpdatableEntity adds updatedAt and DeletableEntity adds deletedAt and isDeleted.
+
+  Scenario Outline: A <kind> range is checked for order
+    When a <kind> range from <from> to <to> is built
+    Then the range should be <outcome>
+
+    Examples: Range orders
+      | kind     | from                | to                  | outcome  |
+      | integer  | 1                   | 5                   | accepted |
+      | integer  | 5                   | 5                   | accepted |
+      | integer  | 6                   | 5                   | rejected |
+      | decimal  | 1.5                 | 2.5                 | accepted |
+      | decimal  | 2.5                 | 1.5                 | rejected |
+      | date     | 2024-01-01          | 2024-01-02          | accepted |
+      | date     | 2024-01-02          | 2024-01-01          | rejected |
+      | datetime | 2024-01-01T10:00:00 | 2024-01-01T11:00:00 | accepted |
+      | datetime | 2024-01-01T11:00:00 | 2024-01-01T10:00:00 | rejected |
+
+  Scenario Outline: A range with only <open_end> is accepted
+    When an integer range with only <open_end> is built
+    Then the range should be accepted
+
+    Examples: Open ranges
+      | open_end |
+      | a start  |
+      | an end   |
+      | no ends  |
+
+  Scenario Outline: A decimal range reads <value> as a decimal
+    When a decimal range is built from the text "<value>" up to the text "10"
+    Then the range should be <outcome>
+
+    Examples: Decimal inputs
+      | value | outcome  |
+      | 2.50  | accepted |
+      | abc   | rejected |
+
+  Scenario Outline: An interval range of <interval> from <hours_ago_from> to <hours_ago_to> hours ago is <outcome>
+    When an interval range of <interval> from <hours_ago_from> to <hours_ago_to> hours ago is built
+    Then the range should be <outcome>
+
+    Examples: Interval limits
+      | interval | hours_ago_from | hours_ago_to | outcome  |
+      | HOURS    | 25             | 1            | accepted |
+      | HOURS    | 800            | 1            | rejected |
+      | SECONDS  | 80             | 72           | rejected |
+      | MINUTES  | 4              | 1            | rejected |
+      | MINUTES  | 1              | 0            | accepted |
 
   Scenario: A search input holds a page and a sort
     When a search input with page 2 of size 10 and no sort is built
@@ -265,3 +312,14 @@ Feature: Range and search input DTOs
       | updatable | none       | carries        | not-applicable |
       | deletable | none       | carries        | false          |
       | deletable | 2026-02-01 | carries        | true           |
+
+  Scenario Outline: A search output with <total> rows over a threshold of <threshold> is estimated <estimated>
+    When a search output of kind <kind> with <total> rows and a threshold of <threshold> is built
+    Then the search output total should be <total>
+    And the search output estimate flag should be <estimated>
+
+    Examples: Search outputs
+      | kind      | total | threshold | estimated |
+      | estimated | 5     | 10        | false     |
+      | estimated | 11    | 10        | true      |
+      | exact     | 11    | 10        | false     |

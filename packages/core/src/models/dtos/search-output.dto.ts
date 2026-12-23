@@ -11,7 +11,7 @@ export class SearchOutputDto extends BaseDto {
   @Min(0)
   totalCount!: number;
 
-  @Expose()
+  @Expose({ toPlainOnly: true })
   get totalCountEstimated(): boolean {
     const threshold = (this.constructor as typeof SearchOutputDto).countThreshold;
     return threshold !== undefined && this.totalCount > threshold;
@@ -19,7 +19,7 @@ export class SearchOutputDto extends BaseDto {
 }
 
 export class ExactSearchOutputDto extends SearchOutputDto {
-  @Expose()
+  @Expose({ toPlainOnly: true })
   override get totalCountEstimated(): boolean {
     return false;
   }
