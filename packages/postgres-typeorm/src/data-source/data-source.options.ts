@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { postgresTlsOptions } from '@archinest/core';
 import type { TypeOrmConnectionConfig } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import type { DataSourceOptions } from 'typeorm';
@@ -12,23 +12,6 @@ export interface PostgresSourceInput {
   migrations?: PostgresDataSourceOptions['migrations'];
   subscribers?: PostgresDataSourceOptions['subscribers'];
   overrides?: PostgresOverrides;
-}
-
-function tlsOptions(config: TypeOrmConnectionConfig): PostgresDataSourceOptions['ssl'] {
-  const mode = config.SSL_MODE ?? 'disable';
-  if (mode === 'disable') return false;
-  const read = (path: string | undefined): Buffer | undefined =>
-    path === undefined || path === '' ? undefined : readFileSync(path);
-  const ca = read(config.SSL_ROOT_CERT);
-  const cert = read(config.SSL_CERT);
-  const key = read(config.SSL_KEY);
-  return {
-    rejectUnauthorized: mode === 'verify-ca' || mode === 'verify-full',
-    ...(mode === 'verify-ca' ? { checkServerIdentity: () => undefined } : {}),
-    ...(ca === undefined ? {} : { ca }),
-    ...(cert === undefined ? {} : { cert }),
-    ...(key === undefined ? {} : { key }),
-  };
 }
 
 function positive(value: number | undefined): number | undefined {
@@ -57,7 +40,7 @@ export function buildPostgresDataSourceOptions(input: PostgresSourceInput): Post
     database: config.DATABASE,
     schema: config.SCHEMA ?? 'public',
     poolSize: config.POOL_SIZE,
-    ssl: tlsOptions(config),
+    ssl: postgresTlsOptions(config),
     uuidExtension: 'pgcrypto',
     logging: config.LOGGING ?? false,
     synchronize: config.SYNCHRONIZE ?? false,

@@ -9,3 +9,6 @@ export { buildPostgresUrl } from './adapters/postgres-url.js';
 export { isPrismaError, mapPrismaError } from './adapters/prisma-error.mapper.js';
 export { searchPrisma } from './search/prisma-search.js';
 export type { PrismaDelegateLike, PrismaSearchOptions } from './search/prisma-search.js';
+export { buildPostgresPoolConfig } from './adapters/pool-config.js';
+export type { PostgresPoolConfig } from './adapters/pool-config.js';
+export { getPostgresAdapterToken, getPrismaClientToken, getPrismaServiceToken } from './ports/tokens.js';
