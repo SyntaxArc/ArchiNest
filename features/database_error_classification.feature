@@ -2,7 +2,7 @@
 Feature: Database driver error classification
   Driver errors are mapped to domain errors by their error code (SQLSTATE, MySQL errno, SQLite name) instead of by
   message text, and the driver detail is logged once when the domain error is raised.
-  In ArchiNest the error codes are SQLSTATE, MySQL error name, SQLite name, SQL Server number or Prisma code, and the pool timeout messages of the pg driver are the only message text that is classified. ArchiNest maps with classifySqlState in core, mapTypeOrmError and mapPrismaError. It has no MySQL errno, StarRocks, resource exhaustion or unknown outcome classification, no statement logging, no gRPC status and no retryable flag, so those ArchiPy scenarios are not ported: the MySQL family errno scenario, the StarRocks and SQLite rows, the adapter handler logging, the resource exhaustion HTTP and gRPC mapping, the retryable flag and the logged statements scenario. The statement agreement scenario maps to the runner scenario of the atomic features, and the message fallback scenario is inverted by the scenario that messages are not classified. An unmapped code becomes DatabaseQueryError where ArchiPy reports none. Prisma scenarios assert only class, code and status.
+  In ArchiNest the error codes are SQLSTATE, MySQL error name, SQLite name, SQL Server number or Prisma code. The only message texts that are classified are the pool timeout messages of the pg driver and the memory limit messages that MySQL-protocol servers report with an errno. ArchiNest maps with classifySqlState in core, mapTypeOrmError and mapPrismaError. It does not classify by the number of a MySQL errno and does not log statements, so those ArchiPy scenarios are not ported: the MySQL family errno scenario, the StarRocks and SQLite rows of the code outline, the adapter handler logging and the logged statements scenario. The statement agreement scenario maps to the runner scenario of the atomic features, and the message fallback scenario is inverted by the scenario that messages are not classified. An unmapped code becomes DatabaseQueryError where ArchiPy reports none. Prisma scenarios assert only class, code and status.
 
   Scenario Outline: SQLSTATE codes classify to domain errors
     Given the SQLSTATE "<code>"
@@ -254,3 +254,20 @@ Feature: Database driver error classification
       | DatabaseSerializationError     | 409    |
       | DatabaseResourceExhaustedError | 503    |
       | DatabaseQueryError             | 500    |
+
+  Scenario Outline: Only transient database errors are marked retryable
+    Given the <domain_error> type
+    Then its retryable flag should be <retryable>
+
+    Examples:
+      | domain_error                   | retryable |
+      | DatabaseSerializationError     | true      |
+      | DatabaseDeadlockError          | true      |
+      | DatabaseResourceExhaustedError | true      |
+      | DatabaseUnknownOutcomeError    | false     |
+      | DatabaseConstraintError        | false     |
+      | DatabaseQueryError             | false     |
+
+  Scenario: Resource exhaustion maps to HTTP 503 and gRPC RESOURCE_EXHAUSTED
+    Given the DatabaseResourceExhaustedError type
+    Then its HTTP status should be 503 and its gRPC status should be 8
