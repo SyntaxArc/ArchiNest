@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import * as http from 'node:http';
-import * as https from 'node:https';
+import type * as Http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
+import { loadNodeHttp } from '../../helpers/utils/node-http.utils.js';
+import type { NodeHttpModules } from '../../helpers/utils/node-http.utils.js';
 import type { VaultConfigSection } from '../sections/vault.section.js';
 import { VaultRequestError, VaultStatusError } from './vault.failures.js';
 
@@ -23,12 +24,15 @@ export class VaultTransport {
   private constructor(
     private readonly config: VaultConfigSection,
     private readonly base: URL,
-    private readonly agent: http.Agent,
+    private readonly agent: Http.Agent,
+    private readonly modules: NodeHttpModules,
   ) {}
 
   static async create(config: VaultConfigSection): Promise<VaultTransport> {
+    const modules = await loadNodeHttp();
+    const { http, https } = modules;
     const base = new URL(config.ADDR.replace(/\/+$/, ''));
-    if (base.protocol === 'http:') return new VaultTransport(config, base, new http.Agent({ keepAlive: true }));
+    if (base.protocol === 'http:') return new VaultTransport(config, base, new http.Agent({ keepAlive: true }), modules);
     const agent = new https.Agent({
       keepAlive: true,
       rejectUnauthorized: config.TLS.VERIFY_SSL || config.TLS.CA_CERT_PATH !== '',
@@ -36,7 +40,7 @@ export class VaultTransport {
       cert: await pemFile(config.TLS.CLIENT_CERT_PATH),
       key: await pemFile(config.TLS.CLIENT_KEY_PATH),
     });
-    return new VaultTransport(config, base, agent);
+    return new VaultTransport(config, base, agent, modules);
   }
 
   async send(request: VaultHttpRequest): Promise<unknown> {
@@ -55,8 +59,8 @@ export class VaultTransport {
     this.agent.destroy();
   }
 
-  private headers(request: VaultHttpRequest, payload: string | undefined): http.OutgoingHttpHeaders {
-    const headers: http.OutgoingHttpHeaders = { 'x-vault-request': 'true' };
+  private headers(request: VaultHttpRequest, payload: string | undefined): Http.OutgoingHttpHeaders {
+    const headers: Http.OutgoingHttpHeaders = { 'x-vault-request': 'true' };
     if (request.token !== undefined) headers['x-vault-token'] = request.token;
     if (this.config.NAMESPACE !== '') headers['x-vault-namespace'] = this.config.NAMESPACE;
     if (payload !== undefined) headers['content-type'] = 'application/json';
@@ -67,7 +71,7 @@ export class VaultTransport {
   private attempt(request: VaultHttpRequest): Promise<unknown> {
     const payload = request.body === undefined ? undefined : JSON.stringify(request.body);
     const url = `${this.base.href.replace(/\/+$/, '')}/v1/${request.path}`;
-    const client = this.base.protocol === 'http:' ? http : https;
+    const client = this.base.protocol === 'http:' ? this.modules.http : this.modules.https;
     return new Promise((resolve, reject) => {
       let connected = false;
       const fail = (cause: unknown): void => reject(new VaultRequestError(connected, cause));

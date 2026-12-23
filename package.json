@@ -19,6 +19,8 @@
     "packages/email",
     "packages/elasticsearch",
     "packages/vault",
+    "packages/parsian-ipg",
+    "packages/saman-ipg",
     "packages/lint-config"
   ],
   "engines": {
