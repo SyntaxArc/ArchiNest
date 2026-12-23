@@ -105,10 +105,34 @@ jobs:
             vault:
               - 'packages/vault/**'
               - 'features/vault_adapter.feature'
-              - 'features/vault_adapter_apm.feature'
             apm_workflows:
               - 'packages/keycloak/**'
               - 'features/keycloak_adapter_apm.feature'
+            apm_sql:
+              - 'packages/postgres-typeorm/**'
+              - 'packages/mysql/**'
+              - 'packages/observability/**'
+              - 'features/atomic_transactions_apm_postgres.feature'
+              - 'features/atomic_transactions_apm_mysql.feature'
+            apm_sql_starrocks:
+              - 'packages/starrocks/**'
+              - 'packages/observability/**'
+              - 'features/atomic_transactions_apm_starrocks.feature'
+            apm_services:
+              - 'packages/vault/**'
+              - 'packages/minio/**'
+              - 'packages/email/**'
+              - 'packages/elasticsearch/**'
+              - 'packages/observability/**'
+              - 'features/vault_adapter_apm.feature'
+              - 'features/minio_adapter_apm.feature'
+              - 'features/email_adapter_apm.feature'
+              - 'features/elastic_adapter_apm.feature'
+            apm_messaging:
+              - 'packages/redis/**'
+              - 'packages/observability/**'
+              - 'features/elastic_apm_telemetry.feature'
+              - 'features/redis_adapter_apm.feature'
             core:
               - 'packages/**'
               - 'features/*.feature'
@@ -282,17 +306,45 @@ jobs:
             name: Vault
             features: >-
               features/vault_adapter.feature
-              features/vault_adapter_apm.feature
           - id: apm_workflows
-            name: Adapter spans (Keycloak)
+            name: Elastic APM (Keycloak)
             features: >-
               features/keycloak_adapter_apm.feature
+          - id: apm_sql
+            name: Elastic APM (PostgreSQL and MySQL)
+            features: >-
+              features/atomic_transactions_apm_postgres.feature
+              features/atomic_transactions_apm_mysql.feature
+          - id: apm_sql_starrocks
+            name: Elastic APM (StarRocks)
+            features: >-
+              features/atomic_transactions_apm_starrocks.feature
+          - id: apm_services
+            name: Elastic APM (Vault, MinIO, email and Elasticsearch)
+            features: >-
+              features/vault_adapter_apm.feature
+              features/minio_adapter_apm.feature
+              features/email_adapter_apm.feature
+              features/elastic_adapter_apm.feature
+          - id: apm_messaging
+            name: Elastic APM (telemetry and Redis)
+            features: >-
+              features/elastic_apm_telemetry.feature
+              features/redis_adapter_apm.feature
           - id: core
             name: Core and utilities
             exclude: >-
+              features/elastic_apm_telemetry.feature
+              features/redis_adapter_apm.feature
+              features/vault_adapter_apm.feature
+              features/minio_adapter_apm.feature
+              features/email_adapter_apm.feature
+              features/elastic_adapter_apm.feature
+              features/atomic_transactions_apm_starrocks.feature
+              features/atomic_transactions_apm_postgres.feature
+              features/atomic_transactions_apm_mysql.feature
               features/keycloak_adapter_apm.feature
               features/vault_adapter.feature
-              features/vault_adapter_apm.feature
               features/atomic_transactions_starrocks.feature
               features/atomic_transactions_mysql.feature
               features/atomic_transactions_sqlite.feature

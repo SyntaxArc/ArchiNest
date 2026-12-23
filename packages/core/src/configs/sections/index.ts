@@ -100,3 +100,14 @@ export {
   ScyllaDBSpeculativeExecutionConfigSection,
   ScyllaDBTlsConfigSection,
 } from './scylladb.section.js';
+export {
+  TemporalActivityConfigSection,
+  TemporalClientRetryConfigSection,
+  TemporalConfigSection,
+  TemporalKeepAliveConfigSection,
+  TemporalRetryConfigSection,
+  TemporalTlsConfigSection,
+  TemporalWorkerConfigSection,
+  TemporalWorkflowConfigSection,
+} from './temporal.section.js';
+export type { TemporalCoreLogLevel, TemporalGrpcCompression } from './temporal.section.js';

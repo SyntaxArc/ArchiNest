@@ -107,13 +107,13 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
     });
 
     it('returns userinfo and an active introspection', async () => {
-      const tokens = await keycloak.oidc.getToken('alice', 'alice-pass', { scope: 'openid' });
+      const tokens = await keycloak.oidc.getToken('alice', 'alice-pass');
       expect((await keycloak.oidc.getUserInfo(tokens.accessToken)).sub).toBeTypeOf('string');
       const introspection = await keycloak.oidc.introspectToken(tokens.accessToken);
       expect(introspection.active).toBe(true);
       expect(introspection.username).toBe('alice');
       await expect(keycloak.oidc.getUserInfo('garbage')).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-      const withoutOpenid = await keycloak.oidc.getToken('alice', 'alice-pass');
+      const withoutOpenid = await keycloak.oidc.getToken('alice', 'alice-pass', { scope: 'email' });
       await expect(keycloak.oidc.getUserInfo(withoutOpenid.accessToken)).rejects.toBeInstanceOf(
         KeycloakInsufficientPermissionsError,
       );

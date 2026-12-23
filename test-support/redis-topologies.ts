@@ -29,7 +29,7 @@ async function startCluster(): Promise<Service<string>> {
   try {
     container = await new GenericContainer(testImage('REDIS'))
       .withNetwork(network)
-      .withCommand(['redis-server', '--cluster-enabled', 'yes', '--cluster-config-file', '/data/nodes.conf', '--appendonly', 'no', '--save', ''])
+      .withCommand(['redis-server', '--cluster-enabled', 'yes', '--cluster-bus-port-protected-mode', 'no', '--cluster-config-file', '/data/nodes.conf', '--appendonly', 'no', '--save', ''])
       .withExposedPorts(6379)
       .withWaitStrategy(READY)
       .withStartupTimeout(60_000)

@@ -10,6 +10,7 @@ import {
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
+  TemporalConfigSection,
   VaultConfigSection,
   ScyllaDBConfigSection,
   ParsianShaparakConfigSection,
@@ -48,6 +49,7 @@ export abstract class BaseConfig {
   SCYLLADB = new ScyllaDBConfigSection();
   PARSIAN_SHAPARAK = new ParsianShaparakConfigSection();
   SAMAN_SHAPARAK = new SamanShaparakConfigSection();
+  TEMPORAL = new TemporalConfigSection();
 
   customize(): void {}
 }

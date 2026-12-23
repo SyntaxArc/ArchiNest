@@ -69,7 +69,11 @@ app.enableShutdownHooks();
 | `TRACES_ENABLED`, `METRICS_ENABLED`, `LOGS_ENABLED` | `true` | Per-signal switches |
 | `TRACES_SAMPLER`, `TRACES_SAMPLE_RATIO` | `parentbased_traceidratio`, `0.1` | `always_on`, `always_off`, `traceidratio` and the `parentbased_*` variants |
 | `PROPAGATORS` | `tracecontext,baggage` | Also `b3`, `b3multi`, `none` |
-| `METRICS_EXPORTER` | `otlp` | `otlp` or `pull` (Prometheus scrape server) |
+| `METRICS_EXPORTER` | `otlp` | `otlp`, `pull` (Prometheus scrape server) or `pushgateway` |
+| `PUSHGATEWAY_URL`, `PUSHGATEWAY_JOB` | empty | Pushgateway address, required for `pushgateway`; the job defaults to the service name |
+| `PUSHGATEWAY_INTERVAL_MS`, `PUSHGATEWAY_TIMEOUT_MS` | `60000`, `10000` | Push interval and request timeout |
+| `PUSHGATEWAY_GROUPING_KEY` | `[]` | Extra `key=value` grouping labels; `instance` defaults to the host name |
+| `PUSHGATEWAY_DELETE_ON_SHUTDOWN` | `true` | Delete the group when the process shuts down |
 | `METRIC_EXPORT_INTERVAL_MS` | `60000` | Periodic OTLP export interval |
 | `METRICS_PULL_HOST`, `METRICS_PULL_PORT` | `0.0.0.0`, `8200` | Scrape server bind address, `/metrics` |
 | `METRICS_DURATION_BUCKETS_S` | 5 ms to 10 s | Boundaries for histograms whose unit is `s` |
@@ -262,6 +266,6 @@ File moves, relevant only to deep imports (the package exports `.`, `./register`
 
 - `@opentelemetry/instrumentation-nestjs-core` 0.72.1 declares support for Nest below 12 and silently does nothing on Nest 12. `TracingInterceptor` provides the handler span instead. The instrumentation stays on in the default list so it starts working once upstream widens the range.
 - Prisma and TypeORM instrumentations are loaded only if the optional packages are installed; `startObservability().instrumentations` lists what was enabled and what was unavailable.
-- The Prometheus pull exporter is supported; Pushgateway is not.
+- Metrics can be exported over OTLP, pulled by Prometheus or pushed to a Pushgateway (`OTEL__METRICS_EXPORTER`).
 - Span and log batch processor sizes, per-signal certificates and attribute limits are not exposed as config. Use `StartObservabilityOptions` (custom `spanProcessors`, `metricReaders`, `logRecordProcessors`, `instrumentations`) when you need them.
 - Only the Express adapter is covered by tests.
