@@ -10,12 +10,16 @@ import { describeError, guarded, toCacheError } from '../internal/error-mapping.
 import { defineScripts } from '../internal/scripts.js';
 import { RedisPort } from '../ports/redis.port.js';
 import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import { ArraysAdapter } from '../resources/arrays/arrays.adapter.js';
+import { backupCommand, backupStatusReply } from '../resources/backup/backup.js';
 import { ClusterAdapter } from '../resources/cluster/cluster.adapter.js';
 import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
 import { KeysAdapter } from '../resources/keys/keys.adapter.js';
 import { ListsAdapter } from '../resources/lists/lists.adapter.js';
 import { PubsubAdapter } from '../resources/pubsub/pubsub.adapter.js';
 import { ClientSideCache } from '../client-cache/client-cache.js';
+import { cacheCluster } from '../client-cache/cluster-client-cache.js';
+import type { ClientCacheHandle } from '../client-cache/cluster-client-cache.js';
 import type { RedisClientCacheOptions } from '../client-cache/client-cache.js';
 import { RedisSearchHandle, listSearchIndexes } from '../resources/search/search.adapter.js';
 import type { RedisSearchHandlePort } from '../resources/search/search.port.js';
@@ -39,10 +43,11 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   readonly streams: StreamsAdapter;
   readonly pubsub: PubsubAdapter;
   readonly cluster: ClusterAdapter;
+  readonly arrays: ArraysAdapter;
   private readonly logger = new Logger(RedisAdapter.name);
   private readonly connection: RedisConnection;
   private lastClientError: Error | undefined;
-  private caches: ClientSideCache[] = [];
+  private caches: ClientCacheHandle[] = [];
 
   constructor(
     readonly config: RedisConfigSection,
@@ -68,16 +73,18 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.streams = new StreamsAdapter(this.connection);
     this.pubsub = new PubsubAdapter(this.connection, this.logger);
     this.cluster = new ClusterAdapter(this.connection);
+    this.arrays = new ArraysAdapter(this.connection);
   }
 
-  private enableClientCache(options: RedisClientCacheOptions): ClientSideCache[] {
-    if (this.config.MODE !== RedisMode.Standalone) {
-      throw new ConfigurationError({ reason: 'client side caching is supported in standalone mode only' });
+  private enableClientCache(options: RedisClientCacheOptions): ClientCacheHandle[] {
+    if (this.config.MODE === RedisMode.Sentinel) {
+      throw new ConfigurationError({ reason: 'client side caching is not supported in sentinel mode' });
     }
     if (this.config.PROTOCOL !== 3) {
       throw new ConfigurationError({ reason: 'client side caching requires REDIS__PROTOCOL 3' });
     }
     const report = (error: unknown): void => this.logger.warn(`Redis client cache: ${describeError(error)}`);
+    if (this.config.MODE === RedisMode.Cluster) return [cacheCluster(this.client as Cluster, options, report)];
     return this.connection.uniqueClients().map((client) => new ClientSideCache(client as Redis, options, report));
   }
 
@@ -131,6 +138,30 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
         }
       }),
     );
+  }
+
+  async backupStart(): Promise<string> {
+    return String(await backupCommand(this.connection, 'START'));
+  }
+
+  async backupStatus(): Promise<Record<string, unknown>> {
+    return backupStatusReply(await backupCommand(this.connection, 'STATUS'));
+  }
+
+  async backupList(): Promise<string[]> {
+    return ((await backupCommand(this.connection, 'LIST')) as unknown[]).map(String);
+  }
+
+  async backupSeal(): Promise<string> {
+    return String(await backupCommand(this.connection, 'SEAL'));
+  }
+
+  async backupAbort(): Promise<string> {
+    return String(await backupCommand(this.connection, 'ABORT'));
+  }
+
+  async backupCleanup(): Promise<string> {
+    return String(await backupCommand(this.connection, 'CLEANUP'));
   }
 
   async ping(): Promise<boolean> {

@@ -3,6 +3,7 @@ import type { Redis } from 'ioredis';
 import { asArray } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
 import { describeError, guarded, toCacheError } from '../../internal/error-mapping.js';
+import { groupBySlot } from '../cluster/key-slot.js';
 import { PubsubPort } from './pubsub.port.js';
 import type { PubSubHandler, RedisSubscription } from './pubsub.types.js';
 
@@ -16,6 +17,36 @@ export class PubsubAdapter extends PubsubPort {
 
   async publish(channel: string, message: string): Promise<number> {
     return guarded(() => this.connection.writer.publish(channel, message));
+  }
+
+  async spublish(channel: string, message: string): Promise<number> {
+    return guarded(async () => Number(await this.connection.writer.call('SPUBLISH', channel, message)));
+  }
+
+  async ssubscribe(channels: string | string[], handler: PubSubHandler): Promise<RedisSubscription> {
+    const groups = [...groupBySlot(asArray(channels), (name) => name).values()];
+    const subscriptions: RedisSubscription[] = [];
+    try {
+      for (const group of groups) subscriptions.push(await this.subscribeShard(group, handler));
+    } catch (error) {
+      await Promise.allSettled(subscriptions.map((subscription) => subscription.unsubscribe()));
+      throw error;
+    }
+    return {
+      unsubscribe: async () => {
+        await Promise.all(subscriptions.map((subscription) => subscription.unsubscribe()));
+      },
+    };
+  }
+
+  private async subscribeShard(names: string[], handler: PubSubHandler): Promise<RedisSubscription> {
+    const owner = await guarded(() => this.connection.shardOwner(names[0] as string));
+    return this.attach(
+      (subscriber) => subscriber.on('smessage', (channel: string, message: string) => handler(message, channel)),
+      (subscriber) => subscriber.ssubscribe(...names),
+      (subscriber) => subscriber.sunsubscribe(...names),
+      owner,
+    );
   }
 
   async pubsubChannels(pattern = '*'): Promise<string[]> {
@@ -47,8 +78,9 @@ export class PubsubAdapter extends PubsubPort {
     listen: (subscriber: Redis) => unknown,
     start: (subscriber: Redis) => Promise<unknown>,
     stop: (subscriber: Redis) => Promise<unknown>,
+    node?: Redis,
   ): Promise<RedisSubscription> {
-    const subscriber = this.connection.duplicate();
+    const subscriber = node === undefined ? this.connection.duplicate() : node.duplicate({ lazyConnect: false });
     this.connection.subscribers.add(subscriber);
     subscriber.on('error', (error: Error) => this.logger.warn(`Redis subscriber error: ${describeError(error)}`));
     const typed = subscriber as Redis;

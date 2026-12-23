@@ -33,6 +33,7 @@ export class RedisConfigSection {
 
   CLUSTER_NODES: string[] = [];
   CLUSTER_READ_FROM_REPLICAS = true;
+  CLUSTER_TOPOLOGY_REFRESH_MIN_INTERVAL = 0;
 
   SENTINEL_NODES: string[] = [];
   SENTINEL_SERVICE_NAME = '';
@@ -98,6 +99,9 @@ export class RedisConfigSection {
   private validateMode(): string[] {
     const issues: string[] = [];
     if (this.MODE === RedisMode.Cluster) {
+      if (!(this.CLUSTER_TOPOLOGY_REFRESH_MIN_INTERVAL >= 0)) {
+        issues.push('REDIS__CLUSTER_TOPOLOGY_REFRESH_MIN_INTERVAL must be zero or positive');
+      }
       if (this.CLUSTER_NODES.length === 0) issues.push('REDIS__CLUSTER_NODES is required in CLUSTER mode');
       for (const node of this.CLUSTER_NODES) {
         const issue = checkNode('REDIS__CLUSTER_NODES', node, false);

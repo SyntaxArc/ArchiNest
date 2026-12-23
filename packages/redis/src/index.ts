@@ -11,6 +11,7 @@ export type {
   ScanOptions,
   ScanPage,
 } from './ports/redis.types.js';
+export { ArraysPort } from './resources/arrays/arrays.port.js';
 export { ClusterPort } from './resources/cluster/cluster.port.js';
 export type * from './resources/cluster/cluster.types.js';
 export { HashesPort } from './resources/hashes/hashes.port.js';

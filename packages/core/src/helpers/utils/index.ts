@@ -8,6 +8,8 @@ export * from './datetime/index.js';
 export { BaseUtils } from './base.utils.js';
 export { FileUtils } from './file.utils.js';
 export { RateLimitUtils } from './rate-limit.utils.js';
+export { httpExchange } from './http-exchange.utils.js';
+export type { HttpExchangeRequest, HttpExchangeResponse } from './http-exchange.utils.js';
 export type { RateLimitWindow, RateLimitWindowInput } from './rate-limit.utils.js';
 export { postgresTlsOptions, readPemFile } from './tls.utils.js';
 export type { PostgresTlsOptions, PostgresTlsSettings } from './tls.utils.js';

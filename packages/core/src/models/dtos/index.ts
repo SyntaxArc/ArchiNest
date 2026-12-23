@@ -15,5 +15,23 @@ export {
 export { ExactSearchOutputDto, SearchOutputDto } from './search-output.dto.js';
 export * from './redis-search/index.js';
 export * from './keycloak/index.js';
+export {
+  ParsianConfirmRequestDto,
+  ParsianConfirmResponseDto,
+  ParsianConfirmWithAmountRequestDto,
+  ParsianConfirmWithAmountResponseDto,
+  ParsianPaymentRequestDto,
+  ParsianPaymentResponseDto,
+  ParsianReverseRequestDto,
+  ParsianReverseResponseDto,
+} from './parsian-ipg.dto.js';
+export {
+  SamanPaymentRequestDto,
+  SamanPaymentResponseDto,
+  SamanReverseRequestDto,
+  SamanReverseResponseDto,
+  SamanVerifyRequestDto,
+  SamanVerifyResponseDto,
+} from './saman-ipg.dto.js';
 export { EmailAttachmentDto } from './email.dto.js';
 export type { EmailAttachmentFields } from './email.dto.js';
