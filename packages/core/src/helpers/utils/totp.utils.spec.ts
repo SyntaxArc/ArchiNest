@@ -1,11 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { InvalidArgumentError } from '../../models/errors/validation.errors.js';
 import { AuthConfigSection } from '../../configs/sections/auth.section.js';
 import { base32Decode, base32Encode, TotpUtils } from './totp.utils.js';
 
 const RFC_SECRET = base32Encode(Buffer.from('12345678901234567890'));
 
 function utils(overrides: Partial<AuthConfigSection> = {}): TotpUtils {
-  return new TotpUtils(Object.assign(new AuthConfigSection(), overrides));
+  return new TotpUtils(Object.assign(new AuthConfigSection(), { TOTP_SECRET_KEY: 'master-key-of-the-spec' }, overrides));
 }
 
 describe('base32', () => {
@@ -75,5 +76,24 @@ describe('TotpUtils', () => {
     expect(utils().provisioningUri('ABC234', 'alice')).toBe(
       'otpauth://totp/alice?secret=ABC234&algorithm=SHA1&digits=6&period=30',
     );
+  });
+
+  it('asks for the master key without printing anything secret', () => {
+    expect(() => utils({ TOTP_SECRET_KEY: '' }).generateSecretKey()).toThrow(
+      new InvalidArgumentError({ argumentName: 'AUTH__TOTP_SECRET_KEY' }, { message: 'AUTH__TOTP_SECRET_KEY is not configured' }),
+    );
+  });
+
+  it('asks the replay guard about a valid code only and follows its answer', async () => {
+    const totp = utils();
+    const at = 1_700_000_000_000;
+    const code = totp.generateTotp(RFC_SECRET, at - 30_000);
+    const guard = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    await expect(totp.verifyTotpOnce(RFC_SECRET, '12', guard, at)).resolves.toBe(false);
+    expect(guard).not.toHaveBeenCalled();
+    await expect(totp.verifyTotpOnce(RFC_SECRET, code, guard, at)).resolves.toBe(true);
+    await expect(totp.verifyTotpOnce(RFC_SECRET, code, guard, at)).resolves.toBe(false);
+    expect(guard).toHaveBeenCalledWith(Math.floor(at / 30_000) - 1);
   });
 });

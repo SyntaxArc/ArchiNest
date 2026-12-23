@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { AuthConfigSection, TotpUtils, base32Decode, base32Encode } from '@archinest/core';
+import { AuthConfigSection, InvalidArgumentError, TotpUtils, base32Decode, base32Encode } from '@archinest/core';
 import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 function config(world: ScenarioContext): AuthConfigSection {
-  if (!world.has('totp-config')) world.store('totp-config', new AuthConfigSection());
+  if (!world.has('totp-config')) {
+    const created = new AuthConfigSection();
+    created.TOTP_SECRET_KEY = 'totp-feature-master-key';
+    world.store('totp-config', created);
+  }
   return world.require<AuthConfigSection>('totp-config');
 }
 
@@ -74,8 +78,41 @@ When('a secret key is generated', function (this: ScenarioContext) {
   this.store('secret', totp(this).generateSecretKey());
 });
 
-When('a secret key of {int} bytes is generated', function (this: ScenarioContext, length: number) {
-  this.store('secret', totp(this).generateSecretKey(length));
+When('a secret key is generated without a TOTP master key', async function (this: ScenarioContext) {
+  config(this).TOTP_SECRET_KEY = '';
+  this.store('error', await captureError(() => totp(this).generateSecretKey()));
+});
+
+Given('a replay guard that remembers used time steps', function (this: ScenarioContext) {
+  this.store('used-steps', new Set<number>());
+  this.store('asked-steps', [] as number[]);
+});
+
+async function verifyOnce(world: ScenarioContext): Promise<void> {
+  const used = world.require<Set<number>>('used-steps');
+  const guard = (step: number): boolean => {
+    world.require<number[]>('asked-steps').push(step);
+    if (used.has(step)) return false;
+    used.add(step);
+    return true;
+  };
+  world.store('verified', await totp(world).verifyTotpOnce(secret(world), world.require<string>('code'), guard, now(world)));
+}
+
+When('the TOTP code is verified with the replay guard', async function (this: ScenarioContext) {
+  await verifyOnce(this);
+});
+
+When('the invalid TOTP code is verified with the replay guard', async function (this: ScenarioContext) {
+  await verifyOnce(this);
+});
+
+Then(/^the replay guard was asked about (\d+) time steps?$/, function (this: ScenarioContext, count: string) {
+  assert.equal(this.require<number[]>('asked-steps').length, Number(count));
+});
+
+Then('the secret key generation raises InvalidArgumentError', function (this: ScenarioContext) {
+  assert.ok(this.get('error') instanceof InvalidArgumentError);
 });
 
 When('a TOTP is generated from the generated secret key', function (this: ScenarioContext) {
@@ -133,10 +170,6 @@ Then('the TOTP verification should {word}', function (this: ScenarioContext, out
 
 Then('a secret key is returned', function (this: ScenarioContext) {
   assert.match(secret(this), /^[A-Z2-7]{32}$/);
-});
-
-Then('the secret key decodes to {int} bytes', function (this: ScenarioContext, length: number) {
-  assert.equal(base32Decode(secret(this)).length, length);
 });
 
 Then('the code check reports not valid', function (this: ScenarioContext) {
