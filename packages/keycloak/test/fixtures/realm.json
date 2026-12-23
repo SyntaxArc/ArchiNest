@@ -4,6 +4,9 @@
   "sslRequired": "none",
   "accessTokenLifespan": 300,
   "bruteForceProtected": true,
+  "organizationsEnabled": true,
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
   "roles": {
     "realm": [
       {
@@ -126,17 +129,7 @@
       "serviceAccountClientId": "archinest-admin",
       "clientRoles": {
         "realm-management": [
-          "manage-users",
-          "view-users",
-          "query-users",
-          "query-groups",
-          "manage-clients",
-          "view-clients",
-          "query-clients",
-          "manage-realm",
-          "view-realm",
-          "view-events",
-          "manage-events"
+          "realm-admin"
         ]
       }
     }

@@ -204,7 +204,7 @@ export class KeycloakTestContainer implements TestContainer {
   async start(): Promise<void> {
     this.started = await new GenericContainer(testImage('KEYCLOAK'))
       .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser, KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword })
-      .withCommand(['start-dev', '--import-realm', '--http-enabled=true'])
+      .withCommand(['start-dev', '--import-realm', '--http-enabled=true', '--features=organization,authzen'])
       .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
       .withExposedPorts(8080)
       .withWaitStrategy(Wait.forHttp(`/realms/${KeycloakTestContainer.realm}/.well-known/openid-configuration`, 8080).forStatusCode(200))
