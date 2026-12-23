@@ -16,6 +16,10 @@ import { RolesGuard } from './nest/roles.guard.js';
 import { BearerTokenExtractor, KeycloakTokenExtractor } from './nest/token-extractor.js';
 import { KeycloakPort } from './ports/keycloak.port.js';
 import { OidcPort } from './protocols/oidc/oidc.port.js';
+import { RolesByIdPort } from './resources/roles-by-id/roles-by-id.port.js';
+import { ClientScopesPort } from './resources/client-scopes/client-scopes.port.js';
+import { ProtocolMappersPort } from './resources/protocol-mappers/protocol-mappers.port.js';
+import { ScopeMappingsPort } from './resources/scope-mappings/scope-mappings.port.js';
 import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
 import { ClientEvaluationPort } from './resources/clients/client-evaluation.port.js';
 import { ClientsPort } from './resources/clients/clients.port.js';
@@ -70,6 +74,10 @@ const RESOURCE_PORTS = [
   [OrganizationsPort, 'organizations'],
   [OrganizationGroupsPort, 'organizationGroups'],
   [IdentityProvidersPort, 'identityProviders'],
+  [RolesByIdPort, 'rolesById'],
+  [ClientScopesPort, 'clientScopes'],
+  [ProtocolMappersPort, 'protocolMappers'],
+  [ScopeMappingsPort, 'scopeMappings'],
 ] as const;
 
 const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);

@@ -2,6 +2,10 @@ import type { OidcPort } from '../protocols/oidc/oidc.port.js';
 import type { IdentityProvidersPort } from '../resources/identity-providers/identity-providers.port.js';
 import type { OrganizationGroupsPort } from '../resources/organizations/organization-groups.port.js';
 import type { OrganizationsPort } from '../resources/organizations/organizations.port.js';
+import type { RolesByIdPort } from '../resources/roles-by-id/roles-by-id.port.js';
+import type { ClientScopesPort } from '../resources/client-scopes/client-scopes.port.js';
+import type { ProtocolMappersPort } from '../resources/protocol-mappers/protocol-mappers.port.js';
+import type { ScopeMappingsPort } from '../resources/scope-mappings/scope-mappings.port.js';
 import type { AttackDetectionPort } from '../resources/attack-detection/attack-detection.port.js';
 import type { ClientEvaluationPort } from '../resources/clients/client-evaluation.port.js';
 import type { ClientsPort } from '../resources/clients/clients.port.js';
@@ -41,5 +45,9 @@ export abstract class KeycloakPort {
   abstract readonly organizations: OrganizationsPort;
   abstract readonly organizationGroups: OrganizationGroupsPort;
   abstract readonly identityProviders: IdentityProvidersPort;
+  abstract readonly rolesById: RolesByIdPort;
+  abstract readonly clientScopes: ClientScopesPort;
+  abstract readonly protocolMappers: ProtocolMappersPort;
+  abstract readonly scopeMappings: ScopeMappingsPort;
   abstract check(): Promise<KeycloakHealth>;
 }

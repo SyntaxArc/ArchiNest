@@ -1,6 +1,10 @@
 import { KeycloakPort } from '../ports/keycloak.port.js';
 import type { KeycloakHealth } from '../ports/keycloak.port.js';
 import { OidcMock } from '../protocols/oidc/oidc.mock.js';
+import { RolesByIdMock } from '../resources/roles-by-id/roles-by-id.mock.js';
+import { ClientScopesMock } from '../resources/client-scopes/client-scopes.mock.js';
+import { ProtocolMappersMock } from '../resources/protocol-mappers/protocol-mappers.mock.js';
+import { ScopeMappingsMock } from '../resources/scope-mappings/scope-mappings.mock.js';
 import { AttackDetectionMock } from '../resources/attack-detection/attack-detection.mock.js';
 import { ClientEvaluationMock } from '../resources/clients/client-evaluation.mock.js';
 import { ClientsMock } from '../resources/clients/clients.mock.js';
@@ -41,6 +45,10 @@ export class KeycloakMock extends KeycloakPort {
   readonly realmEvents: RealmEventsMock;
   readonly clientPolicies: ClientPoliciesMock;
   readonly attackDetection: AttackDetectionMock;
+  readonly scopeMappings: ScopeMappingsMock;
+  readonly protocolMappers: ProtocolMappersMock;
+  readonly clientScopes: ClientScopesMock;
+  readonly rolesById: RolesByIdMock;
   readonly organizations: OrganizationsMock;
   readonly organizationGroups: OrganizationGroupsMock;
   readonly identityProviders: IdentityProvidersMock;
@@ -69,6 +77,10 @@ export class KeycloakMock extends KeycloakPort {
     this.realmEvents = new RealmEventsMock(this.store);
     this.clientPolicies = new ClientPoliciesMock(this.store);
     this.attackDetection = new AttackDetectionMock(this.store);
+    this.scopeMappings = new ScopeMappingsMock(this.store);
+    this.protocolMappers = new ProtocolMappersMock(this.store);
+    this.clientScopes = new ClientScopesMock(this.store);
+    this.rolesById = new RolesByIdMock(this.store);
     this.organizations = new OrganizationsMock(this.store);
     this.organizationGroups = new OrganizationGroupsMock(this.store);
     this.identityProviders = new IdentityProvidersMock(this.store);

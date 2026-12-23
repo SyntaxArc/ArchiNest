@@ -48,3 +48,9 @@ export { OrganizationGroupsPort } from './resources/organizations/organization-g
 export { OrganizationsPort } from './resources/organizations/organizations.port.js';
 export type * from './resources/organizations/organizations.types.js';
 export type * from './resources/shared/management-permission.types.js';
+export { RolesByIdPort } from './resources/roles-by-id/roles-by-id.port.js';
+export { ClientScopesPort } from './resources/client-scopes/client-scopes.port.js';
+export type * from './resources/client-scopes/client-scopes.types.js';
+export { ProtocolMappersPort } from './resources/protocol-mappers/protocol-mappers.port.js';
+export type * from './resources/protocol-mappers/protocol-mappers.types.js';
+export { ScopeMappingsPort } from './resources/scope-mappings/scope-mappings.port.js';

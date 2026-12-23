@@ -11,6 +11,7 @@ import { IdentityState } from './stores/identity-state.js';
 import { OrganizationState } from './stores/organization-state.js';
 import { RealmState } from './stores/realm-state.js';
 import { RoleState } from './stores/role-state.js';
+import { ScopeState } from './stores/scope-state.js';
 import { UserState } from './stores/user-state.js';
 
 export interface KeycloakMockOptions {
@@ -92,6 +93,7 @@ export class MockStore {
   readonly identity = new IdentityState();
   readonly userState = new UserState();
   readonly role = new RoleState();
+  readonly scope = new ScopeState();
   readonly client = new ClientState();
   readonly realmState: RealmState;
   readonly requiredActionConfigs = new Map<string, RequiredActionConfig>();
@@ -130,6 +132,7 @@ export class MockStore {
     this.identity.clear();
     this.userState.clear();
     this.role.clear();
+    this.scope.clear();
     this.client.clear();
     this.realmState.clear();
     this.requiredActionConfigs.clear();
@@ -174,6 +177,24 @@ export class MockStore {
     const role = this.findRole(idOrName);
     if (role === undefined) throw new KeycloakResourceNotFoundError({ role: idOrName });
     return role;
+  }
+
+  compositeKey(role: KeycloakRole): string {
+    if (role.clientRole !== true) return `realm:${role.name}`;
+    const owner = [...this.clients.values()].find((client) => client.roles.get(role.name)?.id === role.id);
+    return `client:${owner?.representation.clientId ?? ''}:${role.name}`;
+  }
+
+  removeRole(role: KeycloakRole): void {
+    this.role.composites.delete(this.compositeKey(role));
+    for (const members of this.role.composites.values()) members.delete(role.id ?? role.name);
+    if (role.clientRole !== true) this.realmRoles.delete(role.name);
+    for (const client of this.clients.values()) {
+      if (client.roles.get(role.name)?.id === role.id) client.roles.delete(role.name);
+    }
+    if (role.clientRole !== true) {
+      for (const holder of [...this.users.values(), ...this.groups.values()]) holder.realmRoles.delete(role.name);
+    }
   }
 
   requireRealmRole(name: string): KeycloakRole {
