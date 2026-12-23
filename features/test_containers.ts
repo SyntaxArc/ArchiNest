@@ -36,6 +36,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-mailpit': 'mailpit',
   'needs-mailpit-plain': 'mailpit-plain',
   'needs-vault': 'vault',
+  'needs-scylladb': 'scylladb',
   'needs-mysql': 'mysql',
   'needs-starrocks': 'starrocks',
   'needs-apm-server': 'apm-server',
@@ -705,6 +706,48 @@ export class VaultTestContainer implements TestContainer {
   }
 }
 
+const SCYLLADB_MIN_AIO_REQUESTS = 65_536;
+
+function assertEnoughAioRequests(): void {
+  const file = '/proc/sys/fs/aio-max-nr';
+  if (!existsSync(file)) return;
+  const current = Number(readFileSync(file, 'utf8').trim());
+  if (current >= SCYLLADB_MIN_AIO_REQUESTS) return;
+  throw new Error(`ScyllaDB requires fs.aio-max-nr >= ${SCYLLADB_MIN_AIO_REQUESTS}, but it is ${current}; run sudo sysctl -w fs.aio-max-nr=${SCYLLADB_MIN_AIO_REQUESTS}`);
+}
+
+export class ScyllaDBTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    assertEnoughAioRequests();
+    this.started = await new GenericContainer(testImage('SCYLLADB'))
+      .withCommand(['--smp', '1', '--memory', '750M'])
+      .withExposedPorts(9042)
+      .withWaitStrategy(Wait.forLogMessage(/Starting listening for CQL clients/))
+      .withStartupTimeout(180_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(9042);
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the scylladb test container is not running');
+    return this.started;
+  }
+}
+
 export class MySQLTestContainer implements TestContainer {
   static readonly username = 'test_user';
   static readonly password = 'test_password';
@@ -804,6 +847,7 @@ interface ContainerMap {
   elasticsearch: ElasticsearchTestContainer;
   'mailpit-plain': MailpitTestContainer;
   vault: VaultTestContainer;
+  scylladb: ScyllaDBTestContainer;
   mysql: MySQLTestContainer;
   starrocks: StarRocksTestContainer;
   'apm-server': ApmServerTestContainer;
@@ -830,6 +874,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   elasticsearch: () => new ElasticsearchTestContainer(),
   'mailpit-plain': () => new MailpitTestContainer(false),
   vault: () => new VaultTestContainer(),
+  scylladb: () => new ScyllaDBTestContainer(),
   mysql: () => new MySQLTestContainer(),
   starrocks: () => new StarRocksTestContainer(),
   'apm-server': () => new ApmServerTestContainer(),

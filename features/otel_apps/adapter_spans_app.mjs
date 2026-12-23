@@ -42,6 +42,13 @@ const operations = {
     await app.get(TypeOrmAdapter).execute('SELECT 1 AS span_probe');
     await app.close();
   },
+  async scylladb(settings) {
+    const { ScyllaDBConfigSection } = await import('@archinest/core');
+    const { ScyllaDBAdapter } = await import('@archinest/scylladb');
+    const adapter = await ScyllaDBAdapter.create(Object.assign(new ScyllaDBConfigSection(), settings));
+    await adapter.execute('SELECT now() FROM system.local');
+    await adapter.close();
+  },
   async vault(settings) {
     const { createVaultClient, VaultConfigSection } = await import('@archinest/core');
     const client = await createVaultClient(Object.assign(new VaultConfigSection(), settings));
