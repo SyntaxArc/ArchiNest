@@ -11,7 +11,7 @@ import { status } from '@grpc/grpc-js';
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
-import { grpcServer, invoke, startGrpcServer } from '../test_grpc.js';
+import { grpcServer, invoke, invokeRepeatingHeaders, startGrpcServer } from '../test_grpc.js';
 import type { RpcOutcome, TestMessage } from '../test_grpc.js';
 import { adapterOf, currentTokens, currentUserId } from './keycloak_adapter_steps.js';
 import { accessTokenOf, guardOptions } from './keycloak_auth_guard_endpoint.js';
@@ -261,7 +261,12 @@ When('the keycloak auth grpc handler is invoked with metadata key {string} value
 When(
   'the keycloak auth grpc handler is invoked with a conflicting bearer token {string} next to the access token of user {string}',
   async function (this: ScenarioContext, other: string, username: string) {
-    await invokeWith(this, { authorization: [`Bearer ${accessTokenOf(this, username)}`, `Bearer ${other}`] });
+    await start(this);
+    const outcome = await invokeRepeatingHeaders(grpcServer(this).url, [
+      ['authorization', `Bearer ${accessTokenOf(this, username)}`],
+      ['authorization', `Bearer ${other}`],
+    ]);
+    this.store('grpc.outcome', outcome);
   },
 );
 

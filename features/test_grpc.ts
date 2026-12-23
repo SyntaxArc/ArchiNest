@@ -1,5 +1,8 @@
 import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { BaseConfig } from '@archinest/core';
 import { createGrpcApp, grpcChannelCredentials, grpcChannelOptions, iterateStreamResult } from '@archinest/grpc';
 import type { CreateGrpcAppOptions } from '@archinest/grpc';
@@ -166,6 +169,35 @@ function collect(stream: NodeJS.ReadableStream): Promise<RpcOutcome> {
 
 function answered(resolve: (outcome: RpcOutcome) => void): (error: ServiceError | null, reply: TestMessage) => void {
   return (error, reply) => resolve(error === null ? { messages: [reply.data] } : { messages: [], error });
+}
+
+export async function invokeRepeatingHeaders(url: string, headers: readonly [string, string][]): Promise<RpcOutcome> {
+  const data = Buffer.from('test');
+  const message = Buffer.concat([Buffer.from([0, 0, 0, 0, data.length + 2, 0x0a, data.length]), data]);
+  const lines = ['content-type: application/grpc', 'te: trailers', ...headers.map(([name, value]) => `${name}: ${value}`)];
+  const exchange = promisify(execFile)('curl', [
+    '--silent',
+    '--show-error',
+    '--http2-prior-knowledge',
+    '--max-time',
+    '10',
+    '--dump-header',
+    '-',
+    '--output',
+    '/dev/null',
+    ...lines.flatMap((line) => ['--header', line]),
+    '--data-binary',
+    '@-',
+    `http://${url}${UNARY_PATH}`,
+  ]);
+  exchange.child.stdin?.end(message);
+  const { stdout } = await exchange;
+  const reply = new Map(stdout.split('\r\n').map((line) => [line.split(':', 1)[0], line.slice(line.indexOf(':') + 1).trim()]));
+  const code = Number(reply.get('grpc-status'));
+  assert.ok(Number.isInteger(code), stdout);
+  if (code === 0) return { messages: [] };
+  const details = decodeURIComponent(reply.get('grpc-message') ?? '');
+  return { messages: [], error: Object.assign(new Error(details), { code, details, metadata: new Metadata() }) };
 }
 
 export async function invoke(url: string, kind: RpcKind, options: CallOptions = {}): Promise<RpcOutcome> {

@@ -1,6 +1,5 @@
 Feature: JWT Utilities
-  Mirrors ArchiPy jwt_utils.feature. ArchiNest signs HS256 only, so the ArchiPy scenarios about leeway, token version, algorithm choice and signing key length by algorithm are replaced by scenarios for the issuer, the signing key, the unsigned none algorithm and the identity claims that ArchiNest does protect.
-  Not applicable from ArchiPy: the additional claims token_version, aud and jti (only sub, type and iss are reserved), clock skew leeway (2 scenarios) and the negative leeway setting, the empty required token type, the HMAC key length scenarios (the signing key must be at least 32 characters instead), the token version scenario, the malformed subject (the subject is not required to be a UUID), and the token creation refusals for empty data, a zero expiry and a negative expiry (a negative expiry gives an expired token here).
+  Mirrors ArchiPy jwt_utils.feature. The settings are the JWT_ fields of the AUTH section, the subject is passed to createToken on its own, so "empty data" is an empty subject. ArchiNest adds scenarios for other signing keys, issuers and audiences, tampering and the unsigned none algorithm.
 
   Scenario: Generate an access token
     Given a valid user UUID
@@ -38,15 +37,84 @@ Feature: JWT Utilities
 
   Scenario Outline: Additional claims cannot redefine identity claims
     Given a valid user UUID
-    And an issuer "archinest-tests" is configured
-    When an access token is created with the additional claim "<claim>" set to "<value>"
-    Then the decoded "<claim>" claim should keep its issued value
+    When an access token is created with the additional claim "<claim>"
+    Then a token claims error should be raised
 
     Examples:
-      | claim | value    |
-      | sub   | attacker |
-      | type  | refresh  |
-      | iss   | forged   |
+      | claim         |
+      | sub           |
+      | type          |
+      | token_version |
+      | iss           |
+      | aud           |
+      | jti           |
+
+  Scenario: Clock skew within the configured leeway is tolerated
+    Given a valid user UUID
+    And an access token that expired 5 seconds ago
+    When the token is decoded with a leeway of 30 seconds
+    Then the decoded payload should be valid
+
+  Scenario: Clock skew beyond the configured leeway is rejected
+    Given a valid user UUID
+    And an access token that expired 60 seconds ago
+    When the token is decoded with a leeway of 30 seconds
+    Then a TokenExpiredError should be raised
+
+  Scenario: The unsigned none algorithm cannot be used to sign
+    Given a valid user UUID
+    When an access token is created with the signing algorithm "none"
+    Then a token claims error should be raised
+
+  Scenario: An empty required token type is still enforced
+    Given a valid user UUID
+    And a valid access token
+    When the token is decoded requiring an empty token type
+    Then an InvalidTokenError should be raised
+
+  Scenario: A negative leeway is rejected by the configuration
+    When an authentication setting "JWT_LEEWAY_SECONDS" is set to "-1"
+    Then the configuration is rejected
+
+  Scenario Outline: A signing key shorter than the HMAC algorithm requires is refused
+    Given a valid user UUID
+    When an access token is created with a <length> byte signing key and the algorithm "<algorithm>"
+    Then a token claims error should be raised
+
+    Examples:
+      | length | algorithm |
+      | 31     | HS256     |
+      | 47     | HS384     |
+      | 63     | HS512     |
+
+  Scenario Outline: A signing key of the required HMAC length works
+    Given a valid user UUID
+    When an access token is created with a <length> byte signing key and the algorithm "<algorithm>"
+    Then no token error is raised
+
+    Examples:
+      | length | algorithm |
+      | 32     | HS256     |
+      | 48     | HS384     |
+      | 64     | HS512     |
+
+  Scenario: A short signing key is also refused when decoding
+    Given a valid user UUID
+    And a valid access token
+    When the token is decoded with a 8 byte signing key
+    Then a token claims error should be raised
+
+  Scenario: A token issued under an older token version is refused
+    Given a valid user UUID
+    And a valid access token
+    When the token is decoded after the configured token version changes
+    Then an InvalidTokenError should be raised
+
+  Scenario: A token for another audience is refused
+    Given a valid user UUID
+    And a valid access token
+    When the token is decoded after the configured audience changes
+    Then an InvalidTokenError should be raised
 
   Scenario: Additional claims are carried in the token
     Given a valid user UUID
@@ -107,10 +175,11 @@ Feature: JWT Utilities
 
     Examples: Subject claims
       | case              | outcome |
-      | a valid subject   | succeed |
-      | a missing subject | fail    |
-      | an empty subject  | fail    |
-      | a numeric subject | fail    |
+      | a valid subject     | succeed |
+      | a missing subject   | fail    |
+      | an empty subject    | fail    |
+      | a numeric subject   | fail    |
+      | a malformed subject | fail    |
 
   Scenario: The token expiry is the expiry claim of the token
     Given a valid user UUID
@@ -123,16 +192,22 @@ Feature: JWT Utilities
     When the token expiry is read
     Then an InvalidTokenError should be raised
 
-  Scenario Outline: A token created with an expiry of <seconds> seconds is <outcome>
+  Scenario: A token created with its own expiry is accepted
     Given a valid user UUID
-    And a token created with an expiry of <seconds> seconds
+    And a token created with an expiry of 300 seconds
     When the token is decoded
-    Then the token should be <outcome>
+    Then the decoded payload should be valid
 
-    Examples: Custom expiry
-      | seconds | outcome  |
-      | 300     | accepted |
-      | -10     | expired  |
+  Scenario Outline: A token is not created from <case>
+    Given a valid user UUID
+    When a token is created from <case>
+    Then a token claims error should be raised
+
+    Examples: Invalid inputs
+      | case              |
+      | empty data        |
+      | a zero expiry     |
+      | a negative expiry |
 
   Scenario: The configured lifetimes decide the expiry of access and refresh tokens
     Given a valid user UUID
@@ -142,7 +217,7 @@ Feature: JWT Utilities
 
   Scenario: A missing signing key is refused
     When JWT utilities are built without a signing key
-    Then an InvalidTokenError should be raised
+    Then a token claims error should be raised
 
   Scenario Outline: An authentication setting <field> of <value> is rejected
     When an authentication setting "<field>" is set to "<value>"

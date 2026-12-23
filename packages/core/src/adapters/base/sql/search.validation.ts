@@ -1,6 +1,6 @@
 import { InvalidArgumentError, OutOfRangeError } from '../../../models/errors/validation.errors.js';
 import { FilterOperationType } from '../../../models/types/filter-operation.type.js';
-import { DEFAULT_MAX_ITEMS } from './search.types.js';
+import { maxPaginationItems } from './pagination.settings.js';
 import type { Filter, Pagination } from './search.types.js';
 
 const VALUELESS: ReadonlySet<FilterOperationType> = new Set([FilterOperationType.IsNull, FilterOperationType.IsNotNull]);
@@ -33,7 +33,7 @@ export function validateFilter(filter: Filter): void {
   }
 }
 
-export function validatePagination(pagination: Pagination, maxItems: number = DEFAULT_MAX_ITEMS): void {
+export function validatePagination(pagination: Pagination, maxItems: number = maxPaginationItems()): void {
   const { page, pageSize } = pagination;
   if (!Number.isInteger(page) || page < 1) {
     throw new InvalidArgumentError({ page }, { message: 'Page must be a positive integer' });

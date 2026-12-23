@@ -47,6 +47,7 @@ export class DatabaseIntegrityError extends DatabaseQueryError {
 
 export class DatabaseDeadlockError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_DEADLOCK_ERROR';
+  static override readonly retryable: boolean = true;
   static override readonly httpStatus: number = 409;
   static override readonly grpcStatus: number = 10;
   static override readonly defaultMessage: string = 'Database deadlock detected';
@@ -54,6 +55,7 @@ export class DatabaseDeadlockError extends DatabaseQueryError {
 
 export class DatabaseSerializationError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_SERIALIZATION_ERROR';
+  static override readonly retryable: boolean = true;
   static override readonly httpStatus: number = 409;
   static override readonly grpcStatus: number = 10;
   static override readonly defaultMessage: string = 'Database serialization failure';
@@ -61,6 +63,7 @@ export class DatabaseSerializationError extends DatabaseQueryError {
 
 export class DatabaseResourceExhaustedError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_RESOURCE_EXHAUSTED_ERROR';
+  static override readonly retryable: boolean = true;
   static override readonly httpStatus: number = 503;
   static override readonly grpcStatus: number = 8;
   static override readonly defaultMessage: string = 'Database resources exhausted';

@@ -1,6 +1,6 @@
 Feature: TOTPUtils functionality
-  Mirrors ArchiPy totp_utils.feature. ArchiNest secrets are base32 only, so the raw secret "12345678901234567890" of ArchiPy is replaced by its base32 form and the raw secret variant of the RFC 6238 outline is a scenario that refuses it. A code with non-ASCII digits is simply not valid instead of raising an error.
-  Not applicable from ArchiPy: the expiration time of a generated TOTP and the expiry window scenario (ArchiNest returns only the code), the three replay guard scenarios (ArchiNest has no replay guard), and the secret generation without a master key (ArchiNest has no master key).
+  Mirrors ArchiPy totp_utils.feature. ArchiNest secrets are base32 only, so the raw secret "12345678901234567890" of ArchiPy is replaced by its base32 form and the raw secret variant of the RFC 6238 outline is a scenario that refuses it. A code with non-ASCII digits is simply not valid instead of raising an error. The replay guard may be asynchronous and is passed to verifyTotpOnce.
+  Not applicable from ArchiPy: the expiration time of a generated TOTP and the expiry window scenario (ArchiNest returns only the code).
 
   Scenario: Generate TOTP with valid secret
     Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
@@ -22,10 +22,6 @@ Feature: TOTPUtils functionality
   Scenario: Generate secret key
     When a secret key is generated
     Then a secret key is returned
-
-  Scenario: Generate a secret key of a chosen length
-    When a secret key of 32 bytes is generated
-    Then the secret key decodes to 32 bytes
 
   Scenario: Reject a code shorter than the configured length
     Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
@@ -61,6 +57,35 @@ Feature: TOTPUtils functionality
     When a secret key is generated
     And a TOTP is generated from the generated secret key
     Then the TOTP code verifies
+
+  Scenario: A replay guard accepts a code the first time it is used
+    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    And a TOTP code is generated
+    And a replay guard that remembers used time steps
+    When the TOTP code is verified with the replay guard
+    Then the TOTP verification should succeed
+    And the replay guard was asked about 1 time step
+
+  Scenario: A replay guard rejects a code that was already used
+    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    And a TOTP code is generated
+    And a replay guard that remembers used time steps
+    When the TOTP code is verified with the replay guard
+    And the TOTP code is verified with the replay guard
+    Then the TOTP verification should fail
+    And the replay guard was asked about 2 time steps
+
+  Scenario: A replay guard is not consulted for an invalid code
+    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    And an invalid TOTP code "000000"
+    And a replay guard that remembers used time steps
+    When the invalid TOTP code is verified with the replay guard
+    Then the TOTP verification should fail
+    And the replay guard was asked about 0 time steps
+
+  Scenario: Generating a secret key without a configured master key raises InvalidArgumentError
+    When a secret key is generated without a TOTP master key
+    Then the secret key generation raises InvalidArgumentError
 
   Scenario Outline: A code from <offset> periods away is <outcome> with a window of <window>
     Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"

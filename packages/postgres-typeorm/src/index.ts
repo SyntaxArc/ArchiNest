@@ -23,6 +23,20 @@ export type {
 export { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
 export { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './mocks/in-memory.adapter.js';
 export {
+  TypeOrmAdminEntity,
+  TypeOrmManagerEntity,
+  TypeOrmUpdatableAdminEntity,
+  TypeOrmUpdatableManagerEntity,
+  TypeOrmDeletableAdminEntity,
+  TypeOrmDeletableManagerEntity,
+  TypeOrmArchivableAdminEntity,
+  TypeOrmArchivableManagerEntity,
+  TypeOrmUpdatableManagerAdminEntity,
+  TypeOrmArchivableManagerAdminEntity,
+  TypeOrmArchivableDeletableAdminEntity,
+  TypeOrmArchivableDeletableManagerEntity,
+  TypeOrmDeletableManagerAdminEntity,
+  TypeOrmArchivableDeletableManagerAdminEntity,
   TypeOrmArchivableDeletableEntity,
   TypeOrmArchivableEntity,
   TypeOrmBaseEntity,

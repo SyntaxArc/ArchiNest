@@ -1,7 +1,7 @@
 Feature: Base Configuration System
-  Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. Vault secrets are merged into that environment by withVaultSecrets before the configuration is built. The client refusal, login and disabled scenarios run against a small in-process HTTP server that speaks the Vault endpoints used here. There is no global configuration singleton, no env file, no APP_NAME syncing, no pagination limit and no Kafka, Elasticsearch, MinIO, StarRocks, ScyllaDB, SQLite or Temporal sections, so those ArchiPy scenarios are not ported. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
+  Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. Vault secrets are merged into that environment by withVaultSecrets before the configuration is built. The client refusal, login and disabled scenarios run against a small in-process HTTP server that speaks the Vault endpoints used here. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
   The three settings-source scenarios that need a server are tagged @needs-vault and run against the Vault container.
-  Not applicable from ArchiPy: setting and retrieving the global configuration (2), the Vault client TLS and timeout outline (covered by unit specs), APP_NAME syncing and its explicit overrides (2), COUNT_THRESHOLD and the pagination limit (3), the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, and the StarRocks, SQLite, ScyllaDB, Temporal, Elasticsearch and SSL root certificate scenarios, and the removed config keys scenario (ArchiNest has none of these sections or settings).
+  Not applicable from ArchiPy: there is no global configuration singleton, env file or APP_NAME syncing, so setting and retrieving the global configuration (2) and APP_NAME and its explicit overrides (2) are not ported; the Vault client TLS and timeout outline is covered by unit specs. Not ported: filling COUNT_THRESHOLD from PAGINATION.MAX_ITEMS (2), the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, the SSL root certificate scenarios, the removed config keys scenario, and the scenarios of the other configuration sections, which are covered by the features and specs of their packages.
 
   Scenario Outline: Ensure configuration contains specific attributes
     Given a custom BaseConfig instance
@@ -20,6 +20,7 @@ Feature: Base Configuration System
       | OTEL      |
       | FILE      |
       | DATETIME  |
+      | PAGINATION |
 
   @needs-vault
   Scenario: Vault secrets are injected into nested config fields
@@ -330,3 +331,8 @@ Feature: Base Configuration System
     And the TypeORM override of the port to 6100
     When the TypeORM data source options are built
     Then the data source options should have type "postgres" host "db.local" port 6100 and pool size 7
+
+  Scenario: The pagination limit follows PAGINATION.MAX_ITEMS
+    When the configuration is built from the settings "PAGINATION__MAX_ITEMS=50"
+    Then pagination of page 5 with size 10 should be accepted
+    And pagination of page 6 with size 10 should be rejected as out of range

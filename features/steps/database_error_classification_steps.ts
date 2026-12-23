@@ -129,6 +129,16 @@ Then('it should be a subclass of {word}', function (this: ScenarioContext, name:
   assert.ok(this.require<BaseError>('error') instanceof errorClass(name));
 });
 
+Then('its retryable flag should be {word}', function (this: ScenarioContext, expected: string) {
+  assert.equal(this.require<BaseError>('error').retryable, expected === 'true');
+});
+
+Then('its HTTP status should be {int} and its gRPC status should be {int}', function (this: ScenarioContext, http: number, grpc: number) {
+  const error = this.require<BaseError>('error');
+  assert.equal(error.httpStatus, http);
+  assert.equal(error.grpcStatus, grpc);
+});
+
 function prismaError(name: string, fields: Record<string, unknown>): Error {
   return Object.assign(new Error('Invalid prisma invocation: SELECT secret FROM "Account"'), { name, ...fields });
 }

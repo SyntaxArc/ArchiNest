@@ -1,5 +1,6 @@
 import {
   AppConfigSection,
+  PaginationConfigSection,
   AuthConfigSection,
   DatetimeConfigSection,
   FileConfigSection,
@@ -27,6 +28,7 @@ import {
 
 export abstract class BaseConfig {
   APP = new AppConfigSection();
+  PAGINATION = new PaginationConfigSection();
   HTTP = new HttpConfigSection();
   POSTGRES = new PostgresConfigSection();
   SQLITE = new SQLiteConfigSection();

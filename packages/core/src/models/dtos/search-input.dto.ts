@@ -30,7 +30,7 @@ export class SearchInputDto<TColumn extends string = string> extends BaseDto imp
   static override validate<T extends BaseDto>(this: ClassConstructor<T>, plain: object): T {
     const instance = BaseDto.validate.call(this, plain) as T;
     const { pagination } = instance as unknown as SearchQuery;
-    if (pagination !== undefined) validatePagination(pagination, PaginationDto.MAX_ITEMS);
+    if (pagination !== undefined) validatePagination(pagination, PaginationDto.maxItems());
     return instance;
   }
 }
