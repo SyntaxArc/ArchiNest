@@ -14,7 +14,7 @@ import type { INestMicroservice, ModuleMetadata, Type } from '@nestjs/common';
 import { GrpcMethod, GrpcStreamMethod, Payload } from '@nestjs/microservices';
 import { firstValueFrom, map, toArray } from 'rxjs';
 import type { Observable } from 'rxjs';
-import { freePort } from './test_helpers_otel.js';
+import { freePort } from '../test-support/free-port.js';
 import type { ScenarioContext } from './scenario_context.js';
 
 export const TEST_PROTO = fileURLToPath(new URL('./proto/test_service.proto', import.meta.url));

@@ -5,7 +5,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import type { ScenarioContext } from '../scenario_context.js';
 import { attributeValue, collectorEndpoint, metricsOf } from '../shared_telemetry_stack.js';
 import { eventually, uniqueName } from '../test_helpers.js';
-import { freePort } from '../test_helpers_otel.js';
+import { freePort } from '../../test-support/free-port.js';
 import { adapterOf, createAdapter, createManager, queueOf, startWorker, temporalConfig } from './temporal_support.js';
 
 const CORE_SERVICE = 'temporal-core-sdk';

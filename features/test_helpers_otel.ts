@@ -1,6 +1,4 @@
 import 'reflect-metadata';
-import { createServer } from 'node:net';
-import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -133,14 +131,6 @@ export async function reconfigure(world: ScenarioContext, overrides: Partial<Ote
   await shutdownObservability();
   world.store('otel-settled', false);
   return startCollectorTelemetry(world, overrides);
-}
-
-export async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, 'localhost', resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise((resolve) => server.close(resolve));
-  return port;
 }
 
 export async function exportAndSettle(world: ScenarioContext): Promise<void> {

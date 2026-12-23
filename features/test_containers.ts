@@ -11,6 +11,7 @@ import type { StartedTestContainer } from 'testcontainers';
 import pg from 'pg';
 import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
 import { generateServerCertificate } from '../test-support/certificates.js';
+import { freePort } from '../test-support/free-port.js';
 import type { CertificateAuthority } from '../test-support/certificates.js';
 import { createConnection } from 'mysql2/promise';
 import { eventually } from './test_helpers.js';
@@ -611,17 +612,6 @@ async function waitForKafkaCoordinators(broker: string): Promise<void> {
       await producer.close(true);
     }
   }
-}
-
-function freePort(): Promise<number> {
-  return new Promise((resolvePort, reject) => {
-    const server = createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => (address === null || typeof address === 'string' ? reject(new Error('no free port')) : resolvePort(address.port)));
-    });
-  });
 }
 
 export class MailpitTestContainer implements TestContainer {

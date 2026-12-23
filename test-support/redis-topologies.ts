@@ -1,9 +1,8 @@
-import { createServer } from 'node:net';
-import type { AddressInfo } from 'node:net';
 import { GenericContainer, Network, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
 import { testImage } from '../scripts/test-images.js';
 import { acquire, environmentValue } from './environment.js';
+import { freePort } from './free-port.js';
 import type { Service } from './environment.js';
 
 const READY = Wait.forLogMessage(/Ready to accept connections/);
@@ -61,14 +60,6 @@ export function redisCluster(): Promise<Service<string> | undefined> {
 
 const SERVICE_NAME = 'mymaster';
 const LOOPBACK = '127.0.0.1';
-
-async function freePort(): Promise<number> {
-  const server = createServer();
-  await new Promise<void>((resolve) => server.listen(0, LOOPBACK, resolve));
-  const { port } = server.address() as AddressInfo;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
-  return port;
-}
 
 async function startNode(image: string, command: string[], started: StartedTestContainer[]): Promise<StartedTestContainer> {
   const container = await new GenericContainer(image)
