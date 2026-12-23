@@ -4,6 +4,7 @@ import {
   HttpConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
+  MinioConfigSection,
   OtelConfigSection,
   PostgresConfigSection,
   RedisConfigSection,
@@ -18,6 +19,7 @@ export abstract class BaseConfig {
   AUTH = new AuthConfigSection();
   REDIS = new RedisConfigSection();
   OTEL = new OtelConfigSection();
+  MINIO = new MinioConfigSection();
 
   customize(): void {}
 }
