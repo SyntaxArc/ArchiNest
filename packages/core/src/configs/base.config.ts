@@ -1,6 +1,7 @@
 import {
   AppConfigSection,
   AuthConfigSection,
+  EmailConfigSection,
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
@@ -22,6 +23,7 @@ export abstract class BaseConfig {
   OTEL = new OtelConfigSection();
   MINIO = new MinioConfigSection();
   KAFKA = new KafkaConfigSection();
+  EMAIL = new EmailConfigSection();
 
   customize(): void {}
 }

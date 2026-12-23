@@ -30,3 +30,5 @@ export type {
 } from './minio.section.js';
 export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
 export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
+export { EmailAttachmentsConfigSection, EmailConfigSection, EmailPoolConfigSection, EmailTlsConfigSection } from './email.section.js';
+export type { EmailTlsMode } from './email.section.js';
