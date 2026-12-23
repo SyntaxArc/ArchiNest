@@ -133,6 +133,11 @@ jobs:
               - 'packages/observability/**'
               - 'features/elastic_apm_telemetry.feature'
               - 'features/redis_adapter_apm.feature'
+            temporal:
+              - 'packages/temporal/**'
+              - 'features/test_workflows/**'
+              - 'features/temporal_adapter.feature'
+              - 'features/temporal_schedules_errors.feature'
             core:
               - 'packages/**'
               - 'features/*.feature'
@@ -170,6 +175,7 @@ jobs:
               - '!packages/vault/**'
               - '!packages/parsian-ipg/**'
               - '!packages/saman-ipg/**'
+              - '!packages/temporal/**'
               - '!packages/lint-config/**'
               - '!features/*.feature'
 
@@ -331,9 +337,16 @@ jobs:
             features: >-
               features/elastic_apm_telemetry.feature
               features/redis_adapter_apm.feature
+          - id: temporal
+            name: Temporal
+            features: >-
+              features/temporal_adapter.feature
+              features/temporal_schedules_errors.feature
           - id: core
             name: Core and utilities
             exclude: >-
+              features/temporal_adapter.feature
+              features/temporal_schedules_errors.feature
               features/elastic_apm_telemetry.feature
               features/redis_adapter_apm.feature
               features/vault_adapter_apm.feature
