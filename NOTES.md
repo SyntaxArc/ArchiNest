@@ -5,19 +5,19 @@
 | Component | Proposal | Installed | Note |
 | --- | --- | --- | --- |
 | Node | 22 LTS | 22.23.4 | |
-| NestJS | 12.1.0 | 12.5.0 | Newer 12.x exists and installs cleanly |
+| NestJS | 12.1.0 | 12.7.2 | Newer 12.x than proposed |
 | TypeScript | 6.0.2 | 6.0.3 | Latest on npm is 7.0.2; held at 6 as the proposal requires |
 | Prisma and client | 7.10.x | 7.10.1 | `latest` CLI is `8.0.0-rc`; pinned |
 | `@prisma/adapter-pg` | | 7.10.1 | Driver adapter used by the spike and integration test |
-| `@nestjs-cls/transactional` | | 4.0.2 | |
-| `@nestjs-cls/transactional-adapter-prisma` | 2.0.0 | 2.0.2 | Peers: prisma and client `> 4 < 9` |
-| `nestjs-cls` | | 7.0.2 | |
-| oxlint | pinned exactly | 1.93.0 | |
-| `eslint-plugin-boundaries` | 7.2.0 | 7.2.0 | 7.4.3 exists, 7.2.0 kept as proposed |
-| `eslint-plugin-import-x` | | 4.18.1 | Loaded as a JS plugin under the alias `import-order` |
-| `eslint-import-resolver-typescript` | | 4.4.5 | Needed to resolve `.js` imports to `.ts` and the `@/` alias |
-| `oxlint-tsgolint` | | 7.0.2007 | Type-aware rules |
-| Vitest | | 5.1.0 | With `unplugin-swc` for decorator metadata |
+| `@nestjs-cls/transactional` | | 4.0.4 | |
+| `@nestjs-cls/transactional-adapter-prisma` | 2.0.0 | 2.0.4 | Peers: prisma and client `> 4 < 9` |
+| `nestjs-cls` | | 7.1.0 | |
+| oxlint | pinned exactly | 1.98.0 | |
+| `eslint-plugin-boundaries` | 7.2.0 | 7.4.5 | Newer than proposed |
+| `eslint-plugin-import-x` | | 4.20.3 | Loaded as a JS plugin under the alias `import-order` |
+| `eslint-import-resolver-typescript` | | 4.4.6 | Needed to resolve `.js` imports to `.ts` and the `@/` alias |
+| `oxlint-tsgolint` | | 7.1.2000 | Type-aware rules |
+| Vitest | | 5.1.2 | With `unplugin-swc` for decorator metadata |
 
 ## Smoke-test spike
 
@@ -57,7 +57,7 @@ The spike was removed once the same assertions existed as `packages/postgres-pri
 
 ## @archinest/keycloak
 
-Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.2.17, declared by both core and this package. No Keycloak SDK. The package follows the library layout standard in `ARCHITECTURE.md`: `ports/`, `adapters/`, `mocks/`, `protocols/oidc/`, `resources/{users,sessions,roles,role-mappings,groups,required-actions,clients,realms,attack-detection}/`, `nest/` and `internal/`. The old flat `KeycloakPort` methods are now `keycloak.<resource>.<method>`; the full rename table is in the package README under Migration.
+Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.2.19, declared by both core and this package. No Keycloak SDK. The package follows the library layout standard in `ARCHITECTURE.md`: `ports/`, `adapters/`, `mocks/`, `protocols/oidc/`, `resources/{users,sessions,roles,role-mappings,groups,required-actions,clients,realms,attack-detection}/`, `nest/` and `internal/`. The old flat `KeycloakPort` methods are now `keycloak.<resource>.<method>`; the full rename table is in the package README under Migration.
 
 | Question | Result |
 | --- | --- |
@@ -129,8 +129,8 @@ Built from ArchiPy's observability and health-check tutorials. OpenTelemetry pro
 
 | Component | Installed | Note |
 | --- | --- | --- |
-| `typeorm` | 1.1.3 | Peer `>=1.1.0 <2`. 1.x ships an ES module build (`index.mjs`) next to CommonJS |
-| `@nestjs-cls/transactional-adapter-typeorm` | 2.0.2 | Peers: typeorm `^0.3.2 \|\| ^1.0.0`. CommonJS only |
+| `typeorm` | 1.1.4 | Peer `>=1.1.0 <2`. 1.x ships an ES module build (`index.mjs`) next to CommonJS |
+| `@nestjs-cls/transactional-adapter-typeorm` | 2.0.4 | Peers: typeorm `^0.3.2 \|\| ^1.0.0`. CommonJS only |
 | `pg` | 8.23.1 | Dev dependency, the user installs the driver |
 
 ### Verified by execution
@@ -167,7 +167,7 @@ Mirrors ArchiPy's Redis adapter and its cache helpers. Verified against Redis 7.
 
 | Component | Installed | Note |
 | --- | --- | --- |
-| `ioredis` | 6.0.0 | Latest stable. 5.11.1 is the last 5.x. Defaults to RESP3 with the legacy reply mapping, so replies keep their RESP2 shapes |
+| `ioredis` | 6.1.0 | Latest stable. 5.11.1 is the last 5.x. Defaults to RESP3 with the legacy reply mapping, so replies keep their RESP2 shapes |
 | Redis server for tests | 7.4-alpine | Lua scripting and `SET ... KEEPTTL` and `GETDEL` needed, so 6.2 or newer |
 
 Deviations from ArchiPy and from the brief:
@@ -189,13 +189,13 @@ Deviations from ArchiPy and from the brief:
 
 Needed in core: none outstanding. `RedisConfigSection`, `RedisMode`, `stableStringify` and `@TtlCache` now live in core, and `BaseConfig` carries `REDIS`, so an application config no longer declares it.
 | `@opentelemetry/api` | 1.10.0 | Peer dependency. Includes the logs API, so `@opentelemetry/api-logs` is not used |
-| `@opentelemetry/sdk-node` | 0.301.2 | `NodeSDK`, always given explicit span processors, metric readers and log processors so it never auto-configures from env |
-| `@opentelemetry/sdk-trace` | 3.1.1 | Replaces `sdk-trace-base` / `sdk-trace-node` in this release line |
-| `@opentelemetry/sdk-metrics`, `sdk-logs`, `resources`, `core`, `propagator-b3` | 3.1.1 | |
-| OTLP exporters (grpc, http, proto; traces, metrics, logs), `exporter-prometheus`, `instrumentation`, `instrumentation-http` | 0.301.2 | |
-| `instrumentation-pg` / `-ioredis` / `-redis` / `-undici` / `-nestjs-core` / `-typeorm` | 0.78.0 / 0.73.0 / 0.73.0 / 0.35.1 / 0.72.1 / 0.25.0 | `typeorm` and `@prisma/instrumentation` 7.10.1 are optional peers loaded with `require` when present |
+| `@opentelemetry/sdk-node` | 0.302.0 | `NodeSDK`, always given explicit span processors, metric readers and log processors so it never auto-configures from env |
+| `@opentelemetry/sdk-trace` | 3.1.2 | Replaces `sdk-trace-base` / `sdk-trace-node` in this release line |
+| `@opentelemetry/sdk-metrics`, `sdk-logs`, `resources`, `core`, `propagator-b3` | 3.1.2 | |
+| OTLP exporters (grpc, http, proto; traces, metrics, logs), `exporter-prometheus`, `instrumentation`, `instrumentation-http` | 0.302.0 | |
+| `instrumentation-pg` / `-ioredis` / `-redis` / `-undici` / `-nestjs-core` / `-typeorm` | 0.79.1 / 0.74.1 / 0.74.1 / 0.36.1 / 0.73.1 / 0.26.1 | `typeorm` and `@prisma/instrumentation` 7.10.1 are optional peers loaded with `require` when present |
 | `pino` / `pino-pretty` | 10.4.0 / 13.2.0 | `pino-pretty` optional |
-| `nestjs-cls` | 7.0.2 | Same version as `@archinest/postgres-prisma` |
+| `nestjs-cls` | 7.1.0 | Same version as `@archinest/postgres-prisma` |
 | `@grpc/grpc-js` | 1.14.7 | Needed to build gRPC metadata from configured headers |
 
 ### Deviations and decisions
