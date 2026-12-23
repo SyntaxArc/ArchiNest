@@ -323,7 +323,7 @@ export class KafkaTestContainer implements TestContainer {
         KAFKA_NODE_ID: '1',
         KAFKA_PROCESS_ROLES: 'broker,controller',
         KAFKA_LISTENERS: `PLAINTEXT://0.0.0.0:${this.port},CONTROLLER://0.0.0.0:9093`,
-        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://localhost:${this.port}`,
+        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://127.0.0.1:${this.port}`,
         KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER',
         KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT',
         KAFKA_CONTROLLER_QUORUM_VOTERS: '1@localhost:9093',
@@ -346,7 +346,7 @@ export class KafkaTestContainer implements TestContainer {
 
   get bootstrapServer(): string {
     if (this.started === undefined) throw new Error('the kafka test container is not running');
-    return `localhost:${this.port}`;
+    return `127.0.0.1:${this.port}`;
   }
 }
 
