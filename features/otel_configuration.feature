@@ -147,7 +147,8 @@ Feature: OpenTelemetry configuration
       | undici  | valid   |
       | typeorm | valid   |
       | prisma  | valid   |
-      | kafka   | invalid |
+      | kafka   | valid   |
+      | celery  | invalid |
 
   Scenario: The duration histogram buckets come from the configuration
     Given the OpenTelemetry environment variables:
