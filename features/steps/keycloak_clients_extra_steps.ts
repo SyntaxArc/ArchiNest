@@ -21,7 +21,7 @@ When(
 );
 
 Then('creating the client {string} again should fail with {word}', async function (this: ScenarioContext, clientId: string, name: string) {
-  await expectFailure(() => adapterOf(this).clients.create({ clientId }), name);
+  await expectFailure(() => adapterOf(this).clients.create({ clientId }, false), name);
 });
 
 Then('the client {string} should be found by its uuid and by its client id', async function (this: ScenarioContext, clientId: string) {

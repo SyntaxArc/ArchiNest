@@ -1,4 +1,4 @@
-@needs-keycloak
+@needs-keycloak @needs-envoy
 Feature: Keycloak Auth Guards Testing
   As a developer
   I want to test Keycloak authentication operations
@@ -8,13 +8,13 @@ Feature: Keycloak Auth Guards Testing
   The guards registered for KeycloakMock reject expired, malformed and subject-less tokens and enforce roles, scopes and client roles without Docker, and run after the scenarios mirrored from ArchiPy.
   Real tokens issued by the Keycloak container drive in-process Nest applications served over HTTP, and the DomainExceptionFilter turns the domain errors into the response bodies asserted here.
   Organizations come from UserInfo, which the guard reads only when the token scope asks for organizations; resource ownership, permissions and the organization requirement are the ResourceOwner, RequirePermissions and RequireOrganization decorators, and CurrentOwner and CurrentActor replace get_authenticated_owner and get_authenticated_actor.
-  Not applicable here: the gRPC handler scenarios and transports (the gRPC guard lives in @archinest/grpc), the envoy rows (no Envoy container), and "Owner claim details must match the ownership identity" (an Owner is only built by resolveOwner, so inconsistent claim details cannot be supplied).
+  Not applicable here: the gRPC handler scenarios and transports (the gRPC guard lives in @archinest/grpc), and "Owner claim details must match the ownership identity" (an Owner is only built by resolveOwner, so inconsistent claim details cannot be supplied).
   Differences: a malformed subject or organization identifier is rejected when the owner is resolved rather than when the context is built, and guard failures use the KEYCLOAK_ error codes.
   ArchiPy keycloak_auth_guards_grpc.feature is mirrored by the feature of that name for @archinest/grpc. The caching scenarios of keycloak_auth_guards_cache_envoy.feature are in the feature of the same name.
 
   @guards
-  Scenario: Auth NestJS guard sets the auth context for a valid token
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard sets the auth context for a valid token
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     And I have a valid token for "alice" with password "alice-pass"
     When I call GET "/demo/me" with the access token
@@ -24,17 +24,27 @@ Feature: Keycloak Auth Guards Testing
     Then the response status should be 200
     And the response field "actorId" should equal the subject of the token
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @guards
-  Scenario: Auth NestJS guard accepts a client role from resource access
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard accepts a client role from resource access
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     And I have a valid token for "alice" with password "alice-pass"
     When I call GET "/demo/client-role" with the access token
     Then the response status should be 200
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @guards
-  Scenario: Auth NestJS guard rejects missing credentials
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard rejects missing credentials
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     When I call GET "/demo/me" without a token
     Then the response status should be 401
@@ -42,17 +52,27 @@ Feature: Keycloak Auth Guards Testing
     When I call GET "/demo/me" with the authorization header "Basic abc"
     Then the response status should be 401
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @guards
-  Scenario: Auth NestJS guard rejects a garbage token
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard rejects a garbage token
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     When I call GET "/demo/me" with the token "garbage"
     Then the response status should be 401
     And the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @guards
-  Scenario: Auth NestJS guard rejects an expired token
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard rejects an expired token
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     And I create a user with username "expireduser" and password "Pass-123a"
     And the realm access token lifespan is 1 second
@@ -62,15 +82,25 @@ Feature: Keycloak Auth Guards Testing
     Then the response status should be 401
     And the response field "code" should be "KEYCLOAK_TOKEN_EXPIRED"
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @guards
-  Scenario: Auth NestJS guard rejects a caller without the required role
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard rejects a caller without the required role
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     And I have a valid token for "alice" with password "alice-pass"
     When I call GET "/demo/any-role" with the access token
     Then the response status should be 403
     And the response field "code" should be "KEYCLOAK_INSUFFICIENT_PERMISSIONS"
     And the missing any of roles should be "admin,auditor"
+
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
 
   @guards
   Scenario: Auth NestJS guard allows a caller holding one of the roles
@@ -87,17 +117,22 @@ Feature: Keycloak Auth Guards Testing
     Then the response status should be 200
 
   @guards
-  Scenario: Auth NestJS guard requires every role when all roles are required
-    Given a configured container Keycloak adapter
+  Scenario Outline: Auth NestJS guard requires every role when all roles are required
+    Given a configured container Keycloak adapter via <via>
     And a Nest application protected by the Keycloak guards
     And I have a valid token for "alice" with password "alice-pass"
     When I call GET "/demo/all-roles" with the access token
     Then the response status should be 403
     And the missing all of roles should be "admin"
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @uma
   Scenario Outline: Auth NestJS guard allows a granted UMA permission
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -109,13 +144,14 @@ Feature: Keycloak Auth Guards Testing
     Then the keycloak auth guard returns the user info of user "<user>"
 
     Examples:
-      | adapter_type | client          | user             | role             |
-      | container    | perm-1-cont    | perm1-cont     | perm1-role-cont |
-      | mock         | perm-1-mock    | perm1-mock     | perm1-role-mock |
+      | adapter_type | client       | user        | role             | via    |
+      | container    | perm-1-cont  | perm1-cont  | perm1-role-cont  | direct |
+      | container    | perm-1-envoy | perm1-envoy | perm1-role-envoy | envoy  |
+      | mock         | perm-1-mock  | perm1-mock  | perm1-role-mock  | direct |
 
   @uma
   Scenario Outline: Auth NestJS guard denies an ungranted UMA permission
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -128,13 +164,14 @@ Feature: Keycloak Auth Guards Testing
     And the keycloak auth error lists missing permission "auth-doc#write"
 
     Examples:
-      | adapter_type | client          | user             | role             |
-      | container    | perm-2-cont    | perm2-cont     | perm2-role-cont |
-      | mock         | perm-2-mock    | perm2-mock     | perm2-role-mock |
+      | adapter_type | client       | user        | role             | via    |
+      | container    | perm-2-cont  | perm2-cont  | perm2-role-cont  | direct |
+      | container    | perm-2-envoy | perm2-envoy | perm2-role-envoy | envoy  |
+      | mock         | perm-2-mock  | perm2-mock  | perm2-role-mock  | direct |
 
   @uma
   Scenario Outline: Auth NestJS guard denies a request when every UMA permission is ungranted
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -147,13 +184,14 @@ Feature: Keycloak Auth Guards Testing
     And the keycloak auth error lists missing permission "auth-doc#write"
 
     Examples:
-      | adapter_type | client          | user             | role             |
-      | container    | perm-3-cont    | perm3-cont     | perm3-role-cont |
-      | mock         | perm-3-mock    | perm3-mock     | perm3-role-mock |
+      | adapter_type | client       | user        | role             | via    |
+      | container    | perm-3-cont  | perm3-cont  | perm3-role-cont  | direct |
+      | container    | perm-3-envoy | perm3-envoy | perm3-role-envoy | envoy  |
+      | mock         | perm-3-mock  | perm3-mock  | perm3-role-mock  | direct |
 
   @ownership
   Scenario Outline: Auth NestJS guard allows the owner of a resource
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -168,13 +206,14 @@ Feature: Keycloak Auth Guards Testing
     Then the keycloak auth guard returns the user info of user "<user>"
 
     Examples:
-      | adapter_type | client          | user             | other             | role             |
-      | container    | own-1-cont     | own1-cont      | own1-other-cont | own1-role-cont  |
-      | mock         | own-1-mock     | own1-mock      | own1-other-mock | own1-role-mock  |
+      | adapter_type | client      | user       | other            | role            | via    |
+      | container    | own-1-cont  | own1-cont  | own1-other-cont  | own1-role-cont  | direct |
+      | container    | own-1-envoy | own1-envoy | own1-other-envoy | own1-role-envoy | envoy  |
+      | mock         | own-1-mock  | own1-mock  | own1-other-mock  | own1-role-mock  | direct |
 
   @ownership
   Scenario Outline: Auth NestJS guard denies a non owner of a resource
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -189,13 +228,14 @@ Feature: Keycloak Auth Guards Testing
     Then the keycloak auth call fails with error code "KEYCLOAK_INSUFFICIENT_PERMISSIONS"
 
     Examples:
-      | adapter_type | client          | user             | other             | role             |
-      | container    | own-2-cont     | own2-cont      | own2-other-cont | own2-role-cont  |
-      | mock         | own-2-mock     | own2-mock      | own2-other-mock | own2-role-mock  |
+      | adapter_type | client      | user       | other            | role            | via    |
+      | container    | own-2-cont  | own2-cont  | own2-other-cont  | own2-role-cont  | direct |
+      | container    | own-2-envoy | own2-envoy | own2-other-envoy | own2-role-envoy | envoy  |
+      | mock         | own-2-mock  | own2-mock  | own2-other-mock  | own2-role-mock  | direct |
 
   @ownership
   Scenario Outline: Auth NestJS guard lets an admin role bypass resource ownership
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -211,13 +251,14 @@ Feature: Keycloak Auth Guards Testing
     Then the keycloak auth guard returns the user info of user "<user>"
 
     Examples:
-      | adapter_type | client          | user             | other             | role             |
-      | container    | own-3-cont     | own3-cont      | own3-other-cont | own3-role-cont  |
-      | mock         | own-3-mock     | own3-mock      | own3-other-mock | own3-role-mock  |
+      | adapter_type | client      | user       | other            | role            | via    |
+      | container    | own-3-cont  | own3-cont  | own3-other-cont  | own3-role-cont  | direct |
+      | container    | own-3-envoy | own3-envoy | own3-other-envoy | own3-role-envoy | envoy  |
+      | mock         | own-3-mock  | own3-mock  | own3-other-mock  | own3-role-mock  | direct |
 
   @ownership
   Scenario Outline: Auth NestJS guard rejects a request missing the resource path parameter
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And a configured <adapter_type> Keycloak adapter for the new client "<client>"
     And I create a user with username "<user>" and password "pass123"
     And I create a realm role named "<role>" with description "Reader"
@@ -228,9 +269,10 @@ Feature: Keycloak Auth Guards Testing
     Then the keycloak auth call fails with error code "INVALID_ARGUMENT"
 
     Examples:
-      | adapter_type | client          | user             | other             | role             |
-      | container    | own-4-cont     | own4-cont      | own4-other-cont | own4-role-cont  |
-      | mock         | own-4-mock     | own4-mock      | own4-other-mock | own4-role-mock  |
+      | adapter_type | client      | user       | other            | role            | via    |
+      | container    | own-4-cont  | own4-cont  | own4-other-cont  | own4-role-cont  | direct |
+      | container    | own-4-envoy | own4-envoy | own4-other-envoy | own4-role-envoy | envoy  |
+      | mock         | own-4-mock  | own4-mock  | own4-other-mock  | own4-role-mock  | direct |
 
   @ownership
   Scenario Outline: Auth NestJS guard refuses a resource guard with only one of its two arguments
@@ -246,7 +288,7 @@ Feature: Keycloak Auth Guards Testing
 
   @organization-guards
   Scenario Outline: Auth guards read UserInfo organizations while access tokens stay minimal
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I enable organization of the realm
     And I create a user with username "<user>" and password "pass123"
     And user "<user>" belongs to <count> organizations with organization IDs enabled in UserInfo
@@ -257,25 +299,26 @@ Feature: Keycloak Auth Guards Testing
     Then the organization guard outcome is "<outcome>"
 
     Examples:
-      | adapter_type | user         | count | scope    | configured | override | outcome  |
-      | container    | org0-cont    | 0     | personal | false      | default  | accepted |
-      | container    | org1-cont    | 1     | selected | false      | true     | accepted |
-      | container    | org2-cont    | 2     | all      | false      | default  | accepted |
-      | container    | org3-cont    | 1     | all      | false      | true     | denied   |
-      | container    | org4-cont    | 0     | personal | true       | default  | denied   |
-      | container    | org5-cont    | 0     | personal | true       | false    | accepted |
-      | container    | org6-cont    | 0     | personal | false      | true     | denied   |
-      | container    | org7-cont    | 1     | aliases  | false      | default  | accepted |
-      | container    | org8-cont    | 2     | multiple | false      | default  | denied   |
-      | mock         | org0-mock    | 0     | personal | false      | default  | accepted |
-      | mock         | org1-mock    | 1     | selected | false      | true     | accepted |
-      | mock         | org2-mock    | 2     | all      | false      | default  | accepted |
-      | mock         | org3-mock    | 1     | all      | false      | true     | denied   |
-      | mock         | org4-mock    | 0     | personal | true       | default  | denied   |
-      | mock         | org5-mock    | 0     | personal | true       | false    | accepted |
-      | mock         | org6-mock    | 0     | personal | false      | true     | denied   |
-      | mock         | org7-mock    | 1     | aliases  | false      | default  | accepted |
-      | mock         | org8-mock    | 2     | multiple | false      | default  | denied   |
+      | adapter_type | user       | count | scope    | configured | override | outcome  | via    |
+      | container    | org0-cont  | 0     | personal | false      | default  | accepted | direct |
+      | container    | org1-cont  | 1     | selected | false      | true     | accepted | direct |
+      | container    | org1-envoy | 1     | selected | false      | true     | accepted | envoy  |
+      | container    | org2-cont  | 2     | all      | false      | default  | accepted | direct |
+      | container    | org3-cont  | 1     | all      | false      | true     | denied   | direct |
+      | container    | org4-cont  | 0     | personal | true       | default  | denied   | direct |
+      | container    | org5-cont  | 0     | personal | true       | false    | accepted | direct |
+      | container    | org6-cont  | 0     | personal | false      | true     | denied   | direct |
+      | container    | org7-cont  | 1     | aliases  | false      | default  | accepted | direct |
+      | container    | org8-cont  | 2     | multiple | false      | default  | denied   | direct |
+      | mock         | org0-mock  | 0     | personal | false      | default  | accepted | direct |
+      | mock         | org1-mock  | 1     | selected | false      | true     | accepted | direct |
+      | mock         | org2-mock  | 2     | all      | false      | default  | accepted | direct |
+      | mock         | org3-mock  | 1     | all      | false      | true     | denied   | direct |
+      | mock         | org4-mock  | 0     | personal | true       | default  | denied   | direct |
+      | mock         | org5-mock  | 0     | personal | true       | false    | accepted | direct |
+      | mock         | org6-mock  | 0     | personal | false      | true     | denied   | direct |
+      | mock         | org7-mock  | 1     | aliases  | false      | default  | accepted | direct |
+      | mock         | org8-mock  | 2     | multiple | false      | default  | denied   | direct |
 
   @organization-attributes
   Scenario Outline: Auth guards preserve organization attributes returned by UserInfo

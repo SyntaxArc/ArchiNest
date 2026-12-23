@@ -266,7 +266,7 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
 
     it('creates and lists realm and client roles', async () => {
       await keycloak.roles.createRealm({ name: roleName, description: 'temporary' });
-      await expect(keycloak.roles.createRealm({ name: roleName })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+      await expect(keycloak.roles.createRealm({ name: roleName }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
       expect((await keycloak.roles.getRealm(roleName)).description).toBe('temporary');
       expect((await keycloak.roles.listRealm(roleName)).map((role) => role.name)).toEqual([roleName]);
 
@@ -341,7 +341,7 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
         serviceAccountsEnabled: true,
         secret: 'initial-secret',
       });
-      await expect(keycloak.clients.create({ clientId })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+      await expect(keycloak.clients.create({ clientId }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
 
       expect((await keycloak.clients.getByClientId(clientId)).id).toBe(id);
       expect((await keycloak.clients.list({ clientId })).map((client) => client.id)).toEqual([id]);
