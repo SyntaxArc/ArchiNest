@@ -14,6 +14,18 @@ const operations = {
     await adapter.strings.get('span-probe');
     await adapter.close();
   },
+  async redisSearch({ host, port }) {
+    const { IndexSchemaDto, RedisConfigSection, SearchQueryDto } = await import('@archinest/core');
+    const { RedisAdapter } = await import('@archinest/redis');
+    const adapter = new RedisAdapter(Object.assign(new RedisConfigSection(), { HOST: host, PORT: port }));
+    await adapter.connect();
+    const index = adapter.searchIndex('otel-search');
+    await index.createIndex(IndexSchemaDto.validate({ fields: [{ fieldType: 'text', name: 'title' }] }), 'otelsrch:');
+    await index.upsertHash('otelsrch:1', { title: 'Redis Guide' });
+    await index.search(SearchQueryDto.fromText('guide'));
+    await index.dropIndex(true);
+    await adapter.close();
+  },
   async postgres(settings) {
     const { TypeOrmConfigSection } = await import('@archinest/core');
     const { TypeOrmAdapter, TypeOrmModule } = await import('@archinest/postgres-typeorm');

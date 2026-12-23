@@ -1,5 +1,6 @@
+import type { ScanOptions } from '../../ports/redis.types.js';
 import type { RedisConnection } from '../../internal/connection.js';
-import { guarded } from '../../internal/error-mapping.js';
+import { guarded, toCacheError } from '../../internal/error-mapping.js';
 import { parseScored } from '../../internal/replies.js';
 import { SortedSetsPort } from './sorted-sets.port.js';
 import type {
@@ -146,5 +147,14 @@ export class SortedSetsAdapter extends SortedSetsPort {
       const reply = await this.connection.reader.call(command, ...args, ...(withScores ? ['WITHSCORES'] : []));
       return (withScores ? parseScored(reply) : reply) as ZRangeResult<O & { withScores?: boolean }>;
     });
+  }
+
+  async *zscanIter(name: string, options: ScanOptions = {}): AsyncIterable<ScoredMember> {
+    const stream = this.connection.reader.zscanStream(name, { match: options.match, count: options.count });
+    try {
+      for await (const page of stream) yield* parseScored(page);
+    } catch (error) {
+      throw toCacheError(error);
+    }
   }
 }

@@ -12,3 +12,4 @@ export {
   IntegerRangeDto,
 } from './range.dto.js';
 export { ExactSearchOutputDto, SearchOutputDto } from './search-output.dto.js';
+export * from './redis-search/index.js';

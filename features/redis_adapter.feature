@@ -6,8 +6,10 @@ Feature: Redis Testing
   Mirrors ArchiPy redis_adapter.feature for the capabilities the ArchiNest RedisAdapter has. ArchiNest is asynchronous only, so the sync and async twins of each ArchiPy scenario collapse into one scenario and the "sync" wording is dropped. The mock rows share every Given/When/Then with the container and cluster rows, so the mock needs no Docker while the container and cluster rows run against real servers.
   The cluster adapter type runs against a six node cluster (3 primaries, 3 replicas) started from the redis-cluster container on host networking, as ArchiPy does. Scenarios with a cluster row carry the needs-redis-cluster tag, so the cluster container only starts when one of them runs.
   Differences from ArchiPy: errors are CacheError subclasses on ioredis instead of redis-py errors, and there is no sentinel container. The mock has no RESP protocol switch, so the ZPOPMAX reply shaping scenario does not apply; its cluster mode replies come from a single-node mock and it stores no data per logical database.
+  RediSearch runs on the server only, as in ArchiPy. Spans come from the ioredis instrumentation, so the search span scenario runs in an instrumented child process and asserts the command text instead of ArchiPy's redis.search.index attribute.
+  ioredis has no client-side cache, so the adapter keeps its own: tracking is redirected to a second connection, a write from another client is seen as soon as its invalidation arrives, and only standalone mode is supported.
   ArchiNest-only scenarios follow the mirrored ones: the mock-only behaviour (controllable clock, cluster mode replies, Nest testing module, command contract table), the distributed lock and the rate limiter. The cache-aside scenarios live in cache_decorator.feature.
-  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; every search, vector, hybrid, alias, aggregation and reducer scenario (RediSearch); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the RediSearch span scenarios; the Elastic APM scenarios of redis_adapter_apm.feature; and the sync and async twins, because ArchiNest has one asynchronous API.
+  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; the hybrid score explanation (FT.HYBRID); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching in cluster mode; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the Elastic APM scenarios of redis_adapter_apm.feature; and the sync and async twins, because ArchiNest has one asynchronous API.
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Store and retrieve a simple key-value pair
@@ -271,6 +273,20 @@ Feature: Redis Testing
     Then the found keys should include "{bdd-scan}:1" and "{bdd-scan}:2"
     When I scan keys matching "{bdd-scan}:*" in <adapter_type>
     Then the scanned keys should include "{bdd-scan}:1" and "{bdd-scan}:2"
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-keys @needs-redis-cluster
+  Scenario Outline: Async scan_iter and sscan_iter work with a plain async for
+    Given a configured <adapter_type>
+    When I mset "{bdd-a-direct}:1" to "a" and "{bdd-a-direct}:2" to "b" in <adapter_type>
+    And I add "x, y" to the set "{bdd-a-direct}:set" in <adapter_type>
+    And I iterate keys matching "{bdd-a-direct}:[12]" and members of the set "{bdd-a-direct}:set" directly in <adapter_type>
+    Then the directly iterated keys should be "{bdd-a-direct}:1, {bdd-a-direct}:2" and members "x, y"
 
     Examples: Adapter Types
       | adapter_type |
@@ -1288,9 +1304,303 @@ Feature: Redis Testing
       | mock         |
       | container    |
 
+  @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: Create search index with vector field synchronously
+    Given a configured <adapter_type>
+    When I create search index "<index_name>" with prefix "<prefix>:" for <index_type> documents
+    Then search index "<index_name>" should exist
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name            | prefix   |
+      | container    | HASH       | products-hash         | product  |
+      | container    | JSON       | products-json         | json     |
+      | cluster      | HASH       | cluster-products-hash | {srch-h} |
+      | cluster      | JSON       | cluster-products-json | {srch-j} |
+
+  @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: Upsert and KNN search documents synchronously
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    When I upsert search document "<doc1>" with title "Redis Guide" and vector "[1.0, 0.0, 0.0]" for <index_type> documents
+    And I upsert search document "<doc2>" with title "Python Guide" and vector "[0.0, 1.0, 0.0]" for <index_type> documents
+    And I search index "<index_name>" for nearest vector "[0.9, 0.1, 0.0]" with k 1
+    Then the search should return at least 1 hits
+    And the top hit id should be "<doc1>"
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name     | prefix | doc1      | doc2      |
+      | container    | HASH       | products-knn   | item   | item:1    | item:2    |
+      | container    | JSON       | products-knn-j | jsonk  | jsonk:1   | jsonk:2   |
+      | cluster      | HASH       | cluster-knn    | {srch} | {srch}:1  | {srch}:2  |
+      | cluster      | JSON       | cluster-knn-j  | {srch} | {srch}:j1 | {srch}:j2 |
+
+  @redis-search @needs-redis-cluster
+  Scenario Outline: Create index upsert and verify document fields synchronously
+    Given a configured <adapter_type>
+    When I create search index "<index_name>" with prefix "<prefix>:" for <index_type> documents
+    And I upsert search document "<doc_id>" with title "JSON Book" and vector "[0.0, 0.0, 1.0]" for <index_type> documents
+    Then document "<doc_id>" should exist in search index "<index_name>"
+    And document "<doc_id>" in search index "<index_name>" should have title "JSON Book"
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name                | prefix | doc_id   |
+      | container    | HASH       | products-fields-h         | fldh   | fldh:1   |
+      | container    | JSON       | products-fields-j         | fldj   | fldj:1   |
+      | cluster      | HASH       | cluster-products-fields   | {fld}  | {fld}:1  |
+      | cluster      | JSON       | cluster-products-fields-j | {fld}  | {fld}:j1 |
+
+  @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: Hybrid search synchronously
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    And search document "<doc_id>" exists with title "Vector Database" and vector "[1.0, 0.0, 0.0]" for <index_type> documents
+    When I hybrid search index "<index_name>" for text "database" and vector "[0.8, 0.2, 0.0]" with k 1
+    Then the search should return at least 1 hits
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name                | prefix  | doc_id    |
+      | container    | HASH       | products-hybrid           | hybrid  | hybrid:1  |
+      | container    | JSON       | products-hybrid-j         | hybridj | hybridj:1 |
+      | cluster      | HASH       | cluster-products-hybrid   | {hyb}   | {hyb}:1   |
+      | cluster      | JSON       | cluster-products-hybrid-j | {hyb}   | {hyb}:j1  |
+
+  @redis-search @redis-vector-search
+  Scenario Outline: Text scorer is applied to text and hybrid searches
+    Given a configured container
+    And search index "<index_name>" exists with prefix "<prefix>:" for HASH documents
+    And search document "<doc_id>" exists with title "Vector Database" and vector "[1.0, 0.0, 0.0]" for HASH documents
+    When I search index "<index_name>" with the <kind> query and the text scorer "<scorer>"
+    Then the scorer search outcome should be "<outcome>"
+
+    Examples: Scorers
+      | index_name        | prefix | doc_id   | kind   | scorer | outcome  |
+      | scorer-text-ok    | scrok  | scrok:1  | text   | BM25   | hits     |
+      | scorer-text-bad   | scrbd  | scrbd:1  | text   | NOSUCH | rejected |
+      | scorer-hybrid-ok  | scrhok | scrhok:1 | hybrid | TFIDF  | hits     |
+      | scorer-hybrid-bad | scrhbd | scrhbd:1 | hybrid | NOSUCH | rejected |
+
+  @redis-search @redis-search-aggregation @needs-redis-cluster
+  Scenario Outline: Aggregate documents synchronously
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    And search document "<doc1>" exists with title "Alpha" category "books" and vector "[1.0, 0.0, 0.0]" for <index_type> documents
+    And search document "<doc2>" exists with title "Beta" category "books" and vector "[0.0, 1.0, 0.0]" for <index_type> documents
+    When I aggregate search index "<index_name>" grouped by category
+    Then the aggregation should return at least 1 row
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name             | prefix | doc1     | doc2     |
+      | container    | HASH       | products-agg           | agg    | agg:1    | agg:2    |
+      | container    | JSON       | products-agg-j         | aggj   | aggj:1   | aggj:2   |
+      | cluster      | HASH       | cluster-products-agg   | {agg}  | {agg}:1  | {agg}:2  |
+      | cluster      | JSON       | cluster-products-agg-j | {agg}  | {agg}:j1 | {agg}:j2 |
+
+  @redis-search @needs-redis-cluster
+  Scenario Outline: Drop search index synchronously
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    When I drop search index "<index_name>"
+    Then search index "<index_name>" should not exist
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name              | prefix |
+      | container    | HASH       | products-drop           | drop   |
+      | container    | JSON       | products-drop-j         | dropj  |
+      | cluster      | HASH       | cluster-products-drop   | {drp}  |
+      | cluster      | JSON       | cluster-products-drop-j | {drp}  |
+
+  @redis-search @needs-redis-cluster
+  Scenario Outline: Alter index schema and verify new field
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    When I add field "price" as numeric to search index "<index_name>" for <index_type> documents
+    Then search index "<index_name>" should have field "price"
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name               | prefix |
+      | container    | HASH       | products-alter           | alter  |
+      | container    | JSON       | products-alter-j         | alterj |
+      | cluster      | HASH       | cluster-products-alter   | {alt}  |
+      | cluster      | JSON       | cluster-products-alter-j | {alt}  |
+
+  @redis-search @redis-search-aliases @needs-redis-cluster
+  Scenario Outline: Add alias and search through it
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    And search document "<doc_id>" exists with title "Alias Test" and vector "[1.0, 0.0, 0.0]" for <index_type> documents
+    When I add alias "<alias>" to search index "<index_name>"
+    And I search index "<alias>" for nearest vector "[1.0, 0.0, 0.0]" with k 1
+    Then the search should return at least 1 hits
+    When I delete alias "<alias>" from search index "<index_name>"
+    And I add alias "<alias>" to search index "<index_name>"
+    Then the alias operation should succeed
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name               | prefix | doc_id   | alias                     |
+      | container    | HASH       | products-alias           | alias  | alias:1  | products-alias-view       |
+      | container    | JSON       | products-alias-j         | aliasj | aliasj:1 | products-alias-j-view     |
+      | cluster      | HASH       | cluster-products-alias   | {als}  | {als}:1  | cluster-products-alias-v  |
+      | cluster      | JSON       | cluster-products-alias-j | {als}  | {als}:j1 | cluster-products-alias-jv |
+
+  @redis-search @needs-redis-cluster
+  Scenario Outline: Delete document from search index
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    And search document "<doc_id>" exists with title "To Delete" and vector "[1.0, 0.0, 0.0]" for <index_type> documents
+    When I delete document "<doc_id>" from search index "<index_name>"
+    Then document "<doc_id>" should not exist in search index "<index_name>"
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name                | prefix | doc_id   |
+      | container    | HASH       | products-delete           | del    | del:1    |
+      | container    | JSON       | products-delete-j         | delj   | delj:1   |
+      | cluster      | HASH       | cluster-products-delete   | {del}  | {del}:1  |
+      | cluster      | JSON       | cluster-products-delete-j | {del}  | {del}:j1 |
+
+  @redis-search @needs-redis-cluster
+  Scenario Outline: Upsert document via DTO helper
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for <index_type> documents
+    When I upsert search document "<doc_id>" via DTO with title "<title>" and vector "<vector>" for <index_type> documents
+    Then document "<doc_id>" in search index "<index_name>" should have title "<title>"
+
+    Examples: Redis index types
+      | adapter_type | index_type | index_name                | prefix | doc_id   | title            | vector          |
+      | container    | HASH       | products-dto-hash         | dto-h  | dto-h:1  | DTO Book         | [1.0, 0.0, 0.0] |
+      | container    | JSON       | products-dto-json         | dto-j  | dto-j:1  | DTO JSON Book    | [0.0, 0.0, 1.0] |
+      | cluster      | HASH       | cluster-products-dto-hash | {dto}  | {dto}:1  | DTO Cluster      | [1.0, 0.0, 0.0] |
+      | cluster      | JSON       | cluster-products-dto-json | {dto}  | {dto}:j1 | DTO Cluster JSON | [0.0, 0.0, 1.0] |
+
+  @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: Create SVS-VAMANA search index synchronously
+    Given a configured <adapter_type>
+    When I create search index "<index_name>" with prefix "<prefix>:" and algorithm SVS-VAMANA for HASH documents
+    Then search index "<index_name>" should exist
+
+    Examples: SVS-VAMANA index
+      | adapter_type | index_name           | prefix |
+      | container    | products-svs         | svs    |
+      | cluster      | cluster-products-svs | {svs}  |
+
+  @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: Vector range search synchronously
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" and algorithm FLAT for HASH documents
+    And search document "<doc1>" exists with title "Near Doc" and vector "[1.0, 0.0, 0.0]" for HASH documents
+    And search document "<doc2>" exists with title "Far Doc" and vector "[0.0, 1.0, 0.0]" for HASH documents
+    When I search index "<index_name>" for vectors within radius <radius> of "[0.95, 0.05, 0.0]"
+    Then the search should return at least 1 hits
+    And the top hit id should be "<doc1>"
+
+    Examples: Vector range query
+      | adapter_type | index_name             | prefix | doc1    | doc2    | radius |
+      | container    | products-range         | rng    | rng:1   | rng:2   | 0.5    |
+      | cluster      | cluster-products-range | {rng}  | {rng}:1 | {rng}:2 | 0.5    |
+
+  @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: Vector range search intersects the filter with the radius
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" and algorithm FLAT for HASH documents
+    And search document "<doc1>" exists with title "Near Doc" category "books" and vector "[1.0, 0.0, 0.0]" for HASH documents
+    And search document "<doc2>" exists with title "Far Doc" category "books" and vector "[0.0, 1.0, 0.0]" for HASH documents
+    And search document "<doc3>" exists with title "Other Doc" category "toys" and vector "[0.9, 0.1, 0.0]" for HASH documents
+    When I search index "<index_name>" for vectors within radius 0.05 of "[0.95, 0.05, 0.0]" filtered by "@category:{books}" in <mode> mode
+    Then the search should return exactly <count> hits
+
+    Examples: Filter modes
+      | adapter_type | index_name         | prefix | doc1   | doc2   | doc3   | mode | count |
+      | container    | products-range-and | rngf   | rngf:1 | rngf:2 | rngf:3 | and  | 1     |
+      | container    | products-range-or  | rngo   | rngo:1 | rngo:2 | rngo:3 | or   | 3     |
+      | cluster      | cluster-range-and  | {rf}   | {rf}:1 | {rf}:2 | {rf}:3 | and  | 1     |
+      | cluster      | cluster-range-or   | {ro}   | {ro}:1 | {ro}:2 | {ro}:3 | or   | 3     |
+
+  @redis-cluster @redis-search @redis-vector-search @needs-redis-cluster
+  Scenario Outline: KNN search with shard ratio on cluster
+    Given a configured <adapter_type>
+    And search index "<index_name>" exists with prefix "<prefix>:" for HASH documents
+    And search document "<doc_id>" exists with title "Cluster Vector" and vector "[1.0, 0.0, 0.0]" for HASH documents
+    When I search index "<index_name>" for nearest vector "[0.9, 0.1, 0.0]" with k 1 and shard_k_ratio <ratio>
+    Then the search should return at least 1 hits
+
+    Examples: Cluster shard ratio
+      | adapter_type | index_name        | prefix | doc_id   | ratio |
+      | cluster      | cluster-shard-knn | {srch} | {srch}:1 | 0.5   |
+
   @redis-observability @needs-otel-collector
   Scenario: Redis adapter commands emit spans
     Given adapter spans are exported to the collector
     When I set and get a key through the Redis adapter
     Then the collector should have a span with attribute "db.system.name" containing "redis"
     And the collector should have a span with attribute "db.query.text" containing "span-probe"
+
+  @redis-search @redis-vector-search @redis-observability @needs-otel-collector
+  Scenario: Redis search with the instrumentor bound returns results and emits a span
+    Given adapter spans are exported to the collector
+    When I search a Redis index through the adapter
+    Then the collector should have a span with attribute "db.query.text" containing "FT.SEARCH"
+
+  @redis-search
+  Scenario Outline: Untrusted text is matched literally by escaped queries
+    Given a configured container
+    And search index "<index_name>" exists with prefix "<prefix>:" for HASH documents
+    And search document "<doc_id>" exists with title "Vector Database" and vector "[1.0, 0.0, 0.0]" for HASH documents
+    When I search index "<index_name>" with untrusted text "<text>" using <kind>
+    Then the search should return exactly <count> hits
+
+    Examples: Payloads
+      | index_name   | prefix | doc_id  | kind         | text         | count |
+      | inj-text-ok  | injok  | injok:1 | from_text    | Database     | 1     |
+      | inj-text-bad | injbd  | injbd:1 | from_text    | foo) PIPE (* | 0     |
+      | inj-hyb-bad  | injhb  | injhb:1 | quote_phrase | foo) PIPE (* | 0     |
+
+  @redis-search @validation
+  Scenario Outline: Unsafe identifiers and directions are rejected by the search DTOs
+    When I build the search DTO "<kind>" with the value "<value>"
+    Then the DTO outcome should be "<outcome>"
+
+    Examples: DTO values
+      | kind            | value                   | outcome  |
+      | vector_field    | embedding               | accepted |
+      | vector_field    | emb) PIPE (*=>[KNN 1 @x | rejected |
+      | score_field     | s core                  | rejected |
+      | return_field    | title                   | accepted |
+      | return_field    | title} PIPE {x          | rejected |
+      | group_by        | category                | accepted |
+      | group_by        | a b                     | rejected |
+      | sort_direction  | desc                    | accepted |
+      | sort_direction  | DESC; DROP              | rejected |
+      | reduce_function | COUNT                   | accepted |
+      | reduce_function | COUNT) x                | rejected |
+
+  @redis-search @redis-search-aggregation @redis-search-aliases @needs-redis-cluster
+  Scenario Outline: List search aliases and collect grouped fields
+    Given a configured <adapter_type>
+    When I alias a search index and collect the top values for one group
+    Then Redis lists the alias and returns the top values
+
+    Examples: Adapters
+      | adapter_type |
+      | container    |
+      | cluster      |
+
+  @redis-search @redis-search-aggregation @validation
+  Scenario: Unsupported search reducers fail validation
+    When I build a search aggregation with the unsupported reducer "MEDIAN"
+    Then the search aggregation is rejected
+
+  @redis-client-cache
+  Scenario: Cache selected keys in both tracking modes and invalidate writes
+    Given a configured container
+    When I cache selected Redis reads with both tracking modes
+    Then tracking invalidates cached values and ineligible reads still reach Redis
+
+  @redis-hashes @redis-sorted-sets
+  Scenario Outline: Scan hash fields and sorted set members with async iterators
+    Given a configured <adapter_type>
+    When I scan the fields of hash "{bdd-scan}:hash" and the members of sorted set "{bdd-scan}:zset" in <adapter_type>
+    Then the scans should yield the matching field and every scored member
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |

@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
+import { ConfigurationError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
 import { RedisConnection, createRedisClients } from '../internal/connection.js';
 import type { RedisClients } from '../internal/connection.js';
@@ -14,11 +15,19 @@ import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
 import { KeysAdapter } from '../resources/keys/keys.adapter.js';
 import { ListsAdapter } from '../resources/lists/lists.adapter.js';
 import { PubsubAdapter } from '../resources/pubsub/pubsub.adapter.js';
+import { ClientSideCache } from '../client-cache/client-cache.js';
+import type { RedisClientCacheOptions } from '../client-cache/client-cache.js';
+import { RedisSearchHandle, listSearchIndexes } from '../resources/search/search.adapter.js';
+import type { RedisSearchHandlePort } from '../resources/search/search.port.js';
 import { SetsAdapter } from '../resources/sets/sets.adapter.js';
 import { SortedSetsAdapter } from '../resources/sorted-sets/sorted-sets.adapter.js';
 import { StreamsAdapter } from '../resources/streams/streams.adapter.js';
 import { StringsAdapter } from '../resources/strings/strings.adapter.js';
 import { IoredisPipeline } from './ioredis-pipeline.js';
+
+export interface RedisAdapterOptions {
+  clientCache?: RedisClientCacheOptions;
+}
 
 export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicationShutdown {
   readonly keys: KeysAdapter;
@@ -33,10 +42,12 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   private readonly logger = new Logger(RedisAdapter.name);
   private readonly connection: RedisConnection;
   private lastClientError: Error | undefined;
+  private caches: ClientSideCache[] = [];
 
   constructor(
     readonly config: RedisConfigSection,
     clients: RedisClients = createRedisClients(config),
+    options: RedisAdapterOptions = {},
   ) {
     super();
     this.connection = new RedisConnection(clients);
@@ -47,6 +58,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
         this.logger.warn(`Redis client error: ${describeError(error)}`);
       });
     }
+    if (options.clientCache !== undefined) this.caches = this.enableClientCache(options.clientCache);
     this.keys = new KeysAdapter(this.connection);
     this.strings = new StringsAdapter(this.connection);
     this.hashes = new HashesAdapter(this.connection);
@@ -56,6 +68,17 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.streams = new StreamsAdapter(this.connection);
     this.pubsub = new PubsubAdapter(this.connection, this.logger);
     this.cluster = new ClusterAdapter(this.connection);
+  }
+
+  private enableClientCache(options: RedisClientCacheOptions): ClientSideCache[] {
+    if (this.config.MODE !== RedisMode.Standalone) {
+      throw new ConfigurationError({ reason: 'client side caching is supported in standalone mode only' });
+    }
+    if (this.config.PROTOCOL !== 3) {
+      throw new ConfigurationError({ reason: 'client side caching requires REDIS__PROTOCOL 3' });
+    }
+    const report = (error: unknown): void => this.logger.warn(`Redis client cache: ${describeError(error)}`);
+    return this.connection.uniqueClients().map((client) => new ClientSideCache(client as Redis, options, report));
   }
 
   get client(): Redis | Cluster {
@@ -94,6 +117,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   }
 
   async close(): Promise<void> {
+    for (const cache of this.caches) cache.close();
     const targets = [...this.connection.uniqueClients(), ...this.connection.subscribers];
     this.connection.subscribers.clear();
     this.connection.forgetBlocking();
@@ -148,6 +172,14 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
       }
       return result;
     });
+  }
+
+  searchIndex(name: string): RedisSearchHandlePort {
+    return new RedisSearchHandle(this.connection, name);
+  }
+
+  listSearchIndexes(): Promise<string[]> {
+    return listSearchIndexes(this.connection);
   }
 
   getPipeline(transaction = true): RedisPipeline {

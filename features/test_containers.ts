@@ -25,6 +25,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
   'needs-minio': 'minio',
+  'needs-pushgateway': 'pushgateway',
 };
 
 export interface TestContainer {
@@ -306,6 +307,44 @@ export class MinioTestContainer implements TestContainer {
   }
 }
 
+export interface PushgatewayGroup {
+  labels: Record<string, string>;
+  last_push_successful: boolean;
+  [metric: string]: unknown;
+}
+
+export class PushgatewayTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('PUSHGATEWAY'))
+      .withCommand(['--web.enable-admin-api'])
+      .withExposedPorts(9091)
+      .withWaitStrategy(Wait.forHttp('/-/ready', 9091).forStatusCode(200))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the pushgateway test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9091)}`;
+  }
+
+  async groups(): Promise<PushgatewayGroup[]> {
+    const response = await fetch(`${this.url}/api/v1/metrics`);
+    return ((await response.json()) as { data: PushgatewayGroup[] }).data;
+  }
+
+  async clear(): Promise<void> {
+    await fetch(`${this.url}/api/v1/admin/wipe`, { method: 'PUT' });
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -313,6 +352,7 @@ interface ContainerMap {
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
   minio: MinioTestContainer;
+  pushgateway: PushgatewayTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -324,6 +364,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
   minio: () => new MinioTestContainer(),
+  pushgateway: () => new PushgatewayTestContainer(),
 };
 
 export class ContainerManager {
