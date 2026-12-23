@@ -823,7 +823,8 @@ Then('a DatabaseQueryError should be raised', function (this: ScenarioContext) {
 });
 
 Then('the adapter should remain usable', async function (this: ScenarioContext) {
-  assert.deepEqual(await rawAdapter(this).execute('SELECT 1 AS one'), [{ one: 1 }]);
+  const rows = (await rawAdapter(this).execute('SELECT 1 AS one')) as { one: number | string }[];
+  assert.deepEqual(rows.map(({ one }) => Number(one)), [1]);
 });
 
 When('the value {string} is bound to a statement run as {word}', async function (this: ScenarioContext, value: string, kind: string) {

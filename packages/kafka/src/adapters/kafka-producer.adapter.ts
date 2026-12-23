@@ -9,7 +9,7 @@ import type { KafkaClusterMetadata, KafkaProducedMessage, ListTopicsOptions, Pro
 import { deliveryTimeoutMs, producerOptions, retryBackoffMs, transactionTimeoutMs } from '../internal/client-options.js';
 import { whenCoordinatorReady } from '../internal/coordinator-wait.js';
 import { withDeadline } from '../internal/deadline.js';
-import { toKafkaConfigurationError, toKafkaError } from '../internal/error-mapping.js';
+import { isWithoutOngoingTransaction, toKafkaConfigurationError, toKafkaError } from '../internal/error-mapping.js';
 import { KafkaAdminAdapter } from './kafka-admin.adapter.js';
 
 const QUEUE_WAIT_MS = 1000;
@@ -21,6 +21,7 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
   private readonly producer: Producer<Buffer, Buffer, Buffer, Buffer>;
   private readonly pending = new Set<Promise<void>>();
   private transaction: Transaction | undefined;
+  private producedInTransaction = false;
   private lister: KafkaAdminAdapter | undefined;
   private closed = false;
 
@@ -72,17 +73,18 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
         backoffMs: retryBackoffMs(this.config),
         abandoned: () => this.closed,
       });
+      this.producedInTransaction = false;
     } catch (error) {
       throw toKafkaError(error, 'beginTransaction');
     }
   }
 
   async commitTransaction(timeout?: number): Promise<void> {
-    await this.endTransaction('commitTransaction', (transaction) => transaction.commit(), timeout);
+    await this.endTransaction('commitTransaction', (transaction) => (this.producedInTransaction ? transaction.commit() : transaction.cancel()), timeout);
   }
 
   async abortTransaction(timeout?: number): Promise<void> {
-    await this.endTransaction('abortTransaction', (transaction) => transaction.abort(), timeout);
+    await this.endTransaction('abortTransaction', (transaction) => this.abandon(transaction), timeout);
   }
 
   async validateHealthiness(): Promise<void> {
@@ -109,7 +111,7 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
       this.logger.error(`${this.pending.size} messages were not delivered before the producer was closed and are lost`);
     }
     try {
-      await this.transaction?.abort().catch(() => undefined);
+      if (this.transaction !== undefined) await this.abandon(this.transaction).catch(() => undefined);
       await this.lister?.close();
       await withDeadline(this.producer.close(true), timeout);
     } catch (error) {
@@ -131,11 +133,22 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
     }
   }
 
+  private async abandon(transaction: Transaction): Promise<void> {
+    if (!this.producedInTransaction) return transaction.cancel();
+    try {
+      await transaction.abort();
+    } catch (error) {
+      if (!isWithoutOngoingTransaction(error)) throw error;
+      await transaction.cancel();
+    }
+  }
+
   private deliver(message: KafkaProducedMessage): Promise<ProduceResult> {
     const messages = [
       { topic: message.topic, value: message.value, ...(message.key === null ? {} : { key: message.key }) },
     ];
     const target = this.transaction ?? this.producer;
+    if (this.transaction !== undefined) this.producedInTransaction = true;
     return withDeadline(target.send({ messages }), deliveryTimeoutMs(this.config));
   }
 

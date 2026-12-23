@@ -14,6 +14,9 @@ import { generateServerCertificate } from '../test-support/certificates.js';
 import { freePort } from '../test-support/free-port.js';
 import type { CertificateAuthority } from '../test-support/certificates.js';
 import { createConnection } from 'mysql2/promise';
+import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
+import { resourceFromAttributes } from '@opentelemetry/resources';
+import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 import { eventually } from './test_helpers.js';
 
 const run = promisify(execFile);
@@ -431,24 +434,35 @@ export class ApmServerTestContainer implements TestContainer {
   }
 
   private async warmUp(): Promise<void> {
-    const metadata = { service: { name: 'apm-warm-up', agent: { name: 'probe', version: '1' } } };
-    const transaction = { id: '1'.repeat(16), trace_id: '1'.repeat(32), name: 'warm-up', type: 'request', duration: 1, span_count: { started: 0 } };
-    const body = `${JSON.stringify({ metadata })}\n${JSON.stringify({ transaction })}\n`;
-    const index = `${this.elasticsearchUrl}/traces-apm*`;
-    let accepted = false;
-    await eventually(
-      async () => {
-        if (!accepted) {
-          const headers = { 'content-type': 'application/x-ndjson' };
-          accepted = (await fetch(`${this.endpoint}/intake/v2/events`, { method: 'POST', headers, body })).status === 202;
-        }
-        await fetch(`${index}/_refresh`, { method: 'POST' });
-        const response = await fetch(`${index}/_count?q=service.name:apm-warm-up`);
-        const found = response.ok ? ((await response.json()) as { count: number }).count : 0;
-        return found > 0 ? found : undefined;
-      },
-      { timeoutMs: 90_000, intervalMs: 500, description: 'the APM server storing its first event' },
-    );
+    const captured = new InMemorySpanExporter();
+    const resource = resourceFromAttributes({ 'service.name': 'apm-warm-up' });
+    const provider = new TracerProvider({ resource, spanProcessors: [new SimpleSpanProcessor({ exporter: captured })] });
+    const exporter = new OTLPTraceExporter({ url: this.endpoint, timeoutMillis: 5000 });
+    const query = { size: 0, query: { term: { 'service.name': 'apm-warm-up' } } };
+    try {
+      await eventually(
+        async () => {
+          captured.reset();
+          provider.getTracer('warm-up').startSpan('warm-up').end();
+          await new Promise<void>((resolveExport, reject) => {
+            exporter.export(captured.getFinishedSpans(), ({ error }) => (error === undefined ? resolveExport() : reject(error)));
+          });
+          await fetch(`${this.elasticsearchUrl}/traces-apm*/_refresh`, { method: 'POST' });
+          const response = await fetch(`${this.elasticsearchUrl}/traces-apm*/_search`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(query),
+          });
+          if (!response.ok) throw new Error(`the search answered with ${response.status}: ${(await response.text()).slice(0, 300)}`);
+          const { hits } = (await response.json()) as { hits: { total: { value: number } } };
+          return hits.total.value > 0 ? true : undefined;
+        },
+        { timeoutMs: 60_000, intervalMs: 500, description: 'the APM server storing its first event' },
+      );
+    } finally {
+      await exporter.shutdown();
+      await provider.shutdown();
+    }
   }
 
   async stop(): Promise<void> {
@@ -601,7 +615,7 @@ async function waitForKafkaCoordinators(broker: string): Promise<void> {
     const consumer = new Consumer({ ...options, groupId: 'readiness' });
     try {
       const transaction = await producer.beginTransaction();
-      await transaction.abort();
+      await transaction.cancel();
       await consumer.joinGroup({});
       return;
     } catch (error) {

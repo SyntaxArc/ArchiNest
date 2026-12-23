@@ -34,6 +34,21 @@ When(
   },
 );
 
+When(
+  'a transactional producer for topic {string} aborts and commits empty transactions and then commits {string}',
+  async function (this: ScenarioContext, topic: string, committed: string) {
+    const config = kafkaConfig({ ENABLE_IDEMPOTENCE: true, TRANSACTIONAL_ID: `txn-${topic}` });
+    const producer = createProducer(this, topic, config);
+    await producer.beginTransaction();
+    await producer.abortTransaction(30);
+    await producer.beginTransaction();
+    await producer.commitTransaction(30);
+    await producer.beginTransaction();
+    await producer.produce(committed);
+    await producer.commitTransaction(30);
+  },
+);
+
 Then(
   'a read committed consumer on topic {string} with group {string} should first receive {string}',
   async function (this: ScenarioContext, topic: string, group: string, expected: string) {

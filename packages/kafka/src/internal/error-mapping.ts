@@ -44,6 +44,10 @@ export function isCoordinatorNotReady(error: unknown): boolean {
   return protocolCodes(error).some((code) => COORDINATOR_NOT_READY.includes(code) || code === 'CONCURRENT_TRANSACTIONS');
 }
 
+export function isWithoutOngoingTransaction(error: unknown): boolean {
+  return protocolCodes(error).includes('INVALID_TXN_STATE');
+}
+
 export function protocolCodes(error: unknown): string[] {
   return flatten(error).flatMap((item) => (typeof item.apiId === 'string' ? [item.apiId] : []));
 }
