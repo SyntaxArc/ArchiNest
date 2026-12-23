@@ -581,3 +581,7 @@ Feature: SQLAlchemy Atomic Transactions on MySQL
     Examples:
       | db_type |
       | mysql   |
+
+  Scenario: A synchronized schema needs no further changes
+    Given the application database is initialized for mysql
+    Then synchronizing the schema again should need no statement

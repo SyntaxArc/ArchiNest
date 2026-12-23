@@ -6,7 +6,7 @@ const request = JSON.parse(process.env.ADAPTER_REQUEST);
 
 async function probe(module, adapter) {
   const { NestFactory } = await import('@nestjs/core');
-  const app = await NestFactory.createApplicationContext(module, { logger: false });
+  const app = await NestFactory.createApplicationContext(module, { logger: false, abortOnError: false });
   await app.get(adapter).execute('SELECT 1 AS span_probe');
   await app.close();
 }
@@ -38,7 +38,7 @@ const operations = {
     const { TypeOrmAdapter, TypeOrmModule } = await import('@archinest/postgres-typeorm');
     const { NestFactory } = await import('@nestjs/core');
     const config = Object.assign(new TypeOrmConfigSection(), settings);
-    const app = await NestFactory.createApplicationContext(TypeOrmModule.forRoot({ config }), { logger: false });
+    const app = await NestFactory.createApplicationContext(TypeOrmModule.forRoot({ config }), { logger: false, abortOnError: false });
     await app.get(TypeOrmAdapter).execute('SELECT 1 AS span_probe');
     await app.close();
   },

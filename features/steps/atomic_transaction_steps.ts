@@ -29,7 +29,7 @@ import {
   revertLastMigration,
   runMigrations,
 } from '@archinest/postgres-typeorm';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 import { BddAccount, BddPost, account } from '../test_entity.js';
 import type { AccountView, BddEntities, PostgresDriver, SearchRow, SearchSettings, SearchTarget, SeedRow } from '../test_entity.js';
@@ -199,7 +199,9 @@ Given('entities exist with these descriptions: {}', async function (this: Scenar
 });
 
 Given('the table statistics are refreshed', async function (this: ScenarioContext) {
-  await typeorm(this).db.execute('ANALYZE "bdd_accounts"');
+  const { db, dialect } = typeorm(this);
+  const quoted = dialect === 'mysql' || dialect === 'starrocks';
+  await db.execute(quoted ? 'ANALYZE TABLE `bdd_accounts`' : 'ANALYZE "bdd_accounts"');
   target(this).resetCountQueries();
 });
 
@@ -275,7 +277,31 @@ When('different types of entities are created in an atomic transaction', async f
   await attempt(this, () => driver(this).unitOfWork.createMixed());
 });
 
+async function simulatedFailures(world: ScenarioContext): Promise<void> {
+  const { db, runner, entities } = typeorm(world);
+  const insert = () => db.create(account(email(world, 'simulated'), 0, null, entities));
+  const failure = new Error('Normal exception test');
+  const logic = await captureError(() =>
+    runner.run(async () => {
+      await insert();
+      throw failure;
+    }),
+  );
+  assert.equal(logic, failure);
+  const deadlock = Object.assign(new Error('database is locked'), { code: 'ER_LOCK_DEADLOCK' });
+  await attempt(world, () =>
+    runner.run(async () => {
+      await insert();
+      throw new QueryFailedError('SELECT 1', [], deadlock);
+    }),
+  );
+}
+
 When('an error is triggered within an atomic transaction', async function (this: ScenarioContext) {
+  if (this.get('adapter-type') === 'starrocks') {
+    await simulatedFailures(this);
+    return;
+  }
   await attempt(this, () => driver(this).unitOfWork.duplicate(email(this, 'duplicate')));
 });
 

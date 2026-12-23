@@ -104,3 +104,8 @@ Then('an invalid argument error should name {string}', function (this: ScenarioC
   assert.ok(error instanceof InvalidArgumentError);
   assert.ok(error.message.includes(argument), error.message);
 });
+
+Then('synchronizing the schema again should need no statement', async function (this: ScenarioContext) {
+  const pending = await harness(this).dataSource.driver.createSchemaBuilder().log();
+  assert.deepEqual(pending.upQueries.map((query) => query.query), []);
+});

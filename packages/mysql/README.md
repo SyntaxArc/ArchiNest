@@ -35,4 +35,4 @@ MySQLModule.forRoot({ config: new MySQLConfigSection(), entities: [User] });
 | `SYNCHRONIZE`, `MIGRATIONS_RUN`, `MIGRATIONS_TABLE`, `LOGGING` | `false`, `false`, `migrations`, `false` | TypeORM options |
 | `COUNT_THRESHOLD`, `COUNT_CACHE_IS_ENABLED`, `COUNT_CACHE_MAX_SIZE`, `COUNT_CACHE_TTL_SECONDS` | `10000`, `false`, `1000`, `60` | Search totals |
 
-Sessions use UTC. `overrides` merges raw TypeORM MySQL options over what the section produced.
+Sessions use UTC. TypeORM assigns `CURRENT_TIMESTAMP` without a precision to update and soft delete dates, which drops the fraction of a second and can put `updatedAt` before `createdAt`; the driver of this package sends `CURRENT_TIMESTAMP(6)` in those `UPDATE` statements. A `DataSource` built without it keeps TypeORM's behaviour. `overrides` merges raw TypeORM MySQL options over what the section produced.

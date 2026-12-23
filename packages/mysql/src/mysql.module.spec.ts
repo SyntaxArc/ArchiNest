@@ -60,22 +60,23 @@ describe('MySQL data source options', () => {
 
 describe('session pool', () => {
   function fake(failure: Error | null) {
+    const query = vi.fn((_sql: string, done: (error: Error | null) => void) => done(failure));
     const connection = {
-      query: vi.fn((_sql: string, done: (error: Error | null) => void) => done(failure)),
+      query,
       destroy: vi.fn(),
     };
     let listener: ((value: unknown) => void) | undefined;
     const pool = { on: vi.fn((_event: string, handler: (value: unknown) => void) => (listener = handler)) };
-    return { connection, pool: pool as unknown as Pool, connect: () => listener?.(connection) };
+    return { query, connection, pool: pool as unknown as Pool, connect: () => listener?.(connection) };
   }
 
   it('runs the statements on every new connection', () => {
-    const { connection, pool, connect } = fake(null);
+    const { query, connection, pool, connect } = fake(null);
     sessionPool(pool, ['SET a = 1', 'SET b = 2']);
 
     connect();
 
-    expect(connection.query.mock.calls.map(([sql]) => sql)).toEqual(['SET a = 1', 'SET b = 2']);
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual(['SET a = 1', 'SET b = 2']);
     expect(connection.destroy).not.toHaveBeenCalled();
   });
 
