@@ -700,7 +700,6 @@ export class ContainerManager {
       ContainerManager.instances.set(name, instance);
     });
     ContainerManager.pending.set(name, starting);
-    starting.catch(() => ContainerManager.pending.delete(name));
     return starting;
   }
 
