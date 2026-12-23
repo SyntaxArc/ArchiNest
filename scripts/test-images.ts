@@ -30,6 +30,7 @@ export type TestImage =
   | 'MAILPIT'
   | 'ELASTIC'
   | 'VAULT'
+  | 'SCYLLADB'
   | 'MYSQL'
   | 'STARROCKS'
   | 'APM_SERVER'

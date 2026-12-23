@@ -34,6 +34,22 @@ function listOf(raw: string, path: string, issues: string[], current: unknown): 
   return parsed.map(String);
 }
 
+function recordOf(raw: string, path: string, issues: string[], current: unknown): unknown {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsed = undefined;
+  }
+  if (isNode(parsed)) return parsed;
+  issues.push(`${path} must be a JSON object`);
+  return current;
+}
+
+function isRecord(value: unknown): boolean {
+  return isNode(value) && Object.getPrototypeOf(value) === Object.prototype;
+}
+
 function coerce(raw: string, current: unknown, path: string, issues: string[]): unknown {
   switch (typeof current) {
     case 'number': {
@@ -53,6 +69,7 @@ function coerce(raw: string, current: unknown, path: string, issues: string[]): 
     }
     case 'object': {
       if (Array.isArray(current)) return listOf(raw, path, issues, current);
+      if (isRecord(current)) return recordOf(raw, path, issues, current);
       issues.push(`${path} is a section and cannot be assigned a single value`);
       return current;
     }
