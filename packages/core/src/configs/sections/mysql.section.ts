@@ -1,3 +1,4 @@
+import { trackCountThreshold } from './count-threshold.js';
 export const MYSQL_SSL_MODES = ['', 'required', 'verify_ca', 'verify_identity'] as const;
 
 export type MySQLSslMode = (typeof MYSQL_SSL_MODES)[number];
@@ -21,10 +22,14 @@ export class MySQLConfigSection {
   MIGRATIONS_RUN = false;
   MIGRATIONS_TABLE = 'migrations';
   LOGGING = false;
-  COUNT_THRESHOLD = 10000;
+  declare COUNT_THRESHOLD: number;
   COUNT_CACHE_IS_ENABLED = false;
   COUNT_CACHE_MAX_SIZE = 1000;
   COUNT_CACHE_TTL_SECONDS = 60;
+
+  constructor() {
+    trackCountThreshold(this);
+  }
 
   protected get prefix(): string {
     return 'MYSQL';

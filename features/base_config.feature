@@ -1,7 +1,7 @@
 Feature: Base Configuration System
   Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. Vault secrets are merged into that environment by withVaultSecrets before the configuration is built. The client refusal, login and disabled scenarios run against a small in-process HTTP server that speaks the Vault endpoints used here. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
   The three settings-source scenarios that need a server are tagged @needs-vault and run against the Vault container.
-  Not applicable from ArchiPy: there is no global configuration singleton, env file or APP_NAME syncing, so setting and retrieving the global configuration (2) and APP_NAME and its explicit overrides (2) are not ported; the Vault client TLS and timeout outline is covered by unit specs. Not ported: filling COUNT_THRESHOLD from PAGINATION.MAX_ITEMS (2), the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, the SSL root certificate scenarios, the removed config keys scenario, and the scenarios of the other configuration sections, which are covered by the features and specs of their packages.
+  Not applicable from ArchiPy: there is no global configuration singleton, env file or APP_NAME syncing, so setting and retrieving the global configuration (2) and APP_NAME and its explicit overrides (2) are not ported; the Vault client TLS and timeout outline is covered by unit specs. Not ported: the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, the SSL root certificate scenarios, the removed config keys scenario, and the scenarios of the other configuration sections, which are covered by the features and specs of their packages.
 
   Scenario Outline: Ensure configuration contains specific attributes
     Given a custom BaseConfig instance
@@ -331,6 +331,21 @@ Feature: Base Configuration System
     And the TypeORM override of the port to 6100
     When the TypeORM data source options are built
     Then the data source options should have type "postgres" host "db.local" port 6100 and pool size 7
+
+  Scenario: An unset COUNT_THRESHOLD defaults to PAGINATION.MAX_ITEMS
+    Given a custom BaseConfig instance with a TypeORM Postgres section
+    When the configuration is built from the settings "PAGINATION__MAX_ITEMS=500"
+    Then the setting "POSTGRES.COUNT_THRESHOLD" should be "500"
+    And the setting "SQLITE.COUNT_THRESHOLD" should be "500"
+    And the setting "MYSQL.COUNT_THRESHOLD" should be "500"
+    And the setting "STARROCKS.COUNT_THRESHOLD" should be "500"
+
+  Scenario: An explicit COUNT_THRESHOLD wins over PAGINATION.MAX_ITEMS
+    Given a custom BaseConfig instance with a TypeORM Postgres section
+    When the configuration is built from the settings "PAGINATION__MAX_ITEMS=500; POSTGRES__COUNT_THRESHOLD=20; MYSQL__COUNT_THRESHOLD=10000"
+    Then the setting "POSTGRES.COUNT_THRESHOLD" should be "20"
+    And the setting "MYSQL.COUNT_THRESHOLD" should be "10000"
+    And the setting "SQLITE.COUNT_THRESHOLD" should be "500"
 
   Scenario: The pagination limit follows PAGINATION.MAX_ITEMS
     When the configuration is built from the settings "PAGINATION__MAX_ITEMS=50"

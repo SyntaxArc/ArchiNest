@@ -1,4 +1,5 @@
 import { usePaginationSettings } from '../adapters/base/sql/pagination.settings.js';
+import { fillCountThresholds } from './sections/count-threshold.js';
 import { PaginationConfigSection } from './sections/pagination.section.js';
 
 export const ENV_DELIMITER = '__';
@@ -130,6 +131,9 @@ export function buildConfig<T extends { customize(): void }>(
 ): T {
   const config = loadEnv(new ConfigClass(), env);
   config.customize();
-  if ('PAGINATION' in config && config.PAGINATION instanceof PaginationConfigSection) usePaginationSettings(config.PAGINATION);
+  if ('PAGINATION' in config && config.PAGINATION instanceof PaginationConfigSection) {
+    usePaginationSettings(config.PAGINATION);
+    fillCountThresholds(config, config.PAGINATION.MAX_ITEMS);
+  }
   return config;
 }
