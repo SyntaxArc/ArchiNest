@@ -60,3 +60,21 @@ export {
 export type { GrpcChannelSettings, GrpcCompression } from './grpc.section.js';
 export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
 export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
+export {
+  VaultAppRoleConfigSection,
+  VaultAuthMethod,
+  VaultAwsConfigSection,
+  VaultAzureConfigSection,
+  VaultCertConfigSection,
+  VaultConfigSection,
+  VaultGcpConfigSection,
+  VaultGithubConfigSection,
+  VaultHttpConfigSection,
+  VaultJwtConfigSection,
+  VaultKubernetesConfigSection,
+  VaultLdapConfigSection,
+  VaultOktaConfigSection,
+  VaultTlsConfigSection,
+  VaultTokenRenewalConfigSection,
+  VaultUserpassConfigSection,
+} from './vault.section.js';

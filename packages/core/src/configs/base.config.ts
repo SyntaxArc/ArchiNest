@@ -8,6 +8,7 @@ import {
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
+  VaultConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
   OtelConfigSection,
@@ -36,6 +37,7 @@ export abstract class BaseConfig {
   GRPC = new GrpcConfigSection();
   GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
   KAFKA = new KafkaConfigSection();
+  VAULT = new VaultConfigSection();
 
   customize(): void {}
 }
