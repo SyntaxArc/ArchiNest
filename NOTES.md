@@ -7,12 +7,12 @@
 | Node | 22 LTS | 22.23.4 | |
 | NestJS | 12.1.0 | 12.7.6 | Newer 12.x than proposed |
 | TypeScript | 6.0.2 | 6.0.3 | Latest on npm is 7.0.2; held at 6 as the proposal requires |
-| Prisma and client | 7.10.x | 7.10.1 | `latest` CLI is `8.0.0-rc`; pinned |
+| Prisma and client | 7.10.x | 7.10.1 | The `prisma` CLI is at 8.0.1, but `@prisma/client` has no 8 yet; `overrides` pin patched `mysql2` and `effect` under the 7 CLI |
 | `@prisma/adapter-pg` | | 7.10.1 | Driver adapter used by the spike and integration test |
 | `@nestjs-cls/transactional` | | 4.0.4 | |
 | `@nestjs-cls/transactional-adapter-prisma` | 2.0.0 | 2.0.4 | Peers: prisma and client `> 4 < 9` |
 | `nestjs-cls` | | 7.1.0 | |
-| oxlint | pinned exactly | 1.98.0 | |
+| oxlint | pinned exactly | 1.99.0 | |
 | `eslint-plugin-boundaries` | 7.2.0 | 7.4.5 | Newer than proposed |
 | `eslint-plugin-import-x` | | 4.20.4 | Loaded as a JS plugin under the alias `import-order` |
 | `eslint-import-resolver-typescript` | | 4.4.6 | Needed to resolve `.js` imports to `.ts` and the `@/` alias |

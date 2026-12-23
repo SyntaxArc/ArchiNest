@@ -53,7 +53,7 @@
   "devDependencies": {
     "@archinest/lint-config": "file:../../packages/lint-config",
     "@nestjs/testing": "12.7.6",
-    "@swc/core": "1.16.31",
+    "@swc/core": "1.16.32",
     "@testcontainers/postgresql": "12.2.3",
     "@testcontainers/redis": "12.2.3",
     "@types/node": "22.20.8",
@@ -63,7 +63,7 @@
     "eslint-import-resolver-typescript": "4.4.6",
     "eslint-plugin-boundaries": "7.4.5",
     "eslint-plugin-import-x": "4.20.4",
-    "oxlint": "1.98.0",
+    "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
     "prisma": "7.10.1",
     "supertest": "7.3.2",
@@ -74,6 +74,12 @@
     "vitest": "5.1.2"
   },
   "overrides": {
-    "@archinest/core": "file:../../packages/core"
+    "@archinest/core": "file:../../packages/core",
+    "prisma": {
+      "mysql2": "3.27.0"
+    },
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
   }
 }

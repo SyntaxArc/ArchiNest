@@ -19,6 +19,45 @@ area:observability:
 area:lint-config:
   - changed-files:
       - any-glob-to-any-file: "packages/lint-config/**"
+area:elasticsearch:
+  - changed-files:
+      - any-glob-to-any-file: "packages/elasticsearch/**"
+area:email:
+  - changed-files:
+      - any-glob-to-any-file: "packages/email/**"
+area:grpc:
+  - changed-files:
+      - any-glob-to-any-file: "packages/grpc/**"
+area:kafka:
+  - changed-files:
+      - any-glob-to-any-file: "packages/kafka/**"
+area:minio:
+  - changed-files:
+      - any-glob-to-any-file: "packages/minio/**"
+area:mysql:
+  - changed-files:
+      - any-glob-to-any-file: "packages/mysql/**"
+area:parsian-ipg:
+  - changed-files:
+      - any-glob-to-any-file: "packages/parsian-ipg/**"
+area:saman-ipg:
+  - changed-files:
+      - any-glob-to-any-file: "packages/saman-ipg/**"
+area:scylladb:
+  - changed-files:
+      - any-glob-to-any-file: "packages/scylladb/**"
+area:sqlite:
+  - changed-files:
+      - any-glob-to-any-file: "packages/sqlite/**"
+area:starrocks:
+  - changed-files:
+      - any-glob-to-any-file: "packages/starrocks/**"
+area:temporal:
+  - changed-files:
+      - any-glob-to-any-file: "packages/temporal/**"
+area:vault:
+  - changed-files:
+      - any-glob-to-any-file: "packages/vault/**"
 area:starter:
   - changed-files:
       - any-glob-to-any-file: "examples/starter/**"
