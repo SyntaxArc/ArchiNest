@@ -11,6 +11,7 @@ import {
   KafkaConfigSection,
   KeycloakConfigSection,
   VaultConfigSection,
+  ScyllaDBConfigSection,
   ParsianShaparakConfigSection,
   SamanShaparakConfigSection,
   LoggingConfigSection,
@@ -44,6 +45,7 @@ export abstract class BaseConfig {
   EMAIL = new EmailConfigSection();
   ELASTIC = new ElasticsearchConfigSection();
   VAULT = new VaultConfigSection();
+  SCYLLADB = new ScyllaDBConfigSection();
   PARSIAN_SHAPARAK = new ParsianShaparakConfigSection();
   SAMAN_SHAPARAK = new SamanShaparakConfigSection();
 

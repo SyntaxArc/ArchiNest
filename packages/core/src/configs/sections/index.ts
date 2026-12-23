@@ -90,3 +90,13 @@ export {
 } from './vault.section.js';
 export { ParsianShaparakConfigSection, SamanShaparakConfigSection } from './payment.section.js';
 export type { PaymentProxies } from './payment.section.js';
+export {
+  ScyllaDBConfigSection,
+  ScyllaDBHeartbeatConfigSection,
+  ScyllaDBPreparedCacheConfigSection,
+  ScyllaDBReconnectionConfigSection,
+  ScyllaDBReplicationConfigSection,
+  ScyllaDBRetryConfigSection,
+  ScyllaDBSpeculativeExecutionConfigSection,
+  ScyllaDBTlsConfigSection,
+} from './scylladb.section.js';

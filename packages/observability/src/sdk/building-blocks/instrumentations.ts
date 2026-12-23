@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import type { IncomingMessage } from 'node:http';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import { AwsInstrumentation } from '@opentelemetry/instrumentation-aws-sdk';
+import { CassandraDriverInstrumentation } from '@opentelemetry/instrumentation-cassandra-driver';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis';
 import { MySQL2Instrumentation } from '@opentelemetry/instrumentation-mysql2';
@@ -67,6 +68,7 @@ export function createInstrumentations(config: OtelConfigSection): {
   if (requested.has('redis')) add('redis', new RedisInstrumentation());
   if (requested.has('undici')) add('undici', new UndiciInstrumentation());
   if (requested.has('aws-sdk')) add('aws-sdk', new AwsInstrumentation());
+  if (requested.has('cassandra-driver')) add('cassandra-driver', new CassandraDriverInstrumentation());
   if (requested.has('typeorm')) {
     add(
       'typeorm',
