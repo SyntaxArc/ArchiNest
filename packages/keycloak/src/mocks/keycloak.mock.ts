@@ -2,11 +2,18 @@ import { KeycloakPort } from '../ports/keycloak.port.js';
 import type { KeycloakHealth } from '../ports/keycloak.port.js';
 import { OidcMock } from '../protocols/oidc/oidc.mock.js';
 import { AttackDetectionMock } from '../resources/attack-detection/attack-detection.mock.js';
+import { ClientEvaluationMock } from '../resources/clients/client-evaluation.mock.js';
 import { ClientsMock } from '../resources/clients/clients.mock.js';
 import { GroupsMock } from '../resources/groups/groups.mock.js';
+import { IdentityProvidersMock } from '../resources/identity-providers/identity-providers.mock.js';
+import { OrganizationGroupsMock } from '../resources/organizations/organization-groups.mock.js';
+import { OrganizationsMock } from '../resources/organizations/organizations.mock.js';
+import { ClientPoliciesMock } from '../resources/realms/client-policies.mock.js';
+import { RealmEventsMock } from '../resources/realms/realm-events.mock.js';
 import { RealmsMock } from '../resources/realms/realms.mock.js';
 import { RequiredActionsMock } from '../resources/required-actions/required-actions.mock.js';
 import { RoleMappingsMock } from '../resources/role-mappings/role-mappings.mock.js';
+import { RoleCompositesMock } from '../resources/roles/role-composites.mock.js';
 import { RolesMock } from '../resources/roles/roles.mock.js';
 import { SessionsMock } from '../resources/sessions/sessions.mock.js';
 import { UsersMock } from '../resources/users/users.mock.js';
@@ -24,12 +31,19 @@ export class KeycloakMock extends KeycloakPort {
   readonly users: UsersMock;
   readonly sessions: SessionsMock;
   readonly roles: RolesMock;
+  readonly roleComposites: RoleCompositesMock;
   readonly roleMappings: RoleMappingsMock;
   readonly groups: GroupsMock;
   readonly requiredActions: RequiredActionsMock;
   readonly clients: ClientsMock;
+  readonly clientEvaluation: ClientEvaluationMock;
   readonly realms: RealmsMock;
+  readonly realmEvents: RealmEventsMock;
+  readonly clientPolicies: ClientPoliciesMock;
   readonly attackDetection: AttackDetectionMock;
+  readonly organizations: OrganizationsMock;
+  readonly organizationGroups: OrganizationGroupsMock;
+  readonly identityProviders: IdentityProvidersMock;
   private readonly store: MockStore;
   private readonly tokens: MockTokens;
 
@@ -44,13 +58,20 @@ export class KeycloakMock extends KeycloakPort {
     this.oidc = new OidcMock(this.store, this.tokens);
     this.users = new UsersMock(this.store);
     this.sessions = new SessionsMock(this.store);
-    this.roles = new RolesMock(this.store);
+    this.roles = new RolesMock(this.store, this.oidc);
+    this.roleComposites = new RoleCompositesMock(this.store);
     this.roleMappings = new RoleMappingsMock(this.store);
     this.groups = new GroupsMock(this.store);
     this.requiredActions = new RequiredActionsMock(this.store);
     this.clients = new ClientsMock(this.store);
+    this.clientEvaluation = new ClientEvaluationMock(this.store);
     this.realms = new RealmsMock(this.store);
+    this.realmEvents = new RealmEventsMock(this.store);
+    this.clientPolicies = new ClientPoliciesMock(this.store);
     this.attackDetection = new AttackDetectionMock(this.store);
+    this.organizations = new OrganizationsMock(this.store);
+    this.organizationGroups = new OrganizationGroupsMock(this.store);
+    this.identityProviders = new IdentityProvidersMock(this.store);
   }
 
   setHealthy(healthy: boolean): void {

@@ -25,6 +25,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
   'needs-pushgateway': 'pushgateway',
+  'needs-minio': 'minio',
 };
 
 export interface TestContainer {
@@ -205,7 +206,7 @@ export class KeycloakTestContainer implements TestContainer {
   async start(): Promise<void> {
     this.started = await new GenericContainer(testImage('KEYCLOAK'))
       .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser, KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword })
-      .withCommand(['start-dev', '--import-realm', '--http-enabled=true'])
+      .withCommand(['start-dev', '--import-realm', '--http-enabled=true', '--features=organization,authzen'])
       .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
       .withExposedPorts(8080)
       .withWaitStrategy(Wait.forHttp(`/realms/${KeycloakTestContainer.realm}/.well-known/openid-configuration`, 8080).forStatusCode(200))
@@ -318,6 +319,32 @@ export class PushgatewayTestContainer implements TestContainer {
   }
 }
 
+export class MinioTestContainer implements TestContainer {
+  static readonly accessKey = 'test_access_key';
+  static readonly secretKey = 'test_secret_key';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('MINIO'))
+      .withEnvironment({ MINIO_ROOT_USER: MinioTestContainer.accessKey, MINIO_ROOT_PASSWORD: MinioTestContainer.secretKey })
+      .withCommand(['server', '/data'])
+      .withExposedPorts(9000)
+      .withWaitStrategy(Wait.forHttp('/minio/health/live', 9000).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get endpoint(): string {
+    if (this.started === undefined) throw new Error('the minio test container is not running');
+    return `${this.started.getHost()}:${this.started.getMappedPort(9000)}`;
+  }
+}
+
 interface ContainerMap {
   pushgateway: PushgatewayTestContainer;
   postgres: PostgresTestContainer;
@@ -325,6 +352,7 @@ interface ContainerMap {
   'redis-cluster': RedisClusterTestContainer;
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
+  minio: MinioTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -336,6 +364,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
   pushgateway: () => new PushgatewayTestContainer(),
+  minio: () => new MinioTestContainer(),
 };
 
 export class ContainerManager {

@@ -86,7 +86,9 @@ export {
   InvalidTimestampError,
   InvalidUrlError,
   OutOfRangeError,
+  RequestValidationError,
 } from './validation.errors.js';
+export { TemporalError, WorkerConnectionError, WorkerShutdownError } from './temporal.errors.js';
 export {
   KeycloakBadRequestError,
   KeycloakConflictError,

@@ -28,7 +28,7 @@ export interface KeycloakResponse {
   data: unknown;
 }
 
-type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating'>;
+export type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating'> & { realm?: string };
 
 function buildQuery(query: KeycloakRequest['query']): string {
   if (query === undefined) return '';
@@ -83,8 +83,8 @@ export class KeycloakConnection {
     return `${this.realmPath}/protocol/openid-connect`;
   }
 
-  private get adminPath(): string {
-    return `/admin/realms/${segment(this.config.REALM)}`;
+  private adminPath(realm: string = this.config.REALM): string {
+    return realm === '' ? '/admin/realms' : `/admin/realms/${segment(realm)}`;
   }
 
   close(): void {
@@ -120,8 +120,9 @@ export class KeycloakConnection {
   async admin(method: KeycloakRequest['method'], path: string, extra: AdminRequest = {}): Promise<KeycloakResponse> {
     for (let attempt = 0; ; attempt += 1) {
       const bearer = await this.adminToken();
+      const { realm, ...options } = extra;
       try {
-        return await this.request({ method, path: `${this.adminPath}${path}`, kind: 'admin', bearer, ...extra });
+        return await this.request({ method, path: `${this.adminPath(realm)}${path}`, kind: 'admin', bearer, ...options });
       } catch (error) {
         const expired =
           error instanceof KeycloakInternalError &&

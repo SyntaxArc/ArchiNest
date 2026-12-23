@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Controller, Get, Injectable, Module, Param, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Injectable, Module, Param, Post, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import type { DynamicModule, INestApplication } from '@nestjs/common';
 import { APP_FILTER, HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
-import { DomainExceptionFilter } from '@archinest/core';
+import { ApplicationExceptionFilter, DomainExceptionFilter, LanguageType, requestValidationError } from '@archinest/core';
+import { IsInt, IsString, Max } from 'class-validator';
 import { AllRoles, BearerTokenExtractor, CurrentUser, KeycloakAuthGuard, Public, Roles, RolesGuard, Scopes } from '@archinest/keycloak';
 import type { AuthenticatedUser, KeycloakRequestLike } from '@archinest/keycloak';
 import type { ScenarioContext } from './scenario_context.js';
@@ -182,8 +183,29 @@ export async function httpGet(url: string, path: string, headers: Record<string,
 }
 
 
+class ProfileRequest {
+  @IsString()
+  name!: string;
+
+  @IsInt()
+  @Max(150)
+  age!: number;
+}
+
+const profileValidation = new ValidationPipe({ expectedType: ProfileRequest, exceptionFactory: requestValidationError });
+
 @Controller('raise')
 class RaiseController {
+  @Post('profile')
+  profile(@Body(profileValidation) body: unknown): unknown {
+    return body;
+  }
+
+  @Get('invalid/:name')
+  invalid(@Param('name') name: string, @Query('value') value: string): never {
+    throw createDomainError(name, { phoneNumber: value, email: value, nationalCode: value });
+  }
+
   @Get('unexpected/plain')
   plain(): never {
     throw new Error('internal secret detail');
@@ -205,7 +227,9 @@ export interface RunningApp {
 
 export async function startErrorHandlingApp(): Promise<RunningApp> {
   const app = await NestFactory.create(ErrorHandlingModule, { logger: false });
-  app.useGlobalFilters(new DomainExceptionFilter(app.get(HttpAdapterHost)));
+  const language = (request: unknown): LanguageType =>
+    (request as { query: Record<string, unknown> }).query['lang'] === 'FA' ? LanguageType.FA : LanguageType.EN;
+  app.useGlobalFilters(new ApplicationExceptionFilter(app.get(HttpAdapterHost), { language }));
   await app.listen(0, 'localhost');
   const { port } = app.getHttpServer().address() as AddressInfo;
   return { app, origin: `http://localhost:${port}` };

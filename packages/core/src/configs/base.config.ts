@@ -1,9 +1,12 @@
 import {
   AppConfigSection,
   AuthConfigSection,
+  DatetimeConfigSection,
+  FileConfigSection,
   HttpConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
+  MinioConfigSection,
   OtelConfigSection,
   MySQLConfigSection,
   PostgresConfigSection,
@@ -24,6 +27,9 @@ export abstract class BaseConfig {
   AUTH = new AuthConfigSection();
   REDIS = new RedisConfigSection();
   OTEL = new OtelConfigSection();
+  FILE = new FileConfigSection();
+  DATETIME = new DatetimeConfigSection();
+  MINIO = new MinioConfigSection();
 
   customize(): void {}
 }

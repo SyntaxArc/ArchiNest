@@ -8,3 +8,10 @@ export interface KeycloakRole {
   attributes?: Record<string, string[]>;
   [key: string]: unknown;
 }
+
+export interface RoleQuery {
+  search?: string;
+  first?: number;
+  max?: number;
+  briefRepresentation?: boolean;
+}

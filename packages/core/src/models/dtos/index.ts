@@ -4,3 +4,12 @@ export { PaginationDto } from './pagination.dto.js';
 export { SearchInputDto } from './search-input.dto.js';
 export { SortDto } from './sort.dto.js';
 export * from './redis-search/index.js';
+export {
+  BaseRangeDto,
+  DateRangeDto,
+  DatetimeIntervalRangeDto,
+  DatetimeRangeDto,
+  DecimalRangeDto,
+  IntegerRangeDto,
+} from './range.dto.js';
+export { ExactSearchOutputDto, SearchOutputDto } from './search-output.dto.js';
