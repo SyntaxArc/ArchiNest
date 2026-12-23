@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { AuthConfigSection, InvalidTokenError, JwtUtils } from '@archinest/core';
+import { AuthConfigSection, InvalidArgumentError, InvalidTokenError, JwtUtils } from '@archinest/core';
 import type { JwtTokenType } from '@archinest/core';
-import { SignJWT } from 'jose';
 import type { JWTPayload } from 'jose';
 import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 const SECRET = 'jwt-feature-secret-key-with-more-than-32-chars';
+
+function now(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function expiredAgo(world: ScenarioContext, seconds: number): Promise<string> {
+  return jwt(world).createToken(userId(world), { type: 'access', expiresInSeconds: 60, claims: { exp: now() - seconds } });
+}
 
 function config(world: ScenarioContext): AuthConfigSection {
   if (!world.has('jwt-config')) {
@@ -57,7 +64,11 @@ Given('a valid refresh token', async function (this: ScenarioContext) {
 });
 
 Given('an expired access token', async function (this: ScenarioContext) {
-  this.store('token', await jwt(this).createToken(userId(this), { type: 'access', expiresInSeconds: -30 }));
+  this.store('token', await expiredAgo(this, 30));
+});
+
+Given('an access token that expired {int} seconds ago', async function (this: ScenarioContext, seconds: number) {
+  this.store('token', await expiredAgo(this, seconds));
 });
 
 Given('an invalid token', function (this: ScenarioContext) {
@@ -75,13 +86,8 @@ Given('an unsigned token using the none algorithm', function (this: ScenarioCont
 });
 
 Given('a valid access token issued by {string}', async function (this: ScenarioContext, issuer: string) {
-  const token = await new SignJWT({ type: 'access' })
-    .setProtectedHeader({ alg: 'HS256' })
-    .setSubject(userId(this))
-    .setIssuer(issuer)
-    .setExpirationTime('5m')
-    .sign(new TextEncoder().encode(SECRET));
-  this.store('token', token);
+  const other = Object.assign(new AuthConfigSection(), config(this), { JWT_ISSUER: issuer });
+  this.store('token', await new JwtUtils(other).createAccessToken(userId(this)));
 });
 
 Given('a token created with an expiry of {int} seconds', async function (this: ScenarioContext, seconds: number) {
@@ -113,6 +119,58 @@ When(
   },
 );
 
+When('an access token is created with the additional claim {string}', async function (this: ScenarioContext, claim: string) {
+  await run(this, () => jwt(this).createAccessToken(userId(this), { [claim]: 'forged' }));
+});
+
+When('an access token is created with the signing algorithm {string}', async function (this: ScenarioContext, algorithm: string) {
+  config(this).JWT_ALGORITHM = algorithm;
+  await run(this, () => jwt(this).createAccessToken(userId(this)));
+});
+
+When(
+  'an access token is created with a {int} byte signing key and the algorithm {string}',
+  async function (this: ScenarioContext, length: number, algorithm: string) {
+    config(this).JWT_SECRET_KEY = 'k'.repeat(length);
+    config(this).JWT_ALGORITHM = algorithm;
+    await run(this, () => jwt(this).createAccessToken(userId(this)));
+  },
+);
+
+When('the token is decoded with a {int} byte signing key', async function (this: ScenarioContext, length: number) {
+  config(this).JWT_SECRET_KEY = 'k'.repeat(length);
+  await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
+});
+
+When('the token is decoded with a leeway of {int} seconds', async function (this: ScenarioContext, leeway: number) {
+  config(this).JWT_LEEWAY_SECONDS = leeway;
+  const payload = await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
+  if (payload !== undefined) this.store('payload', payload);
+});
+
+When('the token is decoded requiring an empty token type', async function (this: ScenarioContext) {
+  await run(this, () => jwt(this).decodeToken(this.require<string>('token'), '' as JwtTokenType));
+});
+
+When('the token is decoded after the configured token version changes', async function (this: ScenarioContext) {
+  config(this).JWT_TOKEN_VERSION += 1;
+  await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
+});
+
+When('the token is decoded after the configured audience changes', async function (this: ScenarioContext) {
+  config(this).JWT_AUDIENCE = 'another-audience';
+  await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
+});
+
+When('a token is created from empty data', async function (this: ScenarioContext) {
+  await run(this, () => jwt(this).createToken('', { type: 'access', expiresInSeconds: 60 }));
+});
+
+When('a token is created from a {word} expiry', async function (this: ScenarioContext, kind: string) {
+  const expiresInSeconds = kind === 'zero' ? 0 : -10;
+  await run(this, () => jwt(this).createToken(userId(this), { type: 'access', expiresInSeconds }));
+});
+
 When('an access token and a refresh token are created', async function (this: ScenarioContext) {
   const utils = jwt(this);
   this.store('access-payload', await utils.decodeToken(await utils.createAccessToken(userId(this))));
@@ -141,6 +199,7 @@ When('the user UUID is extracted from {word} {word} subject', function (this: Sc
     missing: {},
     empty: { sub: '' },
     numeric: { sub: 12345 } as unknown as JWTPayload,
+    malformed: { sub: 'not-a-uuid' },
   };
   const payload = subjects[kind] ?? {};
   this.store('error', undefined);
@@ -186,9 +245,12 @@ Then('an InvalidTokenError should be raised', function (this: ScenarioContext) {
   assert.ok(this.get('error') instanceof InvalidTokenError, 'expected an InvalidTokenError');
 });
 
-Then('the decoded {string} claim should keep its issued value', function (this: ScenarioContext, claim: string) {
-  const expected: Record<string, unknown> = { sub: userId(this), type: 'access', iss: 'archinest-tests' };
-  assert.equal(this.require<JWTPayload>('payload')[claim], expected[claim]);
+Then('a token claims error should be raised', function (this: ScenarioContext) {
+  assert.ok(this.get('error') instanceof InvalidArgumentError, 'expected an InvalidArgumentError');
+});
+
+Then('no token error is raised', function (this: ScenarioContext) {
+  assert.equal(this.get('error'), undefined);
 });
 
 Then('the decoded payload should contain the claim {string} with value {string}', function (this: ScenarioContext, claim: string, value: string) {
@@ -218,12 +280,6 @@ Then('the extraction should {word}', function (this: ScenarioContext, outcome: s
 Then('the expiry should match the expiry claim', async function (this: ScenarioContext) {
   const payload = await jwt(this).decodeToken(this.require<string>('token'));
   assert.equal(this.require<Date>('expiry').getTime(), (payload.exp as number) * 1000);
-});
-
-Then('the token should be {word}', function (this: ScenarioContext, outcome: string) {
-  const error = this.get('error');
-  if (outcome === 'accepted') assert.equal(error, undefined);
-  else assert.equal((error as Error | undefined)?.constructor.name, 'TokenExpiredError');
 });
 
 Then(

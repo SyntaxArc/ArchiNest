@@ -26,7 +26,7 @@ export type { MySQLSslMode } from './mysql.section.js';
 export { StarRocksConfigSection } from './starrocks.section.js';
 export { LoggingConfigSection, LogLevel } from './logging.section.js';
 export { KeycloakConfigSection } from './keycloak.section.js';
-export { AuthConfigSection } from './auth.section.js';
+export { AuthConfigSection, JWT_ALGORITHMS } from './auth.section.js';
 export { RedisConfigSection, RedisMode } from './redis.section.js';
 export { TypeOrmConfigSection } from './typeorm.section.js';
 export type { TypeOrmConnectionConfig } from './typeorm.section.js';

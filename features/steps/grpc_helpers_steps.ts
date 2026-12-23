@@ -107,7 +107,7 @@ Given('identifier metadata with a refresh token for a new user', async function 
 });
 
 Given('identifier metadata with an expired access token for a new user', async function (this: ScenarioContext) {
-  const options = { type: 'access', expiresInSeconds: -60 } as const;
+  const options = { type: 'access', expiresInSeconds: 60, claims: { exp: Math.floor(Date.now() / 1000) - 60 } } as const;
   withAuthorization(this, await new JwtUtils(authConfig()).createToken(crypto.randomUUID(), options));
 });
 
