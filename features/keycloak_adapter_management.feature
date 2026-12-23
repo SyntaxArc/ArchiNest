@@ -102,3 +102,67 @@ Feature: Keycloak Management Testing
     Given a configured container Keycloak adapter
     When I update the realm with the unknown field "notARealmField"
     Then the operation should fail with an error that is a KeycloakBadRequestError
+
+  @clientscopes
+  Scenario Outline: Client scope CRUD mappers and assignments
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    When I create a coverage client scope
+    Then client scope creation should succeed
+    When I list all client scopes
+    Then the client scopes list should succeed
+    When I get the coverage client scope by id
+    Then getting the coverage client scope by id should succeed
+    When I get the coverage client scope by name
+    Then getting the coverage client scope by name should succeed
+    When I update the coverage client scope description
+    Then updating the coverage client scope should succeed
+    When I add a mapper to the coverage client scope for client "<client_name>"
+    Then adding a mapper to the coverage client scope should succeed
+    And the coverage scope mapper creation result has the id of the new resource
+    When I list mappers on the coverage client scope
+    Then listing client scope mappers should succeed
+    When I update the coverage client scope mapper
+    Then updating the coverage client scope mapper should succeed
+    When I delete the coverage client scope mapper
+    Then deleting the coverage client scope mapper should succeed
+    When I add a mapper to client "<client_name>"
+    Then adding a client mapper should succeed
+    And the coverage client mapper creation result has the id of the new resource
+    When I list mappers on client "<client_name>"
+    Then listing client mappers should succeed
+    When I update the coverage client mapper
+    Then updating the coverage client mapper should succeed
+    When I remove the coverage client mapper
+    Then removing the coverage client mapper should succeed
+    When I list default client scopes for client "<client_name>"
+    Then listing default client scopes should succeed
+    When I add the coverage scope as default for client "<client_name>"
+    Then adding default client scope should succeed
+    When I remove the coverage scope from default scopes for client "<client_name>"
+    Then removing default client scope should succeed
+    When I list optional client scopes for client "<client_name>"
+    Then listing optional client scopes should succeed
+    When I add the coverage scope as optional for client "<client_name>"
+    Then adding optional client scope should succeed
+    When I remove the coverage scope from optional scopes for client "<client_name>"
+    Then removing optional client scope should succeed
+    When I list realm default client scopes
+    Then listing realm default client scopes should succeed
+    When I add the coverage scope to realm default scopes
+    Then adding realm default client scope should succeed
+    When I remove the coverage scope from realm default scopes
+    Then removing realm default client scope should succeed
+    When I list realm optional client scopes
+    Then listing realm optional client scopes should succeed
+    When I add the coverage scope to realm optional scopes
+    Then adding realm optional client scope should succeed
+    When I remove the coverage scope from realm optional scopes
+    Then removing realm optional client scope should succeed
+    When I delete the coverage client scope
+    Then deleting the coverage client scope should succeed
+
+    Examples:
+      | adapter_type | client_name     |
+      | container    | cov-client-cont |
+      | mock         | cov-client-mock |
