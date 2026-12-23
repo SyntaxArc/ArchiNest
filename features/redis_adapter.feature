@@ -280,6 +280,20 @@ Feature: Redis Testing
       | container    |
       | cluster      |
 
+  @redis-keys @needs-redis-cluster
+  Scenario Outline: Async scan_iter and sscan_iter work with a plain async for
+    Given a configured <adapter_type>
+    When I mset "{bdd-a-direct}:1" to "a" and "{bdd-a-direct}:2" to "b" in <adapter_type>
+    And I add "x, y" to the set "{bdd-a-direct}:set" in <adapter_type>
+    And I iterate keys matching "{bdd-a-direct}:[12]" and members of the set "{bdd-a-direct}:set" directly in <adapter_type>
+    Then the directly iterated keys should be "{bdd-a-direct}:1, {bdd-a-direct}:2" and members "x, y"
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
   @redis-lists @needs-redis-cluster
   Scenario Outline: Lpush and lpop preserve order
     Given a configured <adapter_type>
@@ -1579,3 +1593,14 @@ Feature: Redis Testing
     Given a configured container
     When I cache selected Redis reads with both tracking modes
     Then tracking invalidates cached values and ineligible reads still reach Redis
+
+  @redis-hashes @redis-sorted-sets
+  Scenario Outline: Scan hash fields and sorted set members with async iterators
+    Given a configured <adapter_type>
+    When I scan the fields of hash "{bdd-scan}:hash" and the members of sorted set "{bdd-scan}:zset" in <adapter_type>
+    Then the scans should yield the matching field and every scored member
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |

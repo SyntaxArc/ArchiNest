@@ -1,7 +1,7 @@
 import { stringify } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
-import { guarded } from '../../internal/error-mapping.js';
-import type { RedisValue } from '../../ports/redis.types.js';
+import { guarded, toCacheError } from '../../internal/error-mapping.js';
+import type { RedisValue, ScanOptions } from '../../ports/redis.types.js';
 import { HashesPort } from './hashes.port.js';
 
 export class HashesAdapter extends HashesPort {
@@ -55,5 +55,19 @@ export class HashesAdapter extends HashesPort {
 
   async hincrBy(name: string, field: string, amount = 1): Promise<number> {
     return guarded(() => this.connection.writer.hincrby(name, field, amount));
+  }
+
+  async *hscanIter(name: string, options: ScanOptions = {}): AsyncIterable<[string, string]> {
+    const stream = this.connection.reader.hscanStream(name, { match: options.match, count: options.count });
+    try {
+      for await (const page of stream) {
+        const flat = page as string[];
+        for (let index = 0; index + 1 < flat.length; index += 2) {
+          yield [flat[index] as string, flat[index + 1] as string];
+        }
+      }
+    } catch (error) {
+      throw toCacheError(error);
+    }
   }
 }

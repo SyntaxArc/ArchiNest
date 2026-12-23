@@ -1,6 +1,7 @@
+import { globMatcher } from '../../internal/glob.js';
 import { INTEGER, replyError } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
-import type { RedisValue } from '../../ports/redis.types.js';
+import type { RedisValue, ScanOptions } from '../../ports/redis.types.js';
 import { HashesPort } from './hashes.port.js';
 
 export class HashesMock extends HashesPort {
@@ -69,5 +70,11 @@ export class HashesMock extends HashesPort {
     const next = Number(current) + amount;
     hash.set(field, String(next));
     return next;
+  }
+
+  async *hscanIter(name: string, options: ScanOptions = {}): AsyncIterable<[string, string]> {
+    const matches = globMatcher(options.match ?? '*');
+    const entries = [...(this.store.read(name, 'hash', 'HSCAN') ?? [])];
+    yield* entries.filter(([field]) => matches(field));
   }
 }

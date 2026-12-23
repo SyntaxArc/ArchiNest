@@ -52,6 +52,7 @@ import {
   redisOf,
   resultOf,
   setResult,
+  splitList,
   unreachableAdapter,
 } from './redis_adapter_steps.js';
 
@@ -859,4 +860,42 @@ When('I cache selected Redis reads with both tracking modes', async function (th
 
 Then('tracking invalidates cached values and ineligible reads still reach Redis', function (this: ScenarioContext) {
   assert.deepEqual(this.require('cache-readings'), [[3, 'second'], [3, 'second']]);
+});
+
+When(
+  'I iterate keys matching {string} and members of the set {string} directly in {word}',
+  async function (this: ScenarioContext, pattern: string, setName: string, _kind: string) {
+    const keys: string[] = [];
+    for await (const key of redisOf(this).keys.scanIter({ match: pattern })) keys.push(key);
+    const members: string[] = [];
+    for await (const member of redisOf(this).sets.sscanIter(setName)) members.push(member);
+    this.store('iterated', { keys: keys.sort(), members: members.sort() });
+  },
+);
+
+Then(
+  'the directly iterated keys should be {string} and members {string}',
+  function (this: ScenarioContext, keys: string, members: string) {
+    assert.deepEqual(this.require('iterated'), { keys: splitList(keys), members: splitList(members) });
+  },
+);
+
+When(
+  'I scan the fields of hash {string} and the members of sorted set {string} in {word}',
+  async function (this: ScenarioContext, hash: string, sortedSet: string, _kind: string) {
+    await redisOf(this).hashes.hset(hash, { name: 'ada', role: 'admin' });
+    await redisOf(this).sortedSets.zadd(sortedSet, { low: 1, high: 2 });
+    const fields: [string, string][] = [];
+    for await (const entry of redisOf(this).hashes.hscanIter(hash, { match: 'n*' })) fields.push(entry);
+    const members: [string, number][] = [];
+    for await (const { member, score } of redisOf(this).sortedSets.zscanIter(sortedSet)) members.push([member, score]);
+    this.store('scanned', { fields, members: members.sort((left, right) => left[1] - right[1]) });
+  },
+);
+
+Then('the scans should yield the matching field and every scored member', function (this: ScenarioContext) {
+  assert.deepEqual(this.require('scanned'), {
+    fields: [['name', 'ada']],
+    members: [['low', 1], ['high', 2]],
+  });
 });
