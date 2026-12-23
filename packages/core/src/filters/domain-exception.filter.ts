@@ -1,33 +1,24 @@
-import { Catch, HttpStatus } from '@nestjs/common';
+import { Catch, Inject, Optional } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { captureException } from '../helpers/errors/capture.js';
 import { BaseError } from '../models/errors/base.error.js';
-
-export interface ErrorResponseBody {
-  statusCode: number;
-  code: string;
-  message: string;
-  details?: Readonly<Record<string, unknown>>;
-}
-
-export function toErrorBody(error: BaseError): ErrorResponseBody {
-  const isInternal = error.httpStatus >= HttpStatus.INTERNAL_SERVER_ERROR;
-  const body: ErrorResponseBody = {
-    statusCode: error.httpStatus,
-    code: error.code,
-    message: isInternal ? 'Internal server error' : error.message,
-  };
-  if (!isInternal && error.details !== undefined) body.details = error.details;
-  return body;
-}
+import { EXCEPTION_FILTER_OPTIONS, resolveLanguage, toErrorBody } from './error-body.js';
+import type { ExceptionFilterOptions } from './error-body.js';
 
 @Catch(BaseError)
 export class DomainExceptionFilter implements ExceptionFilter<BaseError> {
-  constructor(private readonly httpAdapterHost: HttpAdapterHost) {}
+  constructor(
+    private readonly httpAdapterHost: HttpAdapterHost,
+    @Optional() @Inject(EXCEPTION_FILTER_OPTIONS) private readonly options: ExceptionFilterOptions = {},
+  ) {}
 
   catch(error: BaseError, host: ArgumentsHost): void {
     const { httpAdapter } = this.httpAdapterHost;
-    const body = toErrorBody(error);
-    httpAdapter.reply(host.switchToHttp().getResponse(), body, body.statusCode);
+    const http = host.switchToHttp();
+    if (this.options.capture === true) captureException(error);
+    const request: unknown = this.options.language === undefined ? undefined : http.getRequest();
+    const body = toErrorBody(error, resolveLanguage(this.options, request));
+    httpAdapter.reply(http.getResponse(), body, body.statusCode);
   }
 }

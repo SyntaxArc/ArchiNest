@@ -1,4 +1,4 @@
-import { RedisConfigSection } from '@archinest/core';
+import { CacheError, RedisConfigSection } from '@archinest/core';
 import { globMatcher } from '../internal/glob.js';
 import { RedisPort } from '../ports/redis.port.js';
 import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
@@ -7,8 +7,10 @@ import { HashesMock } from '../resources/hashes/hashes.mock.js';
 import { KeysMock } from '../resources/keys/keys.mock.js';
 import { ListsMock } from '../resources/lists/lists.mock.js';
 import { PubsubMock } from '../resources/pubsub/pubsub.mock.js';
+import type { RedisSearchHandlePort } from '../resources/search/search.port.js';
 import { SetsMock } from '../resources/sets/sets.mock.js';
 import { SortedSetsMock } from '../resources/sorted-sets/sorted-sets.mock.js';
+import { StreamsMock } from '../resources/streams/streams.mock.js';
 import { StringsMock } from '../resources/strings/strings.mock.js';
 import { MockPipeline } from './mock-pipeline.js';
 import { MockStore } from './mock-store.js';
@@ -26,6 +28,7 @@ export class RedisMock extends RedisPort {
   readonly lists: ListsMock;
   readonly sets: SetsMock;
   readonly sortedSets: SortedSetsMock;
+  readonly streams: StreamsMock;
   readonly pubsub: PubsubMock;
   readonly cluster: ClusterMock;
   private readonly store: MockStore;
@@ -40,6 +43,7 @@ export class RedisMock extends RedisPort {
     this.lists = new ListsMock(this.store);
     this.sets = new SetsMock(this.store);
     this.sortedSets = new SortedSetsMock(this.store);
+    this.streams = new StreamsMock(this.store);
     this.pubsub = new PubsubMock(this.store);
     this.cluster = new ClusterMock(this.store, this.config);
   }
@@ -81,6 +85,14 @@ export class RedisMock extends RedisPort {
   async configGet(pattern = '*'): Promise<Record<string, string>> {
     const matches = globMatcher(pattern);
     return Object.fromEntries([...this.store.settings].filter(([name]) => matches(name)));
+  }
+
+  searchIndex(name: string): RedisSearchHandlePort {
+    throw new CacheError({ reason: 'RediSearch is not supported by the mock', index: name });
+  }
+
+  async listSearchIndexes(): Promise<string[]> {
+    throw new CacheError({ reason: 'RediSearch is not supported by the mock' });
   }
 
   getPipeline(): RedisPipeline {

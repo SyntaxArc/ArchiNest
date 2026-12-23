@@ -18,12 +18,28 @@ function isNode(value: unknown): value is Node {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
 }
 
+function listOf(raw: string, path: string, issues: string[], current: unknown): unknown {
+  const text = raw.trim();
+  if (!text.startsWith('[')) return text.split(',').map((item) => item.trim()).filter((item) => item !== '');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === 'string' || typeof item === 'number')) {
+    issues.push(`${path} must be a comma separated list or a JSON array of strings`);
+    return current;
+  }
+  return parsed.map(String);
+}
+
 function coerce(raw: string, current: unknown, path: string, issues: string[]): unknown {
   switch (typeof current) {
     case 'number': {
       const parsed = raw.trim() === '' ? Number.NaN : Number(raw);
       if (Number.isNaN(parsed)) {
-        issues.push(`${path} must be a number, got "${raw}"`);
+        issues.push(`${path} must be a number`);
         return current;
       }
       return parsed;
@@ -32,11 +48,11 @@ function coerce(raw: string, current: unknown, path: string, issues: string[]): 
       const normalized = raw.trim().toLowerCase();
       if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
       if (['false', '0', 'no', 'off'].includes(normalized)) return false;
-      issues.push(`${path} must be a boolean, got "${raw}"`);
+      issues.push(`${path} must be a boolean`);
       return current;
     }
     case 'object': {
-      if (Array.isArray(current)) return raw.split(',').map((item) => item.trim()).filter((item) => item !== '');
+      if (Array.isArray(current)) return listOf(raw, path, issues, current);
       issues.push(`${path} is a section and cannot be assigned a single value`);
       return current;
     }

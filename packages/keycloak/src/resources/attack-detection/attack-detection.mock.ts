@@ -15,4 +15,8 @@ export class AttackDetectionMock extends AttackDetectionPort {
   async clear(userId: string): Promise<void> {
     this.store.requireUser(userId).failures = 0;
   }
+
+  async clearAll(): Promise<void> {
+    for (const user of this.store.users.values()) user.failures = 0;
+  }
 }

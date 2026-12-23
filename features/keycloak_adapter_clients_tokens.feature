@@ -5,9 +5,23 @@ Feature: Keycloak Clients, Keys and Tokens Testing
   So that I can ensure secure authentication and management operations
 
   Mirrors ArchiPy keycloak_adapter_clients_tokens.feature against a real Keycloak 26 container.
-  Covered: realm administration, signing keys, brute force detection, token exchange, the authorization code grant, and required actions.
-  Not applicable, because ArchiNest has no such resource: realm events, localization and import, initial access tokens, client certificates, identity providers and mappers, the JWT authorization grant, requesting party tokens and AuthZEN decisions.
+  The scenarios mirrored from ArchiPy use the adapter_type column and the configured realm instead of creating a realm and a client per example. The ArchiNest-only scenarios narrow token lifetimes, keys, brute force detection, the authorization code grant and required actions.
+  The KeycloakMock differs from the server in that generated client certificates and keystores are placeholder bytes and the JWT authorization grant does not verify the signature of the assertion.
   Password reset and verify emails need an SMTP server, which the realm does not configure, so those scenarios assert the server side failure that Keycloak reports.
+
+  @realms
+  Scenario Outline: Realm administration with events, policies, localization, import and deletion
+    Given a <adapter_type> Keycloak adapter pointed at a new realm "<realm_name>"
+    Then the realm "<realm_name>" is listed and its event settings, client policies, profiles and types round-trip
+    And the realm "<realm_name>" records and clears events and admin events
+    And the realm "<realm_name>" manages default groups and localization texts
+    And the realm "<realm_name>" exports, imports, logs everyone out and pushes revocation
+    And the realm "<realm_name>" deletes a session, reports SMTP and permission settings and can be deleted
+
+    Examples:
+      | adapter_type | realm_name            |
+      | container    | realm-admin-container |
+      | mock         | realm-admin-mock      |
 
   @realms
   Scenario Outline: Realm administration of token lifetimes
@@ -83,3 +97,71 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     And the required action providers should include "UPDATE_PASSWORD"
     When I send the password reset email and the verify email
     Then the mock should have recorded the email kinds "execute-actions,verify-email"
+
+  @attackdetection
+  Scenario Outline: Realm keys, attack detection, initial access tokens and client certificates
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I create a user with username "<username>" and password "<password>"
+    Then the realm keys and the client registration policy providers are listed
+    And the brute force status of user "<username>" is read and cleared
+    And a client initial access token is created, listed and deleted
+    And the client "<client_name>" generates and downloads a certificate
+
+    Examples:
+      | adapter_type | username       | password | client_name      |
+      | container    | misc-user-cont | pass123  | misc-client-cont |
+      | mock         | misc-user-mock | pass123  | misc-client-mock |
+
+  @identityproviders
+  Scenario Outline: Identity providers with mappers
+    Given a configured <adapter_type> Keycloak adapter
+    When I create the identity provider "<idp_alias>" with a mapper "<mapper>"
+    Then the identity provider "<idp_alias>" and its mapper "<mapper>" are listed, read, updated and deleted
+
+    Examples:
+      | adapter_type | idp_alias | mapper      |
+      | container    | idp-cont  | mapper-cont |
+      | mock         | idp-mock  | mapper-mock |
+
+  @tokens
+  Scenario Outline: Token exchange and the JWT authorization grant
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I enable standard token exchange on the client "<client_name>"
+    Then the access token of "<username>" with password "<password>" is exchanged for another access token and an ID token
+    When I trust an external issuer for the client "<client_name>" and link user "<username>" as "<external>"
+    Then a JWT signed by the external issuer is traded for an access token
+
+    Examples:
+      | adapter_type | username      | password | external     | client_name   |
+      | container    | exchuser-cont | pass123  | exchext-cont | exchange-cont |
+      | mock         | exchuser-mock | pass123  | exchext-mock | exchange-mock |
+
+  @authz
+  Scenario Outline: Requesting party tokens and AuthZEN decisions
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I enable authorization services for client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I protect the resource "<resource>" with scope "<scope>" for the realm role "offline_access" on client "<client_name>"
+    Then the user "<username>" with password "<password>" gets a requesting party token for "<resource>#<scope>"
+    And AuthZEN decides access to "<resource>" for "<username>" as granted for "<scope>" and denied for "write"
+
+    Examples:
+      | adapter_type | username     | password | resource     | scope | client_name     |
+      | container    | rptuser-cont | pass123  | rpt-doc-cont | read  | rpt-client-cont |
+      | mock         | rptuser-mock | pass123  | rpt-doc-mock | read  | rpt-client-mock |
+
+  @roles
+  Scenario Outline: Required actions, authentication providers and roles by name
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    Then the authenticator, form and client authenticator providers are listed
+    And the required actions are listed, updated and reordered, and their settings are described
+    When I manage the realm role "<role>" and the client role "<client_role>" of client "<client_name>" by name
+    Then the roles "<role>" and "<client_role>" are listed with composites, users and groups
+
+    Examples:
+      | adapter_type | role            | client_role      | client_name       |
+      | container    | named-role-cont | named-crole-cont | named-client-cont |
+      | mock         | named-role-mock | named-crole-mock | named-client-mock |

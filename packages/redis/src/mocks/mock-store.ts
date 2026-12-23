@@ -3,12 +3,30 @@ import { globMatcher } from '../internal/glob.js';
 import type { ScanOptions, ScanPage } from '../ports/redis.types.js';
 import type { PubSubHandler } from '../resources/pubsub/pubsub.types.js';
 
+export interface PendingEntry {
+  consumer: string;
+  deliveredAt: number;
+  deliveries: number;
+}
+
+export interface ConsumerGroup {
+  lastDelivered: string;
+  pending: Map<string, PendingEntry>;
+}
+
+export interface StreamValue {
+  entries: { id: string; fields: Record<string, string> }[];
+  lastId: string;
+  groups: Map<string, ConsumerGroup>;
+}
+
 interface Values {
   string: string;
   hash: Map<string, string>;
   list: string[];
   set: Set<string>;
   zset: Map<string, number>;
+  stream: StreamValue;
 }
 
 type Stored = { [K in keyof Values]: { kind: K; value: Values[K] } }[keyof Values];
@@ -53,6 +71,7 @@ export class MockStore {
   readonly keyspace = new Map<string, Slot>();
   readonly settings = new Map<string, string>();
   readonly listeners = new Set<Listener>();
+  readonly streamWaiters = new Set<() => void>();
   private offsetMs = 0;
 
   constructor(private readonly clock: () => number) {}

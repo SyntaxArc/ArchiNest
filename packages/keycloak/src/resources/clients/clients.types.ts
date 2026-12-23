@@ -24,3 +24,27 @@ export interface ClientSearchQuery {
   first?: number;
   max?: number;
 }
+
+export interface ClientEvaluationQuery {
+  scope?: string;
+  userId?: string;
+  audience?: string;
+}
+
+export interface ClientSessionsQuery {
+  first?: number;
+  max?: number;
+}
+
+export interface ClientSecretRepresentation {
+  type?: string;
+  value?: string;
+}
+
+export interface ProtocolMapperEvaluation {
+  mapperId?: string;
+  mapperName?: string;
+  containerId?: string;
+  protocolMapper?: string;
+  [key: string]: unknown;
+}

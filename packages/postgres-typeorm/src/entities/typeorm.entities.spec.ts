@@ -2,7 +2,13 @@ import 'reflect-metadata';
 import { BaseEntity, DeletableEntity, UpdatableEntity } from '@archinest/core';
 import { DataSource, Entity, Column, getMetadataArgsStorage } from 'typeorm';
 import { describe, expect, it } from 'vitest';
-import { TypeOrmBaseEntity, TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from './typeorm.entities.js';
+import {
+  TypeOrmArchivableDeletableEntity,
+  TypeOrmArchivableEntity,
+  TypeOrmBaseEntity,
+  TypeOrmDeletableEntity,
+  TypeOrmUpdatableEntity,
+} from './typeorm.entities.js';
 
 @Entity('events')
 class EventRow extends TypeOrmBaseEntity {
@@ -20,6 +26,18 @@ class ProfileRow extends TypeOrmUpdatableEntity {
 class AccountRow extends TypeOrmDeletableEntity {
   @Column()
   email!: string;
+}
+
+@Entity('documents')
+class DocumentRow extends TypeOrmArchivableEntity {
+  @Column()
+  title!: string;
+}
+
+@Entity('contracts')
+class ContractRow extends TypeOrmArchivableDeletableEntity {
+  @Column()
+  title!: string;
 }
 
 async function columnsOf(target: Function): Promise<Record<string, Record<string, unknown>>> {
@@ -92,6 +110,17 @@ describe('TypeOrm entity bases', () => {
 
     expect(columns['deletedAt']).toMatchObject({ deleteDate: true, nullable: true, type: 'timestamptz' });
     expect(Object.keys(columns).sort()).toEqual(['createdAt', 'deletedAt', 'email', 'updatedAt', 'uuid']);
+  });
+
+  it('adds archive columns for archivable entities', async () => {
+    const archivable = await columnsOf(DocumentRow);
+    const deletable = await columnsOf(ContractRow);
+
+    expect(archivable['isArchived']).toMatchObject({ type: 'boolean', nullable: false });
+    expect(archivable['originUuid']).toMatchObject({ type: 'uuid', nullable: true });
+    expect(archivable['deletedAt']).toBeUndefined();
+    expect(deletable['deletedAt']).toMatchObject({ deleteDate: true });
+    expect(deletable['isArchived']).toBeDefined();
   });
 
   it('does not register the abstract bases as tables', () => {

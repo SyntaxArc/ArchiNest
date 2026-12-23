@@ -1,23 +1,41 @@
 import { Module } from '@nestjs/common';
-import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
-import { AtomicRunner } from '@archinest/core';
-import { ClsPluginTransactional } from '@nestjs-cls/transactional';
+import type {
+  DynamicModule,
+  InjectionToken,
+  ModuleMetadata,
+  OptionalFactoryDependency,
+  Provider,
+} from '@nestjs/common';
+import {
+  AtomicRunner,
+  CountCache,
+  DatabaseConnectionError,
+  getAtomicRunnerToken,
+  isDefaultDatabase,
+} from '@archinest/core';
+import type { CountCacheOptions } from '@archinest/core';
+import { ClsPluginTransactional, getTransactionHostToken } from '@nestjs-cls/transactional';
+import type { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
-import { ClsModule } from 'nestjs-cls';
+import { ClsModule, ClsService } from 'nestjs-cls';
 import { DataSource } from 'typeorm';
 import type { DataSourceOptions } from 'typeorm';
 import type { IsolationLevel } from 'typeorm/driver/types/IsolationLevel.js';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
+import type { TypeOrmDialect } from './adapters/typeorm.service.js';
 import { createDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
 import type { PostgresSourceInput } from './data-source/data-source.options.js';
+import { getDataSourceToken, getTypeOrmAdapterToken, getTypeOrmServiceToken } from './data-source/tokens.js';
 import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 
 export interface TypeOrmRuntimeOptions {
   countThreshold?: number;
   maxItems?: number;
+  countCache?: CountCacheOptions;
   isolationLevel?: IsolationLevel;
+  dialect?: TypeOrmDialect;
 }
 
 export interface TypeOrmDataSourceInput {
@@ -26,7 +44,11 @@ export interface TypeOrmDataSourceInput {
 
 export type TypeOrmModuleOptions = (PostgresSourceInput | TypeOrmDataSourceInput) & TypeOrmRuntimeOptions;
 
-export interface TypeOrmModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
+export interface TypeOrmNamedOptions {
+  name?: string;
+}
+
+export interface TypeOrmModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'>, TypeOrmNamedOptions {
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   useFactory: (...args: any[]) => TypeOrmModuleOptions | Promise<TypeOrmModuleOptions>;
 }
@@ -42,70 +64,118 @@ function thresholdOf(options: TypeOrmModuleOptions): number | undefined {
   return isPostgresSourceInput(options) ? options.config.COUNT_THRESHOLD : undefined;
 }
 
+function countCacheOf(options: TypeOrmModuleOptions): CountCache | undefined {
+  if (options.countCache !== undefined) return new CountCache(options.countCache);
+  if (!isPostgresSourceInput(options) || options.config.COUNT_CACHE_IS_ENABLED !== true) return undefined;
+  return new CountCache({
+    maxSize: options.config.COUNT_CACHE_MAX_SIZE ?? 1000,
+    ttlSeconds: options.config.COUNT_CACHE_TTL_SECONDS ?? 60,
+  });
+}
+
 export async function createTypeOrmService(options: TypeOrmModuleOptions): Promise<TypeOrmService> {
+  const countCache = countCacheOf(options);
   const service = new TypeOrmService(createDataSource(sourceOf(options)), {
+    ...(countCache === undefined ? {} : { countCache }),
+    ...(options.dialect === undefined ? {} : { dialect: options.dialect }),
     ...(thresholdOf(options) === undefined ? {} : { countThreshold: thresholdOf(options) as number }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
   });
-  await service.connect();
+  try {
+    await service.connect();
+  } catch (error) {
+    throw new DatabaseConnectionError(undefined, { cause: error });
+  }
   return service;
 }
 
 @Module({})
 class TypeOrmClientModule {
   static register(options: TypeOrmModuleAsyncOptions): DynamicModule {
+    const serviceToken = getTypeOrmServiceToken(options.name);
+    const dataSourceToken = getDataSourceToken(options.name);
     return {
       module: TypeOrmClientModule,
       imports: options.imports ?? [],
       providers: [
         { provide: TYPEORM_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
         {
-          provide: TypeOrmService,
+          provide: serviceToken,
           useFactory: (resolved: TypeOrmModuleOptions) => createTypeOrmService(resolved),
           inject: [TYPEORM_OPTIONS],
         },
         {
-          provide: DataSource,
+          provide: dataSourceToken,
           useFactory: (service: TypeOrmService) => service.dataSource,
-          inject: [TypeOrmService],
+          inject: [serviceToken],
         },
       ],
-      exports: [TypeOrmService, DataSource, TYPEORM_OPTIONS],
+      exports: [serviceToken, dataSourceToken, TYPEORM_OPTIONS],
     };
   }
 }
 
+function connectionPlugin(clientModule: DynamicModule, name: string | undefined): ClsPluginTransactional {
+  return new ClsPluginTransactional({
+    ...(isDefaultDatabase(name) ? {} : { connectionName: name as string }),
+    imports: [clientModule],
+    adapter: new TransactionalAdapterTypeOrm({ dataSourceToken: getDataSourceToken(name) }),
+  });
+}
+
+function providersFor(name: string | undefined): Provider[] {
+  if (isDefaultDatabase(name)) {
+    return [
+      TypeOrmAdapter,
+      TypeOrmAtomicRunner,
+      { provide: TypeOrmAdapterPort, useExisting: TypeOrmAdapter },
+      { provide: AtomicRunner, useExisting: TypeOrmAtomicRunner },
+    ];
+  }
+  const hostToken = getTransactionHostToken(name);
+  return [
+    {
+      provide: getTypeOrmAdapterToken(name),
+      useFactory: (host: TransactionHost<TransactionalAdapterTypeOrm>, service: TypeOrmService) =>
+        new TypeOrmAdapter(host, service),
+      inject: [hostToken, getTypeOrmServiceToken(name)],
+    },
+    {
+      provide: getAtomicRunnerToken(name),
+      useFactory: (host: TransactionHost, cls: ClsService, service: TypeOrmService) => new TypeOrmAtomicRunner(host, cls, service),
+      inject: [hostToken, ClsService, getTypeOrmServiceToken(name)],
+    },
+  ];
+}
+
 @Module({})
 export class TypeOrmModule {
-  static forRoot(options: TypeOrmModuleOptions): DynamicModule {
-    return TypeOrmModule.forRootAsync({ useFactory: () => options });
+  static forRoot(options: TypeOrmModuleOptions & TypeOrmNamedOptions): DynamicModule {
+    return TypeOrmModule.forRootAsync({
+      ...(options.name === undefined ? {} : { name: options.name }),
+      useFactory: () => options,
+    });
   }
 
   static forRootAsync(options: TypeOrmModuleAsyncOptions): DynamicModule {
+    const { name } = options;
     const clientModule = TypeOrmClientModule.register(options);
+    const plugin = connectionPlugin(clientModule, name);
+    const providers = providersFor(name);
+    const exported = isDefaultDatabase(name)
+      ? [TypeOrmAdapter, TypeOrmAdapterPort, AtomicRunner]
+      : [getTypeOrmAdapterToken(name), getAtomicRunnerToken(name)];
     return {
       module: TypeOrmModule,
       global: true,
       imports: [
         clientModule,
-        ClsModule.forRoot({
-          global: true,
-          middleware: { mount: true },
-          plugins: [
-            new ClsPluginTransactional({
-              imports: [clientModule],
-              adapter: new TransactionalAdapterTypeOrm({ dataSourceToken: DataSource }),
-            }),
-          ],
-        }),
+        isDefaultDatabase(name)
+          ? ClsModule.forRoot({ global: true, middleware: { mount: true }, plugins: [plugin] })
+          : ClsModule.registerPlugins([plugin]),
       ],
-      providers: [
-        TypeOrmAdapter,
-        TypeOrmAtomicRunner,
-        { provide: TypeOrmAdapterPort, useExisting: TypeOrmAdapter },
-        { provide: AtomicRunner, useExisting: TypeOrmAtomicRunner },
-      ],
-      exports: [clientModule, TypeOrmAdapter, TypeOrmAdapterPort, AtomicRunner],
+      providers,
+      exports: [clientModule, ...exported],
     };
   }
 }

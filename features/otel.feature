@@ -3,8 +3,8 @@ Feature: OpenTelemetry decorators
   I want tracing and metrics decorators backed by OpenTelemetry
   So that spans and instruments are recorded for observability
 
-  Mirrors ArchiPy otel.feature. The mirrored scenarios come first; each is tagged @needs-otel-collector, starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. The ArchiNest-only scenarios after them (structured logger, redaction, request context, health indicators, span and metric helpers, SDK lifecycle, Nest module wiring and interceptors) run in memory and need no Docker. ArchiNest differences: decorators are Traced, TracedRoot, TracedClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TracedRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, gRPC, Temporal, Pushgateway, threads and the Python import machinery have no ArchiNest counterpart and are not ported.
-  Not applicable from ArchiPy otel.feature, by reason. gRPC servers, interceptors and streaming (about 35 scenarios): ArchiNest has no gRPC server. Server-sent events over FastAPI (4) and FastAPI log records (3) and distributed FastAPI and gRPC traces (4): the Nest scenarios cover the HTTP server, and there is no gRPC. Metrics pushgateway (5): there is no push exporter, only OTLP and pull. Temporal replay-safe providers and plugins (9): no Temporal. Python runtime machinery: the threading instrumentor, the logging handler instrumentation, post-fork state, a missing dependency being a no-op, the no-op meter, the init retry back-off (2), shut down provider tracking, the adopted global tracer (3), partial exporter failure, concurrent histogram creation and the instrumentor version range scenarios for httpx2, SQLAlchemy and the Redis search guard (6). Not present in ArchiNest: the metric cardinality limit outline, async cancellation (2), capture_args masking the function's own argument error and a failing metric instrument. The OTLP endpoints and resources are covered in otel_configuration.feature.
+  Mirrors ArchiPy otel.feature. The mirrored scenarios come first; each is tagged @needs-otel-collector, starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. The ArchiNest-only scenarios after them (structured logger, redaction, request context, health indicators, span and metric helpers, SDK lifecycle, Nest module wiring and interceptors) run in memory and need no Docker. ArchiNest differences: decorators are Traced, TracedRoot, TracedClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TracedRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, gRPC, Temporal, threads and the Python import machinery have no ArchiNest counterpart and are not ported.
+  Not applicable from ArchiPy otel.feature, by reason. gRPC servers, interceptors and streaming (about 35 scenarios): ArchiNest has no gRPC server. Server-sent events over FastAPI (4) and FastAPI log records (3) and distributed FastAPI and gRPC traces (4): the Nest scenarios cover the HTTP server, and there is no gRPC. Temporal replay-safe providers and plugins (9): no Temporal. Python runtime machinery: the threading instrumentor, the logging handler instrumentation, post-fork state, a missing dependency being a no-op, the no-op meter, the init retry back-off (2), shut down provider tracking, the adopted global tracer (3), partial exporter failure, concurrent histogram creation and the instrumentor version range scenarios for httpx2, SQLAlchemy and the Redis search guard (6). Not present in ArchiNest: the metric cardinality limit outline, async cancellation (2), capture_args masking the function's own argument error and a failing metric instrument. The OTLP endpoints and resources are covered in otel_configuration.feature.
 
   @needs-otel-collector
   Scenario: Traced creates a span with the expected name
@@ -329,6 +329,51 @@ Feature: OpenTelemetry decorators
     And the Nest handler span "OrdersController.show" should share the trace of the server span for "/orders/5"
     And the Nest log line and the exported log record should carry the server trace id
     And the Nest fixture should export HTTP server duration metrics
+
+  @needs-otel-collector @needs-keycloak
+  Scenario: Keycloak adapter calls emit HTTP client spans
+    Given adapter spans are exported to the collector
+    When I fetch the discovery document through the Keycloak adapter
+    Then the collector should have a span with attribute "url.full" containing "/.well-known/openid-configuration"
+
+  @needs-pushgateway
+  Scenario: metrics pushgateway pushes and deletes on shutdown
+    Given OpenTelemetry is configured for pushgateway metrics with a real Pushgateway
+    When I initialize OpenTelemetry providers from config
+    And I wait for a Pushgateway push
+    Then the Pushgateway should have received a push for job "archinest-pushgateway-bdd"
+    When I shut down OpenTelemetry providers
+    Then the Pushgateway should no longer hold job "archinest-pushgateway-bdd"
+
+  @needs-pushgateway
+  Scenario: metrics pushgateway pushes recorded metrics
+    Given OpenTelemetry is configured for pushgateway metrics with a real Pushgateway
+    When I initialize OpenTelemetry providers from config
+    And I call a measured sync function named "test.push.duration"
+    Then the Pushgateway group for job "archinest-pushgateway-bdd" should contain a metric named "test_push_duration"
+
+  @needs-pushgateway
+  Scenario: metrics pushgateway applies the configured grouping key
+    Given OpenTelemetry is configured for pushgateway metrics with a real Pushgateway
+    When I initialize OpenTelemetry providers from config
+    And I wait for a Pushgateway push
+    Then the Pushgateway group for job "archinest-pushgateway-bdd" should carry label "instance" equal to "bdd"
+
+  Scenario: metrics pushgateway push failure keeps providers
+    Given OpenTelemetry is configured for pushgateway metrics with an unreachable Pushgateway
+    When I initialize OpenTelemetry providers from config
+    And I wait for a Pushgateway push attempt
+    Then the OpenTelemetry meter provider should be available
+
+  @needs-pushgateway
+  Scenario: metrics pushgateway sends a last push on shutdown when it keeps its group
+    Given OpenTelemetry is configured for pushgateway metrics with a real Pushgateway that keeps its group on shutdown
+    When I initialize OpenTelemetry providers from config
+    And I wait for a Pushgateway push
+    And I note the Pushgateway push time for job "archinest-pushgateway-bdd"
+    And I shut down OpenTelemetry providers
+    Then the Pushgateway push time for job "archinest-pushgateway-bdd" should have advanced
+    And the Pushgateway should still hold job "archinest-pushgateway-bdd"
 
   Scenario: The logger writes one JSON line per call
     Given a structured logger with base fields service "orders" and version "1.4.0"

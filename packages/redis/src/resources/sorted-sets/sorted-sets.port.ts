@@ -1,3 +1,4 @@
+import type { ScanOptions } from '../../ports/redis.types.js';
 import type {
   ScoredMember,
   ZAddOptions,
@@ -43,4 +44,5 @@ export abstract class SortedSetsPort {
     keys: string[] | Record<string, number>,
     options?: O,
   ): Promise<ZRangeResult<O>>;
+  abstract zscanIter(name: string, options?: ScanOptions): AsyncIterable<ScoredMember>;
 }

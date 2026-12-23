@@ -10,6 +10,7 @@ import pg from 'pg';
 import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
 import { generateServerCertificate } from '../test-support/certificates.js';
 import type { CertificateAuthority } from '../test-support/certificates.js';
+import { createConnection } from 'mysql2/promise';
 
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -27,10 +28,14 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
   'needs-minio': 'minio',
+  'needs-pushgateway': 'pushgateway',
   'needs-kafka': 'kafka',
   'needs-elasticsearch': 'elasticsearch',
   'needs-mailpit': 'mailpit',
   'needs-mailpit-plain': 'mailpit-plain',
+  'needs-vault': 'vault',
+  'needs-mysql': 'mysql',
+  'needs-starrocks': 'starrocks',
 };
 
 export interface TestContainer {
@@ -174,20 +179,27 @@ export class RedisClusterTestContainer implements TestContainer {
     const script = [
       `for p in ${this.ports.join(' ')}; do`,
       'mkdir -p /data/$p && cd /data/$p',
-      'redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" --daemonize yes >/dev/null',
+      'docker-entrypoint.sh redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" >/data/$p.log 2>&1 &',
       'done',
-      `sleep 1; redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/dev/null || exit 1`,
+      `for p in ${this.ports.join(' ')}; do n=0; until redis-cli -p $p ping 2>/dev/null | grep -q PONG; do n=$((n+1)); if [ $n -gt 120 ]; then echo "node $p did not start"; tail -n 20 /data/$p.log; exit 1; fi; sleep 0.5; done; done`,
+      `redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/data/create.log 2>&1 || { tail -n 20 /data/create.log; exit 1; }`,
       `until redis-cli -p ${this.ports[0]} cluster info | grep -q cluster_state:ok; do sleep 0.5; done`,
       `until [ "$(redis-cli -p ${this.ports[0]} cluster nodes | grep -c slave)" = 3 ]; do sleep 0.5; done`,
       'echo ARCHINEST_CLUSTER_READY',
       'exec tail -f /dev/null',
     ].join('\n');
-    this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
-      .withNetworkMode('host')
-      .withEntrypoint(['sh', '-c', script])
-      .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
-      .withStartupTimeout(120_000)
-      .start();
+    const output: string[] = [];
+    try {
+      this.started = await new GenericContainer(testImage('REDIS_CLUSTER'))
+        .withNetworkMode('host')
+        .withEntrypoint(['sh', '-c', script])
+        .withLogConsumer((stream) => stream.on('data', (chunk) => output.push(String(chunk))))
+        .withWaitStrategy(Wait.forLogMessage(/ARCHINEST_CLUSTER_READY/))
+        .withStartupTimeout(180_000)
+        .start();
+    } catch (error) {
+      throw new Error(`the redis cluster container did not start: ${output.join('').slice(-2000)}`, { cause: error });
+    }
   }
 
   async stop(): Promise<void> {
@@ -211,7 +223,7 @@ export class KeycloakTestContainer implements TestContainer {
   async start(): Promise<void> {
     this.started = await new GenericContainer(testImage('KEYCLOAK'))
       .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser, KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword })
-      .withCommand(['start-dev', '--import-realm', '--http-enabled=true'])
+      .withCommand(['start-dev', '--import-realm', '--http-enabled=true', '--features=organization,authzen'])
       .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
       .withExposedPorts(8080)
       .withWaitStrategy(Wait.forHttp(`/realms/${KeycloakTestContainer.realm}/.well-known/openid-configuration`, 8080).forStatusCode(200))
@@ -309,6 +321,44 @@ export class MinioTestContainer implements TestContainer {
   get endpoint(): string {
     if (this.started === undefined) throw new Error('the minio test container is not running');
     return `${this.started.getHost()}:${this.started.getMappedPort(9000)}`;
+  }
+}
+
+export interface PushgatewayGroup {
+  labels: Record<string, string>;
+  last_push_successful: boolean;
+  [metric: string]: unknown;
+}
+
+export class PushgatewayTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('PUSHGATEWAY'))
+      .withCommand(['--web.enable-admin-api'])
+      .withExposedPorts(9091)
+      .withWaitStrategy(Wait.forHttp('/-/ready', 9091).forStatusCode(200))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the pushgateway test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9091)}`;
+  }
+
+  async groups(): Promise<PushgatewayGroup[]> {
+    const response = await fetch(`${this.url}/api/v1/metrics`);
+    return ((await response.json()) as { data: PushgatewayGroup[] }).data;
+  }
+
+  async clear(): Promise<void> {
+    await fetch(`${this.url}/api/v1/admin/wipe`, { method: 'PUT' });
   }
 }
 
@@ -466,6 +516,116 @@ export class ElasticsearchTestContainer implements TestContainer {
   }
 }
 
+export class VaultTestContainer implements TestContainer {
+  static readonly rootToken = 'test_root_token';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('VAULT'))
+      .withEnvironment({ VAULT_DEV_ROOT_TOKEN_ID: VaultTestContainer.rootToken, SKIP_SETCAP: 'true' })
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
+      .withExposedPorts(8200)
+      .withWaitStrategy(Wait.forHttp('/v1/sys/health', 8200).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the vault test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(8200)}`;
+  }
+}
+
+export class MySQLTestContainer implements TestContainer {
+  static readonly username = 'test_user';
+  static readonly password = 'test_password';
+  static readonly database = 'test_db';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('MYSQL'))
+      .withEnvironment({
+        MYSQL_ROOT_PASSWORD: MySQLTestContainer.password,
+        MYSQL_DATABASE: MySQLTestContainer.database,
+        MYSQL_USER: MySQLTestContainer.username,
+        MYSQL_PASSWORD: MySQLTestContainer.password,
+      })
+      .withExposedPorts(3306)
+      .withWaitStrategy(Wait.forLogMessage(/port: 3306 +MySQL Community Server/))
+      .withStartupTimeout(180_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(3306);
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the mysql test container is not running');
+    return this.started;
+  }
+}
+
+const STARROCKS_LOW_MEMORY_COMMAND = [
+  'bash',
+  '-c',
+  "sed -i 's/-Xmx8192m/-Xmx512m/' /data/deploy/starrocks/fe/conf/fe.conf && echo 'mem_limit = 512M' >> /data/deploy/starrocks/be/conf/be.conf && exec ./entrypoint.sh",
+];
+
+export class StarRocksTestContainer implements TestContainer {
+  static readonly username = 'root';
+  static readonly database = 'test_db';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('STARROCKS'))
+      .withCommand(STARROCKS_LOW_MEMORY_COMMAND)
+      .withResourcesQuota({ memory: 1.25 })
+      .withExposedPorts(9030, 8030, 8040)
+      .withWaitStrategy(Wait.forLogMessage(/Enjoy the journey to StarRocks blazing-fast lake-house engine!/))
+      .withStartupTimeout(240_000)
+      .start();
+    const connection = await createConnection({ host: this.host, port: this.port, user: StarRocksTestContainer.username });
+    try {
+      await connection.query(`CREATE DATABASE IF NOT EXISTS ${StarRocksTestContainer.database}`);
+    } finally {
+      await connection.end();
+    }
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(9030);
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the starrocks test container is not running');
+    return this.started;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -473,10 +633,14 @@ interface ContainerMap {
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
   minio: MinioTestContainer;
+  pushgateway: PushgatewayTestContainer;
   kafka: KafkaTestContainer;
   mailpit: MailpitTestContainer;
   elasticsearch: ElasticsearchTestContainer;
   'mailpit-plain': MailpitTestContainer;
+  vault: VaultTestContainer;
+  mysql: MySQLTestContainer;
+  starrocks: StarRocksTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -488,10 +652,14 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
   minio: () => new MinioTestContainer(),
+  pushgateway: () => new PushgatewayTestContainer(),
   kafka: () => new KafkaTestContainer(),
   mailpit: () => new MailpitTestContainer(),
   elasticsearch: () => new ElasticsearchTestContainer(),
   'mailpit-plain': () => new MailpitTestContainer(false),
+  vault: () => new VaultTestContainer(),
+  mysql: () => new MySQLTestContainer(),
+  starrocks: () => new StarRocksTestContainer(),
 };
 
 export class ContainerManager {

@@ -15,10 +15,16 @@ import type {
   TypeOrmSearchOptions,
 } from '../ports/typeorm.types.js';
 import { executeSearch } from '../search/query-builder.js';
+import { insertAll, insertWithoutReadBack, updateWithoutReadBack } from './typeorm-writes.js';
 import { mapTypeOrmError } from './typeorm-error.mapper.js';
 import { TypeOrmService } from './typeorm.service.js';
 
 const DEFAULT_HEALTH_TIMEOUT_MS = 3000;
+
+function firstColumn<T>(rows: unknown): T[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row: unknown) => Object.values(row as Record<string, unknown>)[0] as T);
+}
 
 @Injectable()
 export class TypeOrmAdapter extends TypeOrmAdapterPort {
@@ -41,6 +47,10 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     return this.transactionHost.isTransactionActive();
   }
 
+  private get writeOnly(): boolean {
+    return this.service.settings.dialect === 'starrocks';
+  }
+
   repository<T extends ObjectLiteral>(entity: EntityClass<T>): Repository<T> {
     return this.manager.getRepository(entity);
   }
@@ -61,9 +71,28 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     return this.guard(() => this.manager.query(sql, [...parameters]) as Promise<T>);
   }
 
+  async scalars<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T[]> {
+    const rows = await this.execute<unknown>(sql, parameters);
+    return firstColumn<T>(rows);
+  }
+
+  async explain(sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
+    const type = this.dataSource.options.type;
+    if (type === 'better-sqlite3') return this.execute(`EXPLAIN QUERY PLAN ${sql}`, parameters);
+    const postgres = type === 'postgres';
+    const rows = await this.execute<Record<string, unknown>[]>(
+      `${postgres ? 'EXPLAIN (FORMAT JSON)' : 'EXPLAIN FORMAT=JSON'} ${sql}`,
+      parameters,
+    );
+    const plan = rows[0]?.[postgres ? 'QUERY PLAN' : 'EXPLAIN'];
+    return typeof plan === 'string' ? (JSON.parse(plan) as unknown) : plan;
+  }
+
   async create<T extends EntityShape>(entity: T): Promise<T> {
     return this.guard(async () => {
-      await this.manager.insert(entity.constructor as EntityClass<T>, entity as never);
+      const target = entity.constructor as EntityClass<T>;
+      if (this.writeOnly) await insertWithoutReadBack(this.manager, target, [entity]);
+      else await this.manager.insert(target, entity as never);
       return entity;
     });
   }
@@ -72,7 +101,8 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     const first = entities[0];
     if (first === undefined) return [];
     return this.guard(async () => {
-      await this.manager.insert(first.constructor as EntityClass<T>, [...entities] as never);
+      const insert = this.writeOnly ? insertWithoutReadBack : insertAll;
+      await insert(this.manager, first.constructor as EntityClass<T>, entities);
       return [...entities];
     });
   }
@@ -105,6 +135,10 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
   async update<T extends EntityShape>(entity: EntityClass<T>, uuid: string, changes: EntityChanges<T>): Promise<T | null> {
     assertMutableChanges(changes);
     return this.guard(async () => {
+      if (this.writeOnly) {
+        const target = entity as EntityClass<ObjectLiteral>;
+        return (await updateWithoutReadBack(this.manager, target, uuid, changes as ObjectLiteral)) as T | null;
+      }
       const repository = this.repository(entity as EntityClass<ObjectLiteral>);
       const current = await repository.findOneBy({ uuid });
       if (current === null) return null;

@@ -1,6 +1,7 @@
 Feature: Base Configuration System
-  Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. There is no global configuration singleton, no env file, no Vault, no APP_NAME syncing, no pagination limit and no Kafka, Elasticsearch, MinIO, StarRocks, ScyllaDB, SQLite or Temporal sections, so those ArchiPy scenarios are not ported. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
-  Not applicable from ArchiPy: setting and retrieving the global configuration (2), Vault secrets, Vault client and Vault login scenarios (7), APP_NAME syncing and its explicit overrides (2), COUNT_THRESHOLD and the pagination limit (3), the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, and the StarRocks, SQLite, ScyllaDB, Temporal, Elasticsearch and SSL root certificate scenarios, and the removed config keys scenario (ArchiNest has none of these sections or settings).
+  Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. Vault secrets are merged into that environment by withVaultSecrets before the configuration is built. The client refusal, login and disabled scenarios run against a small in-process HTTP server that speaks the Vault endpoints used here. There is no global configuration singleton, no env file, no APP_NAME syncing, no pagination limit and no Kafka, Elasticsearch, MinIO, StarRocks, ScyllaDB, SQLite or Temporal sections, so those ArchiPy scenarios are not ported. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
+  The three settings-source scenarios that need a server are tagged @needs-vault and run against the Vault container.
+  Not applicable from ArchiPy: setting and retrieving the global configuration (2), the Vault client TLS and timeout outline (covered by unit specs), APP_NAME syncing and its explicit overrides (2), COUNT_THRESHOLD and the pagination limit (3), the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, and the StarRocks, SQLite, ScyllaDB, Temporal, Elasticsearch and SSL root certificate scenarios, and the removed config keys scenario (ArchiNest has none of these sections or settings).
 
   Scenario Outline: Ensure configuration contains specific attributes
     Given a custom BaseConfig instance
@@ -17,6 +18,88 @@ Feature: Base Configuration System
       | AUTH      |
       | REDIS     |
       | OTEL      |
+      | FILE      |
+      | DATETIME  |
+
+  @needs-vault
+  Scenario: Vault secrets are injected into nested config fields
+    Given a running Vault instance with a KV v2 secret at "myapp/config" containing "REDIS__PASSWORD=vault-secret"
+    When BaseConfig is initialized with Vault enabled
+    Then the REDIS.PASSWORD should be "vault-secret"
+
+  @needs-vault
+  Scenario: Vault secrets override environment variables
+    Given a running Vault instance with a KV v2 secret at "myapp/config" containing "REDIS__PASSWORD=vault-secret"
+    And the environment variable "REDIS__PASSWORD" is set to "env-secret"
+    When BaseConfig is initialized with Vault enabled
+    Then the REDIS.PASSWORD should be "vault-secret"
+
+  Scenario: Vault settings source is a no-op when disabled
+    Given Vault is not enabled
+    When BaseConfig is initialized
+    Then no Vault connection should be attempted
+
+  @needs-vault
+  Scenario: Vault authentication failure surfaces a configuration error
+    Given a running Vault instance with an invalid token
+    When BaseConfig is initialized with Vault enabled
+    Then a ConfigurationError should be raised
+
+  Scenario Outline: A Vault client is refused when <problem>
+    When a Vault client is built for <auth_method> auth when <problem>
+    Then a ConfigurationError should be raised
+    And the error should mention "<fragment>"
+
+    Examples: Incomplete Vault settings
+      | auth_method | problem                          | fragment                          |
+      | token       | no token is set                  | TOKEN or TOKEN_FILE               |
+      | token       | the token file cannot be read    | Failed to read secret             |
+      | approle     | no role id is set                | APPROLE.ROLE_ID                   |
+      | approle     | no secret id is set              | APPROLE.SECRET_ID                 |
+      | userpass    | no username is set               | USERNAME                          |
+      | userpass    | no password is set               | PASSWORD                          |
+      | kubernetes  | no role is set                   | KUBERNETES.ROLE                   |
+      | jwt         | no role is set                   | JWT_AUTH.ROLE                     |
+      | jwt         | no jwt is set                    | JWT_AUTH.JWT or JWT_AUTH.JWT_FILE |
+      | aws         | no access key is set             | AWS.ACCESS_KEY                    |
+      | azure       | no role is set                   | AZURE.ROLE                        |
+      | azure       | no jwt is set                    | AZURE.JWT                         |
+      | gcp         | no role is set                   | GCP.ROLE                          |
+      | gcp         | no jwt is set                    | GCP.JWT                           |
+      | github      | no github token is set           | GITHUB.TOKEN                      |
+      | token       | no address is set                | VAULT.ADDR                        |
+      | token       | only a client certificate is set | TLS.CLIENT_KEY_PATH               |
+
+  Scenario Outline: A Vault client logs in with <method>
+    Given Vault accepts <method> logins for a test identity
+    When a Vault client is built for the test identity
+    Then the Vault client should be authenticated
+
+    Examples: Login methods
+      | method     |
+      | token file |
+      | approle    |
+      | userpass   |
+
+  Scenario Outline: The <environment> environment reports its kind and log level
+    When the environment type <environment> is inspected
+    Then it should be production <production>, test <test>, dev <dev>, local <local> and log at <level>
+
+    Examples: Environment kinds
+      | environment | production | test  | dev   | local | level   |
+      | PRODUCTION  | True       | False | False | False | WARNING |
+      | BETA        | False      | True  | False | False | INFO    |
+      | ALPHA       | False      | True  | False | False | INFO    |
+      | TEST        | False      | True  | False | False | INFO    |
+      | DEV         | False      | False | True  | False | DEBUG   |
+      | LOCAL       | False      | False | False | True  | DEBUG   |
+
+  Scenario: A generated template loads back into the same configuration
+    Given a custom BaseConfig instance
+    When a configuration template is generated
+    Then the template should contain the line "HTTP__SERVE_PORT=3000"
+    And the template should contain the line "REDIS__PASSWORD="
+    And loading the template should give the default configuration
 
   Scenario Outline: Defaults apply when nothing is configured
     Given a custom BaseConfig instance

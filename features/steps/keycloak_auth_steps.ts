@@ -55,10 +55,6 @@ Given('the realm access token lifespan is {int} second', async function (this: S
   await adapter.realms.update({ accessTokenLifespan: seconds });
 });
 
-When('I wait {int} seconds', async function (this: ScenarioContext, seconds: number) {
-  await sleep(seconds * 1000);
-});
-
 When('I call GET {string} with the access token', async function (this: ScenarioContext, path: string) {
   await call(this, path, { authorization: `Bearer ${currentTokens(this).accessToken}` });
 });

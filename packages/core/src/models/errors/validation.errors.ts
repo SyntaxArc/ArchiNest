@@ -4,6 +4,7 @@ import type { ErrorOptions } from './base.error.js';
 export class InvalidArgumentError extends BaseError {
   static override readonly code: string = 'INVALID_ARGUMENT';
   static override readonly httpStatus: number = 400;
+  static override readonly grpcStatus: number = 3;
   static override readonly defaultMessage: string = 'Invalid argument provided';
 }
 
@@ -67,6 +68,13 @@ export class InvalidTimestampError extends InvalidArgumentError {
 }
 
 export class OutOfRangeError extends InvalidArgumentError {
+  static override readonly grpcStatus: number = 11;
   static override readonly code: string = 'OUT_OF_RANGE';
   static override readonly defaultMessage: string = 'Value is out of acceptable range';
+}
+
+export class RequestValidationError extends InvalidArgumentError {
+  static override readonly code: string = 'VALIDATION_ERROR';
+  static override readonly httpStatus: number = 422;
+  static override readonly defaultMessage: string = 'Request validation failed';
 }

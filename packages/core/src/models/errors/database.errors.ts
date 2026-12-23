@@ -3,6 +3,7 @@ import { BaseError } from './base.error.js';
 export class DatabaseError extends BaseError {
   static override readonly code: string = 'DATABASE_ERROR';
   static override readonly httpStatus: number = 500;
+  static override readonly grpcStatus: number = 13;
   static override readonly defaultMessage: string = 'Database error occurred';
 }
 
@@ -14,6 +15,7 @@ export class DatabaseQueryError extends DatabaseError {
 export class DatabaseConnectionError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_CONNECTION_ERROR';
   static override readonly httpStatus: number = 503;
+  static override readonly grpcStatus: number = 14;
   static override readonly defaultMessage: string = 'Failed to connect to the database';
 }
 
@@ -25,36 +27,42 @@ export class DatabaseTransactionError extends DatabaseError {
 export class DatabaseTimeoutError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_TIMEOUT_ERROR';
   static override readonly httpStatus: number = 408;
+  static override readonly grpcStatus: number = 4;
   static override readonly defaultMessage: string = 'Database operation timed out';
 }
 
 export class DatabaseConstraintError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_CONSTRAINT_ERROR';
   static override readonly httpStatus: number = 409;
+  static override readonly grpcStatus: number = 9;
   static override readonly defaultMessage: string = 'Database constraint violation';
 }
 
 export class DatabaseIntegrityError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_INTEGRITY_ERROR';
   static override readonly httpStatus: number = 409;
+  static override readonly grpcStatus: number = 9;
   static override readonly defaultMessage: string = 'Database integrity violation';
 }
 
 export class DatabaseDeadlockError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_DEADLOCK_ERROR';
   static override readonly httpStatus: number = 409;
+  static override readonly grpcStatus: number = 10;
   static override readonly defaultMessage: string = 'Database deadlock detected';
 }
 
 export class DatabaseSerializationError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_SERIALIZATION_ERROR';
   static override readonly httpStatus: number = 409;
+  static override readonly grpcStatus: number = 10;
   static override readonly defaultMessage: string = 'Database serialization failure';
 }
 
 export class DatabaseResourceExhaustedError extends DatabaseQueryError {
   static override readonly code: string = 'DATABASE_RESOURCE_EXHAUSTED_ERROR';
   static override readonly httpStatus: number = 503;
+  static override readonly grpcStatus: number = 8;
   static override readonly defaultMessage: string = 'Database resources exhausted';
 }
 
@@ -71,24 +79,28 @@ export class DatabaseConfigurationError extends DatabaseError {
 export class CacheError extends BaseError {
   static override readonly code: string = 'CACHE_ERROR';
   static override readonly httpStatus: number = 500;
+  static override readonly grpcStatus: number = 13;
   static override readonly defaultMessage: string = 'Error accessing cache';
 }
 
 export class CacheMissError extends CacheError {
   static override readonly code: string = 'CACHE_MISS';
   static override readonly httpStatus: number = 404;
+  static override readonly grpcStatus: number = 5;
   static override readonly defaultMessage: string = 'Requested data not found in cache';
 }
 
 export class CacheUnavailableError extends CacheError {
   static override readonly code: string = 'CACHE_UNAVAILABLE';
   static override readonly httpStatus: number = 503;
+  static override readonly grpcStatus: number = 14;
   static override readonly defaultMessage: string = 'Cache unavailable';
 }
 
 export class CacheTimeoutError extends CacheError {
   static override readonly code: string = 'CACHE_TIMEOUT';
   static override readonly httpStatus: number = 504;
+  static override readonly grpcStatus: number = 4;
   static override readonly defaultMessage: string = 'Cache operation timed out';
 }
 

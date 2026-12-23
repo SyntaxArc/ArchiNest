@@ -2,7 +2,8 @@ import type { ArgumentsHost } from '@nestjs/common';
 import type { HttpAdapterHost } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
 import { AlreadyExistsError, InternalError, NotFoundError } from '../models/errors/index.js';
-import { DomainExceptionFilter, toErrorBody } from './domain-exception.filter.js';
+import { DomainExceptionFilter } from './domain-exception.filter.js';
+import { toErrorBody } from './error-body.js';
 
 interface Reply {
   response: unknown;

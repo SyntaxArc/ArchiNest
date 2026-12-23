@@ -4,6 +4,7 @@ import type { DynamicModule } from '@nestjs/common';
 import {
   AtomicRunner,
   DatabaseConstraintError,
+  DatabaseQueryError,
   DeletableEntity,
   UpdatableEntity,
   searchInMemory,
@@ -41,6 +42,30 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
   private tables: Snapshot = new Map();
   private readonly uniques = new Map<unknown, string[][]>();
   private healthy = true;
+  private executor: ((sql: string, parameters: readonly unknown[]) => unknown) | undefined;
+
+  explain(sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
+    return this.execute(`EXPLAIN (FORMAT JSON) ${sql}`, parameters);
+  }
+
+  stubExecute(executor: (sql: string, parameters: readonly unknown[]) => unknown): this {
+    this.executor = executor;
+    return this;
+  }
+
+  async execute<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T> {
+    if (this.executor === undefined) {
+      throw new DatabaseQueryError(undefined, {
+        message: 'The in-memory adapter runs no SQL; register an answer with stubExecute()',
+      });
+    }
+    return (await this.executor(sql, parameters)) as T;
+  }
+
+  async scalars<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T[]> {
+    const rows = await this.execute<Record<string, T>[]>(sql, parameters);
+    return rows.map((row) => Object.values(row)[0] as T);
+  }
 
   registerUnique<T>(entity: EntityClass<T>, fields: readonly string[]): this {
     this.uniques.set(entity, [...(this.uniques.get(entity) ?? []), [...fields]]);
