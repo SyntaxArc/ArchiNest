@@ -44,6 +44,10 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
   private healthy = true;
   private executor: ((sql: string, parameters: readonly unknown[]) => unknown) | undefined;
 
+  explain(sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
+    return this.execute(`EXPLAIN (FORMAT JSON) ${sql}`, parameters);
+  }
+
   stubExecute(executor: (sql: string, parameters: readonly unknown[]) => unknown): this {
     this.executor = executor;
     return this;

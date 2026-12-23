@@ -1,63 +1,115 @@
+import { readFile } from 'node:fs/promises';
+import * as http from 'node:http';
+import * as https from 'node:https';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { VaultSettings } from './vault.settings.js';
+import type { VaultConfigSection } from '../sections/vault.section.js';
+import { VaultRequestError, VaultStatusError } from './vault.failures.js';
 
 const RETRIED_STATUSES = [500, 502, 503, 504];
 const BACKOFF_MS = 300;
 
-export interface VaultRequest {
-  method: 'GET' | 'POST';
+export interface VaultHttpRequest {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
   token?: string;
-  body?: Record<string, string>;
+  body?: Readonly<Record<string, unknown>>;
 }
 
-function headersFor(settings: VaultSettings, request: VaultRequest): Record<string, string> {
-  const headers: Record<string, string> = { 'x-vault-request': 'true' };
-  if (request.token !== undefined) headers['x-vault-token'] = request.token;
-  if (settings.namespace !== '') headers['x-vault-namespace'] = settings.namespace;
-  if (request.body !== undefined) headers['content-type'] = 'application/json';
-  return headers;
+async function pemFile(path: string): Promise<Buffer | undefined> {
+  return path === '' ? undefined : readFile(path);
 }
 
-async function attempt(settings: VaultSettings, request: VaultRequest): Promise<unknown> {
-  const response = await fetch(`${settings.address}/v1/${request.path}`, {
-    method: request.method,
-    headers: headersFor(settings, request),
-    body: request.body === undefined ? null : JSON.stringify(request.body),
-    redirect: 'error',
-    signal: AbortSignal.timeout((settings.connectTimeout + settings.readTimeout) * 1000),
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new VaultStatusError(response.status);
+export class VaultTransport {
+  private constructor(
+    private readonly config: VaultConfigSection,
+    private readonly base: URL,
+    private readonly agent: http.Agent,
+  ) {}
+
+  static async create(config: VaultConfigSection): Promise<VaultTransport> {
+    const base = new URL(config.ADDR.replace(/\/+$/, ''));
+    if (base.protocol === 'http:') return new VaultTransport(config, base, new http.Agent({ keepAlive: true }));
+    const agent = new https.Agent({
+      keepAlive: true,
+      rejectUnauthorized: config.TLS.VERIFY_SSL || config.TLS.CA_CERT_PATH !== '',
+      ca: await pemFile(config.TLS.CA_CERT_PATH),
+      cert: await pemFile(config.TLS.CLIENT_CERT_PATH),
+      key: await pemFile(config.TLS.CLIENT_KEY_PATH),
+    });
+    return new VaultTransport(config, base, agent);
   }
-  return response.json();
-}
 
-export class VaultStatusError extends Error {
-  constructor(readonly status: number) {
-    super(`Vault answered with status ${status}`);
-    this.name = 'VaultStatusError';
-  }
-}
-
-export async function vaultRequest(settings: VaultSettings, request: VaultRequest): Promise<unknown> {
-  const retries = request.method === 'GET' ? settings.maxRetries : 0;
-  for (let failed = 0; ; failed += 1) {
-    try {
-      return await attempt(settings, request);
-    } catch (error) {
-      const retriable = !(error instanceof VaultStatusError) || RETRIED_STATUSES.includes(error.status);
-      if (failed >= retries || !retriable) throw error;
-      await delay(BACKOFF_MS * 2 ** failed);
+  async send(request: VaultHttpRequest): Promise<unknown> {
+    const retries = this.config.HTTP.RETRIES_MAX_ATTEMPTS;
+    for (let failed = 0; ; failed += 1) {
+      try {
+        return await this.attempt(request);
+      } catch (error) {
+        if (failed >= retries || !isRetriable(request, error)) throw error;
+        await delay(BACKOFF_MS * 2 ** failed);
+      }
     }
   }
+
+  close(): void {
+    this.agent.destroy();
+  }
+
+  private headers(request: VaultHttpRequest, payload: string | undefined): http.OutgoingHttpHeaders {
+    const headers: http.OutgoingHttpHeaders = { 'x-vault-request': 'true' };
+    if (request.token !== undefined) headers['x-vault-token'] = request.token;
+    if (this.config.NAMESPACE !== '') headers['x-vault-namespace'] = this.config.NAMESPACE;
+    if (payload !== undefined) headers['content-type'] = 'application/json';
+    if (payload !== undefined) headers['content-length'] = Buffer.byteLength(payload);
+    return headers;
+  }
+
+  private attempt(request: VaultHttpRequest): Promise<unknown> {
+    const payload = request.body === undefined ? undefined : JSON.stringify(request.body);
+    const url = `${this.base.href.replace(/\/+$/, '')}/v1/${request.path}`;
+    const client = this.base.protocol === 'http:' ? http : https;
+    return new Promise((resolve, reject) => {
+      let connected = false;
+      const fail = (cause: unknown): void => reject(new VaultRequestError(connected, cause));
+      const outgoing = client.request(url, { method: request.method, agent: this.agent, headers: this.headers(request, payload) });
+      const connectTimer = setTimeout(
+        () => outgoing.destroy(new Error('Vault connection timed out')),
+        this.config.HTTP.CONNECT_TIMEOUT * 1000,
+      );
+      const established = (): void => {
+        connected = true;
+        clearTimeout(connectTimer);
+      };
+      outgoing.on('socket', (socket) => {
+        if (!socket.connecting) established();
+        else socket.once(this.base.protocol === 'http:' ? 'connect' : 'secureConnect', established);
+      });
+      outgoing.setTimeout(this.config.HTTP.READ_TIMEOUT * 1000, () => outgoing.destroy(new Error('Vault read timed out')));
+      outgoing.on('error', (error) => {
+        clearTimeout(connectTimer);
+        fail(error);
+      });
+      outgoing.on('response', (response) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('error', fail);
+        response.on('end', () => {
+          const status = response.statusCode ?? 0;
+          if (status < 200 || status >= 300) return reject(new VaultStatusError(status));
+          const text = Buffer.concat(chunks).toString('utf8');
+          try {
+            resolve(text === '' ? null : JSON.parse(text));
+          } catch {
+            fail(new Error('Vault returned a body that is not JSON'));
+          }
+        });
+      });
+      outgoing.end(payload);
+    });
+  }
 }
 
-export function encodePath(path: string): string {
-  return path
-    .split('/')
-    .filter((segment) => segment !== '')
-    .map((segment) => encodeURIComponent(segment === '..' || segment === '.' ? '' : segment))
-    .join('/');
+function isRetriable(request: VaultHttpRequest, error: unknown): boolean {
+  if (error instanceof VaultRequestError) return !error.sent || request.method === 'GET';
+  return error instanceof VaultStatusError && request.method === 'GET' && RETRIED_STATUSES.includes(error.status);
 }

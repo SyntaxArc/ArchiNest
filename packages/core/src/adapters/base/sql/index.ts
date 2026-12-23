@@ -5,3 +5,4 @@ export { matchesFilter, searchInMemory, sortRows } from './in-memory-search.js';
 export type { InMemorySearchOptions } from './in-memory-search.js';
 export { NETWORK_ERROR_CODES, classifySqlState } from './sql-state.js';
 export type { DatabaseErrorClass } from './sql-state.js';
+export * from './count.js';

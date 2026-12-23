@@ -70,3 +70,21 @@ export {
   ElasticsearchTlsConfigSection,
 } from './elasticsearch.section.js';
 export type { ElasticsearchNodeSelector, ElasticsearchTlsVersion } from './elasticsearch.section.js';
+export {
+  VaultAppRoleConfigSection,
+  VaultAuthMethod,
+  VaultAwsConfigSection,
+  VaultAzureConfigSection,
+  VaultCertConfigSection,
+  VaultConfigSection,
+  VaultGcpConfigSection,
+  VaultGithubConfigSection,
+  VaultHttpConfigSection,
+  VaultJwtConfigSection,
+  VaultKubernetesConfigSection,
+  VaultLdapConfigSection,
+  VaultOktaConfigSection,
+  VaultTlsConfigSection,
+  VaultTokenRenewalConfigSection,
+  VaultUserpassConfigSection,
+} from './vault.section.js';

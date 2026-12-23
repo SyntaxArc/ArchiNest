@@ -15,6 +15,7 @@ import {
 } from '@archinest/core';
 import type { AggregationResult, SearchResultDto } from '@archinest/core';
 import type { RedisSearchHandlePort } from '@archinest/redis';
+import { hits as elasticsearchHits } from './elasticsearch_adapter_steps.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { eventually } from '../test_helpers.js';
 import { redisOf } from './redis_adapter_steps.js';
@@ -233,7 +234,8 @@ When(
 );
 
 Then(/^the search should return at least (\d+) hits?$/, function (this: ScenarioContext, count: string) {
-  assert.ok(searchResult(this).hits.length >= Number(count), `got ${searchResult(this).hits.length} hits`);
+  const found = this.get('search-result') === undefined ? elasticsearchHits(this) : searchResult(this).hits;
+  assert.ok(found.length >= Number(count), `got ${found.length} hits`);
 });
 
 Then(/^the search should return exactly (\d+) hits?$/, function (this: ScenarioContext, count: string) {

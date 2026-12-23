@@ -10,6 +10,7 @@ import {
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
+  VaultConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
   OtelConfigSection,
@@ -40,6 +41,7 @@ export abstract class BaseConfig {
   GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
   EMAIL = new EmailConfigSection();
   ELASTIC = new ElasticsearchConfigSection();
+  VAULT = new VaultConfigSection();
 
   customize(): void {}
 }

@@ -1,33 +1,58 @@
 import { TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from '@archinest/postgres-typeorm';
+import { SQLiteDeletableEntity, SQLiteUpdatableEntity } from '@archinest/sqlite';
 import type { SearchQuery, SearchResult } from '@archinest/core';
 import { Column, Entity, ManyToOne } from 'typeorm';
 
-@Entity('bdd_accounts')
-export class BddAccount extends TypeOrmDeletableEntity {
-  @Column({ type: 'varchar', unique: true })
-  email!: string;
+type DeletableBase = typeof TypeOrmDeletableEntity;
+type UpdatableBase = typeof TypeOrmUpdatableEntity;
 
-  @Column({ type: 'int', default: 0 })
-  rank!: number;
+function defineBddEntities(Deletable: DeletableBase, Updatable: UpdatableBase) {
+  @Entity('bdd_accounts')
+  class Account extends Deletable {
+    @Column({ type: 'varchar', unique: true })
+    email!: string;
 
-  @Column({ type: 'varchar', nullable: true })
-  description!: string | null;
+    @Column({ type: 'int', default: 0 })
+    rank!: number;
+
+    @Column({ type: 'varchar', nullable: true })
+    description!: string | null;
+  }
+
+  @Entity('bdd_posts')
+  class Post extends Updatable {
+    @Column({ type: 'varchar' })
+    title!: string;
+
+    @Column({ type: 'int', default: 1 })
+    stars!: number;
+
+    @ManyToOne(() => Account, { nullable: true, onDelete: 'RESTRICT' })
+    author!: Account | null;
+  }
+
+  return { Account, Post };
 }
 
-@Entity('bdd_posts')
-export class BddPost extends TypeOrmUpdatableEntity {
-  @Column({ type: 'varchar' })
-  title!: string;
+export type BddEntities = ReturnType<typeof defineBddEntities>;
+export type BddAccount = InstanceType<BddEntities['Account']>;
+export type BddPost = InstanceType<BddEntities['Post']>;
 
-  @Column({ type: 'int', default: 1 })
-  stars!: number;
+export const postgresEntities = defineBddEntities(TypeOrmDeletableEntity, TypeOrmUpdatableEntity);
+export const portableEntities = defineBddEntities(
+  SQLiteDeletableEntity as unknown as DeletableBase,
+  SQLiteUpdatableEntity as unknown as UpdatableBase,
+);
+export const BddAccount = postgresEntities.Account;
+export const BddPost = postgresEntities.Post;
 
-  @ManyToOne(() => BddAccount, { nullable: true, onDelete: 'RESTRICT' })
-  author!: BddAccount | null;
-}
-
-export function account(email: string, rank = 0, description: string | null = null): BddAccount {
-  return Object.assign(new BddAccount(), { email, rank, description });
+export function account(
+  email: string,
+  rank = 0,
+  description: string | null = null,
+  entities: BddEntities = postgresEntities,
+): BddAccount {
+  return Object.assign(new entities.Account(), { email, rank, description });
 }
 
 export interface AccountRow {
@@ -102,7 +127,7 @@ export interface UnitOfWorkLike {
 }
 
 export interface PostgresDriver {
-  readonly name: 'prisma' | 'typeorm';
+  readonly name: string;
   readonly unitOfWork: UnitOfWorkLike;
   readonly inTransaction: boolean;
   addAccount(email: string, rank: number): Promise<AccountView>;
@@ -134,11 +159,13 @@ export interface SearchSettings {
 }
 
 export interface SearchTarget {
-  readonly name: 'prisma' | 'typeorm';
+  readonly name: string;
   seed(rows: readonly SeedRow[]): Promise<void>;
   search(query: SearchQuery, settings?: SearchSettings): Promise<SearchResult<SearchRow>>;
   countQueries(): number;
+  countExplains(): number;
   resetCountQueries(): void;
+  enableCountCache(ttlSeconds: number): void;
   field(logical: 'description' | 'rank' | 'email' | 'uuid'): string;
 }
 

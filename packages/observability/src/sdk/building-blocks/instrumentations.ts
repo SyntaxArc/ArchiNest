@@ -3,6 +3,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http';
 import { IORedisInstrumentation } from '@opentelemetry/instrumentation-ioredis';
+import { MySQL2Instrumentation } from '@opentelemetry/instrumentation-mysql2';
 import { NestInstrumentation } from '@opentelemetry/instrumentation-nestjs-core';
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import { RedisInstrumentation } from '@opentelemetry/instrumentation-redis';
@@ -60,6 +61,7 @@ export function createInstrumentations(config: OtelConfigSection): {
   }
   if (requested.has('nestjs')) add('nestjs', new NestInstrumentation());
   if (requested.has('pg')) add('pg', new PgInstrumentation());
+  if (requested.has('mysql2')) add('mysql2', new MySQL2Instrumentation());
   if (requested.has('ioredis')) add('ioredis', new IORedisInstrumentation({ requireParentSpan: false }));
   if (requested.has('redis')) add('redis', new RedisInstrumentation());
   if (requested.has('undici')) add('undici', new UndiciInstrumentation());
