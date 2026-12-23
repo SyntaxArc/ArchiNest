@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { OtelConfigSection } from '@archinest/core';
+import { Logger } from '@nestjs/common';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PushgatewayMetricReader, pushgatewayGroupUrl } from './pushgateway.reader.js';
 
 function config(patch: Partial<OtelConfigSection>): OtelConfigSection {
@@ -81,5 +82,34 @@ describe('PushgatewayMetricReader', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(requests.map((request) => request.method)).toEqual(['DELETE']);
+  });
+});
+
+describe('PushgatewayMetricReader wire format and failures', () => {
+  it('ends the body with a newline even before any metric exists', async () => {
+    const { url, requests } = await gateway();
+    const reader = new PushgatewayMetricReader(config({ PUSHGATEWAY_URL: url }));
+    const provider = new MeterProvider({ readers: [reader] });
+
+    await provider.forceFlush();
+
+    const bodies = requests.filter((request) => request.method === 'PUT').map((request) => request.body);
+    expect(bodies.length).toBeGreaterThan(0);
+    expect(bodies.every((body) => body.endsWith('\n'))).toBe(true);
+    await provider.shutdown();
+  });
+
+  it('warns once for a run of failed pushes', async () => {
+    const warnings: unknown[] = [];
+    const spy = vi.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void warnings.push(message));
+    const reader = new PushgatewayMetricReader(config({ PUSHGATEWAY_URL: 'http://127.0.0.1:1' }));
+    const provider = new MeterProvider({ readers: [reader] });
+
+    await provider.forceFlush();
+    await provider.forceFlush();
+    await provider.shutdown();
+
+    expect(warnings).toHaveLength(1);
+    spy.mockRestore();
   });
 });
