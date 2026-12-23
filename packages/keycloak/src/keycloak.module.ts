@@ -28,6 +28,8 @@ import { AuthzPermissionsPort } from './resources/authorization-policies/authz-p
 import { ComponentsPort } from './resources/components/components.port.js';
 import { UmaPort } from './protocols/uma/uma.port.js';
 import { AuthzenPort } from './protocols/authzen/authzen.port.js';
+import { AuthenticationFlowsPort } from './resources/authentication-flows/authentication-flows.port.js';
+import { AuthenticatorsPort } from './resources/authenticators/authenticators.port.js';
 import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
 import { ClientEvaluationPort } from './resources/clients/client-evaluation.port.js';
 import { ClientsPort } from './resources/clients/clients.port.js';
@@ -94,6 +96,8 @@ const RESOURCE_PORTS = [
   [ComponentsPort, 'components'],
   [UmaPort, 'uma'],
   [AuthzenPort, 'authzen'],
+  [AuthenticationFlowsPort, 'authenticationFlows'],
+  [AuthenticatorsPort, 'authenticators'],
 ] as const;
 
 const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);

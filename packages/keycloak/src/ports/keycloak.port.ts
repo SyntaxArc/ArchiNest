@@ -14,6 +14,8 @@ import type { AuthzPermissionsPort } from '../resources/authorization-policies/a
 import type { ComponentsPort } from '../resources/components/components.port.js';
 import type { UmaPort } from '../protocols/uma/uma.port.js';
 import type { AuthzenPort } from '../protocols/authzen/authzen.port.js';
+import type { AuthenticationFlowsPort } from '../resources/authentication-flows/authentication-flows.port.js';
+import type { AuthenticatorsPort } from '../resources/authenticators/authenticators.port.js';
 import type { AttackDetectionPort } from '../resources/attack-detection/attack-detection.port.js';
 import type { ClientEvaluationPort } from '../resources/clients/client-evaluation.port.js';
 import type { ClientsPort } from '../resources/clients/clients.port.js';
@@ -65,5 +67,7 @@ export abstract class KeycloakPort {
   abstract readonly components: ComponentsPort;
   abstract readonly uma: UmaPort;
   abstract readonly authzen: AuthzenPort;
+  abstract readonly authenticationFlows: AuthenticationFlowsPort;
+  abstract readonly authenticators: AuthenticatorsPort;
   abstract check(): Promise<KeycloakHealth>;
 }

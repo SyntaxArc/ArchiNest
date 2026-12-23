@@ -6,6 +6,7 @@ import type { RequiredActionConfig, RequiredActionProvider } from '../resources/
 import type { KeycloakRole } from '../resources/roles/roles.types.js';
 import type { KeycloakSession } from '../resources/sessions/sessions.types.js';
 import type { KeycloakUser } from '../resources/users/users.types.js';
+import { AuthenticationState } from './stores/authentication-state.js';
 import { AuthzState } from './stores/authz-state.js';
 import { ClientState } from './stores/client-state.js';
 import { ComponentState } from './stores/component-state.js';
@@ -97,6 +98,7 @@ export class MockStore {
   readonly role = new RoleState();
   readonly scope = new ScopeState();
   readonly authz = new AuthzState();
+  readonly authentication = new AuthenticationState();
   readonly client = new ClientState();
   readonly realmState: RealmState;
   readonly component: ComponentState;
@@ -139,6 +141,7 @@ export class MockStore {
     this.role.clear();
     this.scope.clear();
     this.authz.clear();
+    this.authentication.clear();
     this.component.clear();
     this.client.clear();
     this.realmState.clear();

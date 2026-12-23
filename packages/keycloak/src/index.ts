@@ -66,3 +66,7 @@ export { UmaPort } from './protocols/uma/uma.port.js';
 export type * from './protocols/uma/uma.types.js';
 export { AuthzenPort } from './protocols/authzen/authzen.port.js';
 export type * from './protocols/authzen/authzen.types.js';
+export { AuthenticationFlowsPort } from './resources/authentication-flows/authentication-flows.port.js';
+export type * from './resources/authentication-flows/authentication-flows.types.js';
+export { AuthenticatorsPort } from './resources/authenticators/authenticators.port.js';
+export type * from './resources/authenticators/authenticators.types.js';
