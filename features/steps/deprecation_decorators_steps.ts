@@ -80,7 +80,7 @@ Given('a method decorated with method_deprecation_error without arguments', func
 Given(
   'a method decorated with method_deprecation_error with operation {string} and language {word}',
   function (this: ScenarioContext, operation: string, lang: keyof typeof LanguageType) {
-    errorMethod(this, { operation, lang: LanguageType[lang] });
+    errorMethod(this, { operation, lang: lang === 'FA' ? LanguageType.Fa : LanguageType.En });
   },
 );
 
@@ -91,7 +91,7 @@ Given('a class decorated with class_deprecation_error without arguments', functi
 Given(
   'a class decorated with class_deprecation_error with operation {string} and language {word}',
   function (this: ScenarioContext, operation: string, lang: keyof typeof LanguageType) {
-    errorClass(this, { operation, lang: LanguageType[lang] });
+    errorClass(this, { operation, lang: lang === 'FA' ? LanguageType.Fa : LanguageType.En });
   },
 );
 

@@ -131,7 +131,7 @@ Then('the response message should be in {string} language', function (this: Scen
 
 Then('the message should match the expected {string} message', function (this: ScenarioContext, language: string) {
   const error = createDomainError(this.require<string>('raised-type'));
-  const expected = errorMessageFor(error.code, language === 'FA' ? LanguageType.FA : LanguageType.EN, error.message);
+  const expected = errorMessageFor(error.code, language === 'FA' ? LanguageType.Fa : LanguageType.En, error.message);
   assert.equal(outcome(this).json?.['message'], expected);
 });
 
@@ -152,7 +152,7 @@ Then('the English message should be {string}', function (this: ScenarioContext, 
 });
 
 Then('the Persian message should be {string}', function (this: ScenarioContext, message: string) {
-  assert.equal(localizeError(this.require<BaseError>('error'), LanguageType.FA), message);
+  assert.equal(localizeError(this.require<BaseError>('error'), LanguageType.Fa), message);
 });
 
 When('the error is wrapped as the cause of a DatabaseQueryError', function (this: ScenarioContext) {

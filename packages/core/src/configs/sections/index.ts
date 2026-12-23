@@ -62,6 +62,7 @@ export {
 export type { GrpcChannelSettings, GrpcCompression } from './grpc.section.js';
 export { EmailAttachmentsConfigSection, EmailConfigSection, EmailPoolConfigSection, EmailTlsConfigSection } from './email.section.js';
 export type { EmailTlsMode } from './email.section.js';
+export {
   ElasticsearchAuthConfigSection,
   ElasticsearchConfigSection,
   ElasticsearchRetryConfigSection,

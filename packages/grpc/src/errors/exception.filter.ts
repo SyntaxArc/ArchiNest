@@ -58,7 +58,7 @@ export class GrpcExceptionFilter implements RpcExceptionFilter {
   }
 
   private languageFor(metadata: unknown): LanguageType {
-    const { language = LanguageType.EN } = this.options;
+    const { language = LanguageType.En } = this.options;
     if (typeof language !== 'function') return language;
     return language(metadata instanceof Metadata ? metadata : new Metadata());
   }

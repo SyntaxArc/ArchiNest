@@ -228,7 +228,7 @@ export interface RunningApp {
 export async function startErrorHandlingApp(): Promise<RunningApp> {
   const app = await NestFactory.create(ErrorHandlingModule, { logger: false });
   const language = (request: unknown): LanguageType =>
-    (request as { query: Record<string, unknown> }).query['lang'] === 'FA' ? LanguageType.FA : LanguageType.EN;
+    (request as { query: Record<string, unknown> }).query['lang'] === 'FA' ? LanguageType.Fa : LanguageType.En;
   app.useGlobalFilters(new ApplicationExceptionFilter(app.get(HttpAdapterHost), { language }));
   await app.listen(0, 'localhost');
   const { port } = app.getHttpServer().address() as AddressInfo;

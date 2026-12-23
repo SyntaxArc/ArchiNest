@@ -36,7 +36,7 @@ export class AppConfigSection {
   NAME = 'app';
   VERSION = '0.0.0';
   ENVIRONMENT: EnvironmentType = EnvironmentType.Local;
-  LANGUAGE: LanguageType = LanguageType.FA;
+  LANGUAGE: LanguageType = LanguageType.Fa;
 
   validate(): string[] {
     const issues: string[] = [];

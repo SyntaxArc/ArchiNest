@@ -78,6 +78,18 @@ jobs:
               - 'packages/keycloak/**'
               - 'features/keycloak_adapter_authn_mappers.feature'
               - 'features/keycloak_auth_guards_cache_envoy.feature'
+            keycloak_auth_guards_grpc:
+              - 'packages/grpc/**'
+              - 'packages/keycloak/**'
+              - 'packages/redis/**'
+              - 'features/keycloak_auth_guards_grpc.feature'
+              - 'features/grpc_rate_limit.feature'
+            elasticsearch:
+              - 'packages/elasticsearch/**'
+              - 'features/elastic_adapter.feature'
+            email:
+              - 'packages/email/**'
+              - 'features/email_adapter.feature'
             core:
               - 'packages/**'
               - 'features/*.feature'
@@ -106,6 +118,9 @@ jobs:
               - '!packages/observability/**'
               - '!packages/minio/**'
               - '!packages/kafka/**'
+              - '!packages/grpc/**'
+              - '!packages/elasticsearch/**'
+              - '!packages/email/**'
               - '!packages/sqlite/**'
               - '!packages/lint-config/**'
               - '!features/*.feature'
@@ -216,9 +231,26 @@ jobs:
             features: >-
               features/keycloak_adapter_authn_mappers.feature
               features/keycloak_auth_guards_cache_envoy.feature
+          - id: keycloak_auth_guards_grpc
+            name: Keycloak (gRPC guards) and gRPC rate limit
+            features: >-
+              features/keycloak_auth_guards_grpc.feature
+              features/grpc_rate_limit.feature
+          - id: elasticsearch
+            name: Elasticsearch
+            features: >-
+              features/elastic_adapter.feature
+          - id: email
+            name: Email
+            features: >-
+              features/email_adapter.feature
           - id: core
             name: Core and utilities
             exclude: >-
+              features/email_adapter.feature
+              features/elastic_adapter.feature
+              features/keycloak_auth_guards_grpc.feature
+              features/grpc_rate_limit.feature
               features/keycloak_adapter_authn_mappers.feature
               features/keycloak_auth_guards_cache_envoy.feature
               features/kafka_clients_spans.feature

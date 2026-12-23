@@ -36,7 +36,7 @@ export function encodeAdditionalData(data: Readonly<Record<string, unknown>>): s
   return ascii.length > MAX_TRAILING_METADATA_BYTES ? TRUNCATED : ascii;
 }
 
-export function toGrpcStatusError(error: BaseError, language: LanguageType = LanguageType.EN): GrpcStatusError {
+export function toGrpcStatusError(error: BaseError, language: LanguageType = LanguageType.En): GrpcStatusError {
   const isInternal = error.httpStatus >= 500;
   const fallback = (error.constructor as typeof BaseError).defaultMessage;
   const message = isInternal ? errorMessageFor(error.code, language, fallback) : localizeError(error, language);

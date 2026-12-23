@@ -17,13 +17,13 @@ function fill(template: string, details: Readonly<Record<string, unknown>>): str
 }
 
 export function errorMessageFor(code: string, language: LanguageType, fallback: string): string {
-  if (language !== LanguageType.FA) return fallback;
+  if (language !== LanguageType.Fa) return fallback;
   const template = PERSIAN_ERROR_MESSAGES[code];
   return template === undefined ? fallback : fill(template, {});
 }
 
 export function localizeError(error: BaseError, language: LanguageType): string {
-  if (language !== LanguageType.FA) return error.message;
+  if (language !== LanguageType.Fa) return error.message;
   const template =
     PERSIAN_ERROR_MESSAGES[error.code] ?? PERSIAN_ERROR_MESSAGES[(error.constructor as typeof BaseError).code];
   return template === undefined ? error.message : fill(template, error.details ?? {});
