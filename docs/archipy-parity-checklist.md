@@ -121,7 +121,7 @@ Each needs: port, adapter, mock where ArchiPy has one, config section, Nest modu
 - [ ] **P3** Temporal client request metrics: the TypeScript client runs on `grpc-js` and reports no SDK metrics
 - [x] **P2** `@archinest/elasticsearch` [elastic_adapter.feature]
 - [x] **P3** `@archinest/vault` (KV, leases, transit) [vault_adapter.feature]
-- [ ] **P3** `@archinest/scylladb` [scylladb_adapter.feature]
+- [x] **P3** `@archinest/scylladb` [scylladb_adapter.feature]
 - [x] **P3** Iranian payment gateways: `@archinest/parsian-ipg` and `@archinest/saman-ipg` [parsian_ipg_adapter.feature, saman_ipg_adapter.feature]
 - [ ] **P3** Check the Parsian message format against the real gateway; it is only tested against a stand-in
 

@@ -145,6 +145,12 @@ jobs:
               - 'packages/scylladb/**'
               - 'packages/observability/**'
               - 'features/scylladb_adapter_apm.feature'
+            apm_streams:
+              - 'packages/kafka/**'
+              - 'packages/temporal/**'
+              - 'packages/observability/**'
+              - 'features/kafka_adapters_apm.feature'
+              - 'features/temporal_adapter_apm.feature'
             core:
               - 'packages/**'
               - 'features/*.feature'
@@ -358,9 +364,16 @@ jobs:
             name: Elastic APM (ScyllaDB)
             features: >-
               features/scylladb_adapter_apm.feature
+          - id: apm_streams
+            name: Elastic APM (Kafka and Temporal)
+            features: >-
+              features/kafka_adapters_apm.feature
+              features/temporal_adapter_apm.feature
           - id: core
             name: Core and utilities
             exclude: >-
+              features/kafka_adapters_apm.feature
+              features/temporal_adapter_apm.feature
               features/scylladb_adapter_apm.feature
               features/scylladb_adapter.feature
               features/temporal_adapter.feature
