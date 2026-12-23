@@ -23,7 +23,7 @@ function coerce(raw: string, current: unknown, path: string, issues: string[]): 
     case 'number': {
       const parsed = raw.trim() === '' ? Number.NaN : Number(raw);
       if (Number.isNaN(parsed)) {
-        issues.push(`${path} must be a number, got "${raw}"`);
+        issues.push(`${path} must be a number`);
         return current;
       }
       return parsed;
@@ -32,7 +32,7 @@ function coerce(raw: string, current: unknown, path: string, issues: string[]): 
       const normalized = raw.trim().toLowerCase();
       if (['true', '1', 'yes', 'on'].includes(normalized)) return true;
       if (['false', '0', 'no', 'off'].includes(normalized)) return false;
-      issues.push(`${path} must be a boolean, got "${raw}"`);
+      issues.push(`${path} must be a boolean`);
       return current;
     }
     case 'object': {

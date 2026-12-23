@@ -1,11 +1,11 @@
 export enum EmailAttachmentType {
-  FILE = 'file',
-  BASE64 = 'base64',
-  URL = 'url',
-  BINARY = 'binary',
+  File = 'file',
+  Base64 = 'base64',
+  Url = 'url',
+  Binary = 'binary',
 }
 
 export enum EmailAttachmentDispositionType {
-  ATTACHMENT = 'ATTACHMENT',
-  INLINE = 'INLINE',
+  Attachment = 'ATTACHMENT',
+  Inline = 'INLINE',
 }

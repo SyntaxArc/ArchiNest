@@ -102,3 +102,167 @@ Feature: Keycloak Management Testing
     Given a configured container Keycloak adapter
     When I update the realm with the unknown field "notARealmField"
     Then the operation should fail with an error that is a KeycloakBadRequestError
+
+  @clientscopes
+  Scenario Outline: Client scope CRUD mappers and assignments
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    When I create a coverage client scope
+    Then client scope creation should succeed
+    When I list all client scopes
+    Then the client scopes list should succeed
+    When I get the coverage client scope by id
+    Then getting the coverage client scope by id should succeed
+    When I get the coverage client scope by name
+    Then getting the coverage client scope by name should succeed
+    When I update the coverage client scope description
+    Then updating the coverage client scope should succeed
+    When I add a mapper to the coverage client scope for client "<client_name>"
+    Then adding a mapper to the coverage client scope should succeed
+    And the coverage scope mapper creation result has the id of the new resource
+    When I list mappers on the coverage client scope
+    Then listing client scope mappers should succeed
+    When I update the coverage client scope mapper
+    Then updating the coverage client scope mapper should succeed
+    When I delete the coverage client scope mapper
+    Then deleting the coverage client scope mapper should succeed
+    When I add a mapper to client "<client_name>"
+    Then adding a client mapper should succeed
+    And the coverage client mapper creation result has the id of the new resource
+    When I list mappers on client "<client_name>"
+    Then listing client mappers should succeed
+    When I update the coverage client mapper
+    Then updating the coverage client mapper should succeed
+    When I remove the coverage client mapper
+    Then removing the coverage client mapper should succeed
+    When I list default client scopes for client "<client_name>"
+    Then listing default client scopes should succeed
+    When I add the coverage scope as default for client "<client_name>"
+    Then adding default client scope should succeed
+    When I remove the coverage scope from default scopes for client "<client_name>"
+    Then removing default client scope should succeed
+    When I list optional client scopes for client "<client_name>"
+    Then listing optional client scopes should succeed
+    When I add the coverage scope as optional for client "<client_name>"
+    Then adding optional client scope should succeed
+    When I remove the coverage scope from optional scopes for client "<client_name>"
+    Then removing optional client scope should succeed
+    When I list realm default client scopes
+    Then listing realm default client scopes should succeed
+    When I add the coverage scope to realm default scopes
+    Then adding realm default client scope should succeed
+    When I remove the coverage scope from realm default scopes
+    Then removing realm default client scope should succeed
+    When I list realm optional client scopes
+    Then listing realm optional client scopes should succeed
+    When I add the coverage scope to realm optional scopes
+    Then adding realm optional client scope should succeed
+    When I remove the coverage scope from realm optional scopes
+    Then removing realm optional client scope should succeed
+    When I delete the coverage client scope
+    Then deleting the coverage client scope should succeed
+
+    Examples:
+      | adapter_type | client_name     |
+      | container    | cov-client-cont |
+      | mock         | cov-client-mock |
+
+  @authz
+  Scenario Outline: Authorization settings retrieval
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I enable authorization services for client "<client_name>"
+    When I get authorization settings for client "<client_name>"
+    Then the authorization settings request should succeed
+
+    Examples:
+      | adapter_type | client_name    |
+      | container    | authz-set-cont |
+      | mock         | authz-set-mock |
+
+  @authz
+  Scenario Outline: Authorization resources scopes policies and permissions
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I enable authorization services for client "<client_name>"
+    When I create the authorization scope "read" for client "<client_name>"
+    And I create the authorization resource "report" with scope "read" for client "<client_name>"
+    And I create the role policy "readers" for realm role "offline_access" on client "<client_name>"
+    And I create the client policy "self" for client "<client_name>"
+    And I create the scope permission "read-report" on resource "report" scope "read" policy "readers" for client "<client_name>"
+    Then the authorization objects of client "<client_name>" are listed as scope "read", resource "report", policies "readers,self" and permission "read-report"
+    When I set the description of scope permission "read-report" to "updated" for client "<client_name>"
+    Then the scope permission "read-report" of client "<client_name>" has description "updated" and its policies and scopes are readable
+    When I delete the authorization policy "self" and resource "report" of client "<client_name>"
+    Then the policy "self" and resource "report" of client "<client_name>" no longer exist
+
+    Examples:
+      | adapter_type | client_name    |
+      | container    | authz-obj-cont |
+      | mock         | authz-obj-mock |
+
+  @uma
+  Scenario Outline: UMA resource sets policies and permission tickets
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I enable authorization services for client "<client_name>"
+    When I create the UMA resource set "docs" with scope "view"
+    Then the UMA resource set "docs" is typed, owned by the client and listed
+    When I create the UMA policy "viewers" for realm role "offline_access" on resource set "docs"
+    And I set the description of UMA policy "viewers" on resource set "docs" to "updated"
+    Then querying UMA policies of resource set "docs" returns "viewers" with description "updated"
+    And a UMA permission ticket for resource "docs" scope "view" is issued
+    When I delete the UMA policy "viewers" and resource set "docs"
+    Then the UMA resource set "docs" no longer exists
+
+    Examples:
+      | adapter_type | client_name   |
+      | container    | uma-mgmt-cont |
+      | mock         | uma-mgmt-mock |
+
+  @authentication
+  Scenario Outline: Create and manage authentication flows
+    Given a configured <adapter_type> Keycloak adapter
+    When I create a coverage authentication flow
+    Then the authentication flow creation should succeed
+    And the coverage flow creation result has the id of the new resource
+    When I list all authentication flows
+    Then the authentication flows list should include the coverage flow
+    When I get the coverage authentication flow by id
+    Then the authentication flow get by id should succeed
+    When I update the coverage authentication flow description
+    Then the authentication flow update should succeed
+    When I copy the coverage authentication flow
+    Then the authentication flow copy should succeed
+    And the coverage copy creation result has the id of the new resource
+    When I add a subflow to the coverage authentication flow
+    Then the authentication subflow creation should succeed
+    And the coverage subflow creation result has the id of the new resource
+    When I add a username-password execution to the coverage flow
+    Then the authentication execution creation should succeed
+    And the coverage execution creation result has the id of the new resource
+    When I list executions for the coverage authentication flow
+    Then the authentication executions list should succeed
+    When I get the coverage flow execution details
+    Then the authentication execution get should succeed
+    When I update the coverage flow execution
+    Then the authentication execution update should succeed
+    When I change the coverage flow execution priority
+    Then the execution priority change should succeed
+    When I list authenticator providers
+    Then the authenticator providers list should succeed
+    When I get the username-password authenticator config description
+    Then the authenticator config description get should succeed
+    When I create execution config for the coverage flow execution
+    Then the execution config step should succeed or be skipped
+    And the coverage config creation result has the id of the new resource
+    When I delete the coverage flow execution
+    Then the authentication execution deletion should succeed
+    When I delete the copied coverage authentication flow
+    Then the copied authentication flow deletion should succeed
+    When I delete the coverage authentication flow
+    Then the authentication flow deletion should succeed
+
+    Examples:
+      | adapter_type |
+      | container    |
+      | mock         |

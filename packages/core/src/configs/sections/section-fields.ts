@@ -26,3 +26,40 @@ export function defineOptionalBoolean<T extends object>(target: T, field: keyof 
     configurable: true,
   });
 }
+
+export function defineOptionalNumber<T extends object>(target: T, field: keyof T & string): void {
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      if (typeof value !== 'string') current = value;
+      else current = value.trim() === '' ? undefined : Number(value);
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+export function defineNormalized<T extends object>(target: T, field: keyof T & string, normalize: (value: string) => string): void {
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      current = typeof value === 'string' ? normalize(value) : value;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+export function defineNumberList<T extends object>(target: T, field: keyof T & string): void {
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      current = Array.isArray(value) ? value.map(Number) : value;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}

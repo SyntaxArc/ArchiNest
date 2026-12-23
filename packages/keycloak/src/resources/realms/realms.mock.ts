@@ -5,7 +5,7 @@ import type { MockRealm } from '../../mocks/stores/realm-state.js';
 import type { KeycloakGroup } from '../groups/groups.types.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
 import { RealmsPort } from './realms.port.js';
-import type { KeycloakRealm, PartialExportOptions, PartialImportInput, PartialImportResult, RealmKey } from './realms.types.js';
+import type { KeycloakRealm, PartialExportOptions, PartialImportInput, PartialImportResult, RealmCreation, RealmKey, RealmKeys } from './realms.types.js';
 
 export class RealmsMock extends RealmsPort {
   constructor(private readonly store: MockStore) {
@@ -16,9 +16,13 @@ export class RealmsMock extends RealmsPort {
     return this.store.realmState.all().map((realm) => ({ ...realm.representation }));
   }
 
-  async create(input: KeycloakRealm): Promise<void> {
-    if (this.store.realmState.find(input.realm) !== undefined) throw new KeycloakResourceExistsError({ realm: input.realm });
+  async create(input: KeycloakRealm, skipExists = false): Promise<RealmCreation> {
+    if (this.store.realmState.find(input.realm) !== undefined) {
+      if (skipExists) return { realm: input.realm, status: 'already_exists' };
+      throw new KeycloakResourceExistsError({ realm: input.realm });
+    }
     this.store.realmState.add(mockRealm({ ...input }));
+    return { realm: input.realm, status: 'created' };
   }
 
   async get(realm?: string): Promise<KeycloakRealm> {
@@ -33,6 +37,11 @@ export class RealmsMock extends RealmsPort {
   async delete(realm: string): Promise<void> {
     this.require(realm);
     this.store.realmState.remove(realm);
+  }
+
+  async getKeys(realm?: string): Promise<RealmKeys> {
+    const keys = await this.listKeys(realm);
+    return { active: Object.fromEntries(keys.map((key) => [key.algorithm ?? '', key.kid ?? ''])), keys };
   }
 
   async listKeys(realm?: string): Promise<RealmKey[]> {

@@ -102,3 +102,13 @@ export interface PartialImportResult {
   overwritten?: number;
   results?: Record<string, unknown>[];
 }
+
+export interface RealmCreation {
+  realm: string;
+  status: 'created' | 'already_exists';
+}
+
+export interface RealmKeys {
+  active: Record<string, string>;
+  keys: RealmKey[];
+}

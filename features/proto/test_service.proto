@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package archinest.test.v1;
+
+service TestService {
+  rpc Unary(TestMessage) returns (TestMessage);
+  rpc ServerStream(TestMessage) returns (stream TestMessage);
+  rpc ClientStream(stream TestMessage) returns (TestMessage);
+  rpc Bidi(stream TestMessage) returns (stream TestMessage);
+}
+
+message TestMessage {
+  string data = 1;
+  string user_id = 2;
+}

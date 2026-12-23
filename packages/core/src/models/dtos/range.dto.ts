@@ -110,33 +110,33 @@ export class DatetimeIntervalRangeDto extends BaseRangeDto<Date> {
   static MAX_ITEMS = 100;
 
   static RANGE_SIZE_LIMITS: Readonly<Record<TimeIntervalUnitType, number>> = {
-    [TimeIntervalUnitType.SECONDS]: 2 * DAY,
-    [TimeIntervalUnitType.MINUTES]: 7 * DAY,
-    [TimeIntervalUnitType.HOURS]: 30 * DAY,
-    [TimeIntervalUnitType.DAYS]: 365 * DAY,
-    [TimeIntervalUnitType.WEEKS]: 365 * 2 * DAY,
-    [TimeIntervalUnitType.MONTHS]: 365 * 5 * DAY,
-    [TimeIntervalUnitType.YEAR]: 365 * 10 * DAY,
+    [TimeIntervalUnitType.Seconds]: 2 * DAY,
+    [TimeIntervalUnitType.Minutes]: 7 * DAY,
+    [TimeIntervalUnitType.Hours]: 30 * DAY,
+    [TimeIntervalUnitType.Days]: 365 * DAY,
+    [TimeIntervalUnitType.Weeks]: 365 * 2 * DAY,
+    [TimeIntervalUnitType.Months]: 365 * 5 * DAY,
+    [TimeIntervalUnitType.Year]: 365 * 10 * DAY,
   };
 
   static TO_AGE_LIMITS: Readonly<Record<TimeIntervalUnitType, number>> = {
-    [TimeIntervalUnitType.SECONDS]: 2 * DAY,
-    [TimeIntervalUnitType.MINUTES]: 7 * DAY,
-    [TimeIntervalUnitType.HOURS]: 30 * DAY,
-    [TimeIntervalUnitType.DAYS]: 365 * 5 * DAY,
-    [TimeIntervalUnitType.WEEKS]: 365 * 10 * DAY,
-    [TimeIntervalUnitType.MONTHS]: 365 * 20 * DAY,
-    [TimeIntervalUnitType.YEAR]: 365 * 50 * DAY,
+    [TimeIntervalUnitType.Seconds]: 2 * DAY,
+    [TimeIntervalUnitType.Minutes]: 7 * DAY,
+    [TimeIntervalUnitType.Hours]: 30 * DAY,
+    [TimeIntervalUnitType.Days]: 365 * 5 * DAY,
+    [TimeIntervalUnitType.Weeks]: 365 * 10 * DAY,
+    [TimeIntervalUnitType.Months]: 365 * 20 * DAY,
+    [TimeIntervalUnitType.Year]: 365 * 50 * DAY,
   };
 
   static INTERVAL_TO_MILLISECONDS: Readonly<Record<TimeIntervalUnitType, number>> = {
-    [TimeIntervalUnitType.SECONDS]: SECOND,
-    [TimeIntervalUnitType.MINUTES]: MINUTE,
-    [TimeIntervalUnitType.HOURS]: HOUR,
-    [TimeIntervalUnitType.DAYS]: DAY,
-    [TimeIntervalUnitType.WEEKS]: 7 * DAY,
-    [TimeIntervalUnitType.MONTHS]: 30 * DAY,
-    [TimeIntervalUnitType.YEAR]: 365 * DAY,
+    [TimeIntervalUnitType.Seconds]: SECOND,
+    [TimeIntervalUnitType.Minutes]: MINUTE,
+    [TimeIntervalUnitType.Hours]: HOUR,
+    [TimeIntervalUnitType.Days]: DAY,
+    [TimeIntervalUnitType.Weeks]: 7 * DAY,
+    [TimeIntervalUnitType.Months]: 30 * DAY,
+    [TimeIntervalUnitType.Year]: 365 * DAY,
   };
 
   @Transform(toDate)

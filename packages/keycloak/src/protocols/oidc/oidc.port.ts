@@ -4,6 +4,7 @@ import type {
   ClientCredentialsOptions,
   KeycloakUserInfo,
   PasswordGrantOptions,
+  PermissionPair,
   TokenExchangeOptions,
   TokenIntrospection,
   TokenSet,
@@ -24,4 +25,13 @@ export abstract class OidcPort {
   abstract verifyToken(accessToken: string, options?: VerifyTokenOptions): Promise<AuthenticatedUser>;
   abstract getJwks(): Promise<JSONWebKeySet>;
   abstract getWellKnownConfiguration(): Promise<Record<string, unknown>>;
+  abstract getTokenInfo(accessToken: string): Promise<Record<string, unknown>>;
+  abstract getPublicKey(): Promise<string>;
+  abstract jwtBearerGrant(assertion: string, scope?: string): Promise<TokenSet>;
+  abstract requestRpt(accessToken: string, audience: string, permissions?: string[]): Promise<TokenSet>;
+  abstract checkPermissions(accessToken: string, resource: string, scope: string): Promise<boolean>;
+  abstract checkPermissionsBatch(
+    accessToken: string,
+    permissions: readonly PermissionPair[],
+  ): Promise<PermissionPair[]>;
 }

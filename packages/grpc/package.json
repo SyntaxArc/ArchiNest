@@ -1,0 +1,72 @@
+{
+  "name": "@archinest/grpc",
+  "version": "0.1.0",
+  "description": "gRPC extra for ArchiNest: server and client interceptors, error mapping, metrics, rate limiting, Keycloak guards, protobuf DTOs, TLS and streaming helpers for NestJS microservices.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/grpc"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./keycloak": {
+      "types": "./dist/keycloak/index.d.ts",
+      "default": "./dist/keycloak/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@archinest/core": "0.1.0",
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "@opentelemetry/api": "1.10.0"
+  },
+  "peerDependencies": {
+    "@archinest/keycloak": "0.1.0",
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "@nestjs/microservices": "^12.0.0",
+    "class-transformer": ">=0.4.1",
+    "class-validator": ">=0.13.2",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@archinest/keycloak": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@archinest/keycloak": "0.1.0",
+    "@archinest/redis": "0.1.0",
+    "@nestjs/common": "12.7.2",
+    "@nestjs/core": "12.7.2",
+    "@nestjs/microservices": "12.7.2",
+    "@nestjs/testing": "12.7.2",
+    "@opentelemetry/sdk-metrics": "3.1.2",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "protobufjs": "7.6.6",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  }
+}

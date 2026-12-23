@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { Given, Then, When } from '@cucumber/cucumber';
+import { Before, Given, Then, When } from '@cucumber/cucumber';
 import { attributeValue, spansOf, waitForSignal } from '../shared_telemetry_stack.js';
 import type { SpanJson } from '../shared_telemetry_stack.js';
 import { ContainerManager } from '../test_containers.js';
 import { runFixture } from '../test_helpers_otel.js';
 import type { ChildRun } from '../test_helpers_otel.js';
 import type { ScenarioContext } from '../scenario_context.js';
+import { captureSpansInProcess, expectCapturedSpan } from './adapter_span_steps.js';
 import { keycloakConfig } from './keycloak_adapter_steps.js';
 
 async function runAdapter(world: ScenarioContext, operation: string, settings: object): Promise<void> {
@@ -31,8 +32,13 @@ function text(span: SpanJson, ...keys: string[]): string {
   return '';
 }
 
+Before({ tags: '@needs-otel-collector' }, function (this: ScenarioContext) {
+  this.store('collector-scenario', true);
+});
+
 Given('adapter spans are exported to the collector', function (this: ScenarioContext) {
-  ContainerManager.get('otel-collector');
+  if (this.get('collector-scenario') === true) ContainerManager.get('otel-collector');
+  else captureSpansInProcess(this);
 });
 
 When('I set and get a key through the Redis adapter', async function (this: ScenarioContext) {
@@ -64,7 +70,11 @@ When('I fetch the discovery document through the Keycloak adapter', async functi
 Then(
   'the collector should have a span with attribute {string} containing {string}',
   async function (this: ScenarioContext, key: string, value: string) {
-    await matchingSpan(this, (span) => text(span, key).includes(value), `with ${key} containing ${value}`);
+    if (this.get('collector-scenario') === true) {
+      await matchingSpan(this, (span) => text(span, key).includes(value), `with ${key} containing ${value}`);
+    } else {
+      await expectCapturedSpan(this, key, value);
+    }
   },
 );
 

@@ -10,6 +10,14 @@ export {
 export { DatetimeConfigSection } from './datetime.section.js';
 export { FileConfigSection } from './file.section.js';
 export { HttpConfigSection } from './http.section.js';
+export {
+  CorsConfigSection,
+  FormLimitsConfigSection,
+  GzipConfigSection,
+  HttpsRedirectConfigSection,
+  TlsServerConfigSection,
+  TrustedHostConfigSection,
+} from './http-server.section.js';
 export { PostgresConfigSection, SSL_MODES } from './postgres.section.js';
 export type { SslMode } from './postgres.section.js';
 export { SQLiteConfigSection } from './sqlite.section.js';
@@ -43,3 +51,22 @@ export type {
   MinioProxiesConfig,
   MinioRetryMode,
 } from './minio.section.js';
+export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
+export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
+export {
+  GrpcConfigSection,
+  GrpcRateLimitConfigSection,
+  GrpcStubTlsConfigSection,
+  GrpcTlsConfigSection,
+} from './grpc.section.js';
+export type { GrpcChannelSettings, GrpcCompression } from './grpc.section.js';
+export { EmailAttachmentsConfigSection, EmailConfigSection, EmailPoolConfigSection, EmailTlsConfigSection } from './email.section.js';
+export type { EmailTlsMode } from './email.section.js';
+export {
+  ElasticsearchAuthConfigSection,
+  ElasticsearchConfigSection,
+  ElasticsearchRetryConfigSection,
+  ElasticsearchSniffingConfigSection,
+  ElasticsearchTlsConfigSection,
+} from './elasticsearch.section.js';
+export type { ElasticsearchNodeSelector, ElasticsearchTlsVersion } from './elasticsearch.section.js';

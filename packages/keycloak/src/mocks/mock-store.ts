@@ -6,11 +6,15 @@ import type { RequiredActionConfig, RequiredActionProvider } from '../resources/
 import type { KeycloakRole } from '../resources/roles/roles.types.js';
 import type { KeycloakSession } from '../resources/sessions/sessions.types.js';
 import type { KeycloakUser } from '../resources/users/users.types.js';
+import { AuthenticationState } from './stores/authentication-state.js';
+import { AuthzState } from './stores/authz-state.js';
 import { ClientState } from './stores/client-state.js';
+import { ComponentState } from './stores/component-state.js';
 import { IdentityState } from './stores/identity-state.js';
 import { OrganizationState } from './stores/organization-state.js';
 import { RealmState } from './stores/realm-state.js';
 import { RoleState } from './stores/role-state.js';
+import { ScopeState } from './stores/scope-state.js';
 import { UserState } from './stores/user-state.js';
 
 export interface KeycloakMockOptions {
@@ -92,8 +96,12 @@ export class MockStore {
   readonly identity = new IdentityState();
   readonly userState = new UserState();
   readonly role = new RoleState();
+  readonly scope = new ScopeState();
+  readonly authz = new AuthzState();
+  readonly authentication = new AuthenticationState();
   readonly client = new ClientState();
   readonly realmState: RealmState;
+  readonly component: ComponentState;
   readonly requiredActionConfigs = new Map<string, RequiredActionConfig>();
   healthy = true;
 
@@ -104,6 +112,7 @@ export class MockStore {
     this.clientSecret = options.clientSecret ?? 'test-secret';
     this.lifespan = options.accessTokenLifespanSeconds ?? 300;
     this.realmState = new RealmState(this.realm);
+    this.component = new ComponentState(this.realm);
     this.registerClient({ clientId: this.clientId, enabled: true, serviceAccountsEnabled: true }, this.clientSecret);
     for (const alias of ['VERIFY_EMAIL', 'UPDATE_PASSWORD', 'UPDATE_PROFILE', 'CONFIGURE_TOTP']) {
       this.requiredActionProviders.set(alias, {
@@ -130,6 +139,10 @@ export class MockStore {
     this.identity.clear();
     this.userState.clear();
     this.role.clear();
+    this.scope.clear();
+    this.authz.clear();
+    this.authentication.clear();
+    this.component.clear();
     this.client.clear();
     this.realmState.clear();
     this.requiredActionConfigs.clear();
@@ -174,6 +187,24 @@ export class MockStore {
     const role = this.findRole(idOrName);
     if (role === undefined) throw new KeycloakResourceNotFoundError({ role: idOrName });
     return role;
+  }
+
+  compositeKey(role: KeycloakRole): string {
+    if (role.clientRole !== true) return `realm:${role.name}`;
+    const owner = [...this.clients.values()].find((client) => client.roles.get(role.name)?.id === role.id);
+    return `client:${owner?.representation.clientId ?? ''}:${role.name}`;
+  }
+
+  removeRole(role: KeycloakRole): void {
+    this.role.composites.delete(this.compositeKey(role));
+    for (const members of this.role.composites.values()) members.delete(role.id ?? role.name);
+    if (role.clientRole !== true) this.realmRoles.delete(role.name);
+    for (const client of this.clients.values()) {
+      if (client.roles.get(role.name)?.id === role.id) client.roles.delete(role.name);
+    }
+    if (role.clientRole !== true) {
+      for (const holder of [...this.users.values(), ...this.groups.values()]) holder.realmRoles.delete(role.name);
+    }
   }
 
   requireRealmRole(name: string): KeycloakRole {

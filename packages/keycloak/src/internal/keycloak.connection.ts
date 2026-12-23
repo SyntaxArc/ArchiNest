@@ -17,9 +17,10 @@ export interface KeycloakRequest {
   kind: KeycloakRequestKind;
   query?: Record<string, string | number | boolean | undefined>;
   json?: unknown;
-  form?: Record<string, string | undefined>;
+  form?: Record<string, string | string[] | undefined>;
   bearer?: string;
   creating?: boolean;
+  binary?: boolean;
 }
 
 export interface KeycloakResponse {
@@ -28,7 +29,7 @@ export interface KeycloakResponse {
   data: unknown;
 }
 
-export type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating'> & { realm?: string };
+export type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating' | 'binary'> & { realm?: string };
 
 function buildQuery(query: KeycloakRequest['query']): string {
   if (query === undefined) return '';
@@ -40,10 +41,12 @@ function buildQuery(query: KeycloakRequest['query']): string {
   return text === '' ? '' : `?${text}`;
 }
 
-function encodeForm(form: Record<string, string | undefined>): string {
+function encodeForm(form: NonNullable<KeycloakRequest['form']>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(form)) {
-    if (value !== undefined && value !== '') params.append(key, value);
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== '') params.append(key, item);
+    }
   }
   return params.toString();
 }
@@ -258,11 +261,10 @@ export class KeycloakConnection {
           incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
           incoming.on('error', (error) => reject(new KeycloakNetworkFailure(request.method, request.path, false, error)));
           incoming.on('end', () => {
-            resolve({
-              status: incoming.statusCode ?? 0,
-              headers: incoming.headers,
-              data: parseBody(Buffer.concat(chunks).toString('utf8')),
-            });
+            const status = incoming.statusCode ?? 0;
+            const body = Buffer.concat(chunks);
+            const data = request.binary === true && status < 300 ? body : parseBody(body.toString('utf8'));
+            resolve({ status, headers: incoming.headers, data });
           });
         },
       );

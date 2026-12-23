@@ -3,7 +3,12 @@ import {
   AuthConfigSection,
   DatetimeConfigSection,
   FileConfigSection,
+  GrpcConfigSection,
+  GrpcRateLimitConfigSection,
+  ElasticsearchConfigSection,
+  EmailConfigSection,
   HttpConfigSection,
+  KafkaConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
@@ -30,6 +35,11 @@ export abstract class BaseConfig {
   FILE = new FileConfigSection();
   DATETIME = new DatetimeConfigSection();
   MINIO = new MinioConfigSection();
+  KAFKA = new KafkaConfigSection();
+  GRPC = new GrpcConfigSection();
+  GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
+  EMAIL = new EmailConfigSection();
+  ELASTIC = new ElasticsearchConfigSection();
 
   customize(): void {}
 }
