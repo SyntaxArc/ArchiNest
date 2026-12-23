@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [master, "parity/**"]
+    branches: [master]
   pull_request:
     branches: ['*']
 
