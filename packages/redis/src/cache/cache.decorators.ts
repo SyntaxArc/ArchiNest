@@ -128,7 +128,8 @@ export function CacheEvict<A extends AnyArgs = AnyArgs, R = unknown>(options: Ca
         if (options.condition !== undefined && !options.condition(...(args as A))) return;
         const service = serviceOf(holder, '@CacheEvict()', name);
         if (options.allEntries === true) {
-          await service.deleteByPattern(`${namespace}:*`);
+          await service.delete(service.key(namespace));
+          await service.deleteByPattern(`${service.key(namespace, '')}*`);
           return;
         }
         if (options.pattern !== undefined) {

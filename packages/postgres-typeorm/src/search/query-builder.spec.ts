@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { FilterOperationType as Op, InvalidArgumentError, OutOfRangeError, SortOrderType } from '@archinest/core';
 import { Column, DataSource, Entity } from 'typeorm';
-import type { SelectQueryBuilder } from 'typeorm';
-import { beforeAll, describe, expect, it } from 'vitest';
+import type { QueryRunner, SelectQueryBuilder } from 'typeorm';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { TypeOrmDeletableEntity } from '../entities/typeorm.entities.js';
 import { applyFilter, applySort, executeSearch } from './query-builder.js';
 
@@ -136,5 +136,27 @@ describe('executeSearch', () => {
     await expect(
       executeSearch(builder(), { pagination: { page: 3, pageSize: 5 } }, {}, { maxItems: 10 }),
     ).rejects.toThrow(OutOfRangeError);
+  });
+});
+
+describe('totals of a search inside a transaction', () => {
+  it('counts and estimates with the query runner of the builder', async () => {
+    const statements: string[] = [];
+    const queryRunner = {
+      query: async (sql: string) => {
+        statements.push(sql);
+        return sql.startsWith('EXPLAIN') ? [{ 'QUERY PLAN': [{ Plan: { 'Plan Rows': 900 } }] }] : [{ count: '4' }];
+      },
+    } as unknown as QueryRunner;
+    const elsewhere = vi.spyOn(dataSource, 'createQueryRunner');
+    const qb = dataSource.getRepository(Customer).createQueryBuilder('c', queryRunner);
+    vi.spyOn(qb, 'getMany').mockResolvedValue([new Customer()]);
+
+    const result = await executeSearch(qb, { pagination: { page: 2, pageSize: 1 } }, { countThreshold: 3 });
+
+    expect(result).toMatchObject({ totalCount: 900, totalCountEstimated: true });
+    expect(statements.map((sql) => sql.split(' ')[0])).toEqual(['SELECT', 'EXPLAIN']);
+    expect(elsewhere).not.toHaveBeenCalled();
+    elsewhere.mockRestore();
   });
 });

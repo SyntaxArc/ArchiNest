@@ -10,7 +10,7 @@ import {
   validatePagination,
 } from '@archinest/core';
 import type { CountCache, CountStrategy, Filter, SearchQuery, SearchResult, SearchTotal, Sort } from '@archinest/core';
-import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import type { ObjectLiteral, QueryRunner, SelectQueryBuilder } from 'typeorm';
 import type { TypeOrmDialect } from '../adapters/typeorm.service.js';
 import type { TypeOrmSearchOptions } from '../ports/typeorm.types.js';
 
@@ -116,8 +116,13 @@ function primaryProperty(qb: SelectQueryBuilder<ObjectLiteral>): string {
   return `${qb.alias}.${primary.propertyPath}`;
 }
 
+function queryBeside<Row>(qb: SelectQueryBuilder<ObjectLiteral>, sql: string, parameters: unknown[]): Promise<Row[]> {
+  const { queryRunner } = qb as unknown as { queryRunner?: QueryRunner };
+  return qb.connection.query<Row[]>(sql, parameters, queryRunner);
+}
+
 async function scalar(qb: SelectQueryBuilder<ObjectLiteral>, sql: string, parameters: unknown[]): Promise<number> {
-  const rows = (await qb.connection.manager.query(sql, parameters)) as { count: string | number }[];
+  const rows = await queryBeside<{ count: string | number }>(qb, sql, parameters);
   return Number(rows[0]?.count ?? 0);
 }
 
@@ -131,9 +136,7 @@ function countStrategy<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>): Coun
     ...(isPostgres(qb)
       ? {
           estimate: async () => {
-            const explained = (await qb.connection.manager.query(`EXPLAIN (FORMAT JSON) ${sql}`, parameters)) as {
-              'QUERY PLAN': unknown;
-            }[];
+            const explained = await queryBeside<{ 'QUERY PLAN': unknown }>(qb, `EXPLAIN (FORMAT JSON) ${sql}`, parameters);
             return parsePlanRows(explained[0]?.['QUERY PLAN']);
           },
         }

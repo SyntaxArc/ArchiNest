@@ -2,7 +2,7 @@ import type { OnModuleDestroy } from '@nestjs/common';
 import { Client } from '@elastic/elasticsearch';
 import { InvalidArgumentError } from '@archinest/core';
 import type { ElasticsearchConfigSection } from '@archinest/core';
-import { bulkOperations } from '../internal/bulk-operations.js';
+import { bulkOperations, isRepeatable } from '../internal/bulk-operations.js';
 import { clientOptions } from '../internal/client-options.js';
 import { errorForStatus, toElasticsearchError } from '../internal/error-mapping.js';
 import { ElasticsearchPort } from '../ports/elasticsearch.port.js';
@@ -105,9 +105,13 @@ export class ElasticsearchAdapter extends ElasticsearchPort implements OnModuleD
     const pending = [...actions];
     let succeeded = 0;
     for (let start = 0; start < pending.length; start += BULK_CHUNK_SIZE) {
-      const operations = pending.slice(start, start + BULK_CHUNK_SIZE).flatMap(bulkOperations);
+      const chunk = pending.slice(start, start + BULK_CHUNK_SIZE);
+      const operations = chunk.flatMap(bulkOperations);
       const response = await run(() =>
-        this.client.bulk({ operations, ...(refresh === undefined ? {} : { refresh }) }),
+        this.client.bulk(
+          { operations, ...(refresh === undefined ? {} : { refresh }) },
+          chunk.every(isRepeatable) ? {} : { maxRetries: 0 },
+        ),
       );
       const items = response.items as unknown as BulkItem[];
       const failed = items.flatMap((item) => Object.values(item)).find((result) => (result.status ?? 500) >= 300);

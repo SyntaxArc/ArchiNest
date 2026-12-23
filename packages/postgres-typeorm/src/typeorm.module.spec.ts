@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
-import { AtomicRunner, TypeOrmConfigSection } from '@archinest/core';
+import { AtomicRunner, ConfigurationError, TypeOrmConfigSection } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
@@ -58,6 +58,28 @@ describe('createTypeOrmService', () => {
     expect(service.dataSource).toBe(dataSource);
     expect(service.settings).toEqual({ countThreshold: 50, maxItems: 200 });
     expect(dataSource.initialize).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies the isolation level to the options of the data source', async () => {
+    vi.spyOn(DataSource.prototype, 'initialize').mockImplementation(async function (this: DataSource) {
+      return this;
+    });
+    try {
+      const config = new TypeOrmConfigSection();
+      const section = await createTypeOrmService({ config, isolationLevel: 'SERIALIZABLE' });
+      const raw = await createTypeOrmService({ dataSource: { type: 'postgres' }, isolationLevel: 'REPEATABLE READ' });
+
+      expect(section.dataSource.options.isolationLevel).toBe('SERIALIZABLE');
+      expect(raw.dataSource.options.isolationLevel).toBe('REPEATABLE READ');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('refuses an isolation level for a data source it did not build', async () => {
+    await expect(createTypeOrmService({ dataSource: fakeDataSource(), isolationLevel: 'SERIALIZABLE' })).rejects.toThrow(
+      ConfigurationError,
+    );
   });
 
   it('fails startup when the database cannot be reached', async () => {

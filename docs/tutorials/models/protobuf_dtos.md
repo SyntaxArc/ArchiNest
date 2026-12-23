@@ -128,40 +128,35 @@ Ada false 1700000000
 
 ## 64-bit integers and enums
 
-`fromProto()` reads `int64` values and enum values as strings, but `toProto()` needs numbers for both.
-
-- For `int64`, add `@Type(() => Number)` as above. Values beyond `Number.MAX_SAFE_INTEGER` lose precision.
-- For an enum, keep the name in the DTO and translate it on the way out, as below.
+`fromProto()` reads 64-bit integers and enum values as strings, and `toProto()` accepts both back. A string keeps every
+digit. Use `@Type(() => Number)` as above when a number is easier to work with; values beyond
+`Number.MAX_SAFE_INTEGER` lose precision.
 
 ```ts
-import { Transform } from 'class-transformer';
-import { IsEnum } from 'class-validator';
+import { IsIn, IsNumberString } from 'class-validator';
 import protobuf from 'protobufjs';
 import { BaseProtobufDto } from '@archinest/grpc';
 
-enum Status {
-  PENDING = 0,
-  PAID = 1,
-}
-
 const InvoiceProto = protobuf
-  .parse('syntax = "proto3"; enum Status { PENDING = 0; PAID = 1; } message Invoice { Status status = 1; }')
+  .parse('syntax = "proto3"; enum Status { PENDING = 0; PAID = 1; } message Invoice { Status status = 1; int64 total = 2; }')
   .root.lookupType('Invoice');
 
 class InvoiceDto extends BaseProtobufDto {
   static override readonly protoType = InvoiceProto;
 
-  @IsEnum(Status)
-  @Transform(({ value }: { value: keyof typeof Status }) => Status[value], { toPlainOnly: true })
-  status!: keyof typeof Status;
+  @IsIn(['PENDING', 'PAID'])
+  status!: 'PENDING' | 'PAID';
+
+  @IsNumberString()
+  total!: string;
 }
 
-const invoice = InvoiceDto.fromProto(InvoiceProto.fromObject({ status: 'PAID' }));
-console.log(invoice.status, InvoiceDto.fromProto(invoice.toProto()).status);
+const invoice = InvoiceDto.fromProto(InvoiceDto.from({ status: 'PAID', total: '9007199254740993' }).toProto());
+console.log(invoice.status, invoice.total);
 ```
 
 ```text title="Output"
-PAID PAID
+PAID 9007199254740993
 ```
 
 ## Error handling

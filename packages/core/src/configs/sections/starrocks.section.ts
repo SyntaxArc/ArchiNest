@@ -11,11 +11,8 @@ export class StarRocksConfigSection extends MySQLConfigSection {
     return 'STARROCKS';
   }
 
-  override validate(): string[] {
-    const issues = super.validate();
-    if (this.ISOLATION_LEVEL.toUpperCase().replaceAll('_', ' ').trim() !== 'READ COMMITTED') {
-      issues.push('STARROCKS__ISOLATION_LEVEL must be READ COMMITTED');
-    }
-    return issues;
+  protected override isolationIssues(): string[] {
+    const level = this.ISOLATION_LEVEL.toUpperCase().replaceAll('_', ' ').trim();
+    return level === 'READ COMMITTED' ? [] : ['STARROCKS__ISOLATION_LEVEL must be READ COMMITTED'];
   }
 }

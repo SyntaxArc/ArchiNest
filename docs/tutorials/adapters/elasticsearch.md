@@ -160,8 +160,8 @@ export async function importArticles(elastic: ElasticsearchPort, titles: readonl
 
 !!! warning
     The first failed item raises the error for its status, and `cause` holds the items of that chunk. A delete of a
-    missing document is a failure. A bulk request is not atomic, and earlier chunks stay written. A whole chunk can
-    be retried after a timeout, so give every action an `_id` and avoid scripts that are not safe to repeat.
+    missing document is a failure. A bulk request is not atomic, and earlier chunks stay written. A chunk is retried
+    only when every action is safe to repeat, so give each one an `_id` and avoid scripts if you want retries.
 
 ### Scan
 

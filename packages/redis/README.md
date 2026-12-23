@@ -316,7 +316,6 @@ Rule: `redis.<cmd>` becomes `redis.<group>.<cmd>`. The command name is unchanged
 | `RedisMock` over fakeredis | `RedisMock` written for this package, no extra dependency |
 | `increx` needs Redis 8.8 | A Lua script with the same arguments, works on Redis 6.0 and later |
 | Sync and async adapter pairs | One async adapter |
-| RediSearch handles, vector search, array commands | Not ported |
 
 ## Tests
 

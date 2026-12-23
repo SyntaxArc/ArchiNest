@@ -46,6 +46,20 @@ describe('ElasticsearchAdapter', () => {
     expect(requests).toBe(1);
   });
 
+  it('repeats a bulk request only when every action is safe to repeat', async () => {
+    await expect(adapter().bulk([{ _index: 'i', _id: '1', title: 't' }])).rejects.toThrow(RateLimitExceededError);
+    expect(requests).toBe(3);
+
+    requests = 0;
+    await expect(adapter().bulk([{ _index: 'i', _id: '1' }, { _index: 'i', title: 't' }])).rejects.toThrow(RateLimitExceededError);
+    expect(requests).toBe(1);
+
+    requests = 0;
+    const script = { source: 'ctx._source.views += 1' };
+    await expect(adapter().bulk([{ _op_type: 'update', _index: 'i', _id: '1', script }])).rejects.toThrow(RateLimitExceededError);
+    expect(requests).toBe(1);
+  });
+
   it('returns the body of an ignored status', async () => {
     status = 404;
     await expect(adapter({ IGNORE_STATUS: [404] }).get('i', '1')).resolves.toMatchObject({ found: false });

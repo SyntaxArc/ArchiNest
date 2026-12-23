@@ -1,3 +1,5 @@
+import { copyMetadata } from './metadata.js';
+
 type AnyClass = abstract new (...args: never[]) => object;
 
 interface Keyed {
@@ -27,6 +29,6 @@ export function Singleton(): <T extends AnyClass>(target: T) => T {
       },
     });
     DECORATED.add(proxy);
-    return proxy;
+    return copyMetadata(target, proxy);
   };
 }

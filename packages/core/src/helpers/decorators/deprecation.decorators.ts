@@ -48,20 +48,26 @@ export function MethodDeprecationError(options: DeprecationErrorOptions = {}): M
 
 export function ClassDeprecationWarning(message: string = CLASS_WARNING): <T extends AnyClass>(target: T) => T {
   return <T extends AnyClass>(target: T): T =>
-    new Proxy(target, {
-      construct(constructor, args, newTarget): object {
-        warn(message);
-        return Reflect.construct(constructor, args, newTarget) as object;
-      },
-    });
+    copyMetadata(
+      target,
+      new Proxy(target, {
+        construct(constructor, args, newTarget): object {
+          warn(message);
+          return Reflect.construct(constructor, args, newTarget) as object;
+        },
+      }),
+    );
 }
 
 export function ClassDeprecationError(options: DeprecationErrorOptions = {}): <T extends AnyClass>(target: T) => T {
   const { operation, lang = LanguageType.Fa } = options;
   return <T extends AnyClass>(target: T): T =>
-    new Proxy(target, {
-      construct(): never {
-        throw deprecationError(operation ?? target.name, lang);
-      },
-    });
+    copyMetadata(
+      target,
+      new Proxy(target, {
+        construct(): never {
+          throw deprecationError(operation ?? target.name, lang);
+        },
+      }),
+    );
 }

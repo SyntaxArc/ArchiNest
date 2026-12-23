@@ -337,7 +337,7 @@ both together.
 
 | Database | Where to set it | Default |
 | --- | --- | --- |
-| PostgreSQL with TypeORM | `overrides: { isolationLevel: 'SERIALIZABLE' }` of the module | The server's |
+| PostgreSQL with TypeORM | `isolationLevel` of the module | The server's |
 | PostgreSQL with Prisma | `transactionOptions` of the Prisma client | The server's |
 | MySQL | `MYSQL__ISOLATION_LEVEL` | `REPEATABLE READ` |
 | StarRocks | Fixed | `READ COMMITTED` |
@@ -348,7 +348,7 @@ import { TypeOrmModule } from '@archinest/postgres-typeorm';
 
 export const strict = TypeOrmModule.forRoot({
   config: new PostgresConfigSection(),
-  overrides: { isolationLevel: 'SERIALIZABLE' },
+  isolationLevel: 'SERIALIZABLE',
 });
 ```
 

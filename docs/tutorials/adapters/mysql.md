@@ -42,9 +42,8 @@ MYSQL__SSL_MODE=required
 
 Sessions use the UTC time zone. The fields for search totals are described in [Search Totals](search_totals.md).
 
-!!! warning "Use a valid isolation level"
-    `ISOLATION_LEVEL` is applied only when it names one of `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`
-    or `SERIALIZABLE`. Any other value is ignored without an error.
+`ISOLATION_LEVEL` is `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ` or `SERIALIZABLE`, and an empty value keeps
+the level of the server. Any other value stops the startup.
 
 ### TLS
 

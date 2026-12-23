@@ -74,7 +74,8 @@ false
 - An instance is stored only after the constructor returns. A constructor that throws is run again by the next call.
 - The instance lives as long as the process and cannot be reset. A test that needs a fresh object should not rely on a
   singleton class; inject the object instead.
-- Do not combine `@Singleton()` with `@Injectable()`. Let Nest manage the provider.
+- An `@Injectable()` class can also be a singleton. Every container of the process then shares the instance that the
+  first one created, with the dependencies of that container.
 
 ## See also
 

@@ -76,7 +76,7 @@ Text values are escaped with core's `escapeLike`, because Prisma passes `%` and 
 
 Sort becomes `orderBy: [{ column: 'asc' | 'desc' }]`. A paged query without a sort orders by `uuid` ascending so pages are stable. A delegate carries no model metadata, so the column defaults to ArchiNest's primary key name; a model keyed differently sets `fallbackSortColumn` in `PrismaSearchOptions` (for example `searchPrisma(prisma.item, query, { fallbackSortColumn: 'id' })`). An explicit sort always wins, and an unpaged query without a sort adds no `orderBy`. Pagination is 1-based and becomes `skip` and `take`; `page * pageSize` may not pass `maxItems`, and going past it raises `OutOfRangeError`.
 
-The total is exact. With no pagination, or on page 1 when the page is short, it is the number of rows returned and no count query runs. Otherwise `delegate.count({ where })` runs. `totalCountEstimated` is always `false`; there is no planner estimate on this driver.
+With no pagination, or on page 1 when the page is short, the total is the number of rows returned and no count query runs. Otherwise `delegate.count({ where })` runs and the total is exact. With `countThreshold`, at most that many rows plus one are counted first. Above the threshold the total comes from the `estimate` function you pass, for example `() => postgres.estimateRows(sql)`, and `totalCountEstimated` is `true`; without `estimate` a full count runs. `countCache: { cache, model }` reuses totals between calls.
 
 ## Errors
 

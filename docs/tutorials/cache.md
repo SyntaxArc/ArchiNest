@@ -201,8 +201,7 @@ a `key`.
 Remove an entry when its source changes.
 
 - `@CacheEvict` with `key` or `resultKey` removes one entry. `resultKey` builds the key from the return value.
-- `allEntries: true` removes the keys that start with `namespace:`. A method without arguments is stored under the
-  bare namespace, so evict it with its own `@CacheEvict` without `allEntries`.
+- `allEntries: true` removes every entry of the namespace, including the one of a method without arguments.
 - `pattern`, or `cache.deleteByPattern(pattern)`, scans and unlinks matching keys in batches of 500.
 - Eviction runs after the method succeeds. `beforeInvocation: true` runs it first.
 

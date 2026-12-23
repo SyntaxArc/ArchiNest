@@ -46,6 +46,12 @@ class UserRepository {
     return id > 5 ? id : null;
   }
 
+  @Cacheable({ namespace: 'user' })
+  async count(): Promise<number> {
+    this.calls += 1;
+    return this.db.size;
+  }
+
   @CachePut({ namespace: 'user', key: (id: number) => id })
   async rename(id: number, name: string): Promise<User> {
     const user = { id, name };
@@ -252,5 +258,23 @@ describe('cache decorators', () => {
     expect(() => Cacheable()({}, 'field', descriptor)).toThrow(TypeError);
     expect(() => CachePut()({}, 'field', descriptor)).toThrow(TypeError);
     expect(() => CacheEvict()({}, 'field', descriptor)).toThrow(TypeError);
+  });
+});
+
+describe('@CacheEvict with allEntries', () => {
+  it.each([undefined, '/'])('removes the entry of a method without arguments, separator %s', async (separator) => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [RedisModule.forTesting({ cache: separator === undefined ? {} : { keys: { separator } } })],
+      providers: [UserRepository],
+    }).compile();
+    const repository = moduleRef.get(UserRepository);
+    const redis = moduleRef.get(RedisMock);
+    await redis.strings.set('user-list', 'kept');
+    await repository.count();
+    await repository.findById(1);
+
+    await repository.clear();
+
+    expect(await redis.keys.keys('*')).toEqual(['user-list']);
   });
 });

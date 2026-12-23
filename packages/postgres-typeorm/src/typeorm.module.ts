@@ -8,6 +8,7 @@ import type {
 } from '@nestjs/common';
 import {
   AtomicRunner,
+  ConfigurationError,
   CountCache,
   DatabaseConnectionError,
   getAtomicRunnerToken,
@@ -25,7 +26,7 @@ import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
 import type { TypeOrmDialect } from './adapters/typeorm.service.js';
-import { createDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
+import { createDataSource, isDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
 import type { PostgresSourceInput } from './data-source/data-source.options.js';
 import { getDataSourceToken, getTypeOrmAdapterToken, getTypeOrmServiceToken } from './data-source/tokens.js';
 import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
@@ -56,7 +57,17 @@ export interface TypeOrmModuleAsyncOptions extends Pick<ModuleMetadata, 'imports
 const TYPEORM_OPTIONS = Symbol('ARCHINEST_TYPEORM_OPTIONS');
 
 function sourceOf(options: TypeOrmModuleOptions): PostgresSourceInput | DataSourceOptions | DataSource {
-  return 'dataSource' in options ? options.dataSource : options;
+  const source = 'dataSource' in options ? options.dataSource : options;
+  const { isolationLevel } = options;
+  if (isolationLevel === undefined) return source;
+  if (isDataSource(source)) {
+    throw new ConfigurationError(
+      { operation: 'typeorm.isolationLevel' },
+      { message: 'isolationLevel cannot be applied to an existing DataSource, set it in the options of that DataSource' },
+    );
+  }
+  if (isPostgresSourceInput(source)) return { ...source, overrides: { ...source.overrides, isolationLevel } };
+  return { ...source, isolationLevel };
 }
 
 function thresholdOf(options: TypeOrmModuleOptions): number | undefined {

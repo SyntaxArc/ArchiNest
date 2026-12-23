@@ -3,6 +3,8 @@ export const MYSQL_SSL_MODES = ['', 'required', 'verify_ca', 'verify_identity'] 
 
 export type MySQLSslMode = (typeof MYSQL_SSL_MODES)[number];
 
+const MYSQL_ISOLATION_LEVELS = ['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE'] as const;
+
 export class MySQLConfigSection {
   HOST = 'localhost';
   PORT = 3306;
@@ -35,6 +37,12 @@ export class MySQLConfigSection {
     return 'MYSQL';
   }
 
+  protected isolationIssues(): string[] {
+    const level = this.ISOLATION_LEVEL.toUpperCase().replaceAll(/[_-]/g, ' ').trim();
+    if (level === '' || (MYSQL_ISOLATION_LEVELS as readonly string[]).includes(level)) return [];
+    return [`${this.prefix}__ISOLATION_LEVEL must be empty or one of ${MYSQL_ISOLATION_LEVELS.join(', ')}`];
+  }
+
   validate(): string[] {
     const issues: string[] = [];
     const prefix = this.prefix;
@@ -58,6 +66,7 @@ export class MySQLConfigSection {
         issues.push(`${prefix}__${field} must be a non-negative integer`);
       }
     }
+    issues.push(...this.isolationIssues());
     if (!Number.isInteger(this.COUNT_CACHE_MAX_SIZE) || this.COUNT_CACHE_MAX_SIZE < 1) {
       issues.push(`${prefix}__COUNT_CACHE_MAX_SIZE must be a positive integer`);
     }
