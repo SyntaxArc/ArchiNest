@@ -146,7 +146,7 @@ Feature: SQLAlchemy Atomic Transactions on StarRocks
     And the table statistics are refreshed
     When I search page 1 of size 10 for entities with description prefix "search-above" and count threshold 10
     Then the search should return 10 rows and a total of at least 11
-    And the total should be estimated
+    And the total should be exact
 
     Examples:
       | db_type   |
@@ -202,7 +202,7 @@ Feature: SQLAlchemy Atomic Transactions on StarRocks
     And the table statistics are refreshed
     When I search page 1 of size 10 for entities with description prefix "search-config"
     Then the search should return 10 rows and a total of at least 11
-    And the total should be estimated
+    And the total should be exact
 
     Examples:
       | db_type   |

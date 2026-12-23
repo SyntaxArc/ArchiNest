@@ -35,4 +35,6 @@ MySQLModule.forRoot({ config: new MySQLConfigSection(), entities: [User] });
 | `SYNCHRONIZE`, `MIGRATIONS_RUN`, `MIGRATIONS_TABLE`, `LOGGING` | `false`, `false`, `migrations`, `false` | TypeORM options |
 | `COUNT_THRESHOLD`, `COUNT_CACHE_IS_ENABLED`, `COUNT_CACHE_MAX_SIZE`, `COUNT_CACHE_TTL_SECONDS` | `10000`, `false`, `1000`, `60` | Search totals |
 
+MySQL 8 and later create accounts with `caching_sha2_password`, and such an account needs TLS: set `SSL_MODE`. Without it the first login fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, because the driver refuses to fetch the server's public key over a plain connection. The failure can look intermittent, since the server caches the password after one full login. A stock server generates its own certificates, so `required` works at once and `verify_ca` with its `ca.pem` also checks who signed the certificate.
+
 Sessions use UTC. TypeORM assigns `CURRENT_TIMESTAMP` without a precision to update and soft delete dates, which drops the fraction of a second and can put `updatedAt` before `createdAt`; the driver of this package sends `CURRENT_TIMESTAMP(6)` in those `UPDATE` statements. A `DataSource` built without it keeps TypeORM's behaviour. `overrides` merges raw TypeORM MySQL options over what the section produced.

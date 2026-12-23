@@ -582,6 +582,8 @@ export function mysqlConfig(settings: Partial<MySQLConfigSection> = {}): MySQLCo
     PASSWORD: MySQLTestContainer.password,
     DATABASE: MySQLTestContainer.database,
     POOL_SIZE: 5,
+    SSL_MODE: 'verify_ca',
+    SSL_CA: container.caFile,
     ...settings,
   });
 }

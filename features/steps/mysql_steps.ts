@@ -35,7 +35,7 @@ When(
   async function (this: ScenarioContext, kind: string, mode: string) {
     assert.equal(kind, 'typeorm', `unknown driver ${kind}`);
     try {
-      const source = await connected(this, { SSL_MODE: mode as MySQLSslMode });
+      const source = await connected(this, { SSL_MODE: mode as MySQLSslMode, SSL_CA: '' });
       const rows = (await source.query("SHOW SESSION STATUS LIKE 'Ssl_cipher'")) as { Value: string }[];
       this.store('tls-outcome', rows[0]?.Value ? 'encrypted' : 'unencrypted');
     } catch {

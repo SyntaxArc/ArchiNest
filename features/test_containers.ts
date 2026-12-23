@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
@@ -11,6 +11,7 @@ import { applyTestcontainersEnvironment, testImage } from '../scripts/test-image
 import { generateServerCertificate } from '../test-support/certificates.js';
 import type { CertificateAuthority } from '../test-support/certificates.js';
 import { createConnection } from 'mysql2/promise';
+import { eventually } from './test_helpers.js';
 
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -423,6 +424,28 @@ export class ApmServerTestContainer implements TestContainer {
       .withWaitStrategy(Wait.forLogMessage(/no longer blocking ingestion/))
       .withStartupTimeout(120_000)
       .start();
+    await this.warmUp();
+  }
+
+  private async warmUp(): Promise<void> {
+    const metadata = { service: { name: 'apm-warm-up', agent: { name: 'probe', version: '1' } } };
+    const transaction = { id: '1'.repeat(16), trace_id: '1'.repeat(32), name: 'warm-up', type: 'request', duration: 1, span_count: { started: 0 } };
+    const body = `${JSON.stringify({ metadata })}\n${JSON.stringify({ transaction })}\n`;
+    const index = `${this.elasticsearchUrl}/traces-apm*`;
+    let accepted = false;
+    await eventually(
+      async () => {
+        if (!accepted) {
+          const headers = { 'content-type': 'application/x-ndjson' };
+          accepted = (await fetch(`${this.endpoint}/intake/v2/events`, { method: 'POST', headers, body })).status === 202;
+        }
+        await fetch(`${index}/_refresh`, { method: 'POST' });
+        const response = await fetch(`${index}/_count?q=service.name:apm-warm-up`);
+        const found = response.ok ? ((await response.json()) as { count: number }).count : 0;
+        return found > 0 ? found : undefined;
+      },
+      { timeoutMs: 90_000, intervalMs: 500, description: 'the APM server storing its first event' },
+    );
   }
 
   async stop(): Promise<void> {
@@ -754,6 +777,7 @@ export class MySQLTestContainer implements TestContainer {
   static readonly password = 'test_password';
   static readonly database = 'test_db';
   private started?: StartedTestContainer;
+  private certificates?: string;
 
   async start(): Promise<void> {
     this.started = await new GenericContainer(testImage('MYSQL'))
@@ -767,11 +791,17 @@ export class MySQLTestContainer implements TestContainer {
       .withWaitStrategy(Wait.forLogMessage(/port: 3306 +MySQL Community Server/))
       .withStartupTimeout(180_000)
       .start();
+    const { exitCode, stdout } = await this.started.exec(['cat', '/var/lib/mysql/ca.pem']);
+    if (exitCode !== 0) throw new Error('the mysql test container has no certificate authority file');
+    this.certificates = mkdtempSync(join(tmpdir(), 'mysql-ca-'));
+    writeFileSync(join(this.certificates, 'ca.pem'), stdout);
   }
 
   async stop(): Promise<void> {
     await this.started?.stop();
     this.started = undefined;
+    if (this.certificates !== undefined) rmSync(this.certificates, { recursive: true, force: true });
+    this.certificates = undefined;
   }
 
   get host(): string {
@@ -780,6 +810,11 @@ export class MySQLTestContainer implements TestContainer {
 
   get port(): number {
     return this.running().getMappedPort(3306);
+  }
+
+  get caFile(): string {
+    if (this.certificates === undefined) throw new Error('the mysql test container is not running');
+    return join(this.certificates, 'ca.pem');
   }
 
   private running(): StartedTestContainer {
