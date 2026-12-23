@@ -1,13 +1,16 @@
 import { readFile } from 'node:fs/promises';
-import { encodePath, vaultRequest } from './vault.http.js';
-import { optional, VaultAuthMethod, vaultError } from './vault.settings.js';
-import type { VaultSettings } from './vault.settings.js';
+import { ConfigurationError } from '../../models/errors/system.errors.js';
+import { VaultAuthMethod } from '../sections/vault.section.js';
+import type { VaultConfigSection } from '../sections/vault.section.js';
+import { awsLoginBody } from './vault.aws.js';
 
-const SERVICE_ACCOUNT_TOKEN = '/var/run/secrets/kubernetes.io/serviceaccount/token';
-
-interface Login {
+export interface VaultLogin {
   path: string;
   body: Record<string, string>;
+}
+
+export function vaultError(operation: string, reason: string, cause?: unknown): ConfigurationError {
+  return new ConfigurationError({ operation, reason }, cause === undefined ? {} : { cause });
 }
 
 async function readSecretFile(path: string): Promise<string> {
@@ -18,103 +21,112 @@ async function readSecretFile(path: string): Promise<string> {
   }
 }
 
-async function fileOrValue(settings: VaultSettings, name: string): Promise<string | undefined> {
-  const file = optional(settings.env, `${name}_FILE`);
-  return file === undefined ? optional(settings.env, name) : readSecretFile(file);
+async function fileOrValue(file: string, value: string): Promise<string> {
+  return file === '' ? value : readSecretFile(file);
 }
 
-function required(value: string | undefined, reason: string): string {
-  if (value === undefined || value === '') throw vaultError('vault_auth', reason);
+function required(value: string, reason: string): string {
+  if (value === '') throw vaultError('vault_auth', reason);
   return value;
 }
 
-function mount(settings: VaultSettings, group: string, fallback: string): string {
-  return `auth/${encodePath(optional(settings.env, `VAULT__${group}__MOUNT_POINT`) ?? fallback)}/login`;
+function loginPath(mountPoint: string): string {
+  return `auth/${mountPoint.split('/').filter(Boolean).map(encodeURIComponent).join('/')}/login`;
 }
 
-async function appRoleLogin(settings: VaultSettings): Promise<Login> {
-  const roleId = required(optional(settings.env, 'VAULT__APPROLE__ROLE_ID'), 'APPROLE.ROLE_ID is required for approle auth');
+async function appRoleLogin({ APPROLE }: VaultConfigSection): Promise<VaultLogin> {
+  const roleId = required(APPROLE.ROLE_ID, 'APPROLE.ROLE_ID is required for approle auth');
   const secretId = required(
-    await fileOrValue(settings, 'VAULT__APPROLE__SECRET_ID'),
+    await fileOrValue(APPROLE.SECRET_ID_FILE, APPROLE.SECRET_ID),
     'APPROLE.SECRET_ID or APPROLE.SECRET_ID_FILE is required for approle auth',
   );
-  return { path: mount(settings, 'APPROLE', 'approle'), body: { role_id: roleId, secret_id: secretId } };
+  return { path: loginPath(APPROLE.MOUNT_POINT), body: { role_id: roleId, secret_id: secretId } };
 }
 
-async function kubernetesLogin(settings: VaultSettings): Promise<Login> {
-  const role = required(optional(settings.env, 'VAULT__KUBERNETES__ROLE'), 'KUBERNETES.ROLE is required for kubernetes auth');
-  const jwt = await readSecretFile(optional(settings.env, 'VAULT__KUBERNETES__JWT_PATH') ?? SERVICE_ACCOUNT_TOKEN);
-  return { path: mount(settings, 'KUBERNETES', 'kubernetes'), body: { role, jwt } };
+async function kubernetesLogin({ KUBERNETES }: VaultConfigSection): Promise<VaultLogin> {
+  const role = required(KUBERNETES.ROLE, 'KUBERNETES.ROLE is required for kubernetes auth');
+  const jwt = await readSecretFile(KUBERNETES.JWT_PATH);
+  return { path: loginPath(KUBERNETES.MOUNT_POINT), body: { role, jwt } };
 }
 
-async function passwordLogin(settings: VaultSettings): Promise<Login> {
-  const username = required(optional(settings.env, 'VAULT__USERNAME'), 'USERNAME is required for userpass/ldap/okta auth');
+async function passwordLogin(config: VaultConfigSection, mountPoint: string): Promise<VaultLogin> {
+  const username = required(config.USERNAME, 'USERNAME is required for userpass/ldap/okta auth');
   const password = required(
-    await fileOrValue(settings, 'VAULT__PASSWORD'),
+    await fileOrValue(config.PASSWORD_FILE, config.PASSWORD),
     'PASSWORD or PASSWORD_FILE is required for userpass/ldap/okta auth',
   );
-  const path = mount(settings, settings.authMethod.toUpperCase(), settings.authMethod);
-  return { path: `${path}/${encodeURIComponent(username)}`, body: { password } };
+  return { path: `${loginPath(mountPoint)}/${encodeURIComponent(username)}`, body: { password } };
 }
 
-async function jwtLogin(settings: VaultSettings, group: 'JWT_AUTH' | 'AZURE' | 'GCP', fallback: string): Promise<Login> {
-  const role = required(optional(settings.env, `VAULT__${group}__ROLE`), `${group}.ROLE is required for ${fallback} auth`);
+async function assertionLogin(
+  group: 'JWT_AUTH' | 'AZURE' | 'GCP',
+  method: VaultAuthMethod,
+  section: { ROLE: string; JWT: string; JWT_FILE: string; MOUNT_POINT: string },
+): Promise<VaultLogin> {
+  const role = required(section.ROLE, `${group}.ROLE is required for ${method} auth`);
   const jwt = required(
-    await fileOrValue(settings, `VAULT__${group}__JWT`),
-    `${group}.JWT or ${group}.JWT_FILE is required for ${fallback} auth`,
+    await fileOrValue(section.JWT_FILE, section.JWT),
+    `${group}.JWT or ${group}.JWT_FILE is required for ${method} auth`,
   );
-  const body: Record<string, string> = { role, jwt };
-  if (group === 'AZURE') {
-    for (const field of ['SUBSCRIPTION_ID', 'RESOURCE_GROUP_NAME', 'VM_NAME', 'VMSS_NAME']) {
-      const value = optional(settings.env, `VAULT__AZURE__${field}`);
-      if (value !== undefined) body[field.toLowerCase()] = value;
-    }
-  }
-  return { path: mount(settings, group, fallback), body };
+  return { path: loginPath(section.MOUNT_POINT), body: { role, jwt } };
 }
 
-async function githubLogin(settings: VaultSettings): Promise<Login> {
+async function azureLogin({ AZURE }: VaultConfigSection): Promise<VaultLogin> {
+  const login = await assertionLogin('AZURE', VaultAuthMethod.Azure, AZURE);
+  const optional = {
+    subscription_id: AZURE.SUBSCRIPTION_ID,
+    resource_group_name: AZURE.RESOURCE_GROUP_NAME,
+    vm_name: AZURE.VM_NAME,
+    vmss_name: AZURE.VMSS_NAME,
+  };
+  Object.assign(login.body, Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== '')));
+  return login;
+}
+
+async function githubLogin({ GITHUB }: VaultConfigSection): Promise<VaultLogin> {
   const token = required(
-    await fileOrValue(settings, 'VAULT__GITHUB__TOKEN'),
+    await fileOrValue(GITHUB.TOKEN_FILE, GITHUB.TOKEN),
     'GITHUB.TOKEN or GITHUB.TOKEN_FILE is required for github auth',
   );
-  return { path: mount(settings, 'GITHUB', 'github'), body: { token } };
+  return { path: loginPath(GITHUB.MOUNT_POINT), body: { token } };
 }
 
-function loginFor(settings: VaultSettings): Promise<Login> {
-  switch (settings.authMethod) {
+function awsLogin({ AWS }: VaultConfigSection): VaultLogin {
+  if (AWS.ACCESS_KEY === '' || AWS.SECRET_KEY === '') {
+    throw vaultError('vault_auth', 'AWS.ACCESS_KEY and AWS.SECRET_KEY are required for aws auth');
+  }
+  return { path: loginPath(AWS.MOUNT_POINT), body: awsLoginBody(AWS) };
+}
+
+export async function staticToken(config: VaultConfigSection): Promise<string> {
+  return required(await fileOrValue(config.TOKEN_FILE, config.TOKEN), 'TOKEN or TOKEN_FILE is required for token auth');
+}
+
+export async function vaultLogin(config: VaultConfigSection): Promise<VaultLogin> {
+  switch (config.AUTH_METHOD) {
     case VaultAuthMethod.AppRole:
-      return appRoleLogin(settings);
+      return appRoleLogin(config);
     case VaultAuthMethod.Kubernetes:
-      return kubernetesLogin(settings);
+      return kubernetesLogin(config);
     case VaultAuthMethod.Userpass:
+      return passwordLogin(config, config.USERPASS.MOUNT_POINT);
     case VaultAuthMethod.Ldap:
+      return passwordLogin(config, config.LDAP.MOUNT_POINT);
     case VaultAuthMethod.Okta:
-      return passwordLogin(settings);
+      return passwordLogin(config, config.OKTA.MOUNT_POINT);
     case VaultAuthMethod.Jwt:
-      return jwtLogin(settings, 'JWT_AUTH', 'jwt');
+      return assertionLogin('JWT_AUTH', VaultAuthMethod.Jwt, config.JWT_AUTH);
     case VaultAuthMethod.Azure:
-      return jwtLogin(settings, 'AZURE', 'azure');
+      return azureLogin(config);
     case VaultAuthMethod.Gcp:
-      return jwtLogin(settings, 'GCP', 'gcp');
+      return assertionLogin('GCP', VaultAuthMethod.Gcp, config.GCP);
     case VaultAuthMethod.Github:
-      return githubLogin(settings);
+      return githubLogin(config);
+    case VaultAuthMethod.Aws:
+      return awsLogin(config);
+    case VaultAuthMethod.Cert:
+      return { path: loginPath(config.CERT.MOUNT_POINT), body: config.CERT.NAME === '' ? {} : { name: config.CERT.NAME } };
     default:
-      throw vaultError('vault_auth', `Unsupported AUTH_METHOD: ${settings.authMethod}`);
+      throw vaultError('vault_auth', `Unsupported AUTH_METHOD: ${String(config.AUTH_METHOD)}`);
   }
-}
-
-export async function vaultToken(settings: VaultSettings): Promise<string> {
-  if (settings.authMethod === VaultAuthMethod.Token) {
-    return required(await fileOrValue(settings, 'VAULT__TOKEN'), 'TOKEN or TOKEN_FILE is required for token auth');
-  }
-  const login = await loginFor(settings);
-  let response: unknown;
-  try {
-    response = await vaultRequest(settings, { method: 'POST', ...login });
-  } catch (error) {
-    throw vaultError('vault_auth', `Vault authentication failed (${settings.authMethod})`, error);
-  }
-  const token = (response as { auth?: { client_token?: unknown } } | null)?.auth?.client_token;
-  return required(typeof token === 'string' ? token : undefined, `Vault returned no token for ${settings.authMethod} auth`);
 }

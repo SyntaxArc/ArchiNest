@@ -32,6 +32,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-elasticsearch': 'elasticsearch',
   'needs-mailpit': 'mailpit',
   'needs-mailpit-plain': 'mailpit-plain',
+  'needs-vault': 'vault',
 };
 
 export interface TestContainer {
@@ -512,6 +513,31 @@ export class ElasticsearchTestContainer implements TestContainer {
   }
 }
 
+export class VaultTestContainer implements TestContainer {
+  static readonly rootToken = 'test_root_token';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('VAULT'))
+      .withEnvironment({ VAULT_DEV_ROOT_TOKEN_ID: VaultTestContainer.rootToken, SKIP_SETCAP: 'true' })
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
+      .withExposedPorts(8200)
+      .withWaitStrategy(Wait.forHttp('/v1/sys/health', 8200).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the vault test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(8200)}`;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -524,6 +550,7 @@ interface ContainerMap {
   mailpit: MailpitTestContainer;
   elasticsearch: ElasticsearchTestContainer;
   'mailpit-plain': MailpitTestContainer;
+  vault: VaultTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -540,6 +567,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   mailpit: () => new MailpitTestContainer(),
   elasticsearch: () => new ElasticsearchTestContainer(),
   'mailpit-plain': () => new MailpitTestContainer(false),
+  vault: () => new VaultTestContainer(),
 };
 
 export class ContainerManager {

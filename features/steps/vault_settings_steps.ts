@@ -18,9 +18,13 @@ import {
   isProductionEnvironment,
   isTestEnvironment,
   LogLevel,
+  createVaultClient,
   loadVaultSecrets,
+  vaultConfigFromEnv,
   withVaultSecrets,
 } from '@archinest/core';
+import type { VaultClient } from '@archinest/core';
+import { ContainerManager, VaultTestContainer } from '../test_containers.js';
 import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
@@ -60,6 +64,10 @@ async function answer(vault: FakeVault, request: IncomingMessage, response: Serv
     reply(403, { errors: ['permission denied'] });
     return;
   }
+  if (path === '/v1/auth/token/lookup-self') {
+    reply(200, { data: {} });
+    return;
+  }
   const data = vault.secrets.get(path.replace('/v1/secret/data/', ''));
   if (data === undefined) reply(404, { errors: [] });
   else reply(200, { data: { data } });
@@ -90,6 +98,21 @@ function vaultEnv(world: ScenarioContext): Record<string, string> {
   return world.require<Record<string, string>>('vault-env');
 }
 
+function containerEnv(path: string): Record<string, string> {
+  return {
+    VAULT__ENABLED: 'true',
+    VAULT__ADDR: ContainerManager.get('vault').url,
+    VAULT__TOKEN: VaultTestContainer.rootToken,
+    VAULT__SECRET_PATHS: path,
+  };
+}
+
+async function adminClient(world: ScenarioContext): Promise<VaultClient> {
+  const client = await createVaultClient(vaultConfigFromEnv(containerEnv('myapp/config')));
+  world.onCleanup(() => client.close());
+  return client;
+}
+
 async function initialize(world: ScenarioContext, extra: Record<string, string>): Promise<void> {
   const env = { ...process.env, ...extra };
   const error = await captureError(async () => {
@@ -101,15 +124,15 @@ async function initialize(world: ScenarioContext, extra: Record<string, string>)
 Given(
   'a running Vault instance with a KV v2 secret at {string} containing {string}',
   async function (this: ScenarioContext, path: string, pair: string) {
-    const vault = await fakeVault(this);
     const separator = pair.indexOf('=');
-    vault.secrets.set(path, { [pair.slice(0, separator)]: pair.slice(separator + 1) });
+    const client = await adminClient(this);
+    await client.request('POST', `secret/data/${path}`, { data: { [pair.slice(0, separator)]: pair.slice(separator + 1) } });
+    this.store('vault-env', containerEnv(path));
   },
 );
 
-Given('a running Vault instance with an invalid token', async function (this: ScenarioContext) {
-  await fakeVault(this);
-  this.store('vault-env', { ...vaultEnv(this), VAULT__TOKEN: 'invalid-token-for-test' });
+Given('a running Vault instance with an invalid token', function (this: ScenarioContext) {
+  this.store('vault-env', { ...containerEnv('myapp/config'), VAULT__TOKEN: 'invalid-token-for-test' });
 });
 
 Given('Vault is not enabled', async function (this: ScenarioContext) {

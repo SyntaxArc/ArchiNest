@@ -16,6 +16,7 @@
     "packages/grpc",
     "packages/email",
     "packages/elasticsearch",
+    "packages/vault",
     "packages/lint-config"
   ],
   "engines": {
