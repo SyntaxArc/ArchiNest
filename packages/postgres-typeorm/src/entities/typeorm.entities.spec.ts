@@ -3,6 +3,20 @@ import { BaseEntity, DeletableEntity, UpdatableEntity } from '@archinest/core';
 import { DataSource, Entity, Column, getMetadataArgsStorage } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 import {
+  TypeOrmAdminEntity,
+  TypeOrmManagerEntity,
+  TypeOrmUpdatableAdminEntity,
+  TypeOrmUpdatableManagerEntity,
+  TypeOrmDeletableAdminEntity,
+  TypeOrmDeletableManagerEntity,
+  TypeOrmArchivableAdminEntity,
+  TypeOrmArchivableManagerEntity,
+  TypeOrmUpdatableManagerAdminEntity,
+  TypeOrmArchivableManagerAdminEntity,
+  TypeOrmArchivableDeletableAdminEntity,
+  TypeOrmArchivableDeletableManagerEntity,
+  TypeOrmDeletableManagerAdminEntity,
+  TypeOrmArchivableDeletableManagerAdminEntity,
   TypeOrmArchivableDeletableEntity,
   TypeOrmArchivableEntity,
   TypeOrmBaseEntity,
@@ -127,5 +141,32 @@ describe('TypeOrm entity bases', () => {
     const tables = getMetadataArgsStorage().tables.map((table) => table.name);
 
     expect(tables).not.toContain('typeorm_base_entity');
+  });
+
+  it.each([
+    ['Admin', TypeOrmAdminEntity, ['createdAt', 'createdByAdminUuid', 'uuid']],
+    ['Manager', TypeOrmManagerEntity, ['createdAt', 'createdByUuid', 'uuid']],
+    ['UpdatableAdmin', TypeOrmUpdatableAdminEntity, ['createdAt', 'createdByAdminUuid', 'updatedAt', 'updatedByAdminUuid', 'uuid']],
+    ['UpdatableManager', TypeOrmUpdatableManagerEntity, ['createdAt', 'createdByUuid', 'updatedAt', 'updatedByUuid', 'uuid']],
+    ['DeletableAdmin', TypeOrmDeletableAdminEntity, ['createdAt', 'createdByAdminUuid', 'deletedAt', 'updatedAt', 'updatedByAdminUuid', 'uuid']],
+    ['DeletableManager', TypeOrmDeletableManagerEntity, ['createdAt', 'createdByUuid', 'deletedAt', 'updatedAt', 'updatedByUuid', 'uuid']],
+    ['ArchivableAdmin', TypeOrmArchivableAdminEntity, ['createdAt', 'createdByAdminUuid', 'isArchived', 'originUuid', 'updatedAt', 'uuid']],
+    ['ArchivableManager', TypeOrmArchivableManagerEntity, ['createdAt', 'createdByUuid', 'isArchived', 'originUuid', 'updatedAt', 'uuid']],
+    ['UpdatableManagerAdmin', TypeOrmUpdatableManagerAdminEntity, ['createdAt', 'createdByAdminUuid', 'createdByUuid', 'updatedAt', 'updatedByAdminUuid', 'updatedByUuid', 'uuid']],
+    ['ArchivableManagerAdmin', TypeOrmArchivableManagerAdminEntity, ['createdAt', 'createdByAdminUuid', 'createdByUuid', 'isArchived', 'originUuid', 'updatedAt', 'uuid']],
+    ['ArchivableDeletableAdmin', TypeOrmArchivableDeletableAdminEntity, ['createdAt', 'createdByAdminUuid', 'deletedAt', 'isArchived', 'originUuid', 'updatedAt', 'uuid']],
+    ['ArchivableDeletableManager', TypeOrmArchivableDeletableManagerEntity, ['createdAt', 'createdByUuid', 'deletedAt', 'isArchived', 'originUuid', 'updatedAt', 'uuid']],
+    ['DeletableManagerAdmin', TypeOrmDeletableManagerAdminEntity, ['createdAt', 'createdByAdminUuid', 'createdByUuid', 'deletedAt', 'updatedAt', 'updatedByAdminUuid', 'updatedByUuid', 'uuid']],
+    ['ArchivableDeletableManagerAdmin', TypeOrmArchivableDeletableManagerAdminEntity, ['createdAt', 'createdByAdminUuid', 'createdByUuid', 'deletedAt', 'isArchived', 'originUuid', 'updatedAt', 'uuid']],
+  ] as const)('gives the %s base its columns', async (name, base, expected) => {
+    class Row extends (base as abstract new () => object) {}
+    Entity(`rows_${name}`)(Row);
+
+    const columns = await columnsOf(Row);
+
+    expect(Object.keys(columns).sort()).toEqual([...expected]);
+    for (const column of Object.keys(columns).filter((key) => key.includes('By'))) {
+      expect(columns[column]).toMatchObject({ type: 'uuid', nullable: false });
+    }
   });
 });
