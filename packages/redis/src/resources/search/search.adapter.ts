@@ -4,6 +4,8 @@ import type {
   AggregationDto,
   AggregationResult,
   HashDocumentUpsertDto,
+  HybridQueryDto,
+  HybridResult,
   IndexFieldConfig,
   IndexSchemaDto,
   JsonDocumentUpsertDto,
@@ -14,6 +16,7 @@ import type {
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
 import { aggregationArguments, collectAlias } from './aggregation-arguments.js';
+import { hybridArguments, parseHybridReply } from './hybrid.js';
 import { searchArguments } from './query-arguments.js';
 import { createIndexArguments, fieldArguments } from './schema-arguments.js';
 import type { CommandArgument } from './schema-arguments.js';
@@ -131,6 +134,10 @@ export class RedisSearchHandle extends RedisSearchHandlePort {
 
   async search(query: SearchQueryDto): Promise<SearchResultDto> {
     return parseSearchReply(await this.send('FT.SEARCH', ...searchArguments(this.indexName, query)));
+  }
+
+  async hybridSearch(query: HybridQueryDto, params?: Record<string, string | number | Buffer>): Promise<HybridResult> {
+    return parseHybridReply(await this.send('FT.HYBRID', ...hybridArguments(this.indexName, query, params)));
   }
 
   async aggregate(aggregation: AggregationDto): Promise<AggregationResult> {

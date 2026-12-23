@@ -21,8 +21,11 @@ const CLEARING = new Set(['flushdb', 'flushall', 'select', 'swapdb']);
 
 type Send = (command: Command, stream?: unknown) => unknown;
 
+export function createReplyCache(options: RedisClientCacheOptions): ReplyCache {
+  return new ReplyCache(options.maxSize ?? DEFAULT_MAX_SIZE);
+}
+
 export class ClientSideCache {
-  private readonly replies: ReplyCache;
   private readonly send: Send;
   private invalidations: Redis | undefined;
   private tracking: Promise<boolean> | undefined;
@@ -32,8 +35,8 @@ export class ClientSideCache {
     private readonly client: Redis,
     private readonly options: RedisClientCacheOptions,
     private readonly onError: (error: unknown) => void,
+    private readonly replies: ReplyCache = createReplyCache(options),
   ) {
-    this.replies = new ReplyCache(options.maxSize ?? DEFAULT_MAX_SIZE);
     const target = client as unknown as { sendCommand: Send };
     const original = target.sendCommand;
     this.send = (command, stream) => original.call(client, command, stream);
@@ -70,7 +73,10 @@ export class ClientSideCache {
     if (!eligible) return this.send(command, stream);
     const id = JSON.stringify([name, command.args]);
     const hit = this.replies.get(id);
-    if (hit !== undefined) return Promise.resolve(hit.value);
+    if (hit !== undefined) {
+      command.resolve(hit.value);
+      return command.promise;
+    }
     return this.read(command, id, keys);
   }
 

@@ -38,6 +38,7 @@ REDIS__SSL_CA_CERTS=/certs/ca.pem
 | `CLIENT_NAME` | empty | Shown in `CLIENT LIST` |
 | `CLUSTER_NODES` | empty | `host:port` list, required in cluster mode |
 | `CLUSTER_READ_FROM_REPLICAS` | `true` | Reads spread over masters and replicas |
+| `CLUSTER_TOPOLOGY_REFRESH_MIN_INTERVAL` | `0` | Least number of seconds between two slot map refreshes |
 | `SENTINEL_NODES`, `SENTINEL_SERVICE_NAME` | empty | Required in sentinel mode, nodes are `host:port` |
 | `SENTINEL_USERNAME`, `SENTINEL_PASSWORD` | empty | Credentials for the sentinels |
 | `SENTINEL_SOCKET_TIMEOUT` | `0.1` | Seconds |
@@ -109,11 +110,14 @@ export class Counters {
 | `lists` | `llen`, `lpush`, `rpush`, `lpop`, `rpop` (optional count), `lrange`, `lrem`, `lset` |
 | `sets` | `sadd`, `srem`, `scard`, `sismember`, `smembers`, `spop`, `sunion`, `sscan`, `sscanIter` |
 | `sortedSets` | `zadd` (`nx`, `xx`, `gt`, `lt`, `ch`), `zincrby`, `zcard`, `zcount`, `zscore`, `zrank`, `zrem`, `zpopmin`, `zpopmax`, `zrange`, `zrevrange`, `zrangebyscore`, `zunion`, `zinter`. `withScores: true` returns `{ member, score }` |
-| `pubsub` | `publish`, `pubsubChannels`, `subscribe`, `psubscribe`. Subscriptions return `{ unsubscribe() }` and use a dedicated connection |
+| `pubsub` | `publish`, `spublish`, `pubsubChannels`, `subscribe`, `psubscribe`, `ssubscribe` (shard channels). Subscriptions return `{ unsubscribe() }` and use a dedicated connection |
+| `arrays` | `arset`, `arget`, `arlen`, `ardel`, `arring` |
 | `cluster` | `clusterInfo`, `clusterNodes`, `clusterSlots`, `clusterKeySlot`, `clusterCountKeysInSlot`, `clusterGetKeysInSlot`. They return `null` outside cluster mode |
-| on `RedisPort` | `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet`, and `getPipeline(transaction = true)`, which returns a chainable pipeline with `exec()` |
+| on `RedisPort` | `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet`, and `getPipeline(transaction = true)`, which returns a chainable pipeline with `exec()`, and the node backup commands `backupStart`, `backupStatus`, `backupList`, `backupSeal`, `backupAbort`, `backupCleanup` (refused in cluster mode) |
 
 `RedisAdapter` also exposes `client`, `readOnlyClient`, `config` and `connect()`. In cluster mode `keys.delete`, `keys.unlink`, `keys.exists`, `strings.mget` and `strings.mset` split their keys per slot, `keys.scanIter` and `keys.keys` visit every master, and `keys.scan` is rejected because a cursor belongs to one node.
+
+`searchIndex(name)` gives the RediSearch handle, including `hybridSearch(query, params)` for `FT.HYBRID`. `new RedisAdapter(config, mapper, { clientCache: {} })` caches reads in process and drops an entry when the server reports a write; it works in standalone and cluster mode with RESP3.
 
 ```ts
 const mock = new RedisMock();
