@@ -63,3 +63,26 @@ export function defineNumberList<T extends object>(target: T, field: keyof T & s
     configurable: true,
   });
 }
+
+function parseStringList(value: string): unknown {
+  const text = value.trim();
+  if (!text.startsWith('[')) return text.split(',').map((item) => item.trim()).filter((item) => item !== '');
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) && parsed.every((item) => typeof item === 'string') ? parsed : value;
+  } catch {
+    return value;
+  }
+}
+
+export function defineOptionalStringList<T extends object>(target: T, field: keyof T & string): void {
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      current = typeof value === 'string' ? parseStringList(value) : value;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}

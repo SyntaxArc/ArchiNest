@@ -1,4 +1,4 @@
-import { hideFields } from './section-fields.js';
+import { defineOptionalStringList, hideFields } from './section-fields.js';
 
 export type EmailTlsMode = 'none' | 'starttls' | 'implicit';
 
@@ -18,8 +18,12 @@ export class EmailPoolConfigSection {
 
 export class EmailAttachmentsConfigSection {
   URL_TIMEOUT = 30;
-  URL_ALLOWED_HOSTS: string[] = [];
+  declare URL_ALLOWED_HOSTS: string[] | undefined;
   MAX_SIZE = 5 * 1024 * 1024;
+
+  constructor() {
+    defineOptionalStringList(this, 'URL_ALLOWED_HOSTS');
+  }
 }
 
 const atLeast = (value: number, minimum: number): boolean => Number.isInteger(value) && value >= minimum;
@@ -54,6 +58,10 @@ export class EmailConfigSection {
     }
     if (!atLeast(this.MAX_RETRIES, 1)) issues.push('EMAIL__MAX_RETRIES must be at least 1');
     if (!(this.ATTACHMENTS.URL_TIMEOUT > 0)) issues.push('EMAIL__ATTACHMENTS__URL_TIMEOUT must be greater than 0');
+    const hosts = this.ATTACHMENTS.URL_ALLOWED_HOSTS;
+    if (hosts !== undefined && !Array.isArray(hosts)) {
+      issues.push('EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS must be a comma separated list or a JSON array of strings');
+    }
     return issues;
   }
 }

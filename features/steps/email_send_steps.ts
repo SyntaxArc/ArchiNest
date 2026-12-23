@@ -109,6 +109,10 @@ Given('the URL attachment hosts {string} are allowed', function (this: ScenarioC
   emailConfig(this).ATTACHMENTS.URL_ALLOWED_HOSTS = hosts.split(',');
 });
 
+Given('no URL attachment host is allowed', function (this: ScenarioContext) {
+  emailConfig(this).ATTACHMENTS.URL_ALLOWED_HOSTS = [];
+});
+
 When('I send the email with the attachment', async function (this: ScenarioContext) {
   const attachment = this.require<EmailAttachmentDto>('email_attachment');
   await send(this, 'alice@example.com', 'Attached', 'See attachment', { attachments: [attachment] });

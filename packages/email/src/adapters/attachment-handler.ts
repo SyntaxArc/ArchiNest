@@ -90,7 +90,7 @@ export class AttachmentHandler {
       throw new InvalidArgumentError({ argumentName: 'source', reason: 'unsupported_url_scheme' });
     }
     const allowed = this.limits.URL_ALLOWED_HOSTS;
-    if (allowed.length > 0 && !allowed.includes(url.hostname)) {
+    if (allowed !== undefined && !allowed.includes(url.hostname)) {
       throw new InvalidArgumentError({ argumentName: 'source', reason: 'url_host_not_allowed' });
     }
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(this.limits.URL_TIMEOUT * 1000) });
