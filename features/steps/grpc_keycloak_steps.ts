@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { KeycloakConfigSection } from '@archinest/core';
+import { KeycloakConfigSection, resolveOwner } from '@archinest/core';
+import type { Owner } from '@archinest/core';
 import { iterateStreamResult } from '@archinest/grpc';
-import { GrpcCurrentUser, GrpcKeycloakAuth } from '@archinest/grpc/keycloak';
+import { GrpcCurrentOwner, GrpcCurrentUser, GrpcKeycloakAuth } from '@archinest/grpc/keycloak';
 import type { GrpcAuthOptions } from '@archinest/grpc/keycloak';
 import { OidcPort } from '@archinest/keycloak';
-import type { AuthenticatedUser } from '@archinest/keycloak';
+import type { AuthenticatedUser, PermissionPair } from '@archinest/keycloak';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { status } from '@grpc/grpc-js';
 import { Module } from '@nestjs/common';
@@ -13,6 +14,7 @@ import { RpcException } from '@nestjs/microservices';
 import { grpcServer, invoke, startGrpcServer } from '../test_grpc.js';
 import type { RpcOutcome, TestMessage } from '../test_grpc.js';
 import { adapterOf, currentTokens, currentUserId } from './keycloak_adapter_steps.js';
+import { accessTokenOf, guardOptions } from './keycloak_auth_guard_endpoint.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 interface Guarded {
@@ -24,6 +26,9 @@ interface Guarded {
   reads: number;
   subject?: string;
   caller?: AuthenticatedUser;
+  resolve?: (second: never) => Record<string, unknown>;
+  parameter?: () => ParameterDecorator;
+  reply?: Record<string, unknown>;
 }
 
 function guarded(world: ScenarioContext): Guarded {
@@ -36,6 +41,7 @@ function oidcFor(world: ScenarioContext): OidcPort {
   const state = guarded(world);
   return Object.assign(Object.create(real) as OidcPort, {
     verifyToken: real.verifyToken.bind(real),
+    checkPermissionsBatch: real.checkPermissionsBatch.bind(real),
     getUserInfo: async (token: string) => {
       state.reads += 1;
       const info = await real.getUserInfo(token);
@@ -48,7 +54,8 @@ function keycloakModule(world: ScenarioContext): DynamicModule {
   class GrpcKeycloakTestModule {}
   Module({})(GrpcKeycloakTestModule);
   const config = new KeycloakConfigSection();
-  config.CLIENT_ID = 'archinest-app';
+  config.CLIENT_ID = world.has('kc.clientId') ? world.require<string>('kc.clientId') : 'archinest-app';
+  config.REQUIRE_ORGANIZATION = guardOptions(world).defaultRequireOrganization ?? false;
   config.REMOTE_CACHE_TTL_SECONDS = guarded(world).ttl;
   return {
     module: GrpcKeycloakTestModule,
@@ -64,35 +71,55 @@ function keycloakModule(world: ScenarioContext): DynamicModule {
 async function start(world: ScenarioContext): Promise<void> {
   if (world.has('grpc.server')) return;
   const state = guarded(world);
-  const handle = (user: AuthenticatedUser): void => {
-    state.caller = user;
+  const handle = (second: never): void => {
+    if (state.resolve === undefined) state.caller = second as AuthenticatedUser;
+    else state.reply = state.resolve(second);
     state.failure?.();
   };
   await startGrpcServer(world, {
     imports: [keycloakModule(world)],
     decorators: [GrpcKeycloakAuth(state.options)],
-    secondParameter: () => GrpcCurrentUser(),
+    secondParameter: state.parameter ?? (() => GrpcCurrentUser()),
     behaviour: {
-      unary: (request: TestMessage, user: AuthenticatedUser) => {
-        handle(user);
-        return { data: request.data };
+      unary: (_request: TestMessage, second: never) => {
+        handle(second);
+        return { data: 'handled' };
       },
-      serverStream: (_request: TestMessage, user: AuthenticatedUser) => {
-        handle(user);
+      serverStream: (_request: TestMessage, second: never) => {
+        handle(second);
         return iterateStreamResult([{ data: 'a' }, { data: 'b' }]);
       },
     },
   });
 }
 
-async function invokeGuarded(world: ScenarioContext, token: string | undefined): Promise<void> {
+async function invokeWith(world: ScenarioContext, metadata: Record<string, string | string[]>): Promise<void> {
   await start(world);
   const state = guarded(world);
   const outcome = await invoke(grpcServer(world).url, state.stream ? 'unary_stream' : 'unary_unary', {
     ...state.request,
-    metadata: token === undefined ? {} : { authorization: `Bearer ${token}` },
+    metadata,
   });
   world.store('grpc.outcome', outcome);
+}
+
+function invokeGuarded(world: ScenarioContext, token: string | undefined): Promise<void> {
+  return invokeWith(world, token === undefined ? {} : { authorization: `Bearer ${token}` });
+}
+
+const HTTP_STATUS: ReadonlyMap<number, number> = new Map([
+  [status.PERMISSION_DENIED, 403],
+  [status.UNAUTHENTICATED, 401],
+]);
+
+async function callForReply(world: ScenarioContext, username: string): Promise<void> {
+  const state = guarded(world);
+  const required = guardOptions(world).requireOrganization;
+  if (required !== undefined) state.options.requireOrganization = required;
+  await invokeGuarded(world, accessTokenOf(world, username));
+  const { error } = outcomeOf(world);
+  const code = error === undefined ? 200 : (HTTP_STATUS.get(error.code) ?? 500);
+  world.store('kc.guard.reply', { status: code, body: error === undefined ? state.reply : { details: error.details } });
 }
 
 Given('the keycloak grpc auth reads the resource from request attribute {string}', function (this: ScenarioContext, name: string) {
@@ -174,10 +201,6 @@ Then('the keycloak auth grpc handler returned {string}', function (this: Scenari
   assert.equal(outcomeOf(this).messages.join(','), expected);
 });
 
-Then('the keycloak auth call was answered with status {string}', function (this: ScenarioContext, name: keyof typeof status) {
-  assert.equal(outcomeOf(this).error?.code, status[name], outcomeOf(this).error?.details);
-});
-
 Then('the keycloak auth grpc handler did not run', function (this: ScenarioContext) {
   assert.equal(guarded(this).caller, undefined);
 });
@@ -189,4 +212,63 @@ Then('the keycloak auth error should not expose {string}', function (this: Scena
 Then('Keycloak UserInfo was read {int} times', function (this: ScenarioContext, times: number) {
   assert.equal(outcomeOf(this).error, undefined, outcomeOf(this).error?.details);
   assert.equal(guarded(this).reads, times);
+});
+
+Given('the keycloak grpc auth requires permissions {string}', function (this: ScenarioContext, permissions: string) {
+  guarded(this).options.requiredPermissions = permissions.split(',').map((item) => item.split('#') as unknown as PermissionPair);
+});
+
+When('the organization grpc guard is called for user {string}', async function (this: ScenarioContext, username: string) {
+  guarded(this).resolve = (second: never) => {
+    const user = second as AuthenticatedUser;
+    this.store('kc.guard.user', user);
+    const body = { organizations: user.organizations, selected: user.selectedOrganization ?? null };
+    return JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
+  };
+  await callForReply(this, username);
+});
+
+When('the grpc endpoint resolves ownership using {string} for user {string}', async function (this: ScenarioContext, resolver: string, username: string) {
+  const state = guarded(this);
+  if (resolver === 'explicit') {
+    state.resolve = (second: never) => ({ ...resolveOwner(second as AuthenticatedUser) });
+  } else {
+    state.parameter = () => GrpcCurrentOwner();
+    state.resolve = (second: never) => ({ ...(second as Owner) });
+  }
+  await callForReply(this, username);
+});
+
+When('the keycloak auth grpc handler is invoked with the bearer access token of user {string}', async function (this: ScenarioContext, username: string) {
+  await invokeGuarded(this, accessTokenOf(this, username));
+});
+
+When('the keycloak auth grpc handler is invoked with the raw access token of user {string}', async function (this: ScenarioContext, username: string) {
+  await invokeWith(this, { authorization: accessTokenOf(this, username) });
+});
+
+When(
+  'the keycloak auth grpc handler is invoked with the access token of user {string} under authorization scheme {string}',
+  async function (this: ScenarioContext, username: string, scheme: string) {
+    await invokeWith(this, { authorization: `${scheme} ${accessTokenOf(this, username)}` });
+  },
+);
+
+When('the keycloak auth grpc handler is invoked with metadata key {string} value {string}', async function (this: ScenarioContext, key: string, value: string) {
+  await invokeWith(this, { [key]: value });
+});
+
+When(
+  'the keycloak auth grpc handler is invoked with a conflicting bearer token {string} next to the access token of user {string}',
+  async function (this: ScenarioContext, other: string, username: string) {
+    await invokeWith(this, { authorization: [`Bearer ${accessTokenOf(this, username)}`, `Bearer ${other}`] });
+  },
+);
+
+Then('the keycloak auth servicer context was aborted with status {string}', function (this: ScenarioContext, name: keyof typeof status) {
+  assert.equal(outcomeOf(this).error?.code, status[name], outcomeOf(this).error?.details);
+});
+
+Then('the keycloak auth call was answered without an error', function (this: ScenarioContext) {
+  assert.equal(outcomeOf(this).error, undefined, outcomeOf(this).error?.details);
 });

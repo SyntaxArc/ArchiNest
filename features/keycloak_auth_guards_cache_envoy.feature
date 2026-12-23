@@ -116,6 +116,52 @@ Feature: Keycloak Auth Guards Caching, Headers and Envoy Testing
       | container    | cache2-envoy | cache2-envoy | cache2-role-envoy | envoy  |
       | mock         | cache2-mock  | cache2-mock  | cache2-role-mock  | direct |
 
+  @auth-guards
+  Scenario Outline: Auth gRPC handler reads the bearer scheme case-insensitively
+    Given a configured container Keycloak adapter via <via>
+    And I create a user with username "authuser" and password "pass123"
+    And I create the realm role "auth-reader" with description "Reader"
+    And I assign the realm role "auth-reader" to the user
+    And the keycloak auth access token of user "authuser" is obtained with password "pass123"
+    And the keycloak grpc auth requires any of roles "auth-reader"
+    When the keycloak auth grpc handler is invoked with the access token of user "authuser" under authorization scheme "BEARER"
+    Then the keycloak auth grpc handler ran as user "authuser" with roles including "auth-reader"
+
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
+  @auth-guards
+  Scenario Outline: Auth gRPC handler rejects an empty bearer credential
+    Given a configured container Keycloak adapter via <via>
+    And the keycloak grpc auth requires any of roles "auth-reader"
+    When the keycloak auth grpc handler is invoked with metadata key "authorization" value "Bearer "
+    Then the keycloak auth servicer context was aborted with status "UNAUTHENTICATED"
+    And the keycloak auth grpc handler did not run
+
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
+  @auth-guards
+  Scenario Outline: Auth gRPC handler rejects conflicting authorization headers
+    Given a configured container Keycloak adapter via <via>
+    And I create a user with username "authuser" and password "pass123"
+    And I create the realm role "auth-reader" with description "Reader"
+    And I assign the realm role "auth-reader" to the user
+    And the keycloak auth access token of user "authuser" is obtained with password "pass123"
+    And the keycloak grpc auth requires any of roles "auth-reader"
+    When the keycloak auth grpc handler is invoked with a conflicting bearer token "other-token" next to the access token of user "authuser"
+    Then the keycloak auth servicer context was aborted with status "UNAUTHENTICATED"
+    And the keycloak auth grpc handler did not run
+
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @gateway
   Scenario Outline: Envoy routes <host> host requests for <path>
     Given the Keycloak realms "app" and "master2" exist

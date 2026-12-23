@@ -8,7 +8,8 @@ Feature: Keycloak Auth Guards Testing
   The guards registered for KeycloakMock reject expired, malformed and subject-less tokens and enforce roles, scopes and client roles without Docker, and run after the scenarios mirrored from ArchiPy.
   Real tokens issued by the Keycloak container drive in-process Nest applications served over HTTP, and the DomainExceptionFilter turns the domain errors into the response bodies asserted here.
   Organizations come from UserInfo, which the guard reads only when the token scope asks for organizations; resource ownership, permissions and the organization requirement are the ResourceOwner, RequirePermissions and RequireOrganization decorators, and CurrentOwner and CurrentActor replace get_authenticated_owner and get_authenticated_actor.
-  Not applicable here: the gRPC handler scenarios and transports (the gRPC guard lives in @archinest/grpc), and "Owner claim details must match the ownership identity" (an Owner is only built by resolveOwner, so inconsistent claim details cannot be supplied).
+  The gRPC handler scenarios and the grpc transport rows run the GrpcKeycloakAuth guard of @archinest/grpc.
+  Not applicable here: "Owner claim details must match the ownership identity" (an Owner is only built by resolveOwner, so inconsistent claim details cannot be supplied).
   Differences: a malformed subject or organization identifier is rejected when the owner is resolved rather than when the context is built, and guard failures use the KEYCLOAK_ error codes.
   ArchiPy keycloak_auth_guards_grpc.feature is mirrored by the feature of that name for @archinest/grpc. The caching scenarios of keycloak_auth_guards_cache_envoy.feature are in the feature of the same name.
 
@@ -286,6 +287,38 @@ Feature: Keycloak Auth Guards Testing
       | resource type  | users     |
       | path parameter | user_uuid |
 
+  @auth-guards
+  Scenario Outline: Auth gRPC handler runs with the auth context for a valid token
+    Given a configured container Keycloak adapter via <via>
+    And I create a user with username "authuser" and password "pass123"
+    And I create the realm role "auth-reader" with description "Reader"
+    And I assign the realm role "auth-reader" to the user
+    And the keycloak auth access token of user "authuser" is obtained with password "pass123"
+    And the keycloak grpc auth requires any of roles "auth-reader"
+    When the keycloak auth grpc handler is invoked with the bearer access token of user "authuser"
+    Then the keycloak auth grpc handler ran as user "authuser" with roles including "auth-reader"
+    And the keycloak auth grpc handler returned "handled"
+
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
+  @auth-guards
+  Scenario Outline: Auth gRPC handler accepts a raw token without the bearer prefix
+    Given a configured container Keycloak adapter via <via>
+    And I create a user with username "authuser" and password "pass123"
+    And I create the realm role "auth-reader" with description "Reader"
+    And I assign the realm role "auth-reader" to the user
+    And the keycloak auth access token of user "authuser" is obtained with password "pass123"
+    When the keycloak auth grpc handler is invoked with the raw access token of user "authuser"
+    Then the keycloak auth grpc handler ran as user "authuser" with roles including "auth-reader"
+
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @organization-guards
   Scenario Outline: Auth guards read UserInfo organizations while access tokens stay minimal
     Given a configured <adapter_type> Keycloak adapter via <via>
@@ -295,30 +328,48 @@ Feature: Keycloak Auth Guards Testing
     And the default organization requirement is <configured>
     And the organization requirement of the guard is "<override>"
     When user "<user>" obtains a token with organization scope "<scope>"
-    And the organization nest guard is called for user "<user>"
+    And the organization <transport> guard is called for user "<user>"
     Then the organization guard outcome is "<outcome>"
 
     Examples:
-      | adapter_type | user       | count | scope    | configured | override | outcome  | via    |
-      | container    | org0-cont  | 0     | personal | false      | default  | accepted | direct |
-      | container    | org1-cont  | 1     | selected | false      | true     | accepted | direct |
-      | container    | org1-envoy | 1     | selected | false      | true     | accepted | envoy  |
-      | container    | org2-cont  | 2     | all      | false      | default  | accepted | direct |
-      | container    | org3-cont  | 1     | all      | false      | true     | denied   | direct |
-      | container    | org4-cont  | 0     | personal | true       | default  | denied   | direct |
-      | container    | org5-cont  | 0     | personal | true       | false    | accepted | direct |
-      | container    | org6-cont  | 0     | personal | false      | true     | denied   | direct |
-      | container    | org7-cont  | 1     | aliases  | false      | default  | accepted | direct |
-      | container    | org8-cont  | 2     | multiple | false      | default  | denied   | direct |
-      | mock         | org0-mock  | 0     | personal | false      | default  | accepted | direct |
-      | mock         | org1-mock  | 1     | selected | false      | true     | accepted | direct |
-      | mock         | org2-mock  | 2     | all      | false      | default  | accepted | direct |
-      | mock         | org3-mock  | 1     | all      | false      | true     | denied   | direct |
-      | mock         | org4-mock  | 0     | personal | true       | default  | denied   | direct |
-      | mock         | org5-mock  | 0     | personal | true       | false    | accepted | direct |
-      | mock         | org6-mock  | 0     | personal | false      | true     | denied   | direct |
-      | mock         | org7-mock  | 1     | aliases  | false      | default  | accepted | direct |
-      | mock         | org8-mock  | 2     | multiple | false      | default  | denied   | direct |
+      | adapter_type | user           | count | scope    | configured | override | outcome  | via    | transport |
+      | container    | org0-cont      | 0     | personal | false      | default  | accepted | direct | nest      |
+      | container    | org1-cont      | 1     | selected | false      | true     | accepted | direct | nest      |
+      | container    | org1-envoy     | 1     | selected | false      | true     | accepted | envoy  | nest      |
+      | container    | org2-cont      | 2     | all      | false      | default  | accepted | direct | nest      |
+      | container    | org3-cont      | 1     | all      | false      | true     | denied   | direct | nest      |
+      | container    | org4-cont      | 0     | personal | true       | default  | denied   | direct | nest      |
+      | container    | org5-cont      | 0     | personal | true       | false    | accepted | direct | nest      |
+      | container    | org6-cont      | 0     | personal | false      | true     | denied   | direct | nest      |
+      | container    | org7-cont      | 1     | aliases  | false      | default  | accepted | direct | nest      |
+      | container    | org8-cont      | 2     | multiple | false      | default  | denied   | direct | nest      |
+      | mock         | org0-mock      | 0     | personal | false      | default  | accepted | direct | nest      |
+      | mock         | org1-mock      | 1     | selected | false      | true     | accepted | direct | nest      |
+      | mock         | org2-mock      | 2     | all      | false      | default  | accepted | direct | nest      |
+      | mock         | org3-mock      | 1     | all      | false      | true     | denied   | direct | nest      |
+      | mock         | org4-mock      | 0     | personal | true       | default  | denied   | direct | nest      |
+      | mock         | org5-mock      | 0     | personal | true       | false    | accepted | direct | nest      |
+      | mock         | org6-mock      | 0     | personal | false      | true     | denied   | direct | nest      |
+      | mock         | org7-mock      | 1     | aliases  | false      | default  | accepted | direct | nest      |
+      | mock         | org8-mock      | 2     | multiple | false      | default  | denied   | direct | nest      |
+      | container    | org0-grpc-cont | 0     | personal | false      | default  | accepted | direct | grpc      |
+      | container    | org1-grpc-cont | 1     | selected | false      | true     | accepted | direct | grpc      |
+      | container    | org2-grpc-cont | 2     | all      | false      | default  | accepted | direct | grpc      |
+      | container    | org3-grpc-cont | 1     | all      | false      | true     | denied   | direct | grpc      |
+      | container    | org4-grpc-cont | 0     | personal | true       | default  | denied   | direct | grpc      |
+      | container    | org5-grpc-cont | 0     | personal | true       | false    | accepted | direct | grpc      |
+      | container    | org6-grpc-cont | 0     | personal | false      | true     | denied   | direct | grpc      |
+      | container    | org7-grpc-cont | 1     | aliases  | false      | default  | accepted | direct | grpc      |
+      | container    | org8-grpc-cont | 2     | multiple | false      | default  | denied   | direct | grpc      |
+      | mock         | org0-grpc-mock | 0     | personal | false      | default  | accepted | direct | grpc      |
+      | mock         | org1-grpc-mock | 1     | selected | false      | true     | accepted | direct | grpc      |
+      | mock         | org2-grpc-mock | 2     | all      | false      | default  | accepted | direct | grpc      |
+      | mock         | org3-grpc-mock | 1     | all      | false      | true     | denied   | direct | grpc      |
+      | mock         | org4-grpc-mock | 0     | personal | true       | default  | denied   | direct | grpc      |
+      | mock         | org5-grpc-mock | 0     | personal | true       | false    | accepted | direct | grpc      |
+      | mock         | org6-grpc-mock | 0     | personal | false      | true     | denied   | direct | grpc      |
+      | mock         | org7-grpc-mock | 1     | aliases  | false      | default  | accepted | direct | grpc      |
+      | mock         | org8-grpc-mock | 2     | multiple | false      | default  | denied   | direct | grpc      |
 
   @organization-attributes
   Scenario Outline: Auth guards preserve organization attributes returned by UserInfo
@@ -335,15 +386,19 @@ Feature: Keycloak Auth Guards Testing
       | locale      | ["de-DE"]                  |
       | custom_code | ["customer-42"]            |
     When user "<user>" obtains a token with organization scope "<scope>"
-    And the organization nest guard is called for user "<user>"
+    And the organization <transport> guard is called for user "<user>"
     Then organization DTOs expose the configured attributes and preserve them when serialized
 
     Examples:
-      | adapter_type | user         | count | scope    |
-      | container    | attr1-cont   | 1     | selected |
-      | container    | attr2-cont   | 2     | all      |
-      | mock         | attr1-mock   | 1     | selected |
-      | mock         | attr2-mock   | 2     | all      |
+      | adapter_type | user            | count | scope    | transport |
+      | container    | attr1-cont      | 1     | selected | nest      |
+      | container    | attr2-cont      | 2     | all      | nest      |
+      | mock         | attr1-mock      | 1     | selected | nest      |
+      | mock         | attr2-mock      | 2     | all      | nest      |
+      | container    | attr1-grpc-cont | 1     | selected | grpc      |
+      | container    | attr2-grpc-cont | 2     | all      | grpc      |
+      | mock         | attr1-grpc-mock | 1     | selected | grpc      |
+      | mock         | attr2-grpc-mock | 2     | all      | grpc      |
 
   @ownership-integration
   Scenario Outline: NestJS resolves resource ownership from real Keycloak authentication
