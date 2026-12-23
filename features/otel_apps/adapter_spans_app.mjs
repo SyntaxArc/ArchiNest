@@ -35,6 +35,12 @@ const operations = {
     await app.get(TypeOrmAdapter).execute('SELECT 1 AS span_probe');
     await app.close();
   },
+  async vault(settings) {
+    const { createVaultClient, VaultConfigSection } = await import('@archinest/core');
+    const client = await createVaultClient(Object.assign(new VaultConfigSection(), settings));
+    await client.request('GET', 'sys/health');
+    client.close();
+  },
   async keycloak(settings) {
     const { KeycloakConfigSection } = await import('@archinest/core');
     const { KeycloakAdapter } = await import('@archinest/keycloak');

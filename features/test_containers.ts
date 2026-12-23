@@ -27,6 +27,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-minio': 'minio',
   'needs-pushgateway': 'pushgateway',
   'needs-kafka': 'kafka',
+  'needs-vault': 'vault',
 };
 
 export interface TestContainer {
@@ -391,6 +392,31 @@ export class KafkaTestContainer implements TestContainer {
   }
 }
 
+export class VaultTestContainer implements TestContainer {
+  static readonly rootToken = 'test_root_token';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('VAULT'))
+      .withEnvironment({ VAULT_DEV_ROOT_TOKEN_ID: VaultTestContainer.rootToken, SKIP_SETCAP: 'true' })
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
+      .withExposedPorts(8200)
+      .withWaitStrategy(Wait.forHttp('/v1/sys/health', 8200).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the vault test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(8200)}`;
+  }
+}
+
 function freePort(): Promise<number> {
   return new Promise((resolvePort, reject) => {
     const server = createServer();
@@ -411,6 +437,7 @@ interface ContainerMap {
   minio: MinioTestContainer;
   pushgateway: PushgatewayTestContainer;
   kafka: KafkaTestContainer;
+  vault: VaultTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -424,6 +451,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   minio: () => new MinioTestContainer(),
   pushgateway: () => new PushgatewayTestContainer(),
   kafka: () => new KafkaTestContainer(),
+  vault: () => new VaultTestContainer(),
 };
 
 export class ContainerManager {

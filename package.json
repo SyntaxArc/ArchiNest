@@ -14,6 +14,7 @@
     "packages/minio",
     "packages/grpc",
     "packages/kafka",
+    "packages/vault",
     "packages/lint-config"
   ],
   "engines": {

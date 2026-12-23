@@ -114,12 +114,6 @@ export class VaultTlsConfigSection {
   CA_CERT_PATH = '';
   CLIENT_CERT_PATH = '';
   CLIENT_KEY_PATH = '';
-
-  validate(): string[] {
-    return (this.CLIENT_CERT_PATH === '') === (this.CLIENT_KEY_PATH === '')
-      ? []
-      : ['VAULT__TLS__CLIENT_CERT_PATH and VAULT__TLS__CLIENT_KEY_PATH must be set together'];
-  }
 }
 
 export class VaultHttpConfigSection {
