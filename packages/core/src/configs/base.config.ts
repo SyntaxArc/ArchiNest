@@ -1,6 +1,7 @@
 import {
   AppConfigSection,
   AuthConfigSection,
+  ElasticsearchConfigSection,
   EmailConfigSection,
   HttpConfigSection,
   KafkaConfigSection,
@@ -24,6 +25,7 @@ export abstract class BaseConfig {
   MINIO = new MinioConfigSection();
   KAFKA = new KafkaConfigSection();
   EMAIL = new EmailConfigSection();
+  ELASTIC = new ElasticsearchConfigSection();
 
   customize(): void {}
 }

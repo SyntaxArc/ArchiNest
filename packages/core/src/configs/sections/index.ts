@@ -32,3 +32,11 @@ export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } fro
 export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
 export { EmailAttachmentsConfigSection, EmailConfigSection, EmailPoolConfigSection, EmailTlsConfigSection } from './email.section.js';
 export type { EmailTlsMode } from './email.section.js';
+export {
+  ElasticsearchAuthConfigSection,
+  ElasticsearchConfigSection,
+  ElasticsearchRetryConfigSection,
+  ElasticsearchSniffingConfigSection,
+  ElasticsearchTlsConfigSection,
+} from './elasticsearch.section.js';
+export type { ElasticsearchNodeSelector, ElasticsearchTlsVersion } from './elasticsearch.section.js';

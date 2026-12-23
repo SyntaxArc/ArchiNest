@@ -28,6 +28,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-otel-collector': 'otel-collector',
   'needs-minio': 'minio',
   'needs-kafka': 'kafka',
+  'needs-elasticsearch': 'elasticsearch',
   'needs-mailpit': 'mailpit',
   'needs-mailpit-plain': 'mailpit-plain',
 };
@@ -428,6 +429,43 @@ export class MailpitTestContainer implements TestContainer {
   }
 }
 
+export class ElasticsearchTestContainer implements TestContainer {
+  static readonly username = 'elastic';
+  static readonly password = 'test_password';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('ELASTIC'))
+      .withEnvironment({
+        'discovery.type': 'single-node',
+        'xpack.security.enabled': 'true',
+        'xpack.security.http.ssl.enabled': 'false',
+        'xpack.ml.enabled': 'false',
+        'cluster.routing.allocation.disk.threshold_enabled': 'false',
+        ELASTIC_PASSWORD: ElasticsearchTestContainer.password,
+        ES_JAVA_OPTS: '-Xms512m -Xmx512m',
+      })
+      .withExposedPorts(9200)
+      .withWaitStrategy(
+        Wait.forHttp('/_cluster/health?wait_for_status=yellow&timeout=1s', 9200)
+          .withBasicCredentials(ElasticsearchTestContainer.username, ElasticsearchTestContainer.password)
+          .forStatusCode(200),
+      )
+      .withStartupTimeout(180_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the elasticsearch test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9200)}`;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -437,6 +475,7 @@ interface ContainerMap {
   minio: MinioTestContainer;
   kafka: KafkaTestContainer;
   mailpit: MailpitTestContainer;
+  elasticsearch: ElasticsearchTestContainer;
   'mailpit-plain': MailpitTestContainer;
 }
 
@@ -451,6 +490,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   minio: () => new MinioTestContainer(),
   kafka: () => new KafkaTestContainer(),
   mailpit: () => new MailpitTestContainer(),
+  elasticsearch: () => new ElasticsearchTestContainer(),
   'mailpit-plain': () => new MailpitTestContainer(false),
 };
 
