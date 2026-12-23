@@ -15,7 +15,7 @@ import type {
   TypeOrmSearchOptions,
 } from '../ports/typeorm.types.js';
 import { executeSearch } from '../search/query-builder.js';
-import { insertAll } from './typeorm-bulk-insert.js';
+import { insertAll, insertWithoutReadBack, updateWithoutReadBack } from './typeorm-writes.js';
 import { mapTypeOrmError } from './typeorm-error.mapper.js';
 import { TypeOrmService } from './typeorm.service.js';
 
@@ -45,6 +45,10 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
 
   get isInTransaction(): boolean {
     return this.transactionHost.isTransactionActive();
+  }
+
+  private get writeOnly(): boolean {
+    return this.service.settings.dialect === 'starrocks';
   }
 
   repository<T extends ObjectLiteral>(entity: EntityClass<T>): Repository<T> {
@@ -86,7 +90,9 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
 
   async create<T extends EntityShape>(entity: T): Promise<T> {
     return this.guard(async () => {
-      await this.manager.insert(entity.constructor as EntityClass<T>, entity as never);
+      const target = entity.constructor as EntityClass<T>;
+      if (this.writeOnly) await insertWithoutReadBack(this.manager, target, [entity]);
+      else await this.manager.insert(target, entity as never);
       return entity;
     });
   }
@@ -95,7 +101,8 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     const first = entities[0];
     if (first === undefined) return [];
     return this.guard(async () => {
-      await insertAll(this.manager, first.constructor as EntityClass<T>, entities);
+      const insert = this.writeOnly ? insertWithoutReadBack : insertAll;
+      await insert(this.manager, first.constructor as EntityClass<T>, entities);
       return [...entities];
     });
   }
@@ -128,6 +135,10 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
   async update<T extends EntityShape>(entity: EntityClass<T>, uuid: string, changes: EntityChanges<T>): Promise<T | null> {
     assertMutableChanges(changes);
     return this.guard(async () => {
+      if (this.writeOnly) {
+        const target = entity as EntityClass<ObjectLiteral>;
+        return (await updateWithoutReadBack(this.manager, target, uuid, changes as ObjectLiteral)) as T | null;
+      }
       const repository = this.repository(entity as EntityClass<ObjectLiteral>);
       const current = await repository.findOneBy({ uuid });
       if (current === null) return null;

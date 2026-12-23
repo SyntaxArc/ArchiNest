@@ -24,6 +24,7 @@ import type { IsolationLevel } from 'typeorm/driver/types/IsolationLevel.js';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
+import type { TypeOrmDialect } from './adapters/typeorm.service.js';
 import { createDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
 import type { PostgresSourceInput } from './data-source/data-source.options.js';
 import { getDataSourceToken, getTypeOrmAdapterToken, getTypeOrmServiceToken } from './data-source/tokens.js';
@@ -34,6 +35,7 @@ export interface TypeOrmRuntimeOptions {
   maxItems?: number;
   countCache?: CountCacheOptions;
   isolationLevel?: IsolationLevel;
+  dialect?: TypeOrmDialect;
 }
 
 export interface TypeOrmDataSourceInput {
@@ -75,6 +77,7 @@ export async function createTypeOrmService(options: TypeOrmModuleOptions): Promi
   const countCache = countCacheOf(options);
   const service = new TypeOrmService(createDataSource(sourceOf(options)), {
     ...(countCache === undefined ? {} : { countCache }),
+    ...(options.dialect === undefined ? {} : { dialect: options.dialect }),
     ...(thresholdOf(options) === undefined ? {} : { countThreshold: thresholdOf(options) as number }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
   });
@@ -139,8 +142,8 @@ function providersFor(name: string | undefined): Provider[] {
     },
     {
       provide: getAtomicRunnerToken(name),
-      useFactory: (host: TransactionHost, cls: ClsService) => new TypeOrmAtomicRunner(host, cls),
-      inject: [hostToken, ClsService],
+      useFactory: (host: TransactionHost, cls: ClsService, service: TypeOrmService) => new TypeOrmAtomicRunner(host, cls, service),
+      inject: [hostToken, ClsService, getTypeOrmServiceToken(name)],
     },
   ];
 }

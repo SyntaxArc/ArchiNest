@@ -12,6 +12,7 @@ import {
 } from '@archinest/core';
 import type { CountCache, CountStrategy, Filter, SearchQuery, SearchResult, SearchTotal, Sort } from '@archinest/core';
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import type { TypeOrmDialect } from '../adapters/typeorm.service.js';
 import type { TypeOrmSearchOptions } from '../ports/typeorm.types.js';
 
 const POSTGRES_TYPES: ReadonlySet<string> = new Set(['postgres', 'aurora-postgres', 'cockroachdb']);
@@ -58,7 +59,11 @@ function escapeClause(qb: SelectQueryBuilder<ObjectLiteral>): string {
   return BACKSLASH_LITERAL_TYPES.has(qb.connection.options.type) ? "ESCAPE '\\\\'" : "ESCAPE '\\'";
 }
 
-export function applyFilter<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, filter: Filter): SelectQueryBuilder<T> {
+export function applyFilter<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  filter: Filter,
+  dialect?: TypeOrmDialect,
+): SelectQueryBuilder<T> {
   validateFilter(filter);
   const column = resolveField(qb, filter.field);
   const { operation, value } = filter;
@@ -85,7 +90,7 @@ export function applyFilter<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, 
         : qb.andWhere(`${column} NOT IN (:...${parameter})`, { [parameter]: value });
     default: {
       const pattern = textPattern(operation, value as string);
-      const escape = escapeClause(qb);
+      const escape = dialect === 'starrocks' ? '' : escapeClause(qb);
       const insensitive = operation === FilterOperationType.ILike || operation === FilterOperationType.Contains;
       if (!insensitive) return qb.andWhere(`${column} LIKE :${parameter} ${escape}`, { [parameter]: pattern });
       if (isPostgres(qb)) return qb.andWhere(`${column} ILIKE :${parameter} ${escape}`, { [parameter]: pattern });
@@ -156,6 +161,7 @@ async function totalFor<T extends ObjectLiteral>(
 }
 
 export interface ExecuteSearchSettings {
+  dialect?: TypeOrmDialect;
   countThreshold?: number;
   maxItems?: number;
   countCache?: CountCache;
@@ -167,7 +173,7 @@ export async function executeSearch<T extends ObjectLiteral>(
   options: TypeOrmSearchOptions = {},
   settings: ExecuteSearchSettings = {},
 ): Promise<SearchResult<T>> {
-  for (const filter of query.filters ?? []) applyFilter(qb, filter);
+  for (const filter of query.filters ?? []) applyFilter(qb, filter, settings.dialect);
   if (options.withDeleted === true) qb.withDeleted();
   const sorts = query.sort ?? [];
   if (sorts.length > 0) applySort(qb, sorts);

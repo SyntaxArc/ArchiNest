@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { AtomicRunner } from '@archinest/core';
+import { AtomicRunner, InvalidArgumentError } from '@archinest/core';
 import type { AtomicOptions, AtomicPropagation } from '@archinest/core';
 import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
 import { ClsService } from 'nestjs-cls';
 import { isDatabaseError, mapTypeOrmError } from './typeorm-error.mapper.js';
+import { TypeOrmService } from './typeorm.service.js';
 
 const PROPAGATION: Record<AtomicPropagation, Propagation> = {
   required: Propagation.Required,
@@ -20,11 +21,18 @@ export class TypeOrmAtomicRunner extends AtomicRunner {
   constructor(
     private readonly transactionHost: TransactionHost,
     private readonly cls: ClsService,
+    private readonly service?: TypeOrmService,
   ) {
     super();
   }
 
   async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+    if (options?.propagation === 'nested' && this.service?.settings.dialect === 'starrocks') {
+      throw new InvalidArgumentError(
+        { reason: 'savepoint_not_supported' },
+        { message: 'StarRocks does not support savepoint transactions' },
+      );
+    }
     const propagation = PROPAGATION[options?.propagation ?? 'required'];
     const execute = (): Promise<T> => this.transactionHost.withTransaction(propagation, work);
     try {

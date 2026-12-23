@@ -8,6 +8,8 @@
     "packages/postgres-prisma",
     "packages/postgres-typeorm",
     "packages/sqlite",
+    "packages/mysql",
+    "packages/starrocks",
     "packages/redis",
     "packages/observability",
     "packages/keycloak",
