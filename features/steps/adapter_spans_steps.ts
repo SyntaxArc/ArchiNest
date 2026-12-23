@@ -3,18 +3,12 @@ import { Before, Given, Then, When } from '@cucumber/cucumber';
 import { attributeValue, spansOf, waitForSignal } from '../shared_telemetry_stack.js';
 import type { SpanJson } from '../shared_telemetry_stack.js';
 import { ContainerManager } from '../test_containers.js';
-import { runFixture } from '../test_helpers_otel.js';
+import { runAdapterSpans } from '../test_apm.js';
 import type { ChildRun } from '../test_helpers_otel.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { captureSpansInProcess, expectCapturedSpan } from './adapter_span_steps.js';
 import { mysqlConfig, starRocksConfig } from '../test_entity_factory.js';
 import { keycloakConfig } from './keycloak_adapter_steps.js';
-
-async function runAdapter(world: ScenarioContext, operation: string, settings: object): Promise<void> {
-  const run = await runFixture('adapterSpans', { ADAPTER_REQUEST: JSON.stringify({ operation, settings }) });
-  assert.equal(run.stdout.trim().split('\n').at(-1), 'done');
-  world.store('adapter-span-run', run);
-}
 
 async function matchingSpan(world: ScenarioContext, matches: (span: SpanJson) => boolean, description: string): Promise<void> {
   const { service } = world.require<ChildRun>('adapter-span-run');
@@ -44,23 +38,23 @@ Given('adapter spans are exported to the collector', function (this: ScenarioCon
 
 When('I set and get a key through the Redis adapter', async function (this: ScenarioContext) {
   const redis = ContainerManager.get('redis');
-  await runAdapter(this, 'redis', { host: redis.host, port: redis.port });
+  await runAdapterSpans(this, 'redis', { host: redis.host, port: redis.port });
 });
 
 When('I search a Redis index through the adapter', async function (this: ScenarioContext) {
   const redis = ContainerManager.get('redis');
-  await runAdapter(this, 'redisSearch', { host: redis.host, port: redis.port });
+  await runAdapterSpans(this, 'redisSearch', { host: redis.host, port: redis.port });
 });
 
 When('I run a query through the {word} SQLAlchemy adapter', async function (this: ScenarioContext, database: string) {
   if (database === 'mysql' || database === 'starrocks') {
     const settings = database === 'mysql' ? mysqlConfig() : starRocksConfig();
-    await runAdapter(this, database, settings);
+    await runAdapterSpans(this, database, settings);
     return;
   }
   assert.equal(database, 'postgres');
   const url = new URL(await ContainerManager.get('postgres').ensureDatabase('archinest_typeorm'));
-  await runAdapter(this, 'postgres', {
+  await runAdapterSpans(this, 'postgres', {
     HOST: url.hostname,
     PORT: Number(url.port),
     USERNAME: decodeURIComponent(url.username),
@@ -70,7 +64,7 @@ When('I run a query through the {word} SQLAlchemy adapter', async function (this
 });
 
 When('I fetch the discovery document through the Keycloak adapter', async function (this: ScenarioContext) {
-  await runAdapter(this, 'keycloak', keycloakConfig());
+  await runAdapterSpans(this, 'keycloak', keycloakConfig());
 });
 
 Then(
@@ -94,5 +88,12 @@ Then(
         text(span, 'db.query.text', 'db.statement').toLowerCase().includes(statement.toLowerCase()),
       `for ${system} with statement ${statement}`,
     );
+  },
+);
+
+Then(
+  'the collector should have a span named {string} with attribute {string} containing {string}',
+  async function (this: ScenarioContext, name: string, key: string, value: string) {
+    await matchingSpan(this, (span) => span.name === name && text(span, key).includes(value), `${name} with ${key} containing ${value}`);
   },
 );

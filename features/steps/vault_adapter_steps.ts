@@ -18,7 +18,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import type { ScenarioContext } from '../scenario_context.js';
 import { ContainerManager, VaultTestContainer } from '../test_containers.js';
 import { captureError } from '../test_helpers.js';
-import { runFixture } from '../test_helpers_otel.js';
+import { runAdapterSpans } from '../test_apm.js';
 
 const TEST_POLICY = 'archinest-renew-test';
 
@@ -460,12 +460,5 @@ Then('the Vault setting {string} should be {string}', function (this: ScenarioCo
 });
 
 When('I call the Vault API through the adapter transport', async function (this: ScenarioContext) {
-  const run = await runFixture('adapterSpans', {
-    ADAPTER_REQUEST: JSON.stringify({
-      operation: 'vault',
-      settings: { ADDR: ContainerManager.get('vault').url, TOKEN: VaultTestContainer.rootToken },
-    }),
-  });
-  assert.equal(run.stdout.trim().split('\n').at(-1), 'done');
-  this.store('adapter-span-run', run);
+  await runAdapterSpans(this, 'vault', { ADDR: ContainerManager.get('vault').url, TOKEN: VaultTestContainer.rootToken });
 });

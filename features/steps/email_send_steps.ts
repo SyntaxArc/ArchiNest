@@ -7,6 +7,8 @@ import type { EmailAttachmentDto } from '@archinest/core';
 import type { EmailAdapter, SendEmailOptions } from '@archinest/email';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { ScenarioContext } from '../scenario_context.js';
+import { runAdapterSpans } from '../test_apm.js';
+import { ContainerManager } from '../test_containers.js';
 import { captureError } from '../test_helpers.js';
 import { delivered, emailConfig, handler, mailbox, mailpitApi, startHttpServer } from './email_support.js';
 
@@ -205,6 +207,10 @@ Then('the local HTTP server was asked for {string}', function (this: ScenarioCon
   assert.deepEqual(this.require<string[]>('email_requested'), [path]);
 });
 
-When('I call the Mailpit API with fetch', async function () {
+When('I call the Mailpit API with fetch', async function (this: ScenarioContext) {
+  if (this.has('apm-target')) {
+    await runAdapterSpans(this, 'mailpit', { url: ContainerManager.get('mailpit').apiUrl });
+    return;
+  }
   await (await mailpitApi('/api/v1/info')).json();
 });

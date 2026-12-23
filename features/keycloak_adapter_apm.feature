@@ -4,7 +4,7 @@ Feature: Keycloak Adapter Tracing
   So that I can follow a request through to Keycloak
 
   Mirrors ArchiPy keycloak_adapter_apm.feature and the Keycloak HTTP span scenario of keycloak_auth_guards_cache_envoy.feature. The adapter opens no spans of its own: the HTTP instrumentation that the OpenTelemetry SDK registers records its requests, so each scenario runs a separate Node process that starts the SDK first and exports over OTLP to a receiver in this process. The attribute is url.full, the stable name of http.url.
-  Not applicable: Elastic APM Server and its routes, because ArchiNest exports OTLP only; the envoy rows; and the sync and async twins (one asynchronous API).
+  The Elastic APM Server routes come last and create a realm, as ArchiPy does. Not applicable: the envoy rows; and the sync and async twins (one asynchronous API).
 
   @tracing @needs-keycloak
   Scenario: Keycloak adapter requests emit HTTP spans
@@ -20,3 +20,14 @@ Feature: Keycloak Adapter Tracing
     When an application process reads the realm through the Keycloak adapter
     Then an HTTP client span with attribute "url.full" containing "/admin/realms" should be exported
     And no exported span should contain the admin client secret
+
+  @tracing @needs-keycloak @needs-apm-server @needs-apm-collector
+  Scenario Outline: Keycloak adapter spans reach Elastic APM Server <route>
+    Given adapter spans are exported to Elastic APM Server <route>
+    When I call the Keycloak adapter to create the realm "span-realm"
+    Then Elastic APM Server should store a span of type "external" with subtype "http"
+
+    Examples:
+      | route                 |
+      | directly              |
+      | through the collector |

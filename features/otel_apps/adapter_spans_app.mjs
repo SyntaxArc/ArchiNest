@@ -60,6 +60,45 @@ const operations = {
     const config = Object.assign(new StarRocksConfigSection(), settings);
     await probe(StarRocksModule.forRoot({ config }), TypeOrmAdapter);
   },
+  async elasticsearch(settings) {
+    const { ElasticsearchConfigSection } = await import('@archinest/core');
+    const { ElasticsearchAdapter } = await import('@archinest/elasticsearch');
+    const adapter = new ElasticsearchAdapter(Object.assign(new ElasticsearchConfigSection(), settings));
+    await adapter.index('span-index', { title: 'span' }, '1', { refresh: true });
+    await adapter.search('span-index', { query: { match: { title: 'span' } } });
+    await adapter.close();
+  },
+  async mailpit({ url }) {
+    await (await fetch(`${url}/api/v1/info`)).json();
+  },
+  async minio(settings) {
+    const { MinioConfigSection } = await import('@archinest/core');
+    const { MinioAdapter } = await import('@archinest/minio');
+    const adapter = new MinioAdapter(Object.assign(new MinioConfigSection(), settings));
+    await adapter.makeBucket('apm-bucket');
+    await adapter.putObjectStream('apm-bucket', 'apm-object', Buffer.from('apm'));
+    await adapter.getObjectStream('apm-bucket', 'apm-object');
+    await adapter.close();
+  },
+  async keycloakRealm(settings) {
+    const { KeycloakConfigSection } = await import('@archinest/core');
+    const { KeycloakAdapter } = await import('@archinest/keycloak');
+    const adapter = new KeycloakAdapter(Object.assign(new KeycloakConfigSection(), settings));
+    await adapter.realms.create({ realm: 'span-realm', displayName: 'Span Realm' });
+    adapter.onModuleDestroy();
+  },
+  async http() {
+    const { createServer, get } = await import('node:http');
+    const server = createServer((_request, response) => response.end('ok'));
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    await new Promise((resolve, reject) => {
+      get(`http://127.0.0.1:${server.address().port}/otel-ping`, (response) => {
+        response.resume();
+        response.on('end', resolve);
+      }).on('error', reject);
+    });
+    await new Promise((resolve) => server.close(resolve));
+  },
   async keycloak(settings) {
     const { KeycloakConfigSection } = await import('@archinest/core');
     const { KeycloakAdapter } = await import('@archinest/keycloak');
@@ -68,6 +107,14 @@ const operations = {
   },
 };
 
-await operations[request.operation](request.settings);
+const { trace } = await import('@opentelemetry/api');
+
+await trace.getTracer('adapter-spans').startActiveSpan('adapter-probe', { attributes: {} }, async (span) => {
+  try {
+    await operations[request.operation](request.settings);
+  } finally {
+    span.end();
+  }
+});
 await shutdownObservability();
 console.log('done');
