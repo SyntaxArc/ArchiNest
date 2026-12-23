@@ -108,6 +108,7 @@ describe('token grants', () => {
     expect(Object.fromEntries(server.requests[0]?.form ?? [])).toEqual({
       client_id: 'app',
       grant_type: 'password',
+      scope: 'openid',
       username: 'alice',
       password: 'pw',
     });
