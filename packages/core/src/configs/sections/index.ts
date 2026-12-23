@@ -35,3 +35,11 @@ export {
   TracesSampler,
   isSentryDsn,
 } from './otel.section.js';
+export { MinioConfigSection } from './minio.section.js';
+export type {
+  MinioAddressingStyle,
+  MinioChecksumMode,
+  MinioProxies,
+  MinioProxiesConfig,
+  MinioRetryMode,
+} from './minio.section.js';

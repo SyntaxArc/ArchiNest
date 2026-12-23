@@ -1,0 +1,57 @@
+{
+  "name": "@archinest/minio",
+  "version": "0.1.0",
+  "description": "MinIO extra for ArchiNest: MinioModule, MinioAdapter on the AWS S3 SDK and MinioPort for S3-compatible object storage.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SyntaxArc/ArchiNest.git",
+    "directory": "packages/minio"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@archinest/core": "0.1.0",
+    "@aws-sdk/client-s3": "3.1196.0",
+    "@aws-sdk/lib-storage": "3.1196.0",
+    "@aws-sdk/s3-request-presigner": "3.1196.0",
+    "@smithy/core": "3.43.3",
+    "@smithy/node-http-handler": "4.14.2",
+    "http-proxy-agent": "9.1.0",
+    "https-proxy-agent": "9.1.0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "reflect-metadata": "^0.2.0",
+    "rxjs": "^7.1.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "12.7.2",
+    "@nestjs/core": "12.7.2",
+    "@nestjs/platform-express": "12.7.2",
+    "@nestjs/testing": "12.7.2",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2"
+  }
+}

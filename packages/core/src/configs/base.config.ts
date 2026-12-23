@@ -6,6 +6,7 @@ import {
   HttpConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
+  MinioConfigSection,
   OtelConfigSection,
   MySQLConfigSection,
   PostgresConfigSection,
@@ -28,6 +29,7 @@ export abstract class BaseConfig {
   OTEL = new OtelConfigSection();
   FILE = new FileConfigSection();
   DATETIME = new DatetimeConfigSection();
+  MINIO = new MinioConfigSection();
 
   customize(): void {}
 }

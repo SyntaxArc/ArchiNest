@@ -24,6 +24,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-redis-cluster': 'redis-cluster',
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
+  'needs-minio': 'minio',
 };
 
 export interface TestContainer {
@@ -279,12 +280,39 @@ export class OtelCollectorTestContainer implements TestContainer {
   }
 }
 
+export class MinioTestContainer implements TestContainer {
+  static readonly accessKey = 'test_access_key';
+  static readonly secretKey = 'test_secret_key';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('MINIO'))
+      .withEnvironment({ MINIO_ROOT_USER: MinioTestContainer.accessKey, MINIO_ROOT_PASSWORD: MinioTestContainer.secretKey })
+      .withCommand(['server', '/data'])
+      .withExposedPorts(9000)
+      .withWaitStrategy(Wait.forHttp('/minio/health/live', 9000).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get endpoint(): string {
+    if (this.started === undefined) throw new Error('the minio test container is not running');
+    return `${this.started.getHost()}:${this.started.getMappedPort(9000)}`;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
   'redis-cluster': RedisClusterTestContainer;
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
+  minio: MinioTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -295,6 +323,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   'redis-cluster': () => new RedisClusterTestContainer(),
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
+  minio: () => new MinioTestContainer(),
 };
 
 export class ContainerManager {
