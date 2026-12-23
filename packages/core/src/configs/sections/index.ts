@@ -10,6 +10,14 @@ export {
 export { DatetimeConfigSection } from './datetime.section.js';
 export { FileConfigSection } from './file.section.js';
 export { HttpConfigSection } from './http.section.js';
+export {
+  CorsConfigSection,
+  FormLimitsConfigSection,
+  GzipConfigSection,
+  HttpsRedirectConfigSection,
+  TlsServerConfigSection,
+  TrustedHostConfigSection,
+} from './http-server.section.js';
 export { PostgresConfigSection } from './postgres.section.js';
 export { LoggingConfigSection, LogLevel } from './logging.section.js';
 export { KeycloakConfigSection } from './keycloak.section.js';

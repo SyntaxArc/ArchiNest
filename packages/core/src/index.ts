@@ -12,3 +12,4 @@ export type { ErrorResponseBody, ExceptionFilterOptions, LanguageResolver } from
 export * from './helpers/utils/index.js';
 export * from './helpers/decorators/index.js';
 export * from './helpers/errors/index.js';
+export * from './helpers/app/index.js';

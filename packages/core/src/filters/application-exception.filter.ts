@@ -9,7 +9,7 @@ import type { ExceptionFilterOptions } from './error-body.js';
 
 interface Reply {
   status: number;
-  body: object;
+  body: object | string;
 }
 
 interface ExposedError {
@@ -22,6 +22,11 @@ function isExposedError(value: unknown): value is ExposedError {
   if (!(value instanceof Error)) return false;
   const { status, expose } = value as Error & { status?: unknown; expose?: unknown };
   return expose === true && typeof status === 'number' && status >= 400 && status < 500;
+}
+
+function parserFailure(exception: HttpException): string | undefined {
+  const cause = exception.cause as { type?: unknown } | undefined;
+  return typeof cause?.type === 'string' ? cause.type : undefined;
 }
 
 @Catch()
@@ -41,11 +46,17 @@ export class ApplicationExceptionFilter implements ExceptionFilter<unknown> {
       httpAdapter.end(response);
       return;
     }
+    if (typeof reply.body === 'string') httpAdapter.setHeader(response, 'content-type', 'text/plain; charset=utf-8');
     httpAdapter.reply(response, reply.body, reply.status);
   }
 
   private replyFor(exception: unknown, request: unknown): Reply {
     if (exception instanceof HttpException) {
+      const failure = parserFailure(exception);
+      if (failure === 'entity.too.large') return { status: HttpStatus.PAYLOAD_TOO_LARGE, body: 'Content Too Large' };
+      if (failure === 'parameters.too.many') {
+        return { status: HttpStatus.BAD_REQUEST, body: { statusCode: 400, message: exception.message } };
+      }
       const status = exception.getStatus();
       if (status >= Number(HttpStatus.INTERNAL_SERVER_ERROR)) this.capture(exception);
       const answer = exception.getResponse();
