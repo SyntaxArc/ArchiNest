@@ -1,5 +1,4 @@
 import {
-  DEFAULT_MAX_ITEMS,
   FilterOperationType,
   InvalidArgumentError,
   SortOrderType,
@@ -128,7 +127,7 @@ export async function searchPrisma<T>(
   options: PrismaSearchOptions = {},
 ): Promise<SearchResult<T>> {
   const { pagination } = query;
-  if (pagination !== undefined) validatePagination(pagination, options.maxItems ?? DEFAULT_MAX_ITEMS);
+  if (pagination !== undefined) validatePagination(pagination, options.maxItems);
   const where = buildWhere(query.filters ?? [], options.where);
   const orderBy = buildOrderBy(query.sort ?? [], pagination !== undefined, options.fallbackSortColumn ?? DEFAULT_FALLBACK_COLUMN);
   const args: Record<string, unknown> = { where };

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_MAX_ITEMS,
   FilterOperationType,
   InvalidArgumentError,
   SortOrderType,
@@ -179,7 +178,7 @@ export async function executeSearch<T extends ObjectLiteral>(
   if (sorts.length > 0) applySort(qb, sorts);
   const paged = query.pagination;
   if (paged !== undefined) {
-    validatePagination(paged, settings.maxItems ?? DEFAULT_MAX_ITEMS);
+    validatePagination(paged, settings.maxItems);
     if (Object.keys(qb.expressionMap.orderBys).length === 0) {
       qb.orderBy(primaryProperty(qb), 'ASC');
     }

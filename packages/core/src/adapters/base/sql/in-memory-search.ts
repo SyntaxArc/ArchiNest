@@ -1,6 +1,5 @@
 import { FilterOperationType } from '../../../models/types/filter-operation.type.js';
 import { SortOrderType } from '../../../models/types/sort-order.type.js';
-import { DEFAULT_MAX_ITEMS } from './search.types.js';
 import type { Filter, SearchQuery, SearchResult, Sort } from './search.types.js';
 import { paginationOffset, validateFilter, validatePagination } from './search.validation.js';
 
@@ -87,7 +86,7 @@ export function searchInMemory<T extends Record<string, unknown>>(
   const sorted = sortRows(filtered, query.sort ?? []);
   const { pagination } = query;
   if (pagination === undefined) return { items: [...sorted], totalCount: sorted.length, totalCountEstimated: false };
-  validatePagination(pagination, options.maxItems ?? DEFAULT_MAX_ITEMS);
+  validatePagination(pagination, options.maxItems);
   const offset = paginationOffset(pagination);
   return {
     items: sorted.slice(offset, offset + pagination.pageSize),

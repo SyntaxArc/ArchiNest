@@ -1,3 +1,6 @@
+import { usePaginationSettings } from '../adapters/base/sql/pagination.settings.js';
+import { PaginationConfigSection } from './sections/pagination.section.js';
+
 export const ENV_DELIMITER = '__';
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
@@ -110,5 +113,6 @@ export function buildConfig<T extends { customize(): void }>(
 ): T {
   const config = loadEnv(new ConfigClass(), env);
   config.customize();
+  if ('PAGINATION' in config && config.PAGINATION instanceof PaginationConfigSection) usePaginationSettings(config.PAGINATION);
   return config;
 }

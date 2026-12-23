@@ -8,6 +8,7 @@ export {
   isTestEnvironment,
 } from './app.section.js';
 export { DatetimeConfigSection } from './datetime.section.js';
+export { PaginationConfigSection } from './pagination.section.js';
 export { FileConfigSection } from './file.section.js';
 export { HttpConfigSection } from './http.section.js';
 export {

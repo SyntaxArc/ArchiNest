@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { ConfigError, TypeOrmConfigSection, buildConfig } from '@archinest/core';
+import { ConfigError, OutOfRangeError, PaginationDto, TypeOrmConfigSection, buildConfig, usePaginationSettings } from '@archinest/core';
 import type { BaseConfig } from '@archinest/core';
 import { buildPostgresUrl } from '@archinest/postgres-prisma';
 import { buildPostgresDataSourceOptions } from '@archinest/postgres-typeorm';
@@ -26,6 +26,7 @@ function configError(world: ScenarioContext): ConfigError {
 async function build(world: ScenarioContext, env?: Record<string, string>): Promise<void> {
   const Config = configClass(world);
   world.store('config', undefined);
+  world.onCleanup(() => usePaginationSettings(undefined));
   const error = await captureError(() => {
     world.store('config', env === undefined ? buildConfig(Config) : buildConfig(Config, env));
   });
@@ -191,4 +192,12 @@ Then('the data source TLS setting should be {word}', function (this: ScenarioCon
   const ssl = options(this).ssl;
   if (expectation === 'disabled') assert.equal(ssl, false);
   else assert.deepEqual(ssl, { rejectUnauthorized: false });
+});
+
+Then('pagination of page {int} with size {int} should be accepted', function (this: ScenarioContext, page: number, pageSize: number) {
+  assert.equal(PaginationDto.validate({ page, pageSize }).pageSize, pageSize);
+});
+
+Then('pagination of page {int} with size {int} should be rejected as out of range', function (this: ScenarioContext, page: number, pageSize: number) {
+  assert.throws(() => PaginationDto.validate({ page, pageSize }), OutOfRangeError);
 });
