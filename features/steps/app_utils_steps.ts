@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import type { OutgoingHttpHeaders } from 'node:http';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { AppUtils, buildConfig, ConfigError } from '@archinest/core';
+import { AppUtils, buildConfig, ConfigError, CorsConfigSection } from '@archinest/core';
 import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { AppTestModule, HttpTestConfig, send, serve } from '../test_http_apps.js';
@@ -27,6 +27,17 @@ When('a NestJS app is created', async function (this: ScenarioContext) {
 
 Given('a NestJS app', async function (this: ScenarioContext) {
   await serve(this, AppTestModule);
+});
+
+Given('a NestJS app with default CORS settings', async function (this: ScenarioContext) {
+  await serve(this, AppTestModule, (config) => {
+    config.HTTP.CORS = new CorsConfigSection();
+  });
+});
+
+Then('the response should allow any origin without credentials', function (this: ScenarioContext) {
+  assert.equal(reply(this).headers['access-control-allow-origin'], '*');
+  assert.equal(reply(this).headers['access-control-allow-credentials'], undefined);
 });
 
 Given('a NestJS app with CORS configuration', async function (this: ScenarioContext) {

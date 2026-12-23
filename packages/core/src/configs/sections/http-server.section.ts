@@ -1,5 +1,5 @@
 export class CorsConfigSection {
-  ALLOW_CREDENTIALS = true;
+  ALLOW_CREDENTIALS = false;
   ALLOW_HEADERS: string[] = ['*'];
   ALLOW_METHODS: string[] = ['*'];
   ALLOW_ORIGIN_REGEX = '';
@@ -14,8 +14,23 @@ export class CorsConfigSection {
       new RegExp(this.ALLOW_ORIGIN_REGEX, 'u');
     } catch {
       issues.push('HTTP__CORS__ALLOW_ORIGIN_REGEX must be a valid regular expression');
+      return issues;
+    }
+    if (this.ALLOW_CREDENTIALS && this.ALLOW_ORIGINS.includes('*')) {
+      issues.push('HTTP__CORS: cors_wildcard_origin_with_credentials, list the allowed origins instead of "*"');
+    }
+    if (this.ALLOW_CREDENTIALS && this.matchesAnyOrigin) {
+      issues.push('HTTP__CORS: cors_wildcard_origin_with_credentials, ALLOW_ORIGIN_REGEX matches any origin');
     }
     return issues;
+  }
+
+  get originExpression(): RegExp | undefined {
+    return this.ALLOW_ORIGIN_REGEX === '' ? undefined : new RegExp(`^(?:${this.ALLOW_ORIGIN_REGEX})$`, 'u');
+  }
+
+  get matchesAnyOrigin(): boolean {
+    return this.originExpression?.test('https://unlisted-origin.invalid') === true;
   }
 }
 

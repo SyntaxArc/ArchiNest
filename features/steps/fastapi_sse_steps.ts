@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { Controller, Module, Sse } from '@nestjs/common';
+import { Controller, Logger, Module, Sse } from '@nestjs/common';
 import type { MessageEvent } from '@nestjs/common';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { InvalidArgumentError } from '@archinest/core';
+import { DatabaseError, InvalidArgumentError } from '@archinest/core';
 import type { BaseConfig } from '@archinest/core';
 import { Observable } from 'rxjs';
 import type { Subscriber } from 'rxjs';
@@ -22,6 +22,7 @@ interface StreamResult {
   status: number;
   headers: IncomingHttpHeaders;
   events: string[];
+  errors: string[];
 }
 
 interface ReadOptions {
@@ -79,6 +80,15 @@ function sseModule(state: SseState): new () => unknown {
       });
     }
 
+    @Sse('events-fail-database')
+    failingDatabase(): Observable<MessageEvent> {
+      return stream(state, async (subscriber) => {
+        subscriber.next({ data: 'event-0' });
+        await delay(30);
+        subscriber.error(new DatabaseError({ query: 'select secret' }, { message: 'select secret' }));
+      });
+    }
+
     @Sse('events-invalid')
     invalid(): Observable<MessageEvent> {
       throw new InvalidArgumentError({ argumentName: 'topic' });
@@ -94,7 +104,7 @@ function read(world: ScenarioContext, path: string, options: ReadOptions = {}): 
   const port = world.require<number>('app-port');
   return new Promise((resolve, reject) => {
     const outgoing = httpRequest({ host: '127.0.0.1', port, path, headers: options.headers ?? {} }, (incoming) => {
-      const result: StreamResult = { status: incoming.statusCode ?? 0, headers: incoming.headers, events: [] };
+      const result: StreamResult = { status: incoming.statusCode ?? 0, headers: incoming.headers, events: [], errors: [] };
       let buffer = '';
       incoming.setEncoding('utf8');
       incoming.on('data', (chunk: string) => {
@@ -103,7 +113,11 @@ function read(world: ScenarioContext, path: string, options: ReadOptions = {}): 
         for (const frame of frames) {
           const lines = frame.split('\n');
           const data = lines.find((line) => line.startsWith('data: '));
-          if (data === undefined || lines.includes('event: error')) continue;
+          if (data === undefined) continue;
+          if (lines.includes('event: error')) {
+            result.errors.push(data.slice('data: '.length));
+            continue;
+          }
           result.events.push(data.slice('data: '.length));
           state.acknowledged = true;
         }
@@ -191,6 +205,36 @@ When(
 
 When('the client reads a server-sent events stream that is rejected before it starts', async function (this: ScenarioContext) {
   await readInto(this, '/events-invalid');
+});
+
+When(
+  /^the client reads a server-sent events stream that fails after the first event with (a plain error|a database error)$/,
+  async function (this: ScenarioContext, failure: string) {
+    const captured: string[] = [];
+    const original = Object.getOwnPropertyDescriptor(Logger.prototype, 'error');
+    Logger.prototype.error = (message: unknown): void => {
+      captured.push(String(message));
+    };
+    this.onCleanup(() => {
+      if (original !== undefined) Object.defineProperty(Logger.prototype, 'error', original);
+    });
+    this.store('captured', captured);
+    await readInto(this, failure === 'a plain error' ? '/events-fail' : '/events-fail-database');
+  },
+);
+
+Then('the client should have received an error event with code {string}', function (this: ScenarioContext, code: string) {
+  const errors = result(this).errors.map((entry) => JSON.parse(entry) as { code?: string; details?: unknown });
+  assert.deepEqual(errors.map((entry) => entry.code), [code]);
+  assert.equal(errors[0]?.details, undefined);
+});
+
+Then('the event stream should not contain {string}', function (this: ScenarioContext, text: string) {
+  assert.equal(JSON.stringify([result(this).events, result(this).errors]).includes(text), false);
+});
+
+Then('the error {string} should have been captured', function (this: ScenarioContext, message: string) {
+  assert.ok(this.require<string[]>('captured').some((line) => line.startsWith('An exception occurred:') && line.includes(message)));
 });
 
 Then('the response should be an event stream', function (this: ScenarioContext) {

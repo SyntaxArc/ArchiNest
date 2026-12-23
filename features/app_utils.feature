@@ -1,7 +1,7 @@
 Feature: App Utilities
-  Mirrors ArchiPy app_utils.feature over a real NestJS Express application built by AppUtils.createHttpApp; "NestJS" becomes "NestJS". The server-sent events scenarios use the Nest @Sse() decorator, because ArchiPy has no helper of its own for them.
-  Differences: a Nest application has no title, so the default application is checked by its exception filters only; Nest answers a method or route it does not serve with 404 where NestJS answers 405; the CONNECT row is left out because Node closes such a connection; an error after a stream has started is sent by Nest as an error event.
-  Not applicable from ArchiPy: every gRPC scenario, the WebSocket handshake scenarios, and the Uvicorn argument scenarios, of which only the TLS key without a certificate applies to the HTTP section.
+  Mirrors ArchiPy app_utils.feature over a real NestJS Express application built by AppUtils.createHttpApp; "FastAPI" becomes "NestJS". The server-sent events scenarios use the Nest @Sse() decorator, because ArchiPy has no helper of its own for them.
+  Differences: a Nest application has no title, so the default application is checked by its exception filters only; Nest answers a method or route it does not serve with 404 where FastAPI answers 405; the CONNECT row is left out because Node closes such a connection; CORS credentials are off by default and cannot be combined with the "*" origin, where ArchiPy allows them by default and then answers any origin with credentials; an error after a stream has started reaches the client as an error event with the body of the exception filter.
+  Not applicable from ArchiPy: every gRPC scenario (see the gRPC package), the WebSocket handshake scenarios, and the Uvicorn argument scenarios, of which only the TLS key without a certificate applies to the HTTP section.
 
   Scenario: Create a NestJS app with default settings
     When a NestJS app is created
@@ -200,6 +200,18 @@ Feature: App Utilities
     When the client reads a server-sent events stream that fails after the first event
     Then the client should have received the events "event-0"
 
+  Scenario Outline: A failure mid-stream reaches the client as a safe error event
+    Given a NestJS app with a server-sent events endpoint
+    When the client reads a server-sent events stream that fails after the first event with <failure>
+    Then the client should have received an error event with code "<code>"
+    And the event stream should not contain "<secret>"
+    And the error "<secret>" should have been captured
+
+    Examples: Failures
+      | failure          | code          | secret        |
+      | a plain error    | UNKNOWN_ERROR | stream failed |
+      | a database error | DATABASE_ERROR | select secret |
+
   Scenario: Server-sent events stop when the client disconnects
     Given a NestJS app with a server-sent events endpoint
     When the client reads 2 of an endless server-sent events stream and disconnects
@@ -249,3 +261,20 @@ Feature: App Utilities
         }
       }
       """
+
+  Scenario: A wildcard origin with credentials is rejected
+    Then building a configuration from the following fails with "cors_wildcard_origin_with_credentials":
+      """
+      {
+        "HTTP": {
+          "CORS": {
+            "ALLOW_CREDENTIALS": true
+          }
+        }
+      }
+      """
+
+  Scenario: The default CORS settings answer any origin without credentials
+    Given a NestJS app with default CORS settings
+    When I make a request with origin "https://anywhere.example"
+    Then the response should allow any origin without credentials

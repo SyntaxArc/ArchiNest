@@ -6,6 +6,7 @@ import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import type { BaseConfig } from '../../configs/base.config.js';
 import type { HttpConfigSection } from '../../configs/sections/http.section.js';
 import { ApplicationExceptionFilter } from '../../filters/application-exception.filter.js';
+import { SseErrorInterceptor } from '../../filters/sse-error.interceptor.js';
 import { DTO_VALIDATION_DEFAULTS } from '../../models/dtos/base.dto.js';
 import { requestValidationError } from '../errors/validation.js';
 import { corsOptions } from './cors.js';
@@ -101,9 +102,9 @@ export class AppUtils {
     if (hasBodyLimits(http)) applyBodyLimits(app, http);
     app.useGlobalPipes(new ValidationPipe({ ...DTO_VALIDATION_DEFAULTS, exceptionFactory: requestValidationError }));
     if (options.configureExceptionFilters !== false) {
-      app.useGlobalFilters(
-        new ApplicationExceptionFilter(app.get(HttpAdapterHost), { language: config.APP.LANGUAGE }),
-      );
+      const errors = { language: config.APP.LANGUAGE };
+      app.useGlobalFilters(new ApplicationExceptionFilter(app.get(HttpAdapterHost), errors));
+      app.useGlobalInterceptors(new SseErrorInterceptor(errors));
     }
     return app;
   }

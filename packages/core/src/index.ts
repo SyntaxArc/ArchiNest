@@ -7,6 +7,7 @@ export * from './adapters/base/sql/index.js';
 export * from './atomic/index.js';
 export { ApplicationExceptionFilter } from './filters/application-exception.filter.js';
 export { DomainExceptionFilter } from './filters/domain-exception.filter.js';
+export { SseErrorInterceptor } from './filters/sse-error.interceptor.js';
 export { EXCEPTION_FILTER_OPTIONS, toErrorBody } from './filters/error-body.js';
 export type { ErrorResponseBody, ExceptionFilterOptions, LanguageResolver } from './filters/error-body.js';
 export * from './helpers/utils/index.js';

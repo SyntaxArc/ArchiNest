@@ -68,6 +68,7 @@ export async function serve(
   config.HTTP.SERVE_HOST = '127.0.0.1';
   config.HTTP.SERVE_PORT = 0;
   config.HTTP.CORS.ALLOW_ORIGINS = ['https://example.com'];
+  config.HTTP.CORS.ALLOW_CREDENTIALS = true;
   config.HTTP.CORS.ALLOW_METHODS = ['GET', 'POST'];
   config.HTTP.CORS.ALLOW_HEADERS = ['Content-Type', 'Authorization'];
   config.HTTP.CORS.EXPOSE_HEADERS = ['X-Total-Count', 'X-Request-ID'];

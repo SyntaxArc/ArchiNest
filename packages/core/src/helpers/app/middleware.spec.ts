@@ -59,11 +59,24 @@ describe('httpsRedirectMiddleware', () => {
 });
 
 describe('corsOptions', () => {
-  it('reflects any origin with credentials and answers a star without them', () => {
+  it('answers a star without credentials by default', () => {
     const cors = new CorsConfigSection();
-    expect(corsOptions(cors).origin).toBe(true);
-    cors.ALLOW_CREDENTIALS = false;
-    expect(corsOptions(cors).origin).toBe('*');
+    expect(corsOptions(cors)).toMatchObject({ origin: '*', credentials: false });
+    expect(cors.validate()).toEqual([]);
+  });
+
+  it('never reflects an arbitrary origin with credentials', () => {
+    const star = new CorsConfigSection();
+    star.ALLOW_CREDENTIALS = true;
+    expect(corsOptions(star)).toMatchObject({ origin: '*', credentials: false });
+    expect(star.validate()).toEqual([expect.stringContaining('cors_wildcard_origin_with_credentials')]);
+
+    const expression = new CorsConfigSection();
+    expression.ALLOW_CREDENTIALS = true;
+    expression.ALLOW_ORIGINS = [];
+    expression.ALLOW_ORIGIN_REGEX = '.*';
+    expect(corsOptions(expression).origin).toEqual([]);
+    expect(expression.validate()).toHaveLength(1);
   });
 
   it('strips slashes and anchors the origin expression', () => {
