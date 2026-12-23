@@ -74,6 +74,24 @@ const operations = {
   async mailpit({ url }) {
     await (await fetch(`${url}/api/v1/info`)).json();
   },
+  async kafka({ topic, ...settings }) {
+    const { KafkaConfigSection } = await import('@archinest/core');
+    const { KafkaAdminAdapter, KafkaConsumerAdapter, KafkaProducerAdapter } = await import('@archinest/kafka');
+    const config = Object.assign(new KafkaConfigSection(), settings);
+    const admin = new KafkaAdminAdapter(config);
+    if (!(await admin.listTopics()).topics.has(topic)) await admin.createTopic(topic);
+    await admin.close();
+    const producer = new KafkaProducerAdapter(topic, config);
+    await producer.produce('apm-message');
+    await producer.close();
+    const consumer = new KafkaConsumerAdapter(config, { groupId: `apm-${Date.now()}`, topicList: [topic] });
+    const deadline = Date.now() + 45_000;
+    let message;
+    while (message === undefined && Date.now() < deadline) message = await consumer.poll(1);
+    if (message === undefined) throw new Error('no Kafka message was received');
+    await consumer.commit(message, false);
+    await consumer.close();
+  },
   async minio(settings) {
     const { MinioConfigSection } = await import('@archinest/core');
     const { MinioAdapter } = await import('@archinest/minio');

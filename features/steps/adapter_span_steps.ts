@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { startInMemoryTelemetry } from '@archinest/observability/testing';
 import type { InMemoryTelemetry } from '@archinest/observability/testing';
 import { Then } from '@cucumber/cucumber';
-import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { ScenarioContext } from '../scenario_context.js';
 import { eventually } from '../test_helpers.js';
@@ -16,7 +15,7 @@ async function spanNamed(world: ScenarioContext, name: string): Promise<InMemory
 }
 
 export function captureSpansInProcess(world: ScenarioContext): void {
-  const started = startInMemoryTelemetry({}, { instrumentations: [new UndiciInstrumentation()] });
+  const started = startInMemoryTelemetry({ INSTRUMENTATIONS: ['undici', 'kafka'] }, { instrumentations: undefined });
   world.store('adapter_telemetry', started);
   world.onCleanup(() => started.stop());
 }

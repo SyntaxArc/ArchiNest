@@ -32,7 +32,7 @@ export enum LogsExporter {
 }
 
 export const PROPAGATOR_NAMES = ['tracecontext', 'baggage', 'b3', 'b3multi', 'none'] as const;
-export const INSTRUMENTATION_NAMES = ['http', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'typeorm', 'prisma'] as const;
+export const INSTRUMENTATION_NAMES = ['http', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'kafka', 'typeorm', 'prisma'] as const;
 export const RESOURCE_DETECTOR_NAMES = ['service_instance', 'host', 'os', 'process', 'env'] as const;
 
 export const DEFAULT_REDACT_FIELDS: readonly string[] = [

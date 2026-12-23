@@ -13,6 +13,7 @@ export interface ApmTarget {
 export interface ApmEvent {
   processor?: { event?: string };
   span?: { name?: string; type?: string; subtype?: string };
+  transaction?: { name?: string; type?: string };
 }
 
 export interface ApmLog {
@@ -83,4 +84,21 @@ export async function storedMetric(world: ScenarioContext, name: string): Promis
 
 export function storedLog(world: ScenarioContext, message: string): Promise<ApmLog> {
   return stored<ApmLog>('logs-apm.app.*', serviceOf(world), (log) => log.message === message, `log ${message}`);
+}
+
+export async function storedEvents(
+  world: ScenarioContext,
+  count: number,
+  matches: (event: ApmEvent) => boolean,
+  description: string,
+): Promise<void> {
+  let found: ApmEvent[] = [];
+  await eventually(
+    async () => {
+      await flushObservability();
+      found = (await search<ApmEvent>('traces-apm*', serviceOf(world))).filter(matches);
+      return found.length >= count || undefined;
+    },
+    { timeoutMs: 30_000, intervalMs: 500, description },
+  ).catch(() => assert.fail(`${description} were not stored; matched ${found.length}`));
 }
