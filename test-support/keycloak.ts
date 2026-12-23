@@ -10,7 +10,7 @@ const REALM = 'archinest';
 async function startKeycloak(): Promise<Service<string>> {
   const container = await new GenericContainer(testImage('KEYCLOAK'))
     .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: 'admin', KC_BOOTSTRAP_ADMIN_PASSWORD: 'admin' })
-    .withCommand(['start-dev', '--import-realm', '--http-enabled=true'])
+    .withCommand(['start-dev', '--import-realm', '--http-enabled=true', '--features=organization,authzen'])
     .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
     .withExposedPorts(8080)
     .withWaitStrategy(Wait.forHttp(`/realms/${REALM}/.well-known/openid-configuration`, 8080).forStatusCode(200))

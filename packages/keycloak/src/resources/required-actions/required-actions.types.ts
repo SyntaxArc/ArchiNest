@@ -24,3 +24,12 @@ export interface UpdateRequiredActionProviderInput {
   defaultAction?: boolean;
   priority?: number;
 }
+
+export interface UnregisteredRequiredAction {
+  providerId: string;
+  name: string;
+}
+
+export interface RequiredActionConfig {
+  config?: Record<string, string>;
+}

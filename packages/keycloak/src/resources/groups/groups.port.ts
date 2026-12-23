@@ -1,3 +1,4 @@
+import type { ManagementPermission } from '../shared/management-permission.types.js';
 import type { KeycloakUser } from '../users/users.types.js';
 import type { GroupSearchQuery, KeycloakGroup, UpdateGroupInput } from './groups.types.js';
 
@@ -11,4 +12,9 @@ export abstract class GroupsPort {
   abstract addUser(userId: string, groupId: string): Promise<void>;
   abstract removeUser(userId: string, groupId: string): Promise<void>;
   abstract listForUser(userId: string): Promise<KeycloakGroup[]>;
+  abstract getByPath(path: string): Promise<KeycloakGroup>;
+  abstract listChildren(groupId: string, query?: GroupSearchQuery): Promise<KeycloakGroup[]>;
+  abstract count(query?: GroupSearchQuery): Promise<number>;
+  abstract getManagementPermissions(groupId: string): Promise<ManagementPermission>;
+  abstract updateManagementPermissions(groupId: string, input: ManagementPermission): Promise<ManagementPermission>;
 }

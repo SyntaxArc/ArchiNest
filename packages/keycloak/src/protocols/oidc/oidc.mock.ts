@@ -209,6 +209,10 @@ export class OidcMock extends OidcPort {
       start: now,
       lastAccess: now,
     });
+    const realm = this.store.realmState.find(this.store.realm);
+    if (realm?.eventsConfig.eventsEnabled === true) {
+      realm.events.push({ time: now, type: 'LOGIN', clientId: this.store.clientId, userId: user.representation.id });
+    }
     return id;
   }
 }

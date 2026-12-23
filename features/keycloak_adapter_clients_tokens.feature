@@ -6,8 +6,22 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   Mirrors ArchiPy keycloak_adapter_clients_tokens.feature against a real Keycloak 26 container.
   Covered: realm administration, signing keys, brute force detection, token exchange, the authorization code grant, and required actions.
-  Not applicable, because ArchiNest has no such resource: realm events, localization and import, initial access tokens, client certificates, identity providers and mappers, the JWT authorization grant, requesting party tokens and AuthZEN decisions.
+  Not applicable, because ArchiNest has no such resource: initial access tokens, client certificates, identity providers and mappers, the JWT authorization grant, requesting party tokens and AuthZEN decisions.
   Password reset and verify emails need an SMTP server, which the realm does not configure, so those scenarios assert the server side failure that Keycloak reports.
+
+  @realms
+  Scenario Outline: Realm administration with events, policies, localization, import and deletion
+    Given a <adapter_type> Keycloak adapter pointed at a new realm "<realm_name>"
+    Then the realm "<realm_name>" is listed and its event settings, client policies, profiles and types round-trip
+    And the realm "<realm_name>" records and clears events and admin events
+    And the realm "<realm_name>" manages default groups and localization texts
+    And the realm "<realm_name>" exports, imports, logs everyone out and pushes revocation
+    And the realm "<realm_name>" deletes a session, reports SMTP and permission settings and can be deleted
+
+    Examples:
+      | adapter_type | realm_name            |
+      | container    | realm-admin-container |
+      | mock         | realm-admin-mock      |
 
   @realms
   Scenario Outline: Realm administration of token lifetimes

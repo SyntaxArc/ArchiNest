@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Inject, Injectable, Module } from '@nestjs/common';
@@ -6,9 +7,15 @@ import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Atomic, AtomicRunner, TypeOrmConfigSection } from '@archinest/core';
-import { PostgresAdapter, PostgresModule, PrismaClientRef, searchPrisma } from '@archinest/postgres-prisma';
+import { PostgresAdapter, PostgresModule, PrismaClientRef, buildPostgresPoolConfig, searchPrisma } from '@archinest/postgres-prisma';
 import type { PostgresModuleOptions } from '@archinest/postgres-prisma';
-import { TypeOrmAdapter, TypeOrmAdapterPort, TypeOrmModule, TypeOrmService } from '@archinest/postgres-typeorm';
+import {
+  TypeOrmAdapter,
+  TypeOrmAdapterPort,
+  TypeOrmModule,
+  TypeOrmService,
+  buildPostgresDataSourceOptions,
+} from '@archinest/postgres-typeorm';
 import type { TypeOrmModuleOptions } from '@archinest/postgres-typeorm';
 import { DataSource } from 'typeorm';
 import type { Logger } from 'typeorm';
@@ -686,4 +693,26 @@ export function numberedRows(count: number, prefix: string): SeedRow[] {
     description: `${prefix}-${String(index).padStart(2, '0')}`,
     rank: index,
   }));
+}
+
+export async function queryOnce(kind: string, sql: string, settings: Partial<TypeOrmConfigSection>): Promise<string> {
+  const config = await typeOrmConfig({ ...settings, SYNCHRONIZE: false });
+  if (kind === 'prisma') {
+    const connection = await new PrismaPg(buildPostgresPoolConfig(config)).connect();
+    try {
+      const result = await connection.queryRaw({ sql, args: [], argTypes: [] });
+      return String(result.rows[0]?.[0]);
+    } finally {
+      await connection.dispose();
+    }
+  }
+  assert.equal(kind, 'typeorm', `unknown driver ${kind}`);
+  const source = new DataSource(buildPostgresDataSourceOptions({ config }));
+  await source.initialize();
+  try {
+    const rows = (await source.query(sql)) as Record<string, unknown>[];
+    return String(Object.values(rows[0] ?? {})[0]);
+  } finally {
+    await source.destroy();
+  }
 }

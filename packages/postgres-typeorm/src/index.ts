@@ -3,6 +3,7 @@ export type {
   TypeOrmDataSourceInput,
   TypeOrmModuleAsyncOptions,
   TypeOrmModuleOptions,
+  TypeOrmNamedOptions,
   TypeOrmRuntimeOptions,
 } from './typeorm.module.js';
 export { TypeOrmService } from './adapters/typeorm.service.js';
@@ -43,3 +44,5 @@ export type { MigrationTransactionMode } from './data-source/migrations.js';
 export { isDatabaseError, mapTypeOrmError } from './adapters/typeorm-error.mapper.js';
 export { applyFilter, applySort, executeSearch } from './search/query-builder.js';
 export type { ExecuteSearchSettings } from './search/query-builder.js';
+export { getDataSourceToken, getTypeOrmAdapterToken, getTypeOrmServiceToken } from './data-source/tokens.js';
+export { PortableBaseEntity, PortableDeletableEntity, PortableUpdatableEntity } from './portable/portable.entities.js';

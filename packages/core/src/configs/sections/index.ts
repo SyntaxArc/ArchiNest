@@ -18,13 +18,18 @@ export {
   TlsServerConfigSection,
   TrustedHostConfigSection,
 } from './http-server.section.js';
-export { PostgresConfigSection } from './postgres.section.js';
+export { PostgresConfigSection, SSL_MODES } from './postgres.section.js';
+export type { SslMode } from './postgres.section.js';
+export { SQLiteConfigSection } from './sqlite.section.js';
+export { MYSQL_SSL_MODES, MySQLConfigSection } from './mysql.section.js';
+export type { MySQLSslMode } from './mysql.section.js';
+export { StarRocksConfigSection } from './starrocks.section.js';
 export { LoggingConfigSection, LogLevel } from './logging.section.js';
 export { KeycloakConfigSection } from './keycloak.section.js';
 export { AuthConfigSection } from './auth.section.js';
 export { RedisConfigSection, RedisMode } from './redis.section.js';
-export { SSL_MODES, TypeOrmConfigSection } from './typeorm.section.js';
-export type { SslMode, TypeOrmConnectionConfig } from './typeorm.section.js';
+export { TypeOrmConfigSection } from './typeorm.section.js';
+export type { TypeOrmConnectionConfig } from './typeorm.section.js';
 export {
   DEFAULT_REDACT_FIELDS,
   INSTRUMENTATION_NAMES,
@@ -38,3 +43,11 @@ export {
   TracesSampler,
   isSentryDsn,
 } from './otel.section.js';
+export { MinioConfigSection } from './minio.section.js';
+export type {
+  MinioAddressingStyle,
+  MinioChecksumMode,
+  MinioProxies,
+  MinioProxiesConfig,
+  MinioRetryMode,
+} from './minio.section.js';

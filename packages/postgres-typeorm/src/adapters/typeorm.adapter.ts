@@ -20,6 +20,11 @@ import { TypeOrmService } from './typeorm.service.js';
 
 const DEFAULT_HEALTH_TIMEOUT_MS = 3000;
 
+function firstColumn<T>(rows: unknown): T[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((row: unknown) => Object.values(row as Record<string, unknown>)[0] as T);
+}
+
 @Injectable()
 export class TypeOrmAdapter extends TypeOrmAdapterPort {
   constructor(
@@ -59,6 +64,11 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
 
   execute<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T> {
     return this.guard(() => this.manager.query(sql, [...parameters]) as Promise<T>);
+  }
+
+  async scalars<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T[]> {
+    const rows = await this.execute<unknown>(sql, parameters);
+    return firstColumn<T>(rows);
   }
 
   async create<T extends EntityShape>(entity: T): Promise<T> {
