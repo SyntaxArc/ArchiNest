@@ -117,6 +117,7 @@ export function createRedisClients(config: RedisConfigSection): RedisClients {
 
 export class RedisConnection {
   readonly subscribers = new Set<Redis | Cluster>();
+  private readonly idleBlocking: Redis[] = [];
 
   constructor(readonly clients: RedisClients) {}
 
@@ -151,6 +152,35 @@ export class RedisConnection {
     if (!this.isCluster || keys.length < 2) return [{ group: keys, result: await run(keys) }];
     const groups = [...groupBySlot(keys, (key) => key).values()];
     return Promise.all(groups.map(async (group) => ({ group, result: await run(group) })));
+  }
+
+  async blocking<T>(work: (client: Redis) => Promise<T>): Promise<T> {
+    const client = this.idleBlocking.pop() ?? this.blockingClient();
+    try {
+      const result = await work(client);
+      this.idleBlocking.push(client);
+      return result;
+    } catch (error) {
+      this.subscribers.delete(client);
+      client.disconnect();
+      throw error;
+    }
+  }
+
+  forgetBlocking(): void {
+    this.idleBlocking.length = 0;
+  }
+
+  private blockingClient(): Redis {
+    const client = this.isCluster
+      ? (this.clients.writer as Cluster).duplicate([], {
+          lazyConnect: false,
+          redisOptions: { ...(this.clients.writer as Cluster).options.redisOptions, commandTimeout: undefined },
+        })
+      : (this.clients.writer as Redis).duplicate({ lazyConnect: false, commandTimeout: undefined });
+    client.on('error', () => undefined);
+    this.subscribers.add(client);
+    return client as Redis;
   }
 
   duplicate(): Redis | Cluster {

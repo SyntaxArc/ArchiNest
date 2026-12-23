@@ -22,6 +22,8 @@ export type * from './resources/pubsub/pubsub.types.js';
 export { SetsPort } from './resources/sets/sets.port.js';
 export { SortedSetsPort } from './resources/sorted-sets/sorted-sets.port.js';
 export type * from './resources/sorted-sets/sorted-sets.types.js';
+export { StreamsPort } from './resources/streams/streams.port.js';
+export type * from './resources/streams/streams.types.js';
 export { StringsPort } from './resources/strings/strings.port.js';
 export type * from './resources/strings/strings.types.js';
 export { RedisMock } from './mocks/redis.mock.js';

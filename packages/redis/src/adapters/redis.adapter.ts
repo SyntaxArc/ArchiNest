@@ -16,6 +16,7 @@ import { ListsAdapter } from '../resources/lists/lists.adapter.js';
 import { PubsubAdapter } from '../resources/pubsub/pubsub.adapter.js';
 import { SetsAdapter } from '../resources/sets/sets.adapter.js';
 import { SortedSetsAdapter } from '../resources/sorted-sets/sorted-sets.adapter.js';
+import { StreamsAdapter } from '../resources/streams/streams.adapter.js';
 import { StringsAdapter } from '../resources/strings/strings.adapter.js';
 import { IoredisPipeline } from './ioredis-pipeline.js';
 
@@ -26,6 +27,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   readonly lists: ListsAdapter;
   readonly sets: SetsAdapter;
   readonly sortedSets: SortedSetsAdapter;
+  readonly streams: StreamsAdapter;
   readonly pubsub: PubsubAdapter;
   readonly cluster: ClusterAdapter;
   private readonly logger = new Logger(RedisAdapter.name);
@@ -51,6 +53,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.lists = new ListsAdapter(this.connection);
     this.sets = new SetsAdapter(this.connection);
     this.sortedSets = new SortedSetsAdapter(this.connection);
+    this.streams = new StreamsAdapter(this.connection);
     this.pubsub = new PubsubAdapter(this.connection, this.logger);
     this.cluster = new ClusterAdapter(this.connection);
   }
@@ -93,6 +96,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   async close(): Promise<void> {
     const targets = [...this.connection.uniqueClients(), ...this.connection.subscribers];
     this.connection.subscribers.clear();
+    this.connection.forgetBlocking();
     await Promise.allSettled(
       targets.map(async (client) => {
         if (client.status === 'end') return;

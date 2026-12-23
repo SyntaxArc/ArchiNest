@@ -9,6 +9,7 @@ import { ListsMock } from '../resources/lists/lists.mock.js';
 import { PubsubMock } from '../resources/pubsub/pubsub.mock.js';
 import { SetsMock } from '../resources/sets/sets.mock.js';
 import { SortedSetsMock } from '../resources/sorted-sets/sorted-sets.mock.js';
+import { StreamsMock } from '../resources/streams/streams.mock.js';
 import { StringsMock } from '../resources/strings/strings.mock.js';
 import { MockPipeline } from './mock-pipeline.js';
 import { MockStore } from './mock-store.js';
@@ -26,6 +27,7 @@ export class RedisMock extends RedisPort {
   readonly lists: ListsMock;
   readonly sets: SetsMock;
   readonly sortedSets: SortedSetsMock;
+  readonly streams: StreamsMock;
   readonly pubsub: PubsubMock;
   readonly cluster: ClusterMock;
   private readonly store: MockStore;
@@ -40,6 +42,7 @@ export class RedisMock extends RedisPort {
     this.lists = new ListsMock(this.store);
     this.sets = new SetsMock(this.store);
     this.sortedSets = new SortedSetsMock(this.store);
+    this.streams = new StreamsMock(this.store);
     this.pubsub = new PubsubMock(this.store);
     this.cluster = new ClusterMock(this.store, this.config);
   }

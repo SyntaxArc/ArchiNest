@@ -5,6 +5,7 @@ import type { ListsPort } from '../resources/lists/lists.port.js';
 import type { PubsubPort } from '../resources/pubsub/pubsub.port.js';
 import type { SetsPort } from '../resources/sets/sets.port.js';
 import type { SortedSetsPort } from '../resources/sorted-sets/sorted-sets.port.js';
+import type { StreamsPort } from '../resources/streams/streams.port.js';
 import type { StringsPort } from '../resources/strings/strings.port.js';
 import type { RedisHealthResult, RedisPipeline } from './redis.types.js';
 
@@ -15,6 +16,7 @@ export abstract class RedisPort {
   abstract readonly lists: ListsPort;
   abstract readonly sets: SetsPort;
   abstract readonly sortedSets: SortedSetsPort;
+  abstract readonly streams: StreamsPort;
   abstract readonly pubsub: PubsubPort;
   abstract readonly cluster: ClusterPort;
   abstract close(): Promise<void>;
