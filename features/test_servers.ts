@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Controller, Get, Injectable, Module, Param, Query, UseGuards } from '@nestjs/common';
-import type { DynamicModule, INestApplication } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import { APP_FILTER, HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { DomainExceptionFilter } from '@archinest/core';
@@ -161,10 +161,14 @@ export interface HttpReply {
   body: Record<string, unknown> | undefined;
 }
 
-export async function startGuardedApp(world: ScenarioContext, keycloakModule: DynamicModule): Promise<string> {
+export async function startGuardedApp(
+  world: ScenarioContext,
+  keycloakModule: DynamicModule,
+  controllers: Type[] = [DemoController, AdminController, ManualController],
+): Promise<string> {
   const moduleRef = await Test.createTestingModule({
     imports: [keycloakModule],
-    controllers: [DemoController, AdminController, ManualController],
+    controllers,
     providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
   }).compile();
   const app: INestApplication = moduleRef.createNestApplication();

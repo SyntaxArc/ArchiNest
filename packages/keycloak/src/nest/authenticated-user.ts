@@ -1,3 +1,12 @@
+import { parseActorChain, parseOrganizations } from '@archinest/core';
+import type { Actor, OrganizationClaim, Organizations, OwnershipContext } from '@archinest/core';
+
+export interface SessionDetails {
+  token?: string | undefined;
+  userInfo?: Readonly<Record<string, unknown>> | undefined;
+  selectedOrganization?: OrganizationClaim | undefined;
+}
+
 export type TokenClaims = Readonly<Record<string, unknown>>;
 
 function asString(value: unknown): string | undefined {
@@ -22,7 +31,8 @@ function readClientRoles(resourceAccess: unknown): Record<string, string[]> {
   return result;
 }
 
-export class AuthenticatedUser {
+export class AuthenticatedUser implements OwnershipContext {
+  readonly #session: SessionDetails;
   readonly sub: string;
   readonly actorId: string;
   readonly username: string | undefined;
@@ -38,12 +48,23 @@ export class AuthenticatedUser {
   readonly authorizedParty: string | undefined;
   readonly expiresAt: number | undefined;
   readonly claims: TokenClaims;
+  readonly actorChain: readonly Actor[];
+  readonly organizations: Organizations;
+  readonly rawOrganizationClaim: unknown;
+  readonly userInfo: Readonly<Record<string, unknown>> | undefined;
+  readonly selectedOrganization: OrganizationClaim | undefined;
 
-  private constructor(claims: TokenClaims) {
+  private constructor(claims: TokenClaims, session: SessionDetails) {
     const sub = asString(claims['sub']);
     if (sub === undefined) throw new TypeError('token claims carry no sub');
+    this.#session = session;
     this.sub = sub;
-    this.actorId = sub;
+    this.actorChain = parseActorChain(claims['act']);
+    this.actorId = this.actorChain[0]?.id ?? sub;
+    this.userInfo = session.userInfo;
+    this.selectedOrganization = session.selectedOrganization;
+    this.rawOrganizationClaim = session.userInfo?.['organization'] ?? claims['organization'];
+    this.organizations = parseOrganizations(this.rawOrganizationClaim);
     this.username = asString(claims['preferred_username']);
     this.email = asString(claims['email']);
     this.emailVerified = claims['email_verified'] === true;
@@ -61,7 +82,24 @@ export class AuthenticatedUser {
   }
 
   static fromClaims(claims: TokenClaims): AuthenticatedUser {
-    return new AuthenticatedUser(claims);
+    return new AuthenticatedUser(claims, {});
+  }
+
+  get isImpersonated(): boolean {
+    return this.actorChain.length > 0;
+  }
+
+  get currentActor(): Actor | undefined {
+    return this.actorChain[0];
+  }
+
+  withSession(details: SessionDetails): AuthenticatedUser {
+    return new AuthenticatedUser(this.claims, { ...this.#session, ...details });
+  }
+
+  propagationHeaders(): Record<string, string> {
+    const { token } = this.#session;
+    return token === undefined ? {} : { Authorization: `Bearer ${token}` };
   }
 
   hasRealmRole(role: string): boolean {
