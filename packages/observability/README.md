@@ -78,7 +78,7 @@ app.enableShutdownHooks();
 | `METRICS_PULL_HOST`, `METRICS_PULL_PORT` | `0.0.0.0`, `8200` | Scrape server bind address, `/metrics` |
 | `METRICS_DURATION_BUCKETS_S` | 5 ms to 10 s | Boundaries for histograms whose unit is `s` |
 | `LOGS_EXPORTER`, `LOGS_LEVEL` | `console`, `info` | `console` keeps logs on stdout only, `otlp` also exports them |
-| `INSTRUMENTATIONS` | all | `http`, `grpc`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `typeorm`, `prisma` |
+| `INSTRUMENTATIONS` | all but `nestjs` | `http`, `grpc`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `typeorm`, `prisma` |
 | `EXCLUDED_URLS` | `/health` | Regular expressions matched against the path, skipped by http instrumentation and by the interceptors |
 | `APM_SERVER_URL`, `APM_SECRET_TOKEN`, `APM_API_KEY` | empty | Elastic APM server over OTLP |
 | `SENTRY_DSN` | empty | Sentry OTLP intake derived from the DSN |
@@ -160,7 +160,7 @@ An auth guard calls `setActor`. From then on logs, the server span (`enduser.id`
 
 ## Tracing
 
-`TracingInterceptor` is registered globally. It starts a span named `Controller.handler` around every handler (any transport), records errors, and enriches the server span created by the http instrumentation with `request.id`, `enduser.id` and `http.route`.
+`TracingInterceptor` is registered globally. It starts a span named `Controller.handler` around every handler (any transport), records errors, and enriches the server span created by the http instrumentation with `request.id`, `enduser.id` and `http.route`, also when another instrumentation has opened a span in between.
 
 Status follows ArchiPy: a `BaseError` or `HttpException` below 500 is recorded on the span (exception event, `error.type`) but leaves the status unset; everything else sets `ERROR`. `error.type` is the `BaseError.code`, otherwise the error class name.
 
@@ -268,7 +268,7 @@ File moves, relevant only to deep imports (the package exports `.`, `./register`
 
 ## Known limits
 
-- `@opentelemetry/instrumentation-nestjs-core` 0.72.1 declares support for Nest below 12 and silently does nothing on Nest 12. `TracingInterceptor` provides the handler span instead. The instrumentation stays on in the default list so it starts working once upstream widens the range.
+- `nestjs` (`@opentelemetry/instrumentation-nestjs-core`) is not in the default `INSTRUMENTATIONS`, because `TracingInterceptor` already starts the handler span. Turning it on adds its `Create Nest App` span and, for HTTP, two spans per request: `Controller.handler`, around guards, interceptors and pipes, and one named after the method. Pass `tracingInterceptor: false` as well to avoid the second `Controller.handler` span; you then lose the handler span for gRPC and other transports, the `EXCLUDED_URLS` filter on handler spans.
 - Prisma and TypeORM instrumentations are loaded only if the optional packages are installed; `startObservability().instrumentations` lists what was enabled and what was unavailable.
 - Metrics can be exported over OTLP, pulled by Prometheus or pushed to a Pushgateway (`OTEL__METRICS_EXPORTER`).
 - Span and log batch processor sizes, per-signal certificates and attribute limits are not exposed as config. Use `StartObservabilityOptions` (custom `spanProcessors`, `metricReaders`, `logRecordProcessors`, `instrumentations`) when you need them.
