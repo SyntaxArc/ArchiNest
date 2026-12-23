@@ -55,6 +55,9 @@
     "rxjs": "7.8.2"
   },
   "peerDependenciesMeta": {
+    "@opentelemetry/api": {
+      "optional": true
+    },
     "compression": {
       "optional": true
     }
