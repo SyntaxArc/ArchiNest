@@ -33,6 +33,9 @@ updates:
         patterns:
           - "testcontainers"
           - "@testcontainers/*"
+      opentelemetry:
+        patterns:
+          - "@opentelemetry/*"
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
@@ -71,6 +74,9 @@ updates:
         patterns:
           - "testcontainers"
           - "@testcontainers/*"
+      opentelemetry:
+        patterns:
+          - "@opentelemetry/*"
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

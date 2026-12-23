@@ -17,6 +17,11 @@ const c8 = resolve(root, 'node_modules/c8/bin/c8.js');
 const HEAVY_TAGS = new Set(['needs-keycloak', 'needs-redis-cluster']);
 const DEFAULT_DURATION_SECONDS = 30;
 const LOG_TAIL_LINES = 40;
+const FAILURE_SECTION = /^(?:Failures|[A-Z][a-z]+ scenarios):$/m;
+const SUMMARY_START = /^\d+ (?:hooks?|scenarios?) \(/m;
+const ANNOTATION_LIMIT = 10;
+const ANNOTATION_BODY_LINES = 14;
+const ANNOTATION_CHARACTERS = 4000;
 const NOISE = /^\s*$|testcontainers|ryuk/i;
 const SCENARIO_SUMMARY = /^(\d+) scenarios? \(([^)]*)\)/m;
 
@@ -322,6 +327,52 @@ function writeGithubSummary(runs, wallSeconds) {
   appendFileSync(path, `${lines.join('\n')}\n`);
 }
 
+function escapeAnnotation(text) {
+  return text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+}
+
+function failureBlocks(logPath) {
+  let text;
+  try {
+    text = readFileSync(logPath, 'utf8');
+  } catch {
+    return [];
+  }
+  const start = FAILURE_SECTION.exec(text);
+  if (start === null) return [];
+  const section = text.slice(start.index);
+  const end = SUMMARY_START.exec(section);
+  return section
+    .slice(0, end === null ? undefined : end.index)
+    .split(/\n(?=\s*\d+\) )/)
+    .map((block) => block.trim())
+    .filter((block) => /^\d+\) /.test(block));
+}
+
+function condense(block) {
+  const lines = block.split('\n');
+  const failure = lines.findIndex((line) => /^\s*(✖|\?|x )/.test(line));
+  const body = failure === -1 ? lines.slice(1) : lines.slice(failure);
+  return [lines[0], ...body.slice(0, ANNOTATION_BODY_LINES)].join('\n');
+}
+
+function writeGithubAnnotations(runs) {
+  if (process.env.GITHUB_ACTIONS !== 'true') return;
+  const failed = runs.filter((run) => run.code !== undefined && !ok(run));
+  const perFeature = failed.map((run) => {
+    const blocks = failureBlocks(run.logPath).map(condense);
+    return { run, blocks: blocks.length > 0 ? blocks : [tail(run.logPath)] };
+  });
+  const limit = Math.max(1, Math.floor(ANNOTATION_LIMIT / Math.max(1, perFeature.length)));
+  for (const { run, blocks } of perFeature) {
+    const size = Math.ceil(blocks.length / limit);
+    for (let index = 0; index < blocks.length; index += size) {
+      const message = blocks.slice(index, index + size).join('\n\n').slice(0, ANNOTATION_CHARACTERS);
+      console.log(`::error file=${run.argument.replace(/(:\d+)+$/, '')},title=${run.name}::${escapeAnnotation(message)}`);
+    }
+  }
+}
+
 function reportCoverage() {
   const reported = spawnSync(process.execPath, [c8, 'report', '--config', '.c8rc.json', '--temp-directory', 'coverage/tmp'], { cwd: root, stdio: 'inherit' });
   if (reported.status !== 0) {
@@ -378,6 +429,7 @@ async function main() {
   console.log(summary(runs, wallSeconds));
   if (interrupted) return 130;
   writeGithubSummary(runs, wallSeconds);
+  writeGithubAnnotations(runs);
   if (options.coverage && !reportCoverage()) return 1;
   return runs.every(ok) ? 0 : 1;
 }
