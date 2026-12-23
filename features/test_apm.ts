@@ -12,7 +12,10 @@ export interface ApmTarget {
 
 export interface ApmEvent {
   processor?: { event?: string };
-  span?: { name?: string; type?: string; subtype?: string };
+  span?: { name?: string; type?: string; subtype?: string; db?: { type?: string } };
+  transaction?: { name?: string; type?: string };
+  labels?: { db_system?: string; db_system_name?: string };
+  http?: { request?: { method?: string } };
 }
 
 export interface ApmLog {
@@ -64,7 +67,19 @@ async function search<T>(index: string, service: string): Promise<T[]> {
   return body.hits.hits.map((hit) => hit._source);
 }
 
-async function stored<T>(index: string, service: string, matches: (document: T) => boolean, description: string): Promise<T> {
+function summary(event: ApmEvent): string {
+  const { span, transaction, labels, http } = event;
+  const database = span?.db?.type ?? labels?.db_system ?? labels?.db_system_name ?? '-';
+  return `${event.processor?.event ?? '-'} ${span?.type ?? transaction?.type ?? '-'}/${span?.subtype ?? '-'} "${span?.name ?? transaction?.name ?? '-'}" db=${database} http=${http?.request?.method ?? '-'}`;
+}
+
+async function stored<T>(
+  index: string,
+  service: string,
+  matches: (document: T) => boolean,
+  description: string,
+  line: (document: T) => string = (document) => JSON.stringify(document),
+): Promise<T> {
   let seen: T[] = [];
   return eventually(
     async () => {
@@ -73,7 +88,7 @@ async function stored<T>(index: string, service: string, matches: (document: T) 
       return seen.find(matches);
     },
     { timeoutMs: 30_000, intervalMs: 500, description },
-  ).catch(() => assert.fail(`${description} was not stored; stored: ${JSON.stringify(seen)}`));
+  ).catch(() => assert.fail(`${description} was not stored; stored ${seen.length}:\n${seen.map(line).join('\n')}`));
 }
 
 function serviceOf(world: ScenarioContext): string {
@@ -81,7 +96,7 @@ function serviceOf(world: ScenarioContext): string {
 }
 
 export function storedEvent(world: ScenarioContext, matches: (event: ApmEvent) => boolean, description: string): Promise<ApmEvent> {
-  return stored('traces-apm*', serviceOf(world), matches, description);
+  return stored('traces-apm*', serviceOf(world), matches, description, summary);
 }
 
 export async function storedMetric(world: ScenarioContext, name: string): Promise<void> {

@@ -85,6 +85,8 @@ app.enableShutdownHooks();
 | `REDACT_FIELDS`, `REDACT_CENSOR` | credential names, `***` | Redaction of logs and captured arguments |
 | `USE_STANDARD_ENV` | `false` | Let `OTEL_*` variables fill settings still at their defaults |
 
+The database instrumentations emit only the stable `db.system.name`. Elastic APM Server 9.6 reads the older `db.system` to recognise a database span, so every span with `db.system.name` also gets `db.system`, with the older value where the two differ (`microsoft.sql_server` becomes `mssql`).
+
 Validation runs when the config loads, so a bad ratio, protocol or URL fails at boot with every issue listed.
 
 Unreachable collectors never break the app: exporters log through the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) and drop the batch.
