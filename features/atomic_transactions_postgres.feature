@@ -577,6 +577,7 @@ Feature: Atomic Transactions on PostgreSQL
     Examples:
       | adapter_type | statement_kind |
       | typeorm      | execute        |
+      | typeorm      | scalars        |
 
   Scenario Outline: TLS modes of the <kind> driver against a server without TLS
     When I connect to postgres through the <kind> driver with TLS mode <tls_mode>

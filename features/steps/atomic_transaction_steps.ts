@@ -380,8 +380,8 @@ When('the immutable field {string} of the entity is changed', async function (th
 When(
   'a statement on a missing table is run as {word} through the adapter',
   async function (this: ScenarioContext, statementKind: string) {
-    assert.equal(statementKind, 'execute');
-    this.store('error', await captureError(() => typeorm(this).db.execute('SELECT * FROM bdd_missing_table')));
+    assert.ok(statementKind === 'execute' || statementKind === 'scalars', `unknown statement kind ${statementKind}`);
+    this.store('error', await captureError(() => typeorm(this).db[statementKind]('SELECT * FROM bdd_missing_table')));
   },
 );
 
