@@ -21,7 +21,13 @@ export type {
 } from './ports/typeorm.types.js';
 export { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
 export { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './mocks/in-memory.adapter.js';
-export { TypeOrmBaseEntity, TypeOrmDeletableEntity, TypeOrmUpdatableEntity } from './entities/typeorm.entities.js';
+export {
+  TypeOrmArchivableDeletableEntity,
+  TypeOrmArchivableEntity,
+  TypeOrmBaseEntity,
+  TypeOrmDeletableEntity,
+  TypeOrmUpdatableEntity,
+} from './entities/typeorm.entities.js';
 export {
   buildPostgresDataSourceOptions,
   createDataSource,
