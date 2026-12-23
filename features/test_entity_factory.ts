@@ -646,7 +646,11 @@ async function sqlModule(boot: TypeOrmBootOptions, recorder: QueryRecorder): Pro
     const entities = portableEntities;
     const shared = { entities: [entities.Account, entities.Post], overrides, ...threshold };
     if (boot.dialect === 'mysql') {
-      const options = { config: mysqlConfig({ SYNCHRONIZE: true }), ...shared };
+      const options = {
+        config: mysqlConfig({ SYNCHRONIZE: true }),
+        ...shared,
+        overrides: { ...overrides, dropSchema: true },
+      };
       const module = style === 'forRoot' ? MySQLModule.forRoot(options) : MySQLModule.forRootAsync({ useFactory: () => options });
       return { entities, config: new TypeOrmConfigSection(), module };
     }
@@ -663,6 +667,13 @@ async function sqlModule(boot: TypeOrmBootOptions, recorder: QueryRecorder): Pro
   return { entities, config, module };
 }
 
+function causes(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const code = (error as { code?: unknown }).code;
+  const own = typeof code === 'string' ? `${code} ${error.message}` : error.message;
+  return error.cause === undefined ? own : `${causes(error.cause)} <- ${own}`;
+}
+
 export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise<TypeOrmHarness> {
   const recorder = new QueryRecorder();
   const dialect = boot.dialect ?? 'postgres';
@@ -671,7 +682,11 @@ export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise
   @Module({ imports: [module, TypeOrmLogicModule.register(entities)] })
   class TypeOrmTestModule {}
 
-  const app = await NestFactory.createApplicationContext(TypeOrmTestModule, { logger: false, abortOnError: false });
+  const app = await NestFactory.createApplicationContext(TypeOrmTestModule, { logger: false, abortOnError: false }).catch(
+    (error: unknown) => {
+      throw new Error(`could not boot the ${dialect} application: ${causes(error)}`, { cause: error });
+    },
+  );
   const dataSource = app.get(DataSource);
   await resetTables(dialect, dataSource);
   recorder.reset();

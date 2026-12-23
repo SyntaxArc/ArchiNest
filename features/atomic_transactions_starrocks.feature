@@ -1,6 +1,6 @@
 @needs-starrocks
 Feature: SQLAlchemy Atomic Transactions on StarRocks
-  Mirrors ArchiPy atomic_transactions_starrocks.feature for @archinest/starrocks (TypeORM on the MySQL protocol), run against a real StarRocks container. The steps are those of the other SQL features.
+  Mirrors ArchiPy atomic_transactions_starrocks.feature for @archinest/starrocks (TypeORM on the MySQL protocol), run against a real StarRocks container. The steps are those of the other SQL features. StarRocks primary key tables report no constraint violation, so the error handling scenario raises a logic error and a simulated deadlock, as ArchiPy does.
   Not applicable: the async twins (one asynchronous API); the count over a search with its own limit and the distinct and grouped shapes, because the search returns whole entities and owns paging; the session manager inspection and asyncio import scenarios, which are about Python.
   The tables are created with StarRocks DDL, because TypeORM cannot synchronize them. The driver spans report the system as mysql, because the protocol and the instrumentation are those of MySQL.
 
@@ -51,9 +51,7 @@ Feature: SQLAlchemy Atomic Transactions on StarRocks
     And test entities are defined
     When an error is triggered within an atomic transaction
     Then the appropriate error should be raised
-    And the operation should fail with DatabaseConstraintError
-    And the error code should be "DATABASE_CONSTRAINT_ERROR"
-    And the error status should be 409
+    And the operation should fail with DatabaseDeadlockError
     And the transaction should be rolled back
 
     Examples:

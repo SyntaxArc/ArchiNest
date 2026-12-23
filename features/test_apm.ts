@@ -38,7 +38,14 @@ export async function runAdapterSpans(world: ScenarioContext, operation: string,
     environment['OTEL__OTLP_ENDPOINT'] = target.endpoint;
     environment['OTEL_SEMCONV_STABILITY_OPT_IN'] = 'http';
   }
-  const run = await runFixture('adapterSpans', environment, target === undefined ? {} : { service: target.service });
+  const options = target === undefined ? {} : { service: target.service };
+  const run = await runFixture('adapterSpans', environment, options).catch((error: unknown) => {
+    const { code, stderr = '' } = error as { code?: unknown; stderr?: string };
+    const lines = stderr.split('\n').filter((line) => line.trim() !== '');
+    const reported = lines.filter((line) => /error|code:|cause/i.test(line));
+    const shown = (reported.length > 0 ? reported : lines.slice(-10)).slice(0, 12).join(' | ');
+    assert.fail(`the ${operation} fixture exited with ${String(code)}: ${shown}`);
+  });
   assert.equal(run.stdout.trim().split('\n').at(-1), 'done');
   world.store('adapter-span-run', run);
 }
