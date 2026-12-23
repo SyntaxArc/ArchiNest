@@ -198,6 +198,8 @@ UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under 
 
 Two identifier conventions: methods that take a `clientId` (`roles.*Client`, `roleMappings.*ClientRoles`, `sessions.listForClient`) take the human readable id such as `orders-api` and resolve the internal uuid once, then cache it. `clients.get`, `update`, `delete`, `getSecret`, `regenerateSecret` and `getServiceAccountUser` take the internal uuid returned by `clients.create` and `clients.list`. Group membership in `users.create` takes group paths such as `/staff`.
 
+Creation defaults: `realms.create`, `roles.createRealm`, `roles.createClient` and `clients.create` leave an existing object alone (`clients.create` returns its uuid); pass `false` as the last argument to get `KeycloakResourceExistsError` instead. `groups.create` and `clientScopes.create` always fail on an existing name. Password, client credentials and code grants ask for the `openid` scope unless another scope is given.
+
 `users.update`, `clients.update`, `groups.update` and `requiredActions.updateProvider` read the current representation and merge into it, so omitted fields are not lost.
 
 ### Token verification
