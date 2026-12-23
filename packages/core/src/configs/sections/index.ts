@@ -10,6 +10,14 @@ export {
 export { DatetimeConfigSection } from './datetime.section.js';
 export { FileConfigSection } from './file.section.js';
 export { HttpConfigSection } from './http.section.js';
+export {
+  CorsConfigSection,
+  FormLimitsConfigSection,
+  GzipConfigSection,
+  HttpsRedirectConfigSection,
+  TlsServerConfigSection,
+  TrustedHostConfigSection,
+} from './http-server.section.js';
 export { PostgresConfigSection, SSL_MODES } from './postgres.section.js';
 export type { SslMode } from './postgres.section.js';
 export { SQLiteConfigSection } from './sqlite.section.js';

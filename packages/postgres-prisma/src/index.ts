@@ -12,3 +12,15 @@ export type { PrismaDelegateLike, PrismaSearchOptions } from './search/prisma-se
 export { buildPostgresPoolConfig } from './adapters/pool-config.js';
 export type { PostgresPoolConfig } from './adapters/pool-config.js';
 export { getPostgresAdapterToken, getPrismaClientToken, getPrismaServiceToken } from './ports/tokens.js';
+export {
+  PRISMA_ADMIN_FIELDS,
+  PRISMA_BASE_ENTITY_FIELDS,
+  PRISMA_DELETABLE_FIELDS,
+  PRISMA_MANAGER_FIELDS,
+  PRISMA_UPDATABLE_ADMIN_FIELDS,
+  PRISMA_UPDATABLE_FIELDS,
+  PRISMA_UPDATABLE_MANAGER_FIELDS,
+  prismaArchivableFields,
+  prismaEntityModel,
+} from './schema/entity-fragments.js';
+export type { PrismaEntityOptions } from './schema/entity-fragments.js';

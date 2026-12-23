@@ -87,8 +87,9 @@ describe('loadEnv validation', () => {
       attempt();
     } catch (error) {
       const issues = (error as ConfigError).issues;
-      expect(issues).toContain('POSTGRES__PORT must be a number, got "abc"');
-      expect(issues).toContain('HTTP__RELOAD must be a boolean, got "maybe"');
+      expect(issues).toContain('POSTGRES__PORT must be a number');
+      expect(issues).toContain('HTTP__RELOAD must be a boolean');
+      expect(JSON.stringify(issues)).not.toMatch(/abc|maybe/);
       expect(issues).toContain('HTTP__NOPE does not match any config field');
       expect(issues.some((issue) => issue.startsWith('APP__ENVIRONMENT must be one of'))).toBe(true);
     }

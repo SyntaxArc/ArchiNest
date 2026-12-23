@@ -11,6 +11,32 @@ export interface DeletableEntityProps extends UpdatableEntityProps {
   deletedAt: Date | null;
 }
 
+export interface ArchivableEntityProps extends UpdatableEntityProps {
+  isArchived: boolean;
+  originUuid: string | null;
+}
+
+export interface ArchivableDeletableEntityProps extends DeletableEntityProps {
+  isArchived: boolean;
+  originUuid: string | null;
+}
+
+export interface AdminAttributes {
+  createdByAdminUuid: string;
+}
+
+export interface ManagerAttributes {
+  createdByUuid: string;
+}
+
+export interface UpdatableAdminAttributes {
+  updatedByAdminUuid: string;
+}
+
+export interface UpdatableManagerAttributes {
+  updatedByUuid: string;
+}
+
 export abstract class BaseEntity {
   readonly uuid: string;
   readonly createdAt: Date;
@@ -40,5 +66,27 @@ export abstract class DeletableEntity extends UpdatableEntity {
 
   get isDeleted(): boolean {
     return this.deletedAt !== null;
+  }
+}
+
+export abstract class ArchivableEntity extends UpdatableEntity {
+  readonly isArchived: boolean;
+  readonly originUuid: string | null;
+
+  protected constructor(props: ArchivableEntityProps) {
+    super(props);
+    this.isArchived = props.isArchived;
+    this.originUuid = props.originUuid;
+  }
+}
+
+export abstract class ArchivableDeletableEntity extends DeletableEntity {
+  readonly isArchived: boolean;
+  readonly originUuid: string | null;
+
+  protected constructor(props: ArchivableDeletableEntityProps) {
+    super(props);
+    this.isArchived = props.isArchived;
+    this.originUuid = props.originUuid;
   }
 }
