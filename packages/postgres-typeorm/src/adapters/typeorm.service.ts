@@ -1,9 +1,11 @@
 import type { OnApplicationShutdown } from '@nestjs/common';
+import type { CountCache } from '@archinest/core';
 import type { DataSource } from 'typeorm';
 
 export interface TypeOrmSettings {
   countThreshold?: number;
   maxItems?: number;
+  countCache?: CountCache;
 }
 
 export class TypeOrmService implements OnApplicationShutdown {

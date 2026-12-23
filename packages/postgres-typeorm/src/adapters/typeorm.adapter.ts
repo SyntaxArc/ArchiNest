@@ -71,6 +71,18 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     return firstColumn<T>(rows);
   }
 
+  async explain(sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
+    const type = this.dataSource.options.type;
+    if (type === 'better-sqlite3') return this.execute(`EXPLAIN QUERY PLAN ${sql}`, parameters);
+    const postgres = type === 'postgres';
+    const rows = await this.execute<Record<string, unknown>[]>(
+      `${postgres ? 'EXPLAIN (FORMAT JSON)' : 'EXPLAIN FORMAT=JSON'} ${sql}`,
+      parameters,
+    );
+    const plan = rows[0]?.[postgres ? 'QUERY PLAN' : 'EXPLAIN'];
+    return typeof plan === 'string' ? (JSON.parse(plan) as unknown) : plan;
+  }
+
   async create<T extends EntityShape>(entity: T): Promise<T> {
     return this.guard(async () => {
       await this.manager.insert(entity.constructor as EntityClass<T>, entity as never);

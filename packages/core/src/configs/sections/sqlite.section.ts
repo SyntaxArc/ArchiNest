@@ -7,6 +7,9 @@ export class SQLiteConfigSection {
   MIGRATIONS_TABLE = 'migrations';
   LOGGING = false;
   COUNT_THRESHOLD = 10000;
+  COUNT_CACHE_IS_ENABLED = false;
+  COUNT_CACHE_MAX_SIZE = 1000;
+  COUNT_CACHE_TTL_SECONDS = 60;
 
   validate(): string[] {
     const issues: string[] = [];
@@ -16,6 +19,12 @@ export class SQLiteConfigSection {
     }
     if (!Number.isInteger(this.COUNT_THRESHOLD) || this.COUNT_THRESHOLD < 1) {
       issues.push('SQLITE__COUNT_THRESHOLD must be a positive integer');
+    }
+    if (!Number.isInteger(this.COUNT_CACHE_MAX_SIZE) || this.COUNT_CACHE_MAX_SIZE < 1) {
+      issues.push('SQLITE__COUNT_CACHE_MAX_SIZE must be a positive integer');
+    }
+    if (!Number.isInteger(this.COUNT_CACHE_TTL_SECONDS) || this.COUNT_CACHE_TTL_SECONDS < 1) {
+      issues.push('SQLITE__COUNT_CACHE_TTL_SECONDS must be a positive integer');
     }
     return issues;
   }

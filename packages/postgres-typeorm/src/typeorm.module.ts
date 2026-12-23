@@ -6,7 +6,14 @@ import type {
   OptionalFactoryDependency,
   Provider,
 } from '@nestjs/common';
-import { AtomicRunner, DatabaseConnectionError, getAtomicRunnerToken, isDefaultDatabase } from '@archinest/core';
+import {
+  AtomicRunner,
+  CountCache,
+  DatabaseConnectionError,
+  getAtomicRunnerToken,
+  isDefaultDatabase,
+} from '@archinest/core';
+import type { CountCacheOptions } from '@archinest/core';
 import { ClsPluginTransactional, getTransactionHostToken } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
@@ -25,6 +32,7 @@ import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 export interface TypeOrmRuntimeOptions {
   countThreshold?: number;
   maxItems?: number;
+  countCache?: CountCacheOptions;
   isolationLevel?: IsolationLevel;
 }
 
@@ -54,8 +62,19 @@ function thresholdOf(options: TypeOrmModuleOptions): number | undefined {
   return isPostgresSourceInput(options) ? options.config.COUNT_THRESHOLD : undefined;
 }
 
+function countCacheOf(options: TypeOrmModuleOptions): CountCache | undefined {
+  if (options.countCache !== undefined) return new CountCache(options.countCache);
+  if (!isPostgresSourceInput(options) || options.config.COUNT_CACHE_IS_ENABLED !== true) return undefined;
+  return new CountCache({
+    maxSize: options.config.COUNT_CACHE_MAX_SIZE ?? 1000,
+    ttlSeconds: options.config.COUNT_CACHE_TTL_SECONDS ?? 60,
+  });
+}
+
 export async function createTypeOrmService(options: TypeOrmModuleOptions): Promise<TypeOrmService> {
+  const countCache = countCacheOf(options);
   const service = new TypeOrmService(createDataSource(sourceOf(options)), {
+    ...(countCache === undefined ? {} : { countCache }),
     ...(thresholdOf(options) === undefined ? {} : { countThreshold: thresholdOf(options) as number }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
   });
