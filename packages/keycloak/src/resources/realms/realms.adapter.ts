@@ -1,9 +1,10 @@
+import { KeycloakResourceExistsError } from '@archinest/core';
 import type { AdminRequest, KeycloakConnection } from '../../internal/keycloak.connection.js';
 import { asArray, asRecord, segment } from '../../internal/payload.js';
 import type { KeycloakGroup } from '../groups/groups.types.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
 import { RealmsPort } from './realms.port.js';
-import type { KeycloakRealm, PartialExportOptions, PartialImportInput, PartialImportResult, RealmKey } from './realms.types.js';
+import type { KeycloakRealm, PartialExportOptions, PartialImportInput, PartialImportResult, RealmCreation, RealmKey } from './realms.types.js';
 
 export class RealmsAdapter extends RealmsPort {
   constructor(private readonly connection: KeycloakConnection) {
@@ -14,8 +15,14 @@ export class RealmsAdapter extends RealmsPort {
     return asArray(await this.call('GET', '', { query: { briefRepresentation }, realm: '' }));
   }
 
-  async create(input: KeycloakRealm): Promise<void> {
-    await this.call('POST', '', { json: input, creating: true, realm: '' });
+  async create(input: KeycloakRealm, skipExists = false): Promise<RealmCreation> {
+    try {
+      await this.call('POST', '', { json: input, creating: true, realm: '' });
+    } catch (error) {
+      if (skipExists && error instanceof KeycloakResourceExistsError) return { realm: input.realm, status: 'already_exists' };
+      throw error;
+    }
+    return { realm: input.realm, status: 'created' };
   }
 
   async get(realm?: string): Promise<KeycloakRealm> {

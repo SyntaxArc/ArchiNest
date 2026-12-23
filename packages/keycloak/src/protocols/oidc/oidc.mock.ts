@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createPublicKey, randomUUID } from 'node:crypto';
 import {
   KeycloakInvalidCredentialsError,
   KeycloakInvalidTokenError,
@@ -6,13 +6,16 @@ import {
 } from '@archinest/core';
 import type { JSONWebKeySet } from 'jose';
 import type { MockStore, MockUser } from '../../mocks/mock-store.js';
+import { grantsFor, isAsked } from '../../mocks/stores/authz-evaluate.js';
 import type { MockTokens } from '../../mocks/mock-tokens.js';
 import { AuthenticatedUser } from '../../nest/authenticated-user.js';
+import { assertionGrant, mockRpt } from './oidc-grants.mock.js';
 import { OidcPort } from './oidc.port.js';
 import type {
   ClientCredentialsOptions,
   KeycloakUserInfo,
   PasswordGrantOptions,
+  PermissionPair,
   TokenExchangeOptions,
   TokenIntrospection,
   TokenSet,
@@ -104,7 +107,7 @@ export class OidcMock extends OidcPort {
       accessToken,
       tokenType: 'Bearer',
       expiresIn: this.store.lifespan,
-      issuedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+      issuedTokenType: options.requestedTokenType ?? 'urn:ietf:params:oauth:token-type:access_token',
     };
   }
 
@@ -163,6 +166,34 @@ export class OidcMock extends OidcPort {
     } catch (error) {
       throw new KeycloakInvalidTokenError({ reason: 'token carries no sub' }, { cause: error });
     }
+  }
+
+  async getTokenInfo(accessToken: string): Promise<Record<string, unknown>> {
+    return this.tokens.verifier.verify(accessToken);
+  }
+
+  async getPublicKey(): Promise<string> {
+    const [key] = (await this.tokens.getJwks()).keys;
+    return createPublicKey({ key: { ...key }, format: 'jwk' }).export({ type: 'spki', format: 'pem' }).toString();
+  }
+
+  async jwtBearerGrant(assertion: string, scope?: string): Promise<TokenSet> {
+    return assertionGrant(this.store, this.tokens, assertion, scope);
+  }
+
+  requestRpt(accessToken: string, audience: string, permissions: string[] = []): Promise<TokenSet> {
+    return mockRpt(this.store, this.tokens, accessToken, audience, permissions);
+  }
+
+  async checkPermissions(accessToken: string, resource: string, scope: string): Promise<boolean> {
+    return (await this.checkPermissionsBatch(accessToken, [[resource, scope]])).length > 0;
+  }
+
+  async checkPermissionsBatch(accessToken: string, permissions: readonly PermissionPair[]): Promise<PermissionPair[]> {
+    const claims = await this.tokens.verifier.verify(accessToken).catch(() => undefined);
+    if (claims === undefined) return [];
+    const granted = grantsFor(this.store, this.store.clientId, String(claims.sub));
+    return permissions.filter(([resource, scope]) => isAsked(granted, { resource, scope }));
   }
 
   private issueForUser(user: MockUser, sessionId: string, scope: string | undefined, clientId: string): Promise<string> {

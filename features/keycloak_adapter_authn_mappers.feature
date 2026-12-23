@@ -1,0 +1,57 @@
+@needs-keycloak
+Feature: Keycloak Authentication Flows, Mappers and UMA Testing
+  As a developer
+  I want to test Keycloak authentication operations
+  So that I can ensure secure authentication and management operations
+
+  Mirrors ArchiPy keycloak_adapter_authn_mappers.feature.
+  The examples use the configured realm instead of creating a realm per example.
+
+  @authz
+  Scenario Outline: Authorization queries, evaluation, protocol mapper bulk calls and group and component settings
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I enable authorization services for client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I protect the resource "<resource>" with scope "read" for the realm role "offline_access" on client "<client_name>"
+    Then the resource "<resource>" and scope "read" of client "<client_name>" are found, filtered, searched and described
+    And the policies and permissions of client "<client_name>" are found, searched, listed by provider and evaluated for user "<username>"
+    And the client scope "<scope>" lists, bulk-adds and reads protocol mappers by id and protocol, and the group "<group>" and a component report their settings
+
+    Examples:
+      | adapter_type | client_name     | username     | password | resource    | scope         | group         |
+      | container    | azx-client-cont | azxuser-cont | pass123  | az-doc-cont | az-scope-cont | az-group-cont |
+      | mock         | azx-client-mock | azxuser-mock | pass123  | az-doc-mock | az-scope-mock | az-group-mock |
+
+  @clientscopes
+  Scenario Outline: Typed protocol mapper configs change the tokens
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I create the confidential client "<audience_client>" with the secret "cov-secret" and service accounts
+    When I add a typed hardcoded claim mapper "typed-claim-mapper" with claim "<claim>" and value "gold" to the client scope "<scope>" assigned to client "<client_name>"
+    Then the typed mapper config is read back and the example token of client "<client_name>" carries claim "<claim>" as "gold"
+    When I change the typed mapper to value "platinum"
+    Then the typed mapper config is read back and the example token of client "<client_name>" carries claim "<claim>" as "platinum"
+    When I add a typed audience mapper for client "<audience_client>" and a typed claim mapper "typed-client-claim" with claim "<client_claim>" and value "direct" to client "<client_name>"
+    Then the typed client mappers are read back, updated and the example token of client "<client_name>" shows claim "<client_claim>" as "direct" and audience "<audience_client>"
+
+    Examples:
+      | adapter_type | scope            | claim | client_claim | client_name       | audience_client     |
+      | container    | typed-scope-cont | tier  | origin       | typed-client-cont | typed-audience-cont |
+      | mock         | typed-scope-mock | tier  | origin       | typed-client-mock | typed-audience-mock |
+
+  @authz
+  Scenario Outline: UMA permission checks with several permissions and creating an existing realm
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I enable authorization services for client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I protect the resource "<resource>" with scope "read" for the realm role "offline_access" on client "<client_name>"
+    And I protect the resource "<resource2>" with scope "write" for the realm role "offline_access" on client "<client_name>"
+    And I remember the user "<username>" with password "<password>" for the UMA checks
+    Then UMA permissions_check answers true for "<resource>#read" and "<resource2>#write" together and false when "<resource>#write" is added
+    And creating the realm "archinest" again with skip_exists reports it as existing and without skip_exists fails
+
+    Examples:
+      | adapter_type | username     | password | resource     | resource2     | client_name    |
+      | container    | umauser-cont | pass123  | uma-doc-cont | uma-doc2-cont | uma-check-cont |
+      | mock         | umauser-mock | pass123  | uma-doc-mock | uma-doc2-mock | uma-check-mock |

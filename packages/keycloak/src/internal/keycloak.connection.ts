@@ -17,7 +17,7 @@ export interface KeycloakRequest {
   kind: KeycloakRequestKind;
   query?: Record<string, string | number | boolean | undefined>;
   json?: unknown;
-  form?: Record<string, string | undefined>;
+  form?: Record<string, string | string[] | undefined>;
   bearer?: string;
   creating?: boolean;
 }
@@ -40,10 +40,12 @@ function buildQuery(query: KeycloakRequest['query']): string {
   return text === '' ? '' : `?${text}`;
 }
 
-function encodeForm(form: Record<string, string | undefined>): string {
+function encodeForm(form: NonNullable<KeycloakRequest['form']>): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(form)) {
-    if (value !== undefined && value !== '') params.append(key, value);
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== '') params.append(key, item);
+    }
   }
   return params.toString();
 }

@@ -16,6 +16,18 @@ import { RolesGuard } from './nest/roles.guard.js';
 import { BearerTokenExtractor, KeycloakTokenExtractor } from './nest/token-extractor.js';
 import { KeycloakPort } from './ports/keycloak.port.js';
 import { OidcPort } from './protocols/oidc/oidc.port.js';
+import { RolesByIdPort } from './resources/roles-by-id/roles-by-id.port.js';
+import { ClientScopesPort } from './resources/client-scopes/client-scopes.port.js';
+import { ProtocolMappersPort } from './resources/protocol-mappers/protocol-mappers.port.js';
+import { ScopeMappingsPort } from './resources/scope-mappings/scope-mappings.port.js';
+import { AuthorizationPort } from './resources/authorization/authorization.port.js';
+import { AuthzResourcesPort } from './resources/authorization-objects/authz-resources.port.js';
+import { AuthzScopesPort } from './resources/authorization-objects/authz-scopes.port.js';
+import { AuthzPoliciesPort } from './resources/authorization-policies/authz-policies.port.js';
+import { AuthzPermissionsPort } from './resources/authorization-policies/authz-permissions.port.js';
+import { ComponentsPort } from './resources/components/components.port.js';
+import { UmaPort } from './protocols/uma/uma.port.js';
+import { AuthzenPort } from './protocols/authzen/authzen.port.js';
 import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
 import { ClientEvaluationPort } from './resources/clients/client-evaluation.port.js';
 import { ClientsPort } from './resources/clients/clients.port.js';
@@ -70,6 +82,18 @@ const RESOURCE_PORTS = [
   [OrganizationsPort, 'organizations'],
   [OrganizationGroupsPort, 'organizationGroups'],
   [IdentityProvidersPort, 'identityProviders'],
+  [RolesByIdPort, 'rolesById'],
+  [ClientScopesPort, 'clientScopes'],
+  [ProtocolMappersPort, 'protocolMappers'],
+  [ScopeMappingsPort, 'scopeMappings'],
+  [AuthorizationPort, 'authorization'],
+  [AuthzResourcesPort, 'authzResources'],
+  [AuthzScopesPort, 'authzScopes'],
+  [AuthzPoliciesPort, 'authzPolicies'],
+  [AuthzPermissionsPort, 'authzPermissions'],
+  [ComponentsPort, 'components'],
+  [UmaPort, 'uma'],
+  [AuthzenPort, 'authzen'],
 ] as const;
 
 const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);

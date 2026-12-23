@@ -15,3 +15,4 @@ export { ExactSearchOutputDto, SearchOutputDto } from './search-output.dto.js';
 export * from './redis-search/index.js';
 export { EmailAttachmentDto } from './email-attachment.dto.js';
 export type { EmailAttachmentProps } from './email-attachment.dto.js';
+export * from './keycloak/index.js';

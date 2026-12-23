@@ -7,11 +7,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
   Mirrors ArchiPy keycloak_adapter_tokens_orgs.feature against a real Keycloak 26 container.
   The organization scenarios use the configured realm with organizations enabled instead of creating a realm and a client per example, and each organization gets one domain.
   The envoy rows of ArchiPy, which reach Keycloak through an Envoy proxy, are not ported.
-  Roles are addressed by name only; roles by id, composites and management permissions do not exist in ArchiNest and are not ported.
-  Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
-  Not applicable from ArchiPy keycloak_adapter_tokens_orgs.feature: roles by id with composites and management permissions, and the role mappings of groups, scope mappings of clients and client scopes outline, because ArchiNest has no composite roles or client scopes.
-  ArchiPy keycloak_adapter_authn_mappers.feature has no ArchiNest counterpart and is not ported: authorization queries and evaluation, protocol mapper bulk calls, group and component settings, typed protocol mapper configs, chaining identity across realms with token exchange and the JWT authorization grant, UMA permission checks, creating an existing realm, component listing, and the act claim (impersonation) scenarios. ArchiNest has none of these resources and AuthenticatedUser reads no act claim.
-  ArchiPy keycloak_protocol_mapper_configs.feature (config round trips, defaults, unknown fields, request building, boolean strings, omitted properties and parsing, 8 scenarios) is not ported because ArchiNest has no typed protocol mapper configs.
+    Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
 
   @tokens
   Scenario Outline: Token introspection
@@ -185,3 +181,34 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
       | adapter_type | username     | password  | org_name | org_alias | group_name | child_name |
       | container    | orggroupuser | Pass-123a | grp-org  | grp-alias | team       | team-sub   |
       | mock         | orggroupuser | Pass-123a | grp-org  | grp-alias | team       | team-sub   |
+
+  @roles
+  Scenario Outline: Roles addressed by id with composites and management permissions
+    Given a configured <adapter_type> Keycloak adapter
+    And I create a realm role named "<role>" with description "Parent"
+    And I create a realm role named "<child>" with description "Child"
+    When I update the role "<role>" by its id and add "<child>" as a composite
+    Then the role "<role>" by id has description "updated" and lists "<child>" as composite
+    And the management permissions of the role "<role>" by id are readable or report the disabled feature
+    When I remove "<child>" from the composite "<role>" and delete the role "<role>" by its id
+    Then the composite was removed and the role no longer exists by id
+
+    Examples:
+      | adapter_type | role             | child           |
+      | container    | byid-parent-cont | byid-child-cont |
+      | mock         | byid-parent-mock | byid-child-mock |
+
+  @roles
+  Scenario Outline: Role mappings of users and groups and scope mappings of clients and client scopes
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I create a user with username "<username>" and password "<password>"
+    When I create the realm role "<realm_role>" and the client role "<client_role>" of client "<client_name>"
+    Then the user "<username>" gets, lists and loses the realm and client roles through role mappings
+    And the group "<group>" lists the role mappings it lacked before
+    And the client scope "<scope>" and the client map scopes to the realm and client roles
+
+    Examples:
+      | adapter_type | client_name     | username     | password  | realm_role     | client_role    | group          | scope          |
+      | container    | map-client-cont | mapuser-cont | Pass-123a | map-rrole-cont | map-crole-cont | map-group-cont | map-scope-cont |
+      | mock         | map-client-mock | mapuser-mock | Pass-123a | map-rrole-mock | map-crole-mock | map-group-mock | map-scope-mock |
