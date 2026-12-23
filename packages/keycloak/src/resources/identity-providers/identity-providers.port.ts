@@ -4,8 +4,8 @@ import type {
   IdentityProviderQuery,
   KeycloakIdentityProvider,
   KeycloakIdentityProviderMapper,
-  ManagementPermission,
 } from './identity-providers.types.js';
+import type { ManagementPermission } from '../shared/management-permission.types.js';
 
 export abstract class IdentityProvidersPort {
   abstract list(query?: IdentityProviderQuery): Promise<KeycloakIdentityProvider[]>;

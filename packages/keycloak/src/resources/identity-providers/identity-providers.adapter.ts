@@ -8,8 +8,8 @@ import type {
   IdentityProviderQuery,
   KeycloakIdentityProvider,
   KeycloakIdentityProviderMapper,
-  ManagementPermission,
 } from './identity-providers.types.js';
+import type { ManagementPermission } from '../shared/management-permission.types.js';
 
 const INSTANCES = '/identity-provider/instances';
 

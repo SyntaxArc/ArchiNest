@@ -35,9 +35,3 @@ export interface IdentityProviderMapperInput {
 export interface KeycloakIdentityProviderMapper extends IdentityProviderMapperInput {
   id: string;
 }
-
-export interface ManagementPermission {
-  enabled: boolean;
-  resource?: string;
-  scopePermissions?: Record<string, string>;
-}

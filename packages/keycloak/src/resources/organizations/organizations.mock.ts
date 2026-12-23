@@ -172,7 +172,7 @@ export class OrganizationsMock extends OrganizationsPort {
   }
 
   private requireEnabled(): void {
-    if (this.store.realmRepresentation['organizationsEnabled'] !== true) {
+    if (this.store.realmState.find(this.store.realm)?.representation['organizationsEnabled'] !== true) {
       throw new KeycloakResourceNotFoundError({ reason: 'organizations are not enabled for the realm' });
     }
   }

@@ -2,13 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { KeycloakResourceNotFoundError } from '@archinest/core';
 import type { CreateClientInput, KeycloakClient } from '../resources/clients/clients.types.js';
 import type { KeycloakGroup } from '../resources/groups/groups.types.js';
-import type { RequiredActionProvider } from '../resources/required-actions/required-actions.types.js';
-import type { KeycloakRealm } from '../resources/realms/realms.types.js';
+import type { RequiredActionConfig, RequiredActionProvider } from '../resources/required-actions/required-actions.types.js';
 import type { KeycloakRole } from '../resources/roles/roles.types.js';
 import type { KeycloakSession } from '../resources/sessions/sessions.types.js';
 import type { KeycloakUser } from '../resources/users/users.types.js';
+import { ClientState } from './stores/client-state.js';
 import { IdentityState } from './stores/identity-state.js';
 import { OrganizationState } from './stores/organization-state.js';
+import { RealmState } from './stores/realm-state.js';
+import { RoleState } from './stores/role-state.js';
+import { UserState } from './stores/user-state.js';
 
 export interface KeycloakMockOptions {
   realm?: string;
@@ -41,6 +44,7 @@ export interface MockGroup {
   parentId: string | undefined;
   attributes: Record<string, string[]>;
   realmRoles: Set<string>;
+  clientRoles: Map<string, Set<string>>;
 }
 
 export interface MockClient {
@@ -86,7 +90,11 @@ export class MockStore {
   readonly requiredActionProviders = new Map<string, RequiredActionProvider>();
   readonly organization = new OrganizationState();
   readonly identity = new IdentityState();
-  realmRepresentation: KeycloakRealm;
+  readonly userState = new UserState();
+  readonly role = new RoleState();
+  readonly client = new ClientState();
+  readonly realmState: RealmState;
+  readonly requiredActionConfigs = new Map<string, RequiredActionConfig>();
   healthy = true;
 
   constructor(options: KeycloakMockOptions = {}) {
@@ -95,7 +103,7 @@ export class MockStore {
     this.clientId = options.clientId ?? 'test-client';
     this.clientSecret = options.clientSecret ?? 'test-secret';
     this.lifespan = options.accessTokenLifespanSeconds ?? 300;
-    this.realmRepresentation = { realm: this.realm, enabled: true };
+    this.realmState = new RealmState(this.realm);
     this.registerClient({ clientId: this.clientId, enabled: true, serviceAccountsEnabled: true }, this.clientSecret);
     for (const alias of ['VERIFY_EMAIL', 'UPDATE_PASSWORD', 'UPDATE_PROFILE', 'CONFIGURE_TOTP']) {
       this.requiredActionProviders.set(alias, {
@@ -120,6 +128,11 @@ export class MockStore {
     this.sentEmails.length = 0;
     this.organization.clear();
     this.identity.clear();
+    this.userState.clear();
+    this.role.clear();
+    this.client.clear();
+    this.realmState.clear();
+    this.requiredActionConfigs.clear();
   }
 
   registerClient(input: CreateClientInput, secret: string = randomUUID()): string {
@@ -150,6 +163,17 @@ export class MockStore {
     const client = [...this.clients.values()].find((candidate) => candidate.representation.clientId === clientId);
     if (client === undefined) throw new KeycloakResourceNotFoundError({ clientId });
     return client;
+  }
+
+  findRole(idOrName: string): KeycloakRole | undefined {
+    const all = [...this.realmRoles.values(), ...[...this.clients.values()].flatMap((client) => [...client.roles.values()])];
+    return all.find((role) => role.id === idOrName) ?? this.realmRoles.get(idOrName);
+  }
+
+  requireRole(idOrName: string): KeycloakRole {
+    const role = this.findRole(idOrName);
+    if (role === undefined) throw new KeycloakResourceNotFoundError({ role: idOrName });
+    return role;
   }
 
   requireRealmRole(name: string): KeycloakRole {

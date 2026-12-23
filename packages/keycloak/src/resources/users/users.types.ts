@@ -47,3 +47,42 @@ export interface KeycloakCredential {
   userLabel?: string;
   [key: string]: unknown;
 }
+
+export interface FederatedIdentity {
+  identityProvider?: string;
+  userId?: string;
+  userName?: string;
+}
+
+export interface UserConsent {
+  clientId?: string;
+  grantedClientScopes?: string[];
+  createdDate?: number;
+  lastUpdatedDate?: number;
+}
+
+export interface UserProfileAttribute {
+  name: string;
+  displayName?: string;
+  validations?: Record<string, unknown>;
+  permissions?: Record<string, string[]>;
+  [key: string]: unknown;
+}
+
+export interface UserProfileConfig {
+  attributes: UserProfileAttribute[];
+  groups?: Record<string, unknown>[];
+  unmanagedAttributePolicy?: string;
+}
+
+export interface ImpersonationResult {
+  sameRealm?: boolean;
+  redirect?: string;
+}
+
+export interface UserGroupQuery {
+  search?: string;
+  first?: number;
+  max?: number;
+  briefRepresentation?: boolean;
+}

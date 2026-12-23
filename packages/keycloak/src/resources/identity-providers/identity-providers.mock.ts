@@ -10,8 +10,8 @@ import type {
   IdentityProviderQuery,
   KeycloakIdentityProvider,
   KeycloakIdentityProviderMapper,
-  ManagementPermission,
 } from './identity-providers.types.js';
+import type { ManagementPermission } from '../shared/management-permission.types.js';
 
 const PROVIDER_TYPES = ['oidc', 'keycloak-oidc', 'saml', 'google', 'github', 'microsoft'];
 

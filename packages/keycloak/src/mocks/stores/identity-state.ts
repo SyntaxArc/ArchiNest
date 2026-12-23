@@ -1,8 +1,8 @@
 import type {
   KeycloakIdentityProvider,
   KeycloakIdentityProviderMapper,
-  ManagementPermission,
 } from '../../resources/identity-providers/identity-providers.types.js';
+import type { ManagementPermission } from '../../resources/shared/management-permission.types.js';
 
 export interface MockIdentityProvider {
   representation: KeycloakIdentityProvider;

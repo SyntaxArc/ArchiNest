@@ -1,8 +1,21 @@
 import { KeycloakResourceNotFoundError } from '@archinest/core';
+import { adminGet, adminList } from '../../internal/admin-requests.js';
 import type { KeycloakConnection } from '../../internal/keycloak.connection.js';
-import { asArray, createdId, segment } from '../../internal/payload.js';
+import { asArray, asRecord, createdId, segment } from '../../internal/payload.js';
+import type { KeycloakSession } from '../sessions/sessions.types.js';
 import { UsersPort } from './users.port.js';
-import type { CreateUserInput, KeycloakCredential, KeycloakUser, UpdateUserInput, UserSearchQuery } from './users.types.js';
+import type {
+  CreateUserInput,
+  FederatedIdentity,
+  ImpersonationResult,
+  KeycloakCredential,
+  KeycloakUser,
+  UpdateUserInput,
+  UserConsent,
+  UserGroupQuery,
+  UserProfileConfig,
+  UserSearchQuery,
+} from './users.types.js';
 
 function userQuery(query: UserSearchQuery | undefined): Record<string, string | number | boolean | undefined> {
   return {
@@ -90,5 +103,79 @@ export class UsersAdapter extends UsersPort {
 
   async deleteCredential(userId: string, credentialId: string): Promise<void> {
     await this.connection.admin('DELETE', `/users/${segment(userId)}/credentials/${segment(credentialId)}`);
+  }
+
+  async countGroups(userId: string, query?: UserGroupQuery): Promise<number> {
+    const data = await adminGet(this.connection, `/users/${segment(userId)}/groups/count`, query);
+    return Number(asRecord(data)['count'] ?? 0);
+  }
+
+  async moveCredentialToFirst(userId: string, credentialId: string): Promise<void> {
+    await this.connection.admin('POST', `${this.credentialAt(userId, credentialId)}/moveToFirst`);
+  }
+
+  async moveCredentialAfter(userId: string, credentialId: string, previousCredentialId: string): Promise<void> {
+    const path = `${this.credentialAt(userId, credentialId)}/moveAfter/${segment(previousCredentialId)}`;
+    await this.connection.admin('POST', path);
+  }
+
+  async disableCredentialTypes(userId: string, credentialTypes: string[]): Promise<void> {
+    await this.connection.admin('PUT', `/users/${segment(userId)}/disable-credential-types`, { json: credentialTypes });
+  }
+
+  listConfiguredCredentialTypes(userId: string): Promise<string[]> {
+    return adminList(this.connection, `/users/${segment(userId)}/configured-user-storage-credential-types`);
+  }
+
+  listConsents(userId: string): Promise<UserConsent[]> {
+    return adminList(this.connection, `/users/${segment(userId)}/consents`);
+  }
+
+  async revokeConsent(userId: string, clientId: string): Promise<void> {
+    await this.connection.admin('DELETE', `/users/${segment(userId)}/consents/${segment(clientId)}`);
+  }
+
+  listFederatedIdentities(userId: string): Promise<FederatedIdentity[]> {
+    return adminList(this.connection, `/users/${segment(userId)}/federated-identity`);
+  }
+
+  async addFederatedIdentity(userId: string, provider: string, identity: FederatedIdentity): Promise<void> {
+    const path = `/users/${segment(userId)}/federated-identity/${segment(provider)}`;
+    await this.connection.admin('POST', path, { json: identity, creating: true });
+  }
+
+  async removeFederatedIdentity(userId: string, provider: string): Promise<void> {
+    await this.connection.admin('DELETE', `/users/${segment(userId)}/federated-identity/${segment(provider)}`);
+  }
+
+  listOfflineSessions(userId: string, clientUuid: string): Promise<KeycloakSession[]> {
+    return adminList(this.connection, `/users/${segment(userId)}/offline-sessions/${segment(clientUuid)}`);
+  }
+
+  async getUnmanagedAttributes(userId: string): Promise<Record<string, string[]>> {
+    const data = await adminGet(this.connection, `/users/${segment(userId)}/unmanagedAttributes`);
+    return asRecord(data) as Record<string, string[]>;
+  }
+
+  async impersonate(userId: string): Promise<ImpersonationResult> {
+    const response = await this.connection.admin('POST', `/users/${segment(userId)}/impersonation`);
+    return asRecord(response.data) as ImpersonationResult;
+  }
+
+  getProfileConfig(): Promise<UserProfileConfig> {
+    return adminGet(this.connection, '/users/profile');
+  }
+
+  async updateProfileConfig(config: UserProfileConfig): Promise<UserProfileConfig> {
+    const response = await this.connection.admin('PUT', '/users/profile', { json: config });
+    return response.data as UserProfileConfig;
+  }
+
+  async getProfileMetadata(): Promise<Record<string, unknown>> {
+    return asRecord(await adminGet(this.connection, '/users/profile/metadata'));
+  }
+
+  private credentialAt(userId: string, credentialId: string): string {
+    return `/users/${segment(userId)}/credentials/${segment(credentialId)}`;
   }
 }

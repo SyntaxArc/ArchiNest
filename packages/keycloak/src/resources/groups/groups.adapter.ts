@@ -1,5 +1,7 @@
+import { adminGet, adminList } from '../../internal/admin-requests.js';
 import type { KeycloakConnection } from '../../internal/keycloak.connection.js';
-import { asArray, createdId, segment } from '../../internal/payload.js';
+import { asArray, asRecord, createdId, segment } from '../../internal/payload.js';
+import type { ManagementPermission } from '../shared/management-permission.types.js';
 import type { KeycloakUser } from '../users/users.types.js';
 import { GroupsPort } from './groups.port.js';
 import type { GroupSearchQuery, KeycloakGroup, UpdateGroupInput } from './groups.types.js';
@@ -54,5 +56,30 @@ export class GroupsAdapter extends GroupsPort {
   async listForUser(userId: string): Promise<KeycloakGroup[]> {
     const response = await this.connection.admin('GET', `/users/${segment(userId)}/groups`);
     return asArray<KeycloakGroup>(response.data);
+  }
+
+  getByPath(path: string): Promise<KeycloakGroup> {
+    const encoded = path.replace(/^\/+/, '').split('/').map(segment).join('/');
+    return adminGet(this.connection, `/group-by-path/${encoded}`);
+  }
+
+  listChildren(groupId: string, query?: GroupSearchQuery): Promise<KeycloakGroup[]> {
+    return adminList(this.connection, `/groups/${segment(groupId)}/children`, query);
+  }
+
+  async count(query?: GroupSearchQuery): Promise<number> {
+    const data = await adminGet(this.connection, '/groups/count', query);
+    return Number(asRecord(data)['count'] ?? 0);
+  }
+
+  getManagementPermissions(groupId: string): Promise<ManagementPermission> {
+    return adminGet(this.connection, `/groups/${segment(groupId)}/management/permissions`);
+  }
+
+  async updateManagementPermissions(groupId: string, input: ManagementPermission): Promise<ManagementPermission> {
+    const response = await this.connection.admin('PUT', `/groups/${segment(groupId)}/management/permissions`, {
+      json: input,
+    });
+    return response.data as ManagementPermission;
   }
 }
