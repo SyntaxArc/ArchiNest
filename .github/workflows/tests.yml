@@ -90,6 +90,24 @@ jobs:
             email:
               - 'packages/email/**'
               - 'features/email_adapter.feature'
+            sql_mysql_sqlite:
+              - 'packages/mysql/**'
+              - 'packages/sqlite/**'
+              - 'packages/postgres-typeorm/**'
+              - 'features/atomic_transactions_mysql.feature'
+              - 'features/atomic_transactions_sqlite.feature'
+              - 'features/sqlalchemy_multiple_databases.feature'
+            sql_starrocks:
+              - 'packages/starrocks/**'
+              - 'packages/mysql/**'
+              - 'packages/postgres-typeorm/**'
+              - 'features/atomic_transactions_starrocks.feature'
+            vault:
+              - 'packages/vault/**'
+              - 'features/vault_adapter.feature'
+            apm_workflows:
+              - 'packages/keycloak/**'
+              - 'features/keycloak_adapter_apm.feature'
             core:
               - 'packages/**'
               - 'features/*.feature'
@@ -122,6 +140,9 @@ jobs:
               - '!packages/elasticsearch/**'
               - '!packages/email/**'
               - '!packages/sqlite/**'
+              - '!packages/mysql/**'
+              - '!packages/starrocks/**'
+              - '!packages/vault/**'
               - '!packages/lint-config/**'
               - '!features/*.feature'
 
@@ -244,9 +265,33 @@ jobs:
             name: Email
             features: >-
               features/email_adapter.feature
+          - id: sql_mysql_sqlite
+            name: SQL (MySQL and SQLite)
+            features: >-
+              features/atomic_transactions_mysql.feature
+              features/atomic_transactions_sqlite.feature
+              features/sqlalchemy_multiple_databases.feature
+          - id: sql_starrocks
+            name: SQL (StarRocks)
+            features: >-
+              features/atomic_transactions_starrocks.feature
+          - id: vault
+            name: Vault
+            features: >-
+              features/vault_adapter.feature
+          - id: apm_workflows
+            name: Adapter spans (Keycloak)
+            features: >-
+              features/keycloak_adapter_apm.feature
           - id: core
             name: Core and utilities
             exclude: >-
+              features/keycloak_adapter_apm.feature
+              features/vault_adapter.feature
+              features/atomic_transactions_starrocks.feature
+              features/atomic_transactions_mysql.feature
+              features/atomic_transactions_sqlite.feature
+              features/sqlalchemy_multiple_databases.feature
               features/email_adapter.feature
               features/elastic_adapter.feature
               features/keycloak_auth_guards_grpc.feature
@@ -386,7 +431,18 @@ jobs:
         if: env.RUN == 'true'
         env:
           SUITE: ${{ matrix.suite.id }}
-        run: npm run test:integration -- --no-file-parallelism "packages/$SUITE/test"
+        run: |
+          set -o pipefail
+          npm run test:integration -- --no-file-parallelism "packages/$SUITE/test" 2>&1 | tee integration.log
+
+      # The last lines of a failed run as one annotation, for a failure that no single test owns.
+      - name: Annotate the failure
+        if: failure() && env.RUN == 'true'
+        run: |
+          [ -f integration.log ] || exit 0
+          lines="$(sed 's/\x1b\[[0-9;]*m//g' integration.log | grep -v '^\s*$' | tail -n 60 | cut -c1-300 | tail -c 6000)"
+          lines="${lines//'%'/'%25'}"
+          echo "::error title=integration::${lines//$'\n'/'%0A'}"
 
   coverage:
     name: coverage
