@@ -8,6 +8,8 @@ import { GenericContainer, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
 import pg from 'pg';
 import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
+import { generateServerCertificate } from '../test-support/certificates.js';
+import type { CertificateAuthority } from '../test-support/certificates.js';
 
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -27,6 +29,9 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-minio': 'minio',
   'needs-pushgateway': 'pushgateway',
   'needs-kafka': 'kafka',
+  'needs-elasticsearch': 'elasticsearch',
+  'needs-mailpit': 'mailpit',
+  'needs-mailpit-plain': 'mailpit-plain',
 };
 
 export interface TestContainer {
@@ -402,6 +407,111 @@ function freePort(): Promise<number> {
   });
 }
 
+export class MailpitTestContainer implements TestContainer {
+  static readonly username = 'mailer@example.com';
+  static readonly password = 's3cret';
+  private started?: StartedTestContainer;
+  private certificates?: CertificateAuthority;
+
+  constructor(private readonly withTls = true) {}
+
+  async start(): Promise<void> {
+    let container = new GenericContainer(testImage('MAILPIT'))
+      .withExposedPorts(1025, 8025)
+      .withEnvironment({ MP_SMTP_DISABLE_RDNS: 'true', MP_DISABLE_VERSION_CHECK: 'true' });
+    if (this.withTls) {
+      this.certificates = generateServerCertificate();
+      container = container
+        .withCopyFilesToContainer(
+          ['cert.pem', 'key.pem'].map((name) => ({
+            source: join(this.certificates?.directory ?? '', name),
+            target: `/certs/${name}`,
+            mode: 0o644,
+          })),
+        )
+        .withEnvironment({
+          MP_SMTP_DISABLE_RDNS: 'true',
+          MP_DISABLE_VERSION_CHECK: 'true',
+          MP_SMTP_AUTH: `${MailpitTestContainer.username}:${MailpitTestContainer.password}`,
+          MP_SMTP_TLS_CERT: '/certs/cert.pem',
+          MP_SMTP_TLS_KEY: '/certs/key.pem',
+        });
+    }
+    this.started = await container
+      .withWaitStrategy(
+        Wait.forAll([Wait.forLogMessage(/\[http\] accessible via/), Wait.forLogMessage(/\[smtpd\] starting on/)]),
+      )
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.certificates?.remove();
+    this.started = undefined;
+    this.certificates = undefined;
+  }
+
+  get host(): string {
+    const host = this.running().getHost();
+    return host === 'localhost' ? '127.0.0.1' : host;
+  }
+
+  get smtpPort(): number {
+    return this.running().getMappedPort(1025);
+  }
+
+  get apiUrl(): string {
+    return `http://${this.host}:${this.running().getMappedPort(8025)}`;
+  }
+
+  get caFile(): string {
+    return this.certificates === undefined ? '' : join(this.certificates.directory, 'cert.pem');
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the mailpit test container is not running');
+    return this.started;
+  }
+}
+
+export class ElasticsearchTestContainer implements TestContainer {
+  static readonly username = 'elastic';
+  static readonly password = 'test_password';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('ELASTIC'))
+      .withEnvironment({
+        'discovery.type': 'single-node',
+        'xpack.security.enabled': 'true',
+        'xpack.security.http.ssl.enabled': 'false',
+        'xpack.ml.enabled': 'false',
+        'cluster.routing.allocation.disk.threshold_enabled': 'false',
+        ELASTIC_PASSWORD: ElasticsearchTestContainer.password,
+        ES_JAVA_OPTS: '-Xms512m -Xmx512m',
+      })
+      .withExposedPorts(9200)
+      .withWaitStrategy(
+        Wait.forHttp('/_cluster/health?wait_for_status=yellow&timeout=1s', 9200)
+          .withBasicCredentials(ElasticsearchTestContainer.username, ElasticsearchTestContainer.password)
+          .forStatusCode(200),
+      )
+      .withStartupTimeout(180_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the elasticsearch test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9200)}`;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -411,6 +521,9 @@ interface ContainerMap {
   minio: MinioTestContainer;
   pushgateway: PushgatewayTestContainer;
   kafka: KafkaTestContainer;
+  mailpit: MailpitTestContainer;
+  elasticsearch: ElasticsearchTestContainer;
+  'mailpit-plain': MailpitTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -424,6 +537,9 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   minio: () => new MinioTestContainer(),
   pushgateway: () => new PushgatewayTestContainer(),
   kafka: () => new KafkaTestContainer(),
+  mailpit: () => new MailpitTestContainer(),
+  elasticsearch: () => new ElasticsearchTestContainer(),
+  'mailpit-plain': () => new MailpitTestContainer(false),
 };
 
 export class ContainerManager {

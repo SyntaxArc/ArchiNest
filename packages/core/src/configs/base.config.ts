@@ -5,6 +5,8 @@ import {
   FileConfigSection,
   GrpcConfigSection,
   GrpcRateLimitConfigSection,
+  ElasticsearchConfigSection,
+  EmailConfigSection,
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
@@ -36,6 +38,8 @@ export abstract class BaseConfig {
   KAFKA = new KafkaConfigSection();
   GRPC = new GrpcConfigSection();
   GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
+  EMAIL = new EmailConfigSection();
+  ELASTIC = new ElasticsearchConfigSection();
 
   customize(): void {}
 }

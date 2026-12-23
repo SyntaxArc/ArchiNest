@@ -25,7 +25,9 @@ export type TestImage =
   | 'OTEL_COLLECTOR'
   | 'MINIO'
   | 'PUSHGATEWAY'
-  | 'KAFKA';
+  | 'KAFKA'
+  | 'MAILPIT'
+  | 'ELASTIC';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;
