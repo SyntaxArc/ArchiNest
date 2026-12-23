@@ -65,22 +65,13 @@ jobs:
               - 'packages/redis/**'
               - 'features/redis_adapter.feature'
               - 'features/cache_decorator.feature'
+            minio:
+              - 'packages/minio/**'
+              - 'features/minio_adapter.feature'
+              - 'features/fastapi_minio_upload.feature'
             core:
-              - 'packages/keycloak/**'
-              - 'packages/redis/**'
-              - 'packages/observability/**'
-              - 'packages/postgres-prisma/**'
-              - 'packages/postgres-typeorm/**'
-              - 'features/base_config.feature'
-              - 'features/base_utils.feature'
-              - 'features/database_error_classification.feature'
-              - 'features/error_handling.feature'
-              - 'features/jwt_utils.feature'
-              - 'features/keycloak_dtos.feature'
-              - 'features/optional_dependencies.feature'
-              - 'features/password_utils.feature'
-              - 'features/range_dtos.feature'
-              - 'features/totp_utils.feature'
+              - 'packages/**'
+              - 'features/*.feature'
 
       # Any other changed file (shared code under packages/core, the steps, the dependencies, ...) can affect every group.
       # Documentation, the other workflows and the example project cannot affect a test.
@@ -104,28 +95,10 @@ jobs:
               - '!packages/postgres-prisma/**'
               - '!packages/postgres-typeorm/**'
               - '!packages/observability/**'
+              - '!packages/minio/**'
+              - '!packages/sqlite/**'
               - '!packages/lint-config/**'
-              - '!features/atomic_transactions_postgres.feature'
-              - '!features/base_config.feature'
-              - '!features/base_utils.feature'
-              - '!features/cache_decorator.feature'
-              - '!features/database_error_classification.feature'
-              - '!features/error_handling.feature'
-              - '!features/jwt_utils.feature'
-              - '!features/keycloak_adapter.feature'
-              - '!features/keycloak_adapter_clients_tokens.feature'
-              - '!features/keycloak_adapter_management.feature'
-              - '!features/keycloak_adapter_tokens_orgs.feature'
-              - '!features/keycloak_auth_guards.feature'
-              - '!features/keycloak_auth_guards_cache_envoy.feature'
-              - '!features/keycloak_dtos.feature'
-              - '!features/optional_dependencies.feature'
-              - '!features/otel.feature'
-              - '!features/otel_configuration.feature'
-              - '!features/password_utils.feature'
-              - '!features/range_dtos.feature'
-              - '!features/redis_adapter.feature'
-              - '!features/totp_utils.feature'
+              - '!features/*.feature'
 
   dependencies:
     name: prepare dependencies (Node ${{ matrix.node-version }})
@@ -216,17 +189,24 @@ jobs:
             features: >-
               features/redis_adapter.feature
               features/cache_decorator.feature
+          - id: minio
+            name: MinIO
+            features: >-
+              features/minio_adapter.feature
+              features/fastapi_minio_upload.feature
           - id: core
             name: Core and utilities
             exclude: >-
               features/atomic_transactions_postgres.feature
               features/cache_decorator.feature
+              features/fastapi_minio_upload.feature
               features/keycloak_adapter.feature
               features/keycloak_adapter_clients_tokens.feature
               features/keycloak_adapter_management.feature
               features/keycloak_adapter_tokens_orgs.feature
               features/keycloak_auth_guards.feature
               features/keycloak_auth_guards_cache_envoy.feature
+              features/minio_adapter.feature
               features/otel.feature
               features/otel_configuration.feature
               features/redis_adapter.feature
