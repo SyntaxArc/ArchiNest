@@ -24,7 +24,7 @@ export interface GuardOptions {
   adminRoles?: string[];
   requireOrganization?: boolean;
   defaultRequireOrganization?: boolean;
-  resolver?: string;
+  cacheTtlSeconds?: number;
   pathParams?: Record<string, string>;
 }
 
@@ -90,7 +90,11 @@ function guardedController(world: ScenarioContext): Type {
 async function startResourceApp(world: ScenarioContext): Promise<string> {
   const options = guardOptions(world);
   const required = options.defaultRequireOrganization;
-  const overrides: Partial<KeycloakConfigSection> = required === undefined ? {} : { REQUIRE_ORGANIZATION: required };
+  const ttl = options.cacheTtlSeconds;
+  const overrides: Partial<KeycloakConfigSection> = {
+    ...(required === undefined ? {} : { REQUIRE_ORGANIZATION: required }),
+    ...(ttl === undefined ? {} : { REMOTE_CACHE_TTL_SECONDS: ttl }),
+  };
   const clientId = world.has('kc.clientId') ? world.require<string>('kc.clientId') : undefined;
   const module = world.has('kc.mock')
     ? KeycloakModule.forTesting({ mock: mockOf(world), registerGuards: true, config: overrides })
@@ -110,7 +114,8 @@ export function accessTokenOf(world: ScenarioContext, username: string): string 
 
 export async function callGuarded(world: ScenarioContext, path: string, accessToken?: string): Promise<void> {
   try {
-    const url = await startResourceApp(world);
+    if (!world.has('kc.guard.url')) world.store('kc.guard.url', await startResourceApp(world));
+    const url = world.require<string>('kc.guard.url');
     const headers: Record<string, string> = accessToken === undefined ? {} : { authorization: `Bearer ${accessToken}` };
     world.store('kc.guard.reply', await httpGet(url, path, headers));
   } catch (error) {

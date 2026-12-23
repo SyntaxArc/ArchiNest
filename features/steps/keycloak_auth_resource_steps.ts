@@ -7,6 +7,11 @@ import { adapterOf, mockOf } from './keycloak_adapter_steps.js';
 import { accessTokenOf, callGuarded, guardedPath, guardOptions, guardReply } from './keycloak_auth_guard_endpoint.js';
 import { clientUuid, existingRealmRoleId } from './keycloak_authz_steps.js';
 
+interface Guarded {
+  resourceId: string;
+  scopeIds: Map<string, string>;
+}
+
 async function userId(world: ScenarioContext, username: string): Promise<string> {
   const [user] = await adapterOf(world).users.search({ username, exact: true });
   return user?.id ?? '';
@@ -28,28 +33,34 @@ Given(
     const found = await clients.getByClientId(client);
     await clients.update(found.id, { ...found, authorizationServicesEnabled: true });
     const id = await clientUuid(this, client);
-    const scopeIds = new Map<string, string>();
-    for (const name of split(scopes)) scopeIds.set(name, (await authzScopes.create(id, { name })).id ?? '');
-    const created = await authzResources.create(id, {
-      name: resource,
-      type: `urn:${client}:resources:${resource}`,
-      scopes: split(scopes).map((name) => ({ name })),
-    });
+    const key = `kc.guarded.${client}.${resource}`;
+    if (!this.has(key)) {
+      const scopeIds = new Map<string, string>();
+      for (const name of split(scopes)) scopeIds.set(name, (await authzScopes.create(id, { name })).id ?? '');
+      const created = await authzResources.create(id, {
+        name: resource,
+        type: `urn:${client}:resources:${resource}`,
+        scopes: split(scopes).map((name) => ({ name })),
+      });
+      this.store(key, { resourceId: created._id ?? '', scopeIds } satisfies Guarded);
+    }
+    const { resourceId, scopeIds } = this.require<Guarded>(key);
     const policy = await authzPolicies.createRolePolicy(id, {
-      name: `${resource}-${role}-policy`,
+      name: `${resource}-${granted}-${role}-policy`,
       logic: 'POSITIVE',
       decisionStrategy: 'UNANIMOUS',
       roles: [{ id: await existingRealmRoleId(this, role), required: false }],
     });
-    await authzPermissions.createScopeBased(id, {
+    const permission = await authzPermissions.createScopeBased(id, {
       name: `${resource}-${granted}`,
       type: 'scope',
       logic: 'POSITIVE',
       decisionStrategy: 'UNANIMOUS',
-      resources: [created._id ?? ''],
+      resources: [resourceId],
       scopes: [scopeIds.get(granted) ?? ''],
       policies: [policy.id ?? ''],
     });
+    this.store(`kc.permission.${client}.${resource}#${granted}`, permission.id ?? '');
   },
 );
 
@@ -119,3 +130,15 @@ Then('the protected identity endpoint rejects the caller as unauthenticated', fu
   const reply = guardReply(this);
   assert.equal(reply.status, 401, JSON.stringify(reply.body));
 });
+
+Given('the keycloak auth guard caches remote lookups for {int} seconds', function (this: ScenarioContext, seconds: number) {
+  guardOptions(this).cacheTtlSeconds = seconds;
+});
+
+When(
+  'the keycloak auth permission granting scope {string} on resource {string} of client {string} is deleted',
+  async function (this: ScenarioContext, scope: string, resource: string, client: string) {
+    const id = await clientUuid(this, client);
+    await adapterOf(this).authzPolicies.delete(id, this.require<string>(`kc.permission.${client}.${resource}#${scope}`));
+  },
+);
