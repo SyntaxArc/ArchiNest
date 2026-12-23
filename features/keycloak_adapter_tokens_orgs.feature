@@ -5,10 +5,11 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
   So that I can ensure secure authentication and management operations
 
   Mirrors ArchiPy keycloak_adapter_tokens_orgs.feature against a real Keycloak 26 container.
-  ArchiNest has no organizations resource, so the organization scenarios are replaced by one scenario that states the absence and checks that tokens carry no organization claim.
+  The organization scenarios use the configured realm with organizations enabled instead of creating a realm and a client per example, and each organization gets one domain.
+  The envoy rows of ArchiPy, which reach Keycloak through an Envoy proxy, are not ported.
   Roles are addressed by name only; roles by id, composites and management permissions do not exist in ArchiNest and are not ported.
   Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
-  Not applicable from ArchiPy keycloak_adapter_tokens_orgs.feature: the organization outlines (create, get, update and delete, members, identity providers, counts and invitations, groups and role mappings, 5), roles by id with composites and management permissions, and the role mappings of groups, scope mappings of clients and client scopes outline, because ArchiNest has no organizations, composite roles or client scopes.
+  Not applicable from ArchiPy keycloak_adapter_tokens_orgs.feature: roles by id with composites and management permissions, and the role mappings of groups, scope mappings of clients and client scopes outline, because ArchiNest has no composite roles or client scopes.
   ArchiPy keycloak_adapter_authn_mappers.feature has no ArchiNest counterpart and is not ported: authorization queries and evaluation, protocol mapper bulk calls, group and component settings, typed protocol mapper configs, chaining identity across realms with token exchange and the JWT authorization grant, UMA permission checks, creating an existing realm, component listing, and the act claim (impersonation) scenarios. ArchiNest has none of these resources and AuthenticatedUser reads no act claim.
   ArchiPy keycloak_protocol_mapper_configs.feature (config round trips, defaults, unknown fields, request building, boolean strings, omitted properties and parsing, 8 scenarios) is not ported because ArchiNest has no typed protocol mapper configs.
 
@@ -98,8 +99,89 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
       | mock         | deleteuser | Pass-123a |
 
   @organizations
-  Scenario: Organizations are not part of the ArchiNest adapter
-    Given a configured container Keycloak adapter
-    And I have a valid token for "alice" with password "alice-pass" and scope "openid"
-    Then the adapter should expose no organizations resource
-    And the access token should carry no organization claim
+  Scenario Outline: Organization create get update and delete
+    Given a configured <adapter_type> Keycloak adapter
+    And I enable organization of the realm
+    When I create an organization with name "<org_name>" and alias "<org_alias>"
+    Then the organization creation should succeed
+    And the organization "<org_name>" should exist
+    And the organization should have alias "<org_alias>"
+    When I get all organizations
+    Then the organizations list should contain organization "<org_name>"
+    When I get organizations with search "<org_name>"
+    Then the organizations list should contain organization "<org_name>"
+    When I update the organization name to "<org_display_name>"
+    Then the organization update should succeed
+    And the organization should have name "<org_display_name>"
+    When I delete the organization
+    Then the organization deletion should succeed
+
+    Examples:
+      | adapter_type | org_name | org_alias      | org_display_name |
+      | container    | test-org | test-org-alias | Test Org Display |
+      | mock         | test-org | test-org-alias | Test Org Display |
+
+  @organizations
+  Scenario Outline: Organization members add and remove
+    Given a configured <adapter_type> Keycloak adapter
+    And I enable organization of the realm
+    And I create a user with username "<username>" and password "<password>"
+    And I create an organization with name "<org_name>" and alias "<org_alias>"
+    When I add user "<username>" to the organization
+    Then the organization add member should succeed
+    When I get organization members
+    Then the organization should have 1 member
+    When I get organizations for user "<username>"
+    Then the user organizations list should contain organization "<org_name>"
+    When I remove user "<username>" from the organization
+    Then the organization remove member should succeed
+    When I get organization members count
+    Then the organization members count should be 0
+    When I get organizations for user "<username>"
+    Then the user organizations list should not contain organization "<org_name>"
+
+    Examples:
+      | adapter_type | username | password  | org_name  | org_alias   |
+      | container    | orguser  | Pass-123a | test-org1 | test-alias1 |
+      | mock         | orguser  | Pass-123a | test-org1 | test-alias1 |
+
+  @organizations
+  Scenario Outline: Organization identity providers, counts, members and invitations
+    Given a configured <adapter_type> Keycloak adapter
+    And I enable organization of the realm
+    And I create a user with username "<username>" and password "<password>"
+    And I create an organization with name "<org_name>" and alias "<org_alias>"
+    When I create the identity provider "<idp_alias>"
+    And I link the identity provider "<idp_alias>" to the organization
+    Then the organization lists the identity provider "<idp_alias>" and returns it by alias
+    When I enable auto membership for the identity provider "<idp_alias>" of the organization
+    And I unlink the identity provider "<idp_alias>" from the organization
+    Then the organization no longer lists the identity provider "<idp_alias>"
+    And the organization count includes the organization and a search for it counts 1
+    When I add user "<username>" to the organization
+    Then the organization returns member "<username>" by id and accepts a membership type change
+    And the organization has no invitations and an unknown invitation is not found
+
+    Examples:
+      | adapter_type | username     | password  | org_name  | org_alias   | idp_alias |
+      | container    | orgextrauser | Pass-123a | extra-org | extra-alias | ext-idp   |
+      | mock         | orgextrauser | Pass-123a | extra-org | extra-alias | ext-idp   |
+
+  @organizations
+  Scenario Outline: Organization groups, group members and role mappings
+    Given a configured <adapter_type> Keycloak adapter
+    And I enable organization of the realm
+    And I create a user with username "<username>" and password "<password>"
+    And I create an organization with name "<org_name>" and alias "<org_alias>"
+    When I create the organization group "<group_name>" and the subgroup "<child_name>"
+    Then the organization groups report their ids and are found by path, list and children
+    When I add user "<username>" to the organization
+    And I add user "<username>" to the organization group and assign realm role "offline_access"
+    Then the organization group lists member "<username>" and role "offline_access" in every role view
+    When I remove the role and the member, then update and delete the organization group
+    Then the organization group was renamed, emptied and no longer exists
+
+    Examples:
+      | adapter_type | username     | password  | org_name | org_alias | group_name | child_name |
+      | container    | orggroupuser | Pass-123a | grp-org  | grp-alias | team       | team-sub   |
+      | mock         | orggroupuser | Pass-123a | grp-org  | grp-alias | team       | team-sub   |

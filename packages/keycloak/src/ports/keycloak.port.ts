@@ -1,4 +1,7 @@
 import type { OidcPort } from '../protocols/oidc/oidc.port.js';
+import type { IdentityProvidersPort } from '../resources/identity-providers/identity-providers.port.js';
+import type { OrganizationGroupsPort } from '../resources/organizations/organization-groups.port.js';
+import type { OrganizationsPort } from '../resources/organizations/organizations.port.js';
 import type { AttackDetectionPort } from '../resources/attack-detection/attack-detection.port.js';
 import type { ClientsPort } from '../resources/clients/clients.port.js';
 import type { GroupsPort } from '../resources/groups/groups.port.js';
@@ -27,5 +30,8 @@ export abstract class KeycloakPort {
   abstract readonly clients: ClientsPort;
   abstract readonly realms: RealmsPort;
   abstract readonly attackDetection: AttackDetectionPort;
+  abstract readonly organizations: OrganizationsPort;
+  abstract readonly organizationGroups: OrganizationGroupsPort;
+  abstract readonly identityProviders: IdentityProvidersPort;
   abstract check(): Promise<KeycloakHealth>;
 }

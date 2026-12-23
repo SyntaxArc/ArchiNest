@@ -19,6 +19,9 @@ import { OidcPort } from './protocols/oidc/oidc.port.js';
 import { AttackDetectionPort } from './resources/attack-detection/attack-detection.port.js';
 import { ClientsPort } from './resources/clients/clients.port.js';
 import { GroupsPort } from './resources/groups/groups.port.js';
+import { IdentityProvidersPort } from './resources/identity-providers/identity-providers.port.js';
+import { OrganizationGroupsPort } from './resources/organizations/organization-groups.port.js';
+import { OrganizationsPort } from './resources/organizations/organizations.port.js';
 import { RealmsPort } from './resources/realms/realms.port.js';
 import { RequiredActionsPort } from './resources/required-actions/required-actions.port.js';
 import { RoleMappingsPort } from './resources/role-mappings/role-mappings.port.js';
@@ -56,6 +59,9 @@ const RESOURCE_PORTS = [
   [ClientsPort, 'clients'],
   [RealmsPort, 'realms'],
   [AttackDetectionPort, 'attackDetection'],
+  [OrganizationsPort, 'organizations'],
+  [OrganizationGroupsPort, 'organizationGroups'],
+  [IdentityProvidersPort, 'identityProviders'],
 ] as const;
 
 const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);

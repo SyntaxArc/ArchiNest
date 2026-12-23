@@ -8,6 +8,9 @@ import { OidcAdapter } from '../protocols/oidc/oidc.adapter.js';
 import { AttackDetectionAdapter } from '../resources/attack-detection/attack-detection.adapter.js';
 import { ClientsAdapter } from '../resources/clients/clients.adapter.js';
 import { GroupsAdapter } from '../resources/groups/groups.adapter.js';
+import { IdentityProvidersAdapter } from '../resources/identity-providers/identity-providers.adapter.js';
+import { OrganizationGroupsAdapter } from '../resources/organizations/organization-groups.adapter.js';
+import { OrganizationsAdapter } from '../resources/organizations/organizations.adapter.js';
 import { RealmsAdapter } from '../resources/realms/realms.adapter.js';
 import { RequiredActionsAdapter } from '../resources/required-actions/required-actions.adapter.js';
 import { RoleMappingsAdapter } from '../resources/role-mappings/role-mappings.adapter.js';
@@ -26,6 +29,9 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
   readonly clients: ClientsAdapter;
   readonly realms: RealmsAdapter;
   readonly attackDetection: AttackDetectionAdapter;
+  readonly organizations: OrganizationsAdapter;
+  readonly organizationGroups: OrganizationGroupsAdapter;
+  readonly identityProviders: IdentityProvidersAdapter;
   private readonly connection: KeycloakConnection;
 
   constructor(config: KeycloakConfigSection) {
@@ -41,6 +47,9 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
     this.clients = new ClientsAdapter(this.connection);
     this.realms = new RealmsAdapter(this.connection);
     this.attackDetection = new AttackDetectionAdapter(this.connection);
+    this.organizations = new OrganizationsAdapter(this.connection);
+    this.organizationGroups = new OrganizationGroupsAdapter(this.connection);
+    this.identityProviders = new IdentityProvidersAdapter(this.connection);
   }
 
   onModuleDestroy(): void {

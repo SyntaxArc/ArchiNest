@@ -38,3 +38,8 @@ export { SessionsPort } from './resources/sessions/sessions.port.js';
 export type * from './resources/sessions/sessions.types.js';
 export { UsersPort } from './resources/users/users.port.js';
 export type * from './resources/users/users.types.js';
+export { IdentityProvidersPort } from './resources/identity-providers/identity-providers.port.js';
+export type * from './resources/identity-providers/identity-providers.types.js';
+export { OrganizationGroupsPort } from './resources/organizations/organization-groups.port.js';
+export { OrganizationsPort } from './resources/organizations/organizations.port.js';
+export type * from './resources/organizations/organizations.types.js';

@@ -4,6 +4,9 @@ import { OidcMock } from '../protocols/oidc/oidc.mock.js';
 import { AttackDetectionMock } from '../resources/attack-detection/attack-detection.mock.js';
 import { ClientsMock } from '../resources/clients/clients.mock.js';
 import { GroupsMock } from '../resources/groups/groups.mock.js';
+import { IdentityProvidersMock } from '../resources/identity-providers/identity-providers.mock.js';
+import { OrganizationGroupsMock } from '../resources/organizations/organization-groups.mock.js';
+import { OrganizationsMock } from '../resources/organizations/organizations.mock.js';
 import { RealmsMock } from '../resources/realms/realms.mock.js';
 import { RequiredActionsMock } from '../resources/required-actions/required-actions.mock.js';
 import { RoleMappingsMock } from '../resources/role-mappings/role-mappings.mock.js';
@@ -30,6 +33,9 @@ export class KeycloakMock extends KeycloakPort {
   readonly clients: ClientsMock;
   readonly realms: RealmsMock;
   readonly attackDetection: AttackDetectionMock;
+  readonly organizations: OrganizationsMock;
+  readonly organizationGroups: OrganizationGroupsMock;
+  readonly identityProviders: IdentityProvidersMock;
   private readonly store: MockStore;
   private readonly tokens: MockTokens;
 
@@ -51,6 +57,9 @@ export class KeycloakMock extends KeycloakPort {
     this.clients = new ClientsMock(this.store);
     this.realms = new RealmsMock(this.store);
     this.attackDetection = new AttackDetectionMock(this.store);
+    this.organizations = new OrganizationsMock(this.store);
+    this.organizationGroups = new OrganizationGroupsMock(this.store);
+    this.identityProviders = new IdentityProvidersMock(this.store);
   }
 
   setHealthy(healthy: boolean): void {

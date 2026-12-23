@@ -7,6 +7,8 @@ import type { KeycloakRealm } from '../resources/realms/realms.types.js';
 import type { KeycloakRole } from '../resources/roles/roles.types.js';
 import type { KeycloakSession } from '../resources/sessions/sessions.types.js';
 import type { KeycloakUser } from '../resources/users/users.types.js';
+import { IdentityState } from './stores/identity-state.js';
+import { OrganizationState } from './stores/organization-state.js';
 
 export interface KeycloakMockOptions {
   realm?: string;
@@ -82,6 +84,8 @@ export class MockStore {
   readonly revokedTokens = new Set<string>();
   readonly endedSessions = new Set<string>();
   readonly requiredActionProviders = new Map<string, RequiredActionProvider>();
+  readonly organization = new OrganizationState();
+  readonly identity = new IdentityState();
   realmRepresentation: KeycloakRealm;
   healthy = true;
 
@@ -114,6 +118,8 @@ export class MockStore {
     this.revokedTokens.clear();
     this.endedSessions.clear();
     this.sentEmails.length = 0;
+    this.organization.clear();
+    this.identity.clear();
   }
 
   registerClient(input: CreateClientInput, secret: string = randomUUID()): string {
