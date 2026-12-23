@@ -1,4 +1,4 @@
-@needs-keycloak
+@needs-keycloak @needs-envoy
 Feature: Keycloak Tokens, Organizations and Role Management Testing
   As a developer
   I want to test Keycloak authentication operations
@@ -6,12 +6,12 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   Mirrors ArchiPy keycloak_adapter_tokens_orgs.feature against a real Keycloak 26 container.
   The organization scenarios use the configured realm with organizations enabled instead of creating a realm and a client per example, and each organization gets one domain.
-  The envoy rows of ArchiPy, which reach Keycloak through an Envoy proxy, are not ported.
+  The via column is ArchiPy's: direct reaches Keycloak, envoy goes through the pass-through listener of the Envoy gateway.
   Token info retrieval reads the claims through AuthenticatedUser instead of ArchiPy's token info dictionaries.
 
   @tokens
   Scenario Outline: Token introspection
-    Given a configured container Keycloak adapter
+    Given a configured container Keycloak adapter via <via>
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     Then the introspection of the token should be active for "<username>"
@@ -20,12 +20,13 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     Then refreshing the revoked token should fail with KeycloakInvalidCredentialsError
 
     Examples:
-      | username  | password  |
-      | introuser | Pass-123a |
+      | username        | password  | via    |
+      | introuser       | Pass-123a | direct |
+      | introuser-envoy | Pass-123a | envoy  |
 
   @tokens
   Scenario Outline: Token info retrieval
-    Given a configured container Keycloak adapter
+    Given a configured container Keycloak adapter via <via>
     And I create a user with username "<username>" and password "<password>"
     And I have a valid token for "<username>" with password "<password>"
     When I validate the token
@@ -34,12 +35,13 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And the validated user actor id should equal the subject of the user
 
     Examples:
-      | username | password  |
-      | infouser | Pass-123a |
+      | username       | password  | via    |
+      | infouser       | Pass-123a | direct |
+      | infouser-envoy | Pass-123a | envoy  |
 
   @roles
-  Scenario: Role permission checking
-    Given a configured container Keycloak adapter
+  Scenario Outline: Role permission checking
+    Given a configured container Keycloak adapter via <via>
     And I have a valid token for "alice" with password "alice-pass"
     When I validate the token
     Then the validated user should have the realm role "user"
@@ -50,9 +52,14 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And the validated user should not have all of the roles "user,admin"
     And the validated user should have the scope "email"
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @roles
   Scenario Outline: Role removal operations
-    Given a configured container Keycloak adapter
+    Given a configured container Keycloak adapter via <via>
     And I create a user with username "<username>" and password "<password>"
     And I create the realm role "<realm_role>" with description "removable"
     And I create the client role "<client_role>" in the client "archinest-app"
@@ -66,8 +73,9 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And assigning the unknown realm role "no-such-role" should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | username   | password  | realm_role   | client_role  |
-      | removeuser | Pass-123a | bdd-remove-r | bdd-remove-c |
+      | username         | password  | realm_role         | client_role        | via    |
+      | removeuser       | Pass-123a | bdd-remove-r       | bdd-remove-c       | direct |
+      | removeuser-envoy | Pass-123a | bdd-remove-r-envoy | bdd-remove-c-envoy | envoy  |
 
   @roles
   Scenario Outline: Role listing and search
@@ -83,20 +91,21 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
 
   @users
   Scenario Outline: User deletion operations
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create a user with username "<username>" and password "<password>"
     When I delete the user
     Then reading the deleted user should fail with KeycloakResourceNotFoundError
     And logging in with the password "<password>" should fail with KeycloakInvalidCredentialsError
 
     Examples:
-      | adapter_type | username   | password  |
-      | container    | deleteuser | Pass-123a |
-      | mock         | deleteuser | Pass-123a |
+      | adapter_type | username         | password  | via    |
+      | container    | deleteuser       | Pass-123a | direct |
+      | container    | deleteuser-envoy | Pass-123a | envoy  |
+      | mock         | deleteuser       | Pass-123a | direct |
 
   @organizations
   Scenario Outline: Organization create get update and delete
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I enable organization of the realm
     When I create an organization with name "<org_name>" and alias "<org_alias>"
     Then the organization creation should succeed
@@ -113,13 +122,14 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     Then the organization deletion should succeed
 
     Examples:
-      | adapter_type | org_name | org_alias      | org_display_name |
-      | container    | test-org | test-org-alias | Test Org Display |
-      | mock         | test-org | test-org-alias | Test Org Display |
+      | adapter_type | org_name       | org_alias            | org_display_name | via    |
+      | container    | test-org       | test-org-alias       | Test Org Display | direct |
+      | container    | test-org-envoy | test-org-alias-envoy | Test Org Display | envoy  |
+      | mock         | test-org       | test-org-alias       | Test Org Display | direct |
 
   @organizations
   Scenario Outline: Organization members add and remove
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I enable organization of the realm
     And I create a user with username "<username>" and password "<password>"
     And I create an organization with name "<org_name>" and alias "<org_alias>"
@@ -137,13 +147,14 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     Then the user organizations list should not contain organization "<org_name>"
 
     Examples:
-      | adapter_type | username | password  | org_name  | org_alias   |
-      | container    | orguser  | Pass-123a | test-org1 | test-alias1 |
-      | mock         | orguser  | Pass-123a | test-org1 | test-alias1 |
+      | adapter_type | username      | password  | org_name        | org_alias         | via    |
+      | container    | orguser       | Pass-123a | test-org1       | test-alias1       | direct |
+      | container    | orguser-envoy | Pass-123a | test-org1-envoy | test-alias1-envoy | envoy  |
+      | mock         | orguser       | Pass-123a | test-org1       | test-alias1       | direct |
 
   @organizations
   Scenario Outline: Organization identity providers, counts, members and invitations
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I enable organization of the realm
     And I create a user with username "<username>" and password "<password>"
     And I create an organization with name "<org_name>" and alias "<org_alias>"
@@ -159,13 +170,14 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And the organization has no invitations and an unknown invitation is not found
 
     Examples:
-      | adapter_type | username     | password  | org_name  | org_alias   | idp_alias |
-      | container    | orgextrauser | Pass-123a | extra-org | extra-alias | ext-idp   |
-      | mock         | orgextrauser | Pass-123a | extra-org | extra-alias | ext-idp   |
+      | adapter_type | username           | password  | org_name        | org_alias         | idp_alias     | via    |
+      | container    | orgextrauser       | Pass-123a | extra-org       | extra-alias       | ext-idp       | direct |
+      | container    | orgextrauser-envoy | Pass-123a | extra-org-envoy | extra-alias-envoy | ext-idp-envoy | envoy  |
+      | mock         | orgextrauser       | Pass-123a | extra-org       | extra-alias       | ext-idp       | direct |
 
   @organizations
   Scenario Outline: Organization groups, group members and role mappings
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I enable organization of the realm
     And I create a user with username "<username>" and password "<password>"
     And I create an organization with name "<org_name>" and alias "<org_alias>"
@@ -178,13 +190,14 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     Then the organization group was renamed, emptied and no longer exists
 
     Examples:
-      | adapter_type | username     | password  | org_name | org_alias | group_name | child_name |
-      | container    | orggroupuser | Pass-123a | grp-org  | grp-alias | team       | team-sub   |
-      | mock         | orggroupuser | Pass-123a | grp-org  | grp-alias | team       | team-sub   |
+      | adapter_type | username           | password  | org_name      | org_alias       | group_name | child_name     | via    |
+      | container    | orggroupuser       | Pass-123a | grp-org       | grp-alias       | team       | team-sub       | direct |
+      | container    | orggroupuser-envoy | Pass-123a | grp-org-envoy | grp-alias-envoy | team-envoy | team-sub-envoy | envoy  |
+      | mock         | orggroupuser       | Pass-123a | grp-org       | grp-alias       | team       | team-sub       | direct |
 
   @roles
   Scenario Outline: Roles addressed by id with composites and management permissions
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create a realm role named "<role>" with description "Parent"
     And I create a realm role named "<child>" with description "Child"
     When I update the role "<role>" by its id and add "<child>" as a composite
@@ -194,13 +207,14 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     Then the composite was removed and the role no longer exists by id
 
     Examples:
-      | adapter_type | role             | child           |
-      | container    | byid-parent-cont | byid-child-cont |
-      | mock         | byid-parent-mock | byid-child-mock |
+      | adapter_type | role              | child            | via    |
+      | container    | byid-parent-cont  | byid-child-cont  | direct |
+      | container    | byid-parent-envoy | byid-child-envoy | envoy  |
+      | mock         | byid-parent-mock  | byid-child-mock  | direct |
 
   @roles
   Scenario Outline: Role mappings of users and groups and scope mappings of clients and client scopes
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
     And I create a user with username "<username>" and password "<password>"
     When I create the realm role "<realm_role>" and the client role "<client_role>" of client "<client_name>"
@@ -209,6 +223,7 @@ Feature: Keycloak Tokens, Organizations and Role Management Testing
     And the client scope "<scope>" and the client map scopes to the realm and client roles
 
     Examples:
-      | adapter_type | client_name     | username     | password  | realm_role     | client_role    | group          | scope          |
-      | container    | map-client-cont | mapuser-cont | Pass-123a | map-rrole-cont | map-crole-cont | map-group-cont | map-scope-cont |
-      | mock         | map-client-mock | mapuser-mock | Pass-123a | map-rrole-mock | map-crole-mock | map-group-mock | map-scope-mock |
+      | adapter_type | client_name      | username      | password  | realm_role      | client_role     | group           | scope           | via    |
+      | container    | map-client-cont  | mapuser-cont  | Pass-123a | map-rrole-cont  | map-crole-cont  | map-group-cont  | map-scope-cont  | direct |
+      | container    | map-client-envoy | mapuser-envoy | Pass-123a | map-rrole-envoy | map-crole-envoy | map-group-envoy | map-scope-envoy | envoy  |
+      | mock         | map-client-mock  | mapuser-mock  | Pass-123a | map-rrole-mock  | map-crole-mock  | map-group-mock  | map-scope-mock  | direct |

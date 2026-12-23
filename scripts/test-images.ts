@@ -22,6 +22,7 @@ export type TestImage =
   | 'REDIS'
   | 'REDIS_CLUSTER'
   | 'KEYCLOAK'
+  | 'ENVOY'
   | 'OTEL_COLLECTOR'
   | 'MINIO'
   | 'PUSHGATEWAY'

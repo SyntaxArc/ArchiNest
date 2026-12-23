@@ -12,9 +12,24 @@ import { FakeKeycloakServer } from '../test_servers.js';
 
 export const REALM = KeycloakTestContainer.realm;
 
-export function keycloakConfig(overrides: Partial<KeycloakConfigSection> = {}): KeycloakConfigSection {
+export function keycloakUrl(via: string): string {
+  if (via === 'envoy') return ContainerManager.get('envoy').passthroughUrl;
+  assert.equal(via, 'direct', `unsupported via ${via}`);
+  return ContainerManager.get('keycloak').serverUrl;
+}
+
+export function viaOf(world: ScenarioContext): string {
+  return world.has('kc.via') ? world.require<string>('kc.via') : 'direct';
+}
+
+export function configOf(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}): KeycloakConfigSection {
+  return keycloakConfig(overrides, viaOf(world));
+}
+
+export function keycloakConfig(overrides: Partial<KeycloakConfigSection> = {}, via = 'direct'): KeycloakConfigSection {
   const config = new KeycloakConfigSection();
-  config.SERVER_URL = ContainerManager.get('keycloak').serverUrl;
+  config.SERVER_URL = keycloakUrl(via);
+  if (overrides.SERVER_URL === undefined) config.EXPECTED_ISSUER = KeycloakTestContainer.issuerOf(overrides.REALM ?? REALM);
   config.REALM = REALM;
   config.CLIENT_ID = 'archinest-app';
   config.CLIENT_SECRET = 'app-secret';
@@ -27,7 +42,7 @@ export function keycloakConfig(overrides: Partial<KeycloakConfigSection> = {}): 
 }
 
 export function newAdapter(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}): KeycloakAdapter {
-  const adapter = new KeycloakAdapter(keycloakConfig(overrides));
+  const adapter = new KeycloakAdapter(configOf(world, overrides));
   world.onCleanup(() => adapter.onModuleDestroy());
   return adapter;
 }
@@ -313,7 +328,7 @@ Then('the client credentials token should belong to {string}', function (this: S
 Then('the health check should report {string} with the issuer of the realm', async function (this: ScenarioContext, status: string) {
   const health = await adapterOf(this).check();
   assert.equal(health.status, status);
-  assert.equal(health.issuer, `${ContainerManager.get('keycloak').serverUrl}/realms/archinest`);
+  assert.equal(health.issuer, KeycloakTestContainer.issuerOf(REALM));
 });
 
 Then('an adapter pointing at an unreachable Keycloak reports health {string}', async function (this: ScenarioContext, status: string) {
@@ -558,15 +573,25 @@ const DEFECTS: Record<string, IssueTokenOptions> = {
   'no-subject': { omitSubject: true },
 };
 
-Given('a configured {word} Keycloak adapter', function (this: ScenarioContext, adapterType: string) {
+function configureAdapter(world: ScenarioContext, adapterType: string, via = 'direct'): void {
+  world.store('kc.via', via);
   if (adapterType === 'container') {
-    adapterOf(this);
+    adapterOf(world);
     return;
   }
   assert.equal(adapterType, 'mock', `unsupported adapter type ${adapterType}`);
+  assert.equal(via, 'direct', 'the Keycloak mock is not reached through Envoy');
   const mock = new KeycloakMock({ realm: 'archinest', clientId: 'archinest-app' });
-  this.store('kc.mock', mock);
-  this.store('kc.adapter', mock);
+  world.store('kc.mock', mock);
+  world.store('kc.adapter', mock);
+}
+
+Given('a configured {word} Keycloak adapter', function (this: ScenarioContext, adapterType: string) {
+  configureAdapter(this, adapterType, viaOf(this));
+});
+
+Given('a configured {word} Keycloak adapter via {word}', function (this: ScenarioContext, adapterType: string, via: string) {
+  configureAdapter(this, adapterType, via);
 });
 
 Then('refreshing the previous refresh token should fail with {word}', async function (this: ScenarioContext, name: string) {
