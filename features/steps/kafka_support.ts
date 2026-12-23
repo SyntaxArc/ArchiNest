@@ -8,6 +8,20 @@ import type { ScenarioContext } from '../scenario_context.js';
 import { ContainerManager } from '../test_containers.js';
 import { captureError, eventually } from '../test_helpers.js';
 
+interface CodecRegistry {
+  apiPaths: Record<string, string>;
+  loadApi: (name: string) => Promise<unknown>;
+}
+
+async function preloadKafkaCodecs(): Promise<void> {
+  const entry = import.meta.resolve('@platformatic/kafka');
+  const { loadApi } = (await import(new URL('./apis/lazy.js', entry).href)) as Pick<CodecRegistry, 'loadApi'>;
+  const { apiPaths } = (await import(new URL('./apis/loaders.js', entry).href)) as Pick<CodecRegistry, 'apiPaths'>;
+  await Promise.all(Object.keys(apiPaths).map((name) => loadApi(name)));
+}
+
+await preloadKafkaCodecs();
+
 export function kafkaConfig(updates: Partial<KafkaConfigSection> = {}): KafkaConfigSection {
   const config = new KafkaConfigSection();
   config.BROKERS_LIST = [ContainerManager.get('kafka').bootstrapServer];
