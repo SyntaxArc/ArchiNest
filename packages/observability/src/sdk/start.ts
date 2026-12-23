@@ -12,6 +12,7 @@ import type { Resource } from '@opentelemetry/resources';
 import { ConfigurationError, LogsExporter, MetricsExporter } from '@archinest/core';
 import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
 import { PushgatewayMetricReader } from '../metrics/pushgateway.reader.js';
+import { DatabaseSystemSpanProcessor } from './building-blocks/database-system.processor.js';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './building-blocks/exporters.js';
 import { createInstrumentations } from './building-blocks/instrumentations.js';
 import type { InstrumentationReport } from './building-blocks/instrumentations.js';
@@ -128,7 +129,8 @@ export function startObservability(
   if (!config.IS_ENABLED) return NOT_STARTED(config);
   try {
     const targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>> = {};
-    const spanProcessors = options.spanProcessors ?? buildSpanProcessors(config, targets);
+    const exporting = options.spanProcessors ?? buildSpanProcessors(config, targets);
+    const spanProcessors = exporting.length === 0 ? exporting : [new DatabaseSystemSpanProcessor(), ...exporting];
     const metricReaders = options.metricReaders ?? buildMetricReaders(config, targets);
     const logRecordProcessors = options.logRecordProcessors ?? buildLogProcessors(config, targets);
     const created =
