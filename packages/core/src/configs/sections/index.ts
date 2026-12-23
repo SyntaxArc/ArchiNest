@@ -90,3 +90,14 @@ export {
 } from './vault.section.js';
 export { ParsianShaparakConfigSection, SamanShaparakConfigSection } from './payment.section.js';
 export type { PaymentProxies } from './payment.section.js';
+export {
+  TemporalActivityConfigSection,
+  TemporalClientRetryConfigSection,
+  TemporalConfigSection,
+  TemporalKeepAliveConfigSection,
+  TemporalRetryConfigSection,
+  TemporalTlsConfigSection,
+  TemporalWorkerConfigSection,
+  TemporalWorkflowConfigSection,
+} from './temporal.section.js';
+export type { TemporalCoreLogLevel, TemporalGrpcCompression } from './temporal.section.js';
