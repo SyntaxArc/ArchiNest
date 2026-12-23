@@ -176,7 +176,7 @@ Feature: Keycloak Auth Guards for gRPC
       | container | envoy  |
 
   @auth-guards
-  Scenario Outline: Auth gRPC response-stream handler sees the caller while streaming
+  Scenario Outline: Auth gRPC response-stream handler keeps the auth context while streaming
     Given a configured <adapter> Keycloak adapter via <via>
     And I create a user with username "grpcuser" and password "Pass-123a"
     And I create the realm role "grpc-reader" with description "Reader"
