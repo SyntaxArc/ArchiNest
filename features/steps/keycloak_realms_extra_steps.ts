@@ -3,7 +3,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { KeycloakAdapter, KeycloakMock } from '@archinest/keycloak';
 import type { KeycloakPort } from '@archinest/keycloak';
 import { captureError } from '../test_helpers.js';
-import { adapterOf, currentTokens, keycloakConfig } from './keycloak_adapter_steps.js';
+import { adapterOf, currentTokens, configOf } from './keycloak_adapter_steps.js';
 import { expectValueOrDisabled } from './keycloak_disabled_feature.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
@@ -21,7 +21,7 @@ Then('the token should expire in at most {int} seconds', function (this: Scenari
 
 function realmAdapter(world: ScenarioContext, adapterType: string, realm: string): KeycloakPort {
   if (adapterType === 'mock') return new KeycloakMock({ realm, clientId: 'archinest-app' });
-  const config = keycloakConfig({
+  const config = configOf(world, {
     REALM: realm,
     ADMIN_REALM: 'master',
     ADMIN_CLIENT_ID: 'admin-cli',
@@ -38,13 +38,22 @@ export function realmAdministratorOf(world: ScenarioContext): KeycloakPort {
   return world.has('kc.mock') ? adapterOf(world) : realmAdapter(world, 'container', 'archinest');
 }
 
-Given('a {word} Keycloak adapter pointed at a new realm {string}', async function (this: ScenarioContext, adapterType: string, name: string) {
-  const adapter = realmAdapter(this, adapterType, name);
+async function pointAtNewRealm(world: ScenarioContext, adapterType: string, name: string, via = 'direct'): Promise<void> {
+  world.store('kc.via', via);
+  const adapter = realmAdapter(world, adapterType, name);
   if (adapterType === 'container') await adapter.realms.create({ realm: name, enabled: true });
-  this.onCleanup(async () => {
+  world.onCleanup(async () => {
     await captureError(() => adapter.realms.delete(name));
   });
-  this.store('kc.adapter', adapter);
+  world.store('kc.adapter', adapter);
+}
+
+Given('a {word} Keycloak adapter pointed at a new realm {string}', async function (this: ScenarioContext, adapterType: string, name: string) {
+  await pointAtNewRealm(this, adapterType, name);
+});
+
+Given('a {word} Keycloak adapter pointed at a new realm {string} via {word}', async function (this: ScenarioContext, adapterType: string, name: string, via: string) {
+  await pointAtNewRealm(this, adapterType, name, via);
 });
 
 Then('the realm {string} is listed and its event settings, client policies, profiles and types round-trip', async function (this: ScenarioContext, realm: string) {

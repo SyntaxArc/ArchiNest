@@ -15,7 +15,7 @@ import type { Actor, KeycloakConfigSection, Owner } from '@archinest/core';
 import { httpGet, startGuardedApp } from '../test_servers.js';
 import type { HttpReply } from '../test_servers.js';
 import type { ScenarioContext } from '../scenario_context.js';
-import { keycloakConfig, mockOf } from './keycloak_adapter_steps.js';
+import { configOf, mockOf } from './keycloak_adapter_steps.js';
 
 export interface GuardOptions {
   permissions?: PermissionPair[];
@@ -99,7 +99,7 @@ async function startResourceApp(world: ScenarioContext): Promise<string> {
   const module = world.has('kc.mock')
     ? KeycloakModule.forTesting({ mock: mockOf(world), registerGuards: true, config: overrides })
     : KeycloakModule.forRoot({
-        config: keycloakConfig({
+        config: configOf(world, {
           ...overrides,
           ...(clientId === undefined ? {} : { CLIENT_ID: clientId, CLIENT_SECRET: 'cov-secret' }),
         }),

@@ -278,7 +278,7 @@ describe('KeycloakMock roles, groups and clients', () => {
     await mock.roles.createRealm({ name: 'admin' });
     await mock.roles.createRealm({ name: 'user' });
 
-    await expect(mock.roles.createRealm({ name: 'admin' })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+    await expect(mock.roles.createRealm({ name: 'admin' }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
     expect((await mock.roles.listRealm('adm')).map((role) => role.name)).toEqual(['admin']);
     expect((await mock.roles.getRealm('user')).name).toBe('user');
 
@@ -297,7 +297,7 @@ describe('KeycloakMock roles, groups and clients', () => {
   it('manages client roles and their assignment', async () => {
     const id = await mock.users.create({ username: 'alice', password: 'pw' });
     await mock.roles.createClient('app', { name: 'reader' });
-    await expect(mock.roles.createClient('app', { name: 'reader' })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+    await expect(mock.roles.createClient('app', { name: 'reader' }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
     await expect(mock.roles.createClient('ghost', { name: 'x' })).rejects.toBeInstanceOf(KeycloakResourceNotFoundError);
     expect((await mock.roles.listClient('app')).map((role) => role.name)).toEqual(['reader']);
 
@@ -362,7 +362,7 @@ describe('KeycloakMock roles, groups and clients', () => {
 
   it('manages clients and secrets', async () => {
     const id = await mock.clients.create({ clientId: 'web', serviceAccountsEnabled: true });
-    await expect(mock.clients.create({ clientId: 'web' })).rejects.toBeInstanceOf(KeycloakResourceExistsError);
+    await expect(mock.clients.create({ clientId: 'web' }, false)).rejects.toBeInstanceOf(KeycloakResourceExistsError);
 
     expect((await mock.clients.getByClientId('web')).id).toBe(id);
     expect((await mock.clients.list({ clientId: 'we', search: true })).map((client) => client.id)).toEqual([id]);

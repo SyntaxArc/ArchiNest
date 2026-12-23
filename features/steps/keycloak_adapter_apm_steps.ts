@@ -6,7 +6,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { OtlpReceiver, spanAttribute, spansOf } from '../../packages/observability/test/support/receiver.js';
 import { FakeKeycloakServer } from '../test_servers.js';
 import type { ScenarioContext } from '../scenario_context.js';
-import { keycloakConfig } from './keycloak_adapter_steps.js';
+import { keycloakUrl } from './keycloak_adapter_steps.js';
 
 const run = promisify(execFile);
 const PROBE = fileURLToPath(new URL('../fixtures/keycloak-span-probe.mjs', import.meta.url));
@@ -21,7 +21,11 @@ Given('adapter spans are exported over OTLP', async function (this: ScenarioCont
 });
 
 Given('the span probe targets the Keycloak container', function (this: ScenarioContext) {
-  this.store('kc.probeUrl', keycloakConfig().SERVER_URL);
+  this.store('kc.probeUrl', keycloakUrl('direct'));
+});
+
+Given('the span probe targets the Keycloak container via {word}', function (this: ScenarioContext, via: string) {
+  this.store('kc.probeUrl', keycloakUrl(via));
 });
 
 Given('the span probe targets a stand-in Keycloak server', async function (this: ScenarioContext) {

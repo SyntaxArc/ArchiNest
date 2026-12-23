@@ -7,12 +7,12 @@ export abstract class RolesPort {
   abstract listRealm(search?: string): Promise<KeycloakRole[]>;
   abstract listRealmFiltered(query: RoleQuery): Promise<KeycloakRole[]>;
   abstract getRealm(name: string): Promise<KeycloakRole>;
-  abstract createRealm(role: KeycloakRole): Promise<void>;
+  abstract createRealm(role: KeycloakRole, skipExists?: boolean): Promise<void>;
   abstract updateRealm(name: string, input: Partial<KeycloakRole>): Promise<void>;
   abstract deleteRealm(name: string): Promise<void>;
   abstract listClient(clientId: string, query?: RoleQuery): Promise<KeycloakRole[]>;
   abstract getClient(clientId: string, name: string): Promise<KeycloakRole>;
-  abstract createClient(clientId: string, role: KeycloakRole): Promise<void>;
+  abstract createClient(clientId: string, role: KeycloakRole, skipExists?: boolean): Promise<void>;
   abstract updateClient(clientId: string, name: string, input: Partial<KeycloakRole>): Promise<void>;
   abstract deleteClient(clientId: string, name: string): Promise<void>;
 

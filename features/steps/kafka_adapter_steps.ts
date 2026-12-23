@@ -34,8 +34,22 @@ async function send(world: ScenarioContext, topic: string, value: string, key?: 
   assert.deepEqual(failures, []);
 }
 
+function failureChain(error: unknown): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; depth < 6 && current instanceof Error; depth += 1) {
+    parts.push(`${current.name}: ${current.message}`);
+    current = current instanceof AggregateError ? current.errors[0] : current.cause;
+  }
+  return parts.join(' <- ');
+}
+
 Given('a configured Kafka admin adapter', async function (this: ScenarioContext) {
-  await admin(this).listTopics();
+  try {
+    await admin(this).listTopics();
+  } catch (error) {
+    throw new Error(`Kafka admin adapter is not ready: ${failureChain(error)}`, { cause: error });
+  }
 });
 
 Given('a test topic named {string}', async function (this: ScenarioContext, topic: string) {

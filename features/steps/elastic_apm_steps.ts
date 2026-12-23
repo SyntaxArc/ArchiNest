@@ -8,7 +8,7 @@ import type { ScenarioContext } from '../scenario_context.js';
 import { apmTarget, runAdapterSpans, storedEvent, storedLog, storedMetric } from '../test_apm.js';
 import { ContainerManager, MinioTestContainer } from '../test_containers.js';
 import { GrpcTestConfig, invoke, startGrpcServer } from '../test_grpc.js';
-import { keycloakConfig } from './keycloak_adapter_steps.js';
+import { keycloakConfig, viaOf } from './keycloak_adapter_steps.js';
 
 Given(/^adapter spans are exported to Elastic APM Server (directly|through the collector)$/, function (this: ScenarioContext, route: string) {
   apmTarget(this, route);
@@ -56,17 +56,22 @@ When('I create an instrumented Nest app and GET {string}', async function (this:
   await runAdapterSpans(this, 'http', {});
 });
 
-When('I call the Keycloak adapter to create the realm {string}', async function (this: ScenarioContext, realm: string) {
-  assert.equal(realm, 'span-realm');
-  await runAdapterSpans(this, 'keycloakRealm', {
-    ...Object.fromEntries(Object.entries(keycloakConfig())),
-    ADMIN_REALM: 'master',
-    ADMIN_CLIENT_ID: 'admin-cli',
-    ADMIN_CLIENT_SECRET: '',
-    ADMIN_USERNAME: 'admin',
-    ADMIN_PASSWORD: 'admin',
-  });
-});
+When(
+  'I create a realm named {string} with display name {string} using container adapter',
+  async function (this: ScenarioContext, realm: string, displayName: string) {
+    const config = keycloakConfig(
+      {
+        ADMIN_REALM: 'master',
+        ADMIN_CLIENT_ID: 'admin-cli',
+        ADMIN_CLIENT_SECRET: '',
+        ADMIN_USERNAME: 'admin',
+        ADMIN_PASSWORD: 'admin',
+      },
+      viaOf(this),
+    );
+    await runAdapterSpans(this, 'keycloakRealm', { ...Object.fromEntries(Object.entries(config)), realm, displayName });
+  },
+);
 
 When('I upload and download an object through the MinIO adapter', async function (this: ScenarioContext) {
   const minio = ContainerManager.get('minio');

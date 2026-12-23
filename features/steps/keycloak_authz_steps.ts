@@ -11,7 +11,7 @@ export async function clientUuid(world: ScenarioContext, client: string): Promis
 
 export async function existingRealmRoleId(world: ScenarioContext, name: string): Promise<string> {
   const { roles } = adapterOf(world);
-  if (world.has('kc.mock')) await captureError(() => roles.createRealm({ name }));
+  if (world.has('kc.mock')) await roles.createRealm({ name });
   return (await roles.getRealm(name)).id ?? '';
 }
 

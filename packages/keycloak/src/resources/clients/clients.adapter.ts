@@ -1,3 +1,4 @@
+import { KeycloakResourceExistsError } from '@archinest/core';
 import { resolveClientUuid } from '../../internal/client-directory.js';
 import { adminGet, adminList } from '../../internal/admin-requests.js';
 import type { KeycloakConnection } from '../../internal/keycloak.connection.js';
@@ -36,9 +37,13 @@ export class ClientsAdapter extends ClientsPort {
     return this.get(uuid);
   }
 
-  async create(input: CreateClientInput): Promise<string> {
-    const response = await this.connection.admin('POST', '/clients', { json: input, creating: true });
-    return createdId(response);
+  async create(input: CreateClientInput, skipExists = true): Promise<string> {
+    try {
+      return createdId(await this.connection.admin('POST', '/clients', { json: input, creating: true }));
+    } catch (error) {
+      if (!skipExists || !(error instanceof KeycloakResourceExistsError)) throw error;
+      return resolveClientUuid(this.connection, input.clientId);
+    }
   }
 
   async update(id: string, input: Partial<CreateClientInput>): Promise<void> {

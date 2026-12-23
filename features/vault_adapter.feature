@@ -139,7 +139,7 @@ Feature: Vault Adapter
   Scenario: HTTP client calls emit HTTP spans
     Given adapter spans are exported to the collector
     When I call the Vault API through the adapter transport
-    Then the collector should have a span with attribute "http.url" containing "/v1/sys/health"
+    Then the collector should have a span with attribute "url.full" containing "/v1/sys/health"
 
   Scenario Outline: Vault settings are grouped
     When a Vault config is built with <settings>

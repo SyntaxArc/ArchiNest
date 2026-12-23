@@ -17,6 +17,7 @@ const repositoryRoot = resolve(import.meta.dirname, '..');
 const prismaConfig = join(repositoryRoot, 'packages/postgres-prisma/test/fixtures/prisma.config.ts');
 const prismaSchema = join(repositoryRoot, 'packages/postgres-prisma/test/fixtures/schema.prisma');
 const realmFile = join(repositoryRoot, 'packages/keycloak/test/fixtures/realm.json');
+const envoyConfig = join(repositoryRoot, 'packages/keycloak/test/fixtures/envoy.yaml');
 const collectorConfig = join(repositoryRoot, 'packages/observability/test/collector/collector.yaml');
 
 const START_ATTEMPTS = 3;
@@ -26,6 +27,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-redis': 'redis',
   'needs-redis-cluster': 'redis-cluster',
   'needs-keycloak': 'keycloak',
+  'needs-envoy': 'envoy',
   'needs-otel-collector': 'otel-collector',
   'needs-minio': 'minio',
   'needs-pushgateway': 'pushgateway',
@@ -220,17 +222,32 @@ export class KeycloakTestContainer implements TestContainer {
   static readonly realm = 'archinest';
   static readonly adminUser = 'admin';
   static readonly adminPassword = 'admin';
+  static readonly publicUrl = 'https://sso.test.local';
+  static readonly adminUrl = 'https://sso-admin.test.local';
   private started?: StartedTestContainer;
+
+  static issuerOf(realm: string): string {
+    const base = realm === 'master' ? KeycloakTestContainer.adminUrl : KeycloakTestContainer.publicUrl;
+    return `${base}/realms/${realm}`;
+  }
 
   async start(): Promise<void> {
     this.started = await new GenericContainer(testImage('KEYCLOAK'))
-      .withEnvironment({ KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser, KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword })
+      .withEnvironment({
+        KC_BOOTSTRAP_ADMIN_USERNAME: KeycloakTestContainer.adminUser,
+        KC_BOOTSTRAP_ADMIN_PASSWORD: KeycloakTestContainer.adminPassword,
+        KC_HOSTNAME: KeycloakTestContainer.publicUrl,
+        KC_HOSTNAME_ADMIN: KeycloakTestContainer.adminUrl,
+        KC_HOSTNAME_BACKCHANNEL_DYNAMIC: 'true',
+        KC_PROXY_HEADERS: 'xforwarded',
+      })
       .withCommand(['start-dev', '--import-realm', '--http-enabled=true', '--features=organization,authzen'])
       .withCopyFilesToContainer([{ source: realmFile, target: '/opt/keycloak/data/import/realm.json' }])
       .withExposedPorts(8080)
       .withWaitStrategy(Wait.forHttp(`/realms/${KeycloakTestContainer.realm}/.well-known/openid-configuration`, 8080).forStatusCode(200))
       .withStartupTimeout(240_000)
       .start();
+    await this.serveMasterRealmOnTheAdminHost();
   }
 
   async stop(): Promise<void> {
@@ -241,6 +258,68 @@ export class KeycloakTestContainer implements TestContainer {
   get serverUrl(): string {
     if (this.started === undefined) throw new Error('the keycloak test container is not running');
     return `http://${this.started.getHost()}:${this.started.getMappedPort(8080)}`;
+  }
+
+  get port(): number {
+    if (this.started === undefined) throw new Error('the keycloak test container is not running');
+    return this.started.getMappedPort(8080);
+  }
+
+  private async serveMasterRealmOnTheAdminHost(): Promise<void> {
+    const grant = new URLSearchParams({
+      grant_type: 'password',
+      client_id: 'admin-cli',
+      username: KeycloakTestContainer.adminUser,
+      password: KeycloakTestContainer.adminPassword,
+    });
+    const issued = await fetch(`${this.serverUrl}/realms/master/protocol/openid-connect/token`, { method: 'POST', body: grant });
+    const token = ((await issued.json()) as { access_token?: string }).access_token ?? '';
+    const updated = await fetch(`${this.serverUrl}/admin/realms/master`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ attributes: { frontendUrl: KeycloakTestContainer.adminUrl } }),
+    });
+    if (!updated.ok) throw new Error(`the master realm frontend url was not set: ${updated.status}`);
+  }
+}
+
+export class EnvoyTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  constructor(private readonly upstreamPort: () => Promise<number>) {}
+
+  async start(): Promise<void> {
+    const config = readFileSync(envoyConfig, 'utf8')
+      .replace('PUBLIC_HOST', new URL(KeycloakTestContainer.publicUrl).host)
+      .replace('ADMIN_HOST', new URL(KeycloakTestContainer.adminUrl).host)
+      .replace('KEYCLOAK_PORT', String(await this.upstreamPort()));
+    this.started = await new GenericContainer(testImage('ENVOY'))
+      .withCopyContentToContainer([{ content: config, target: '/etc/envoy/envoy.yaml', mode: 0o644 }])
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
+      .withExposedPorts(8080, 8081)
+      .withWaitStrategy(
+        Wait.forAll([Wait.forLogMessage(/starting main dispatch loop/), Wait.forHttp('/realms/master', 8081).forStatusCode(200)]),
+      )
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    return this.mapped(8080);
+  }
+
+  get passthroughUrl(): string {
+    return this.mapped(8081);
+  }
+
+  private mapped(port: number): string {
+    if (this.started === undefined) throw new Error('the envoy test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(port)}`;
   }
 }
 
@@ -458,7 +537,7 @@ export class KafkaTestContainer implements TestContainer {
         KAFKA_NODE_ID: '1',
         KAFKA_PROCESS_ROLES: 'broker,controller',
         KAFKA_LISTENERS: `PLAINTEXT://0.0.0.0:${this.port},CONTROLLER://0.0.0.0:9093`,
-        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://localhost:${this.port}`,
+        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://127.0.0.1:${this.port}`,
         KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER',
         KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT',
         KAFKA_CONTROLLER_QUORUM_VOTERS: '1@localhost:9093',
@@ -481,7 +560,7 @@ export class KafkaTestContainer implements TestContainer {
 
   get bootstrapServer(): string {
     if (this.started === undefined) throw new Error('the kafka test container is not running');
-    return `localhost:${this.port}`;
+    return `127.0.0.1:${this.port}`;
   }
 }
 
@@ -716,6 +795,7 @@ interface ContainerMap {
   redis: RedisTestContainer;
   'redis-cluster': RedisClusterTestContainer;
   keycloak: KeycloakTestContainer;
+  envoy: EnvoyTestContainer;
   'otel-collector': OtelCollectorTestContainer;
   minio: MinioTestContainer;
   pushgateway: PushgatewayTestContainer;
@@ -737,6 +817,11 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   redis: () => new RedisTestContainer(),
   'redis-cluster': () => new RedisClusterTestContainer(),
   keycloak: () => new KeycloakTestContainer(),
+  envoy: () =>
+    new EnvoyTestContainer(async () => {
+      await ContainerManager.startContainers(['keycloak']);
+      return ContainerManager.get('keycloak').port;
+    }),
   'otel-collector': () => new OtelCollectorTestContainer(),
   minio: () => new MinioTestContainer(),
   pushgateway: () => new PushgatewayTestContainer(),

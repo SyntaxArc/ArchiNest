@@ -80,11 +80,11 @@ const operations = {
     await adapter.getObjectStream('apm-bucket', 'apm-object');
     await adapter.close();
   },
-  async keycloakRealm(settings) {
+  async keycloakRealm({ realm, displayName, ...settings }) {
     const { KeycloakConfigSection } = await import('@archinest/core');
     const { KeycloakAdapter } = await import('@archinest/keycloak');
     const adapter = new KeycloakAdapter(Object.assign(new KeycloakConfigSection(), settings));
-    await adapter.realms.create({ realm: 'span-realm', displayName: 'Span Realm' });
+    await adapter.realms.create({ realm, displayName });
     adapter.onModuleDestroy();
   },
   async http() {
