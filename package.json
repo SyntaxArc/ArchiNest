@@ -15,6 +15,7 @@
     "packages/grpc",
     "packages/kafka",
     "packages/vault",
+    "packages/parsian-ipg",
     "packages/lint-config"
   ],
   "engines": {
