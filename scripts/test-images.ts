@@ -24,7 +24,8 @@ export type TestImage =
   | 'KEYCLOAK'
   | 'OTEL_COLLECTOR'
   | 'MINIO'
-  | 'PUSHGATEWAY';
+  | 'PUSHGATEWAY'
+  | 'KAFKA';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;

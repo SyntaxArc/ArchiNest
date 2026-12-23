@@ -16,6 +16,7 @@ const targets = [
   'packages/keycloak/src',
   'packages/keycloak/test',
   'packages/minio/src',
+  'packages/kafka/src',
   'packages/lint-config/rules',
   'packages/lint-config/scripts',
   'packages/lint-config/fixtures',

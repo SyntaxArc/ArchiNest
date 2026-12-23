@@ -4,6 +4,7 @@ import {
   DatetimeConfigSection,
   FileConfigSection,
   HttpConfigSection,
+  KafkaConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
@@ -30,6 +31,7 @@ export abstract class BaseConfig {
   FILE = new FileConfigSection();
   DATETIME = new DatetimeConfigSection();
   MINIO = new MinioConfigSection();
+  KAFKA = new KafkaConfigSection();
 
   customize(): void {}
 }
