@@ -227,7 +227,7 @@ export async function runFixture(
       OTEL__IS_ENABLED: String(enabled),
       OTEL__SERVICE_NAME: service,
       OTEL__PROTOCOL: 'http/json',
-      OTEL__OTLP_ENDPOINT: collectorEndpoint(OtlpProtocol.HttpJson),
+      OTEL__OTLP_ENDPOINT: environment['OTEL__OTLP_ENDPOINT'] ?? collectorEndpoint(OtlpProtocol.HttpJson),
       OTEL__TRACES_SAMPLER: 'always_on',
       OTEL__RESOURCE_DETECTORS: '',
       ...environment,

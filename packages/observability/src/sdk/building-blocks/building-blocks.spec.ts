@@ -166,10 +166,10 @@ describe('exporters', () => {
 describe('instrumentations', () => {
   it('creates the requested instrumentations and reports unavailable optional ones', () => {
     const { instrumentations, report } = createInstrumentations(
-      config({ INSTRUMENTATIONS: ['http', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'typeorm', 'prisma'] }),
+      config({ INSTRUMENTATIONS: ['http', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'typeorm', 'prisma'] }),
     );
 
-    expect(report.enabled).toEqual(expect.arrayContaining(['http', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici']));
+    expect(report.enabled).toEqual(expect.arrayContaining(['http', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk']));
     expect(instrumentations.length).toBe(report.enabled.length);
     for (const instrumentation of instrumentations) instrumentation.disable();
   });

@@ -38,6 +38,8 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-vault': 'vault',
   'needs-mysql': 'mysql',
   'needs-starrocks': 'starrocks',
+  'needs-apm-server': 'apm-server',
+  'needs-apm-collector': 'otel-collector-apm',
 };
 
 export interface TestContainer {
@@ -333,7 +335,8 @@ export class OtelCollectorTestContainer implements TestContainer {
     chmodSync(this.outputDirectory, 0o777);
     this.started = await new GenericContainer(testImage('OTEL_COLLECTOR'))
       .withCommand(['--config=/etc/otelcol/config.yaml'])
-      .withCopyFilesToContainer([{ source: collectorConfig, target: '/etc/otelcol/config.yaml' }])
+      .withCopyContentToContainer([{ content: await this.configuration(), target: '/etc/otelcol/config.yaml' }])
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
       .withBindMounts([{ source: this.outputDirectory, target: '/out', mode: 'rw' }])
       .withExposedPorts(4317, 4318)
       .withWaitStrategy(Wait.forLogMessage(/Everything is ready/))
@@ -347,6 +350,10 @@ export class OtelCollectorTestContainer implements TestContainer {
     if (this.outputDirectory !== undefined) rmSync(this.outputDirectory, { recursive: true, force: true });
     this.outputDirectory = undefined;
     this.marks.clear();
+  }
+
+  protected configuration(): Promise<string> {
+    return Promise.resolve(readFileSync(collectorConfig, 'utf8'));
   }
 
   get grpcEndpoint(): string {
@@ -374,6 +381,84 @@ export class OtelCollectorTestContainer implements TestContainer {
   private running(): StartedTestContainer {
     if (this.started === undefined) throw new Error('the otel collector test container is not running');
     return this.started;
+  }
+}
+
+const APM_SERVER_CONFIG = (elasticsearch: string): string => `apm-server:
+  host: "0.0.0.0:8200"
+  auth.anonymous.enabled: true
+  data_streams.wait_for_integration: false
+output.elasticsearch:
+  hosts: ["${elasticsearch}"]
+  flush_interval: 100ms
+`;
+
+export class ApmServerTestContainer implements TestContainer {
+  private elasticsearch?: StartedTestContainer;
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.elasticsearch = await new GenericContainer(testImage('ELASTIC'))
+      .withEnvironment({
+        'discovery.type': 'single-node',
+        'xpack.security.enabled': 'false',
+        'xpack.ml.enabled': 'false',
+        'cluster.routing.allocation.disk.threshold_enabled': 'false',
+        ES_JAVA_OPTS: '-Xms512m -Xmx512m',
+      })
+      .withExposedPorts(9200)
+      .withWaitStrategy(Wait.forHttp('/_cluster/health?wait_for_status=yellow&timeout=1s', 9200).forStatusCode(200))
+      .withStartupTimeout(180_000)
+      .start();
+    const elasticsearch = `http://host.docker.internal:${this.elasticsearch.getMappedPort(9200)}`;
+    this.started = await new GenericContainer(testImage('APM_SERVER'))
+      .withCopyContentToContainer([
+        { content: APM_SERVER_CONFIG(elasticsearch), target: '/usr/share/apm-server/apm-server.yml', mode: 0o644 },
+      ])
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
+      .withResourcesQuota({ memory: 0.25 })
+      .withExposedPorts(8200)
+      .withWaitStrategy(Wait.forLogMessage(/no longer blocking ingestion/))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    await this.elasticsearch?.stop();
+    this.started = undefined;
+    this.elasticsearch = undefined;
+  }
+
+  get endpoint(): string {
+    return `http://${this.running().getHost()}:${this.port}`;
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(8200);
+  }
+
+  get elasticsearchUrl(): string {
+    if (this.elasticsearch === undefined) throw new Error('the apm server test container is not running');
+    return `http://${this.elasticsearch.getHost()}:${this.elasticsearch.getMappedPort(9200)}`;
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the apm server test container is not running');
+    return this.started;
+  }
+}
+
+export class ApmCollectorTestContainer extends OtelCollectorTestContainer {
+  protected override async configuration(): Promise<string> {
+    await ContainerManager.startContainers(['apm-server']);
+    const port = ContainerManager.get('apm-server').port;
+    const exporter = `exporters:\n  otlp/apm:\n    endpoint: host.docker.internal:${port}\n    tls:\n      insecure: true\n`;
+    return (await super.configuration())
+      .replace('exporters:\n', exporter)
+      .replace('[file/traces]', '[file/traces, otlp/apm]')
+      .replace('[file/metrics]', '[file/metrics, otlp/apm]')
+      .replace('[file/logs]', '[file/logs, otlp/apm]');
   }
 }
 
@@ -721,6 +806,8 @@ interface ContainerMap {
   vault: VaultTestContainer;
   mysql: MySQLTestContainer;
   starrocks: StarRocksTestContainer;
+  'apm-server': ApmServerTestContainer;
+  'otel-collector-apm': ApmCollectorTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -745,6 +832,8 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   vault: () => new VaultTestContainer(),
   mysql: () => new MySQLTestContainer(),
   starrocks: () => new StarRocksTestContainer(),
+  'apm-server': () => new ApmServerTestContainer(),
+  'otel-collector-apm': () => new ApmCollectorTestContainer(),
 };
 
 export class ContainerManager {
