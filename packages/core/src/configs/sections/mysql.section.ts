@@ -22,6 +22,9 @@ export class MySQLConfigSection {
   MIGRATIONS_TABLE = 'migrations';
   LOGGING = false;
   COUNT_THRESHOLD = 10000;
+  COUNT_CACHE_IS_ENABLED = false;
+  COUNT_CACHE_MAX_SIZE = 1000;
+  COUNT_CACHE_TTL_SECONDS = 60;
 
   protected get prefix(): string {
     return 'MYSQL';
@@ -49,6 +52,12 @@ export class MySQLConfigSection {
       if (!Number.isInteger(this[field]) || this[field] < 0) {
         issues.push(`${prefix}__${field} must be a non-negative integer`);
       }
+    }
+    if (!Number.isInteger(this.COUNT_CACHE_MAX_SIZE) || this.COUNT_CACHE_MAX_SIZE < 1) {
+      issues.push(`${prefix}__COUNT_CACHE_MAX_SIZE must be a positive integer`);
+    }
+    if (!Number.isInteger(this.COUNT_CACHE_TTL_SECONDS) || this.COUNT_CACHE_TTL_SECONDS < 1) {
+      issues.push(`${prefix}__COUNT_CACHE_TTL_SECONDS must be a positive integer`);
     }
     return issues;
   }

@@ -23,7 +23,7 @@ async function search(world: ScenarioContext, index: string, text: string): Prom
   world.store('elastic_search', await elastic(world).search(index, { query: { match: { title: text } } }));
 }
 
-const hits = (world: ScenarioContext): ElasticsearchHit[] => (result(world, 'elastic_search')['hits'] as { hits: ElasticsearchHit[] }).hits;
+export const hits = (world: ScenarioContext): ElasticsearchHit[] => (result(world, 'elastic_search')['hits'] as { hits: ElasticsearchHit[] }).hits;
 
 Given('an Elasticsearch cluster is running', async function (this: ScenarioContext) {
   await eventually(async () => (await elastic(this).ping()) || undefined, { timeoutMs: 60_000, description: 'Elasticsearch' });
@@ -144,10 +144,6 @@ Then('the indexing operation should succeed', function (this: ScenarioContext) {
 
 Then('the document should be retrievable by id {string} from {string}', async function (this: ScenarioContext, id: string, index: string) {
   assert.deepEqual(await source(this, index, id), this.require('elastic_expected'));
-});
-
-Then('the search should return at least {int} hit', function (this: ScenarioContext, count: number) {
-  assert.ok(hits(this).length >= count);
 });
 
 Then('the search should return at most {int} hit', function (this: ScenarioContext, count: number) {

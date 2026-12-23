@@ -1,4 +1,5 @@
 import { hostname } from 'node:os';
+import { Logger } from '@nestjs/common';
 import { diag } from '@opentelemetry/api';
 import { PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
 import { MetricReader } from '@opentelemetry/sdk-metrics';
@@ -36,6 +37,8 @@ export class PushgatewayMetricReader extends MetricReader {
   private timer: NodeJS.Timeout | undefined;
   private first: NodeJS.Immediate | undefined;
   private inflight: Promise<void> = Promise.resolve();
+  private readonly logger = new Logger('Pushgateway');
+  private failing = false;
 
   constructor(private readonly config: OtelConfigSection) {
     super();
@@ -71,7 +74,7 @@ export class PushgatewayMetricReader extends MetricReader {
   private async pushOnce(): Promise<void> {
     try {
       const { resourceMetrics } = await this.collect();
-      await this.send('PUT', this.serializer.serialize(resourceMetrics));
+      await this.send('PUT', `${this.serializer.serialize(resourceMetrics).trimEnd()}\n`);
     } catch (error) {
       this.warn(error);
     }
@@ -84,13 +87,18 @@ export class PushgatewayMetricReader extends MetricReader {
         ...(body === undefined ? {} : { body, headers: { 'content-type': 'text/plain; version=0.0.4' } }),
         signal: AbortSignal.timeout(this.config.PUSHGATEWAY_TIMEOUT_MS),
       });
-      if (!response.ok) throw new Error(`Pushgateway answered ${response.status}`);
+      if (!response.ok) throw new Error(`Pushgateway answered ${response.status}: ${(await response.text()).slice(0, 200).trim()}`);
+      this.failing = false;
     } catch (error) {
       this.warn(error);
     }
   }
 
   private warn(error: unknown): void {
-    diag.warn(`Failed to push metrics to Pushgateway: ${error instanceof Error ? error.message : String(error)}`);
+    if (this.failing) return;
+    this.failing = true;
+    const message = `Failed to push metrics to Pushgateway: ${error instanceof Error ? error.message : String(error)}`;
+    this.logger.warn(message);
+    diag.warn(message);
   }
 }

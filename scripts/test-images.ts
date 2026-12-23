@@ -28,7 +28,9 @@ export type TestImage =
   | 'KAFKA'
   | 'MAILPIT'
   | 'ELASTIC'
-  | 'VAULT';
+  | 'VAULT'
+  | 'MYSQL'
+  | 'STARROCKS';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;

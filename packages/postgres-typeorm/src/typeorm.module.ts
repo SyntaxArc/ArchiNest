@@ -6,7 +6,14 @@ import type {
   OptionalFactoryDependency,
   Provider,
 } from '@nestjs/common';
-import { AtomicRunner, DatabaseConnectionError, getAtomicRunnerToken, isDefaultDatabase } from '@archinest/core';
+import {
+  AtomicRunner,
+  CountCache,
+  DatabaseConnectionError,
+  getAtomicRunnerToken,
+  isDefaultDatabase,
+} from '@archinest/core';
+import type { CountCacheOptions } from '@archinest/core';
 import { ClsPluginTransactional, getTransactionHostToken } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
@@ -17,6 +24,7 @@ import type { IsolationLevel } from 'typeorm/driver/types/IsolationLevel.js';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
+import type { TypeOrmDialect } from './adapters/typeorm.service.js';
 import { createDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
 import type { PostgresSourceInput } from './data-source/data-source.options.js';
 import { getDataSourceToken, getTypeOrmAdapterToken, getTypeOrmServiceToken } from './data-source/tokens.js';
@@ -25,7 +33,9 @@ import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 export interface TypeOrmRuntimeOptions {
   countThreshold?: number;
   maxItems?: number;
+  countCache?: CountCacheOptions;
   isolationLevel?: IsolationLevel;
+  dialect?: TypeOrmDialect;
 }
 
 export interface TypeOrmDataSourceInput {
@@ -54,8 +64,20 @@ function thresholdOf(options: TypeOrmModuleOptions): number | undefined {
   return isPostgresSourceInput(options) ? options.config.COUNT_THRESHOLD : undefined;
 }
 
+function countCacheOf(options: TypeOrmModuleOptions): CountCache | undefined {
+  if (options.countCache !== undefined) return new CountCache(options.countCache);
+  if (!isPostgresSourceInput(options) || options.config.COUNT_CACHE_IS_ENABLED !== true) return undefined;
+  return new CountCache({
+    maxSize: options.config.COUNT_CACHE_MAX_SIZE ?? 1000,
+    ttlSeconds: options.config.COUNT_CACHE_TTL_SECONDS ?? 60,
+  });
+}
+
 export async function createTypeOrmService(options: TypeOrmModuleOptions): Promise<TypeOrmService> {
+  const countCache = countCacheOf(options);
   const service = new TypeOrmService(createDataSource(sourceOf(options)), {
+    ...(countCache === undefined ? {} : { countCache }),
+    ...(options.dialect === undefined ? {} : { dialect: options.dialect }),
     ...(thresholdOf(options) === undefined ? {} : { countThreshold: thresholdOf(options) as number }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
   });
@@ -120,8 +142,8 @@ function providersFor(name: string | undefined): Provider[] {
     },
     {
       provide: getAtomicRunnerToken(name),
-      useFactory: (host: TransactionHost, cls: ClsService) => new TypeOrmAtomicRunner(host, cls),
-      inject: [hostToken, ClsService],
+      useFactory: (host: TransactionHost, cls: ClsService, service: TypeOrmService) => new TypeOrmAtomicRunner(host, cls, service),
+      inject: [hostToken, ClsService, getTypeOrmServiceToken(name)],
     },
   ];
 }

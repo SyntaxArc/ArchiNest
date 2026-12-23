@@ -1,4 +1,4 @@
-import { FilterOperationType as Op, InvalidArgumentError, OutOfRangeError, SortOrderType } from '@archinest/core';
+import { CountCache, FilterOperationType as Op, InvalidArgumentError, OutOfRangeError, SortOrderType } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
 import { searchPrisma } from './prisma-search.js';
 import type { PrismaDelegateLike } from './prisma-search.js';
@@ -250,5 +250,50 @@ describe('searchPrisma count', () => {
 
     expect(result.totalCount).toBe(11);
     expect(counts).toHaveLength(1);
+  });
+});
+
+describe('searchPrisma counting', () => {
+  function counting(matching: number) {
+    const counts: { take?: number }[] = [];
+    return {
+      counts,
+      delegate: {
+        findMany: () => Promise.resolve([{}, {}]),
+        count: (args: { take?: number }) => {
+          counts.push(args);
+          return Promise.resolve(Math.min(matching, args.take ?? matching));
+        },
+      },
+    };
+  }
+  const page = { pagination: { page: 1, pageSize: 2 } };
+
+  it('uses the estimate only above the threshold', async () => {
+    const above = counting(500);
+    const below = counting(5);
+    const options = { countThreshold: 10, estimate: () => Promise.resolve(480) };
+
+    await expect(searchPrisma(above.delegate, page, options)).resolves.toMatchObject({ totalCount: 480, totalCountEstimated: true });
+    await expect(searchPrisma(below.delegate, page, options)).resolves.toMatchObject({ totalCount: 5, totalCountEstimated: false });
+    expect(above.counts.map((args) => args.take)).toEqual([11]);
+  });
+
+  it('counts exactly above the threshold without an estimate', async () => {
+    const { delegate, counts } = counting(500);
+
+    await expect(searchPrisma(delegate, page, { countThreshold: 10 })).resolves.toMatchObject({ totalCount: 500 });
+    expect(counts.map((args) => args.take)).toEqual([11, undefined]);
+  });
+
+  it('reuses a cached total for the same model and filter only', async () => {
+    const { delegate, counts } = counting(30);
+    const cache = new CountCache();
+
+    await searchPrisma(delegate, page, { countCache: { cache, model: 'account' } });
+    await searchPrisma(delegate, page, { countCache: { cache, model: 'account' } });
+    await searchPrisma(delegate, page, { countCache: { cache, model: 'post' } });
+
+    expect(counts).toHaveLength(2);
   });
 });

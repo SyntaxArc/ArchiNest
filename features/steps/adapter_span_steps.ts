@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { startInMemoryTelemetry } from '@archinest/observability/testing';
 import type { InMemoryTelemetry } from '@archinest/observability/testing';
-import { Given, Then } from '@cucumber/cucumber';
+import { Then } from '@cucumber/cucumber';
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
 import { SpanStatusCode } from '@opentelemetry/api';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -15,21 +15,17 @@ async function spanNamed(world: ScenarioContext, name: string): Promise<InMemory
   return eventually(() => telemetry(world).spans.findLast((span) => span.name === name), { description: `a "${name}" span` });
 }
 
-Given('adapter spans are exported to the collector', function (this: ScenarioContext) {
+export function captureSpansInProcess(world: ScenarioContext): void {
   const started = startInMemoryTelemetry({}, { instrumentations: [new UndiciInstrumentation()] });
-  this.store('adapter_telemetry', started);
-  this.onCleanup(() => started.stop());
-});
+  world.store('adapter_telemetry', started);
+  world.onCleanup(() => started.stop());
+}
 
-Then(
-  'the collector should have a span with attribute {string} containing {string}',
-  async function (this: ScenarioContext, key: string, value: string) {
-    await eventually(
-      () => telemetry(this).spans.find((span) => String(span.attributes[key]).includes(value)),
-      { description: `a span with ${key} containing ${value}` },
-    );
-  },
-);
+export async function expectCapturedSpan(world: ScenarioContext, key: string, value: string): Promise<void> {
+  await eventually(() => telemetry(world).spans.find((span) => String(span.attributes[key]).includes(value)), {
+    description: `a span with ${key} containing ${value}`,
+  });
+}
 
 Then('the {string} span has attribute {string} equal to {string}', async function (this: ScenarioContext, name: string, key: string, value: string) {
   assert.equal(String((await spanNamed(this, name)).attributes[key]), value);

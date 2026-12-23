@@ -5,8 +5,8 @@ Feature: Atomic Transactions on PostgreSQL
   Differences from ArchiPy: there are no separate async scenarios because every ArchiNest operation is asynchronous, nothing is rolled back by a session manager but by the @Atomic() decorator and AtomicRunner, and the atomic marker is observed through the isInTransaction flag of the adapter. Filter operations carry ArchiNest names, text operations escape LIKE wildcards, and a missing sort falls back to ordering by uuid so pages stay stable.
   ArchiPy fetches entities through adapter methods named by sync and async mode; ArchiNest has one adapter, so those scenarios run once. ArchiPy raises a database query error for a failing statement; ArchiNest maps driver failures through mapTypeOrmError and mapPrismaError to the DatabaseError family.
   ArchiPy sqlalchemy_multiple_databases.feature has its own feature file. The TLS mode prefer of ArchiPy has no counterpart because node-postgres has no fallback to an unencrypted connection, and there is no prepared statement threshold setting.
-  The Prisma driver always counts exactly, so the count threshold and estimate scenarios apply only to the TypeORM driver. The Prisma driver has no adapter that fetches or deletes entities by UUID, so those scenarios run only for the TypeORM driver; it takes its TLS mode and session settings from buildPostgresPoolConfig.
-  Not applicable from atomic_transactions_postgres.feature: the async twins (one asynchronous API); the SQLAlchemy session manager inspection and asyncio extension unit scenarios; the count cache scenarios (reuse, TTL, separate searches, async), because there is no count cache; the search output DTO scenario, because the result carries only the totalCountEstimated flag; searches of select distinct and grouped shapes and a search with its own limit, because the search returns whole entities and owns paging; the prefer TLS mode, because the section offers disable, require, verify-ca and verify-full; and prepare threshold and disabled prepared statement settings. ArchiPy create multiple entities and complex relationships scenarios map to the nested commit and the posts scenarios.
+  The Prisma driver estimates above the count threshold only when the caller gives searchPrisma an estimate, because Prisma does not expose the SQL of a model query, so the estimate scenarios apply only to the TypeORM driver. The Prisma driver has no adapter that fetches or deletes entities by UUID, so those scenarios run only for the TypeORM driver; it takes its TLS mode and session settings from buildPostgresPoolConfig.
+  Not applicable from atomic_transactions_postgres.feature: the async twins (one asynchronous API); the SQLAlchemy session manager inspection and asyncio extension unit scenarios; the async count cache scenarios (one asynchronous API); the search output DTO scenario, because the result carries only the totalCountEstimated flag; searches of select distinct and grouped shapes and a search with its own limit, because the search returns whole entities and owns paging; the prefer TLS mode, because the section offers disable, require, verify-ca and verify-full; and prepare threshold and disabled prepared statement settings. ArchiPy create multiple entities and complex relationships scenarios map to the nested commit and the posts scenarios.
   Scenarios beyond ArchiPy cover the propagation modes of AtomicRunner, the Nest module wiring, the Prisma and TypeORM error mapping, soft deletion, immutable field protection, the health check, migrations and the module options.
 
   Scenario Outline: Create and retrieve entity in atomic transaction
@@ -270,6 +270,7 @@ Feature: Atomic Transactions on PostgreSQL
 
     Examples:
       | adapter_type |
+      | prisma       |
       | typeorm      |
 
   Scenario Outline: The total is above the count threshold when there are more rows than the threshold
@@ -299,6 +300,37 @@ Feature: Atomic Transactions on PostgreSQL
       | prisma       |
       | typeorm      |
 
+  Scenario Outline: The count cache reuses the total for later pages
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    And 25 searchable entities exist with description prefix "search-cache"
+    And the search count cache is enabled with a TTL of 60 seconds
+    When I search page 1 of size 10 for entities with description prefix "search-cache"
+    And I search page 2 of size 10 for entities with description prefix "search-cache"
+    And I search page 3 of size 10 for entities with description prefix "search-cache"
+    Then the search should return 5 rows and a total of 25
+    And 1 COUNT queries should have run
+
+    Examples:
+      | adapter_type |
+      | prisma |
+      | typeorm |
+
+  Scenario Outline: The count cache counts again after its TTL expires
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    And 25 searchable entities exist with description prefix "search-expire"
+    And the search count cache is enabled with a TTL of 1 seconds
+    When I search page 1 of size 10 for entities with description prefix "search-expire"
+    And the cached search total expires
+    And I search page 2 of size 10 for entities with description prefix "search-expire"
+    Then 2 COUNT queries should have run
+
+    Examples:
+      | adapter_type |
+      | prisma |
+      | typeorm |
+
   Scenario Outline: The configured count threshold applies when the search sets none
     Given the application database is initialized for <adapter_type>
     And test entities are defined
@@ -320,9 +352,11 @@ Feature: Atomic Transactions on PostgreSQL
     When I search page 1 of size 10 for entities with description prefix "search-edge" and count threshold 25
     Then the search should return 10 rows and a total of 25
     And the total should be exact
+    And 0 EXPLAIN estimates should have run
 
     Examples:
       | adapter_type |
+      | prisma       |
       | typeorm      |
 
   Scenario Outline: The estimate above the count threshold is close to the real total on PostgreSQL
@@ -337,6 +371,25 @@ Feature: Atomic Transactions on PostgreSQL
     Examples:
       | adapter_type |
       | typeorm      |
+
+  Scenario Outline: The count cache keeps the totals of different searches apart
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    And 5 searchable entities exist with description prefix "cache-five"
+    And 12 searchable entities exist with description prefix "cache-twelve"
+    And the search count cache is enabled with a TTL of 60 seconds
+    When I search page 1 of size 3 for entities with description prefix "cache-five"
+    And I search page 1 of size 3 for entities with description prefix "cache-twelve"
+    Then the search should return 3 rows and a total of 12
+    And 2 COUNT queries should have run
+    When I search page 2 of size 3 for entities with description prefix "cache-five"
+    Then the search should return 2 rows and a total of 5
+    And 2 COUNT queries should have run
+
+    Examples:
+      | adapter_type |
+      | prisma |
+      | typeorm |
 
   Scenario Outline: Search filters match the expected entities
     Given the application database is initialized for <adapter_type>
