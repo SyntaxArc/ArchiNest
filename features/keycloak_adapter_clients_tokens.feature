@@ -5,8 +5,8 @@ Feature: Keycloak Clients, Keys and Tokens Testing
   So that I can ensure secure authentication and management operations
 
   Mirrors ArchiPy keycloak_adapter_clients_tokens.feature against a real Keycloak 26 container.
-  Covered: realm administration, signing keys, brute force detection, token exchange, the authorization code grant, and required actions.
-  Not applicable, because ArchiNest has no such resource: initial access tokens, client certificates, identity providers and mappers, the JWT authorization grant, requesting party tokens and AuthZEN decisions.
+  The scenarios mirrored from ArchiPy use the adapter_type column and the configured realm instead of creating a realm and a client per example. The ArchiNest-only scenarios narrow token lifetimes, keys, brute force detection, the authorization code grant and required actions.
+  The KeycloakMock differs from the server in that generated client certificates and keystores are placeholder bytes and the JWT authorization grant does not verify the signature of the assertion.
   Password reset and verify emails need an SMTP server, which the realm does not configure, so those scenarios assert the server side failure that Keycloak reports.
 
   @realms

@@ -55,7 +55,8 @@ KEYCLOAK__ADMIN_CLIENT_SECRET=...
 | `EXPECTED_ISSUER` | empty | Overrides the derived `SERVER_URL/realms/REALM`, for servers behind a different public hostname |
 | `EXPECTED_AUDIENCE` | empty | Enforce `aud` when set |
 | `REMOTE_INTROSPECTION` | `false` | Also introspect every verified token, so revoked sessions are rejected |
-| `REMOTE_CACHE_TTL_SECONDS` | `0` | Cache active introspection results. Zero disables caching |
+| `REMOTE_CACHE_TTL_SECONDS` | `0` | Cache active introspection results and the UserInfo and permission lookups of the guards. Zero disables caching |
+| `REQUIRE_ORGANIZATION` | `false` | Require every authenticated request to select one organization |
 
 The admin token comes from the first of these that is configured: `ADMIN_USERNAME` (password grant in `ADMIN_REALM`), `ADMIN_CLIENT_SECRET` (client credentials in `ADMIN_REALM`), then the application client's own service account in `REALM`. It is cached until ten seconds before expiry, fetched once for concurrent callers, and refreshed once if the admin API answers 401.
 
@@ -93,9 +94,8 @@ src/
 ├── ports/keycloak.port.ts        KeycloakPort: oidc, users, sessions, roles, ... and check()
 ├── adapters/keycloak.adapter.ts  composes the protocol and resource adapters
 ├── mocks/                        KeycloakMock, mock-store, mock-tokens
-├── protocols/oidc/               port, adapter, mock, types, token verifier
-├── resources/{users,sessions,roles,role-mappings,groups,required-actions,clients,realms,attack-detection}/
-│                                 {resource}.port.ts, .adapter.ts, .mock.ts, .types.ts
+├── protocols/{oidc,uma,authzen}/ port, adapter, mock, types; the token verifier is in oidc
+├── resources/{area}/             one folder per area: .port.ts, .adapter.ts, .mock.ts, .types.ts
 ├── nest/                         guards, decorators, AuthenticatedUser, token extraction
 └── internal/                     connection, error mapping, payload helpers (never exported)
 ```
@@ -133,12 +133,23 @@ export class ReportController {
 | `@AllRoles(...names)` | Requires every role |
 | `@Scopes(...names)` | Requires every scope |
 | `@CurrentUser(property?)` | The `AuthenticatedUser` set by the guard, or one property of it |
+| `@ResourceOwner({ resourceType, param, adminRoles? })` | Requires the subject to equal the path parameter `param`, or one of `adminRoles` |
+| `@RequirePermissions(['orders', 'read'], ...)` | Requires every UMA permission, checked against Keycloak |
+| `@RequireOrganization(required?)` | Overrides `KEYCLOAK__REQUIRE_ORGANIZATION` for a handler or class |
+| `@CurrentActor()` | The acting party: the outermost `act` claim, otherwise the subject |
+| `@CurrentOwner()` | The owner of new resources: the selected organization, otherwise the user |
 
 A role matches a realm role, or a role of the client named by `KEYCLOAK__CLIENT_ID`. Handler metadata overrides class metadata. A missing or invalid token yields `UnauthenticatedError` (401); missing roles or scopes yield `PermissionDeniedError` (403) with the missing items in `details`.
 
-`AuthenticatedUser` carries `sub`, `actorId` (equal to `sub`), `username`, `email`, `emailVerified`, `name`, `givenName`, `familyName`, `realmRoles`, `clientRoles` (by client id), `scopes`, `sessionId`, `authorizedParty`, `expiresAt` and the raw `claims`, with `hasRealmRole`, `hasClientRole`, `hasRole`, `hasAnyRole`, `hasAllRoles`, `hasScope` and `hasAllScopes`. Use `@CurrentUser('actorId')` where the starter reads the `x-actor-id` header.
+`AuthenticatedUser` carries `sub`, `actorId` (the current actor of an `act` claim, otherwise `sub`), `actorChain`, `organizations`, `selectedOrganization`, `username`, `email`, `emailVerified`, `name`, `givenName`, `familyName`, `realmRoles`, `clientRoles` (by client id), `scopes`, `sessionId`, `authorizedParty`, `expiresAt` and the raw `claims`, with `hasRealmRole`, `hasClientRole`, `hasRole`, `hasAnyRole`, `hasAllRoles`, `hasScope` and `hasAllScopes`. Use `@CurrentUser('actorId')` where the starter reads the `x-actor-id` header.
 
 The guard reads `Authorization: Bearer <token>` through `BearerTokenExtractor`. Provide another subclass of `KeycloakTokenExtractor` through the `tokenExtractor` module option to read a cookie or another header. Only HTTP contexts are supported; other contexts are rejected rather than skipped.
+
+### Organizations and ownership
+
+When the token scope asks for organizations, `KeycloakAuthGuard` reads UserInfo and takes the `organization` claim from it, so access tokens can stay minimal. A request that names several organizations is rejected unless it asks for `organization:*`. `CurrentOwner` and `resolveOwner` from `@archinest/core` reject wildcard, incomplete and inconsistent organization contexts instead of falling back to the user.
+
+UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under a digest of the token; `KeycloakRemoteCache.clear()` drops them.
 
 ## Adapter
 
@@ -146,16 +157,40 @@ The guard reads `Authorization: Bearer <token>` through `BearerTokenExtractor`. 
 
 | Property | Port | Methods |
 | --- | --- | --- |
-| `oidc` | `OidcPort` | `getToken`, `getClientCredentialsToken`, `getTokenFromCode`, `refreshToken`, `exchangeToken`, `logout`, `revokeToken`, `introspectToken`, `getUserInfo`, `verifyToken`, `getJwks`, `getWellKnownConfiguration` |
-| `users` | `UsersPort` | `create`, `get`, `getByUsername`, `getByEmail`, `search`, `count`, `update`, `delete`, `setEnabled`, `enable`, `disable`, `setPassword`, `resetPassword`, `listCredentials`, `deleteCredential` |
+| `authzen` | `AuthzenPort` | `getConfiguration`, `evaluate`, `evaluateMany` |
+| `oidc` | `OidcPort` | `getToken`, `getClientCredentialsToken`, `getTokenFromCode`, `refreshToken`, `exchangeToken`, `logout`, `revokeToken`, `introspectToken`, `getUserInfo`, `verifyToken`, `getJwks`, `getWellKnownConfiguration`, `getTokenInfo`, `getPublicKey`, `jwtBearerGrant`, `requestRpt`, `checkPermissions`, `checkPermissionsBatch` |
+| `uma` | `UmaPort` | `createResource`, `getResource`, `updateResource`, `deleteResource`, `listResources`, `listResourceIds`, `createPolicy`, `updatePolicy`, `deletePolicy`, `queryPolicies`, `createPermissionTicket`, `permissionsCheck` |
+| `attackDetection` | `AttackDetectionPort` | `getStatus`, `clear`, `clearAll` |
+| `authenticationFlows` | `AuthenticationFlowsPort` | `create`, `copy`, `list`, `get`, `update`, `delete`, `listExecutions`, `getExecution`, `addExecution`, `addSubflow`, `createExecution`, `updateExecutions`, `deleteExecution`, `changeExecutionPriority` |
+| `authenticators` | `AuthenticatorsPort` | `listProviders`, `listClientProviders`, `listFormActionProviders`, `listFormProviders`, `getPerClientConfigDescription`, `getConfigDescription`, `createConfig`, `getConfig`, `getExecutionConfig`, `updateConfig`, `deleteConfig` |
+| `authorization` | `AuthorizationPort` | `getSettings`, `updateSettings`, `importConfig`, `evaluatePolicies`, `evaluatePermissions` |
+| `authzResources` | `AuthzResourcesPort` | `create`, `list`, `listFiltered`, `search`, `get`, `update`, `delete`, `getAttributes`, `listPermissions`, `listScopes` |
+| `authzScopes` | `AuthzScopesPort` | `create`, `list`, `listFiltered`, `search`, `get`, `update`, `delete`, `listPermissions`, `listResources` |
+| `authzPermissions` | `AuthzPermissionsPort` | `createResourceBased`, `createScopeBased`, `list`, `listFiltered`, `search`, `getScopeBased`, `updateScopeBased`, `updateResourceBased`, `listProviders` |
+| `authzPolicies` | `AuthzPoliciesPort` | `create`, `createRolePolicy`, `createClientPolicy`, `list`, `listFiltered`, `search`, `get`, `delete`, `listClientPolicies`, `listProviders`, `listAssociatedPolicies`, `listResources`, `listScopes` |
+| `clientCertificates` | `ClientCertificatesPort` | `get`, `generate`, `download`, `generateAndDownload` |
+| `clientInitialAccess` | `ClientInitialAccessPort` | `list`, `create`, `delete` |
+| `clientRegistrationPolicy` | `ClientRegistrationPolicyPort` | `listProviders` |
+| `clientEvaluation` | `ClientEvaluationPort` | `generateAccessToken`, `generateIdToken`, `generateUserinfo`, `generateSamlResponse`, `listProtocolMappers`, `listGrantedScopeRoles`, `listNotGrantedScopeRoles`, `getInstallationProvider` |
+| `clients` | `ClientsPort` | `list`, `get`, `getByClientId`, `create`, `update`, `delete`, `getSecret`, `regenerateSecret`, `getServiceAccountUser`, `getRotatedSecret`, `invalidateRotatedSecret`, `regenerateRegistrationAccessToken`, `getManagementPermissions`, `updateManagementPermissions`, `registerNode`, `unregisterNode`, `testNodesAvailable`, `countSessions`, `countOfflineSessions`, `listUserSessions`, `listOfflineSessions`, `pushRevocation` |
+| `clientScopes` | `ClientScopesPort` | `list`, `get`, `getByName`, `create`, `update`, `delete`, `listForClient`, `addToClient`, `removeFromClient`, `listRealmDefaults`, `addRealmDefault`, `removeRealmDefault` |
+| `components` | `ComponentsPort` | `create`, `get`, `list`, `update`, `delete`, `getSubTypes` |
+| `groups` | `GroupsPort` | `list`, `get`, `create`, `update`, `delete`, `listMembers`, `addUser`, `removeUser`, `listForUser`, `getByPath`, `listChildren`, `count`, `getManagementPermissions`, `updateManagementPermissions` |
+| `identityProviders` | `IdentityProvidersPort` | `list`, `get`, `create`, `update`, `delete`, `export`, `getManagementPermissions`, `updateManagementPermissions`, `listMapperTypes`, `listMappers`, `getMapper`, `createMapper`, `updateMapper`, `deleteMapper`, `reloadKeys`, `getProviderFactory`, `importConfig` |
+| `organizationGroups` | `OrganizationGroupsPort` | `list`, `get`, `getByPath`, `create`, `update`, `delete`, `listChildren`, `createSubgroup`, `listMembers`, `addUser`, `removeUser`, `listForMember`, `listForIdentityProvider`, `getRoleMappings`, `listRealmRoles`, `listAvailableRealmRoles`, `listCompositeRealmRoles`, `assignRealmRoles`, `unassignRealmRoles`, `listClientRoles`, `listAvailableClientRoles`, `listCompositeClientRoles`, `assignClientRoles`, `unassignClientRoles` |
+| `organizations` | `OrganizationsPort` | `list`, `count`, `get`, `create`, `update`, `delete`, `listForUser`, `listMembers`, `countMembers`, `getMember`, `addUser`, `removeUser`, `updateMemberMembershipType`, `listIdentityProviders`, `getIdentityProvider`, `addIdentityProvider`, `updateIdentityProvider`, `removeIdentityProvider`, `listInvitations`, `getInvitation`, `deleteInvitation`, `resendInvitation` |
+| `protocolMappers` | `ProtocolMappersPort` | `list`, `listByProtocol`, `get`, `add`, `addMany`, `update`, `delete`, `addWithConfig`, `updateConfig`, `getConfig` |
+| `clientPolicies` | `ClientPoliciesPort` | `getPolicies`, `updatePolicies`, `getProfiles`, `updateProfiles`, `getClientTypes`, `updateClientTypes` |
+| `realmEvents` | `RealmEventsPort` | `list`, `clear`, `listAdmin`, `clearAdmin`, `getConfig`, `updateConfig` |
+| `realms` | `RealmsPort` | `list`, `create`, `get`, `update`, `delete`, `getKeys`, `listKeys`, `getClientSessionStats`, `listCredentialRegistrators`, `listDefaultGroups`, `addDefaultGroup`, `removeDefaultGroup`, `listLocales`, `getLocalizationTexts`, `updateLocalizationTexts`, `deleteLocalization`, `deleteLocalizationText`, `logoutAll`, `pushRevocation`, `partialExport`, `partialImport`, `deleteSession`, `testSmtpConnection`, `getUsersManagementPermissions`, `updateUsersManagementPermissions` |
+| `requiredActions` | `RequiredActionsPort` | `setForUser`, `addForUser`, `listProviders`, `updateProvider`, `executeActionsEmail`, `sendVerifyEmail`, `getProvider`, `deleteProvider`, `registerProvider`, `listUnregisteredProviders`, `raiseProviderPriority`, `lowerProviderPriority`, `getProviderConfig`, `updateProviderConfig`, `deleteProviderConfig`, `getProviderConfigDescription`, `sendPasswordResetEmail` |
+| `roleMappings` | `RoleMappingsPort` | `getForUser`, `assignRealmRoles`, `unassignRealmRoles`, `assignClientRoles`, `unassignClientRoles`, `assignGroupRealmRoles`, `unassignGroupRealmRoles`, `getForGroup`, `assignGroupClientRoles`, `unassignGroupClientRoles`, `listUserRealmRoles`, `listUserClientRoles`, `listGroupRealmRoles`, `listGroupClientRoles` |
+| `rolesById` | `RolesByIdPort` | `get`, `update`, `delete`, `listComposites`, `listRealmComposites`, `listClientComposites`, `addComposites`, `removeComposites`, `getManagementPermissions`, `updateManagementPermissions` |
+| `roleComposites` | `RoleCompositesPort` | `listOfRealmRole`, `listRealmRolesOfRealmRole`, `listClientRolesOfRealmRole`, `addToRealmRole`, `removeFromRealmRole`, `listOfClientRole`, `listRealmRolesOfClientRole`, `listClientRolesOfClientRole`, `addToClientRole`, `removeFromClientRole` |
+| `roles` | `RolesPort` | `listRealm`, `listRealmFiltered`, `getRealm`, `createRealm`, `updateRealm`, `deleteRealm`, `listClient`, `getClient`, `createClient`, `updateClient`, `deleteClient`, `listUsersWithRealmRole`, `listGroupsWithRealmRole`, `listUsersWithClientRole`, `listGroupsWithClientRole`, `getRealmManagementPermissions`, `updateRealmManagementPermissions`, `getClientManagementPermissions`, `updateClientManagementPermissions`, `hasRole`, `hasAnyOfRoles`, `hasAllRoles` |
+| `scopeMappings` | `ScopeMappingsPort` | `get`, `listRealmRoles`, `addRealmRoles`, `removeRealmRoles`, `listClientRoles`, `addClientRoles`, `removeClientRoles` |
 | `sessions` | `SessionsPort` | `listForUser`, `logoutUser`, `delete`, `listForClient` |
-| `roles` | `RolesPort` | `listRealm`, `getRealm`, `createRealm`, `deleteRealm`, `listClient`, `createClient`, `deleteClient` |
-| `roleMappings` | `RoleMappingsPort` | `getForUser`, `assignRealmRoles`, `unassignRealmRoles`, `assignClientRoles`, `unassignClientRoles`, `assignGroupRealmRoles`, `unassignGroupRealmRoles` |
-| `groups` | `GroupsPort` | `list`, `get`, `create`, `update`, `delete`, `listMembers`, `addUser`, `removeUser`, `listForUser` |
-| `requiredActions` | `RequiredActionsPort` | `setForUser`, `addForUser`, `listProviders`, `updateProvider`, `executeActionsEmail`, `sendVerifyEmail`, `sendPasswordResetEmail` |
-| `clients` | `ClientsPort` | `list`, `get`, `getByClientId`, `create`, `update`, `delete`, `getSecret`, `regenerateSecret`, `getServiceAccountUser` |
-| `realms` | `RealmsPort` | `get`, `update`, `listKeys` |
-| `attackDetection` | `AttackDetectionPort` | `getStatus`, `clear` |
+| `users` | `UsersPort` | `create`, `get`, `getByUsername`, `getByEmail`, `search`, `count`, `update`, `delete`, `setEnabled`, `setPassword`, `listCredentials`, `deleteCredential`, `countGroups`, `moveCredentialToFirst`, `moveCredentialAfter`, `disableCredentialTypes`, `listConfiguredCredentialTypes`, `listConsents`, `revokeConsent`, `listFederatedIdentities`, `addFederatedIdentity`, `removeFederatedIdentity`, `listOfflineSessions`, `getUnmanagedAttributes`, `impersonate`, `getProfileConfig`, `updateProfileConfig`, `getProfileMetadata`, `enable`, `disable`, `resetPassword` |
 
 `enable`, `disable` and `resetPassword` are helpers on `UsersPort`; `sendPasswordResetEmail` is a helper on `RequiredActionsPort`. They are implemented once on the abstract class and work on the adapter and the mock alike.
 
@@ -194,7 +229,7 @@ Each carries a stable `KEYCLOAK_*` code. All of these classes are exported from 
 
 ## Testing
 
-`KeycloakMock` implements `KeycloakPort` in memory, with one mock per resource over a shared store: users with passwords, realm and client roles, groups, sessions, required actions, clients, and an ES256 key pair that signs real tokens, verified by the same verifier as production.
+`KeycloakMock` implements `KeycloakPort` in memory, with one mock per resource over a shared store: an in-memory store of every area, and an ES256 key pair that signs real tokens, verified by the same verifier as production.
 
 ```ts
 const moduleRef = await Test.createTestingModule({
