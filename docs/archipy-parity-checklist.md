@@ -36,7 +36,7 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 - [x] **P1** Search output DTOs: `SearchOutputDto` with results + total, `ExactSearchOutputDto` (`search_output_dto.py`)
 - [x] **P2** `ArchivableEntity` and `ArchivableDeletableEntity`, in core, as TypeORM base classes and as Prisma schema fragments (`models/entities/sqlalchemy/base_entities.py`)
 - [x] **P2** Admin and manager columns for Prisma (schema fragments) and their attribute interfaces in core
-- [ ] **P2** TypeORM base classes with admin and manager columns
+- [x] **P2** TypeORM base classes with admin and manager columns, one for each ArchiPy combination
 - [x] **P2** Types: `ActorType`, `OwnerType`, `LanguageType`, `PersianDigitType`, `TimeIntervalUnitType` (`models/types`)
 - [x] **P3** Email DTOs and types (`email_dtos.py`, `email_types.py`)
 - [x] **P3** `TemporalError` family (`models/errors/temporal_errors.py`)
@@ -47,13 +47,14 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 - [x] **P3** Vault settings source: load secrets from Vault into config sections (`vault_settings_source.py`)
 - [x] **P3** Sections `ELASTIC`, `EMAIL`, `GRPC`, `GRPC_RATE_LIMIT`, `KAFKA`, `MINIO`, `PARSIAN_SHAPARAK`, `SAMAN_SHAPARAK`, `VAULT`, the SQL sections and `HTTP` for the Nest server
 - [ ] **P3** `SCYLLADB` and `TEMPORAL` sections (with their packages)
-- [ ] **P3** `PAGINATION` section: the item limit is a static `MAX_ITEMS` on `PaginationDto`
+- [x] **P3** `PAGINATION` section: `MAX_ITEMS` limits `PaginationDto` and the search adapters
+- [ ] **P3** `COUNT_THRESHOLD` of the SQL sections is not filled from `PAGINATION__MAX_ITEMS` when it is unset (`base_config.py`)
 
 ## SQL (`@archinest/postgres-prisma`, `@archinest/postgres-typeorm`, `sqlite`, `mysql`, `starrocks`)
 - [x] **P1** Several databases in one app: named Nest providers, and `@Atomic('reports')` choosing the database (`session_manager_registry.py`) [sqlalchemy_multiple_databases.feature]
 - [x] **P1** Statement, lock and connect timeouts and TLS settings (sslmode, CA, client cert) in `PostgresConfigSection`, for Prisma and TypeORM (`sqlalchemy_timeout_steps`, `sqlalchemy_tls_steps`)
 - [x] **P2** `execute` / `scalars` raw-query helpers on the TypeORM adapter port (`adapters/base/sqlalchemy/ports.py`)
-- [ ] **P2** `execute` / `scalars` on the Prisma `PostgresAdapter`; raw queries go through its `client`
+- [x] **P2** `execute` / `scalars` on the Prisma `PostgresAdapter`, with bound parameters
 - [x] **P2** Query explain helper and count-request optimisation used by search (`mixins.py` `_ExplainJson`, `query_helpers.py`)
 - [x] **P2** Database spans for PostgreSQL, MySQL and StarRocks. They come from the instrumentations of the drivers and ORMs (`pg`, `mysql2`, TypeORM, Prisma), not from a span written per adapter call (`atomic_transactions_apm_*`, `adapter_spans_steps`)
 - [ ] **P3** SQLite spans: `node:sqlite` has no instrumentation
@@ -106,6 +107,7 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 - [x] **P2** OpenTelemetry metrics interceptor (`interceptors/grpc/otel_metrics`)
 - [x] **P2** Rate limit guard with identifiers and stores (`interceptors/grpc/rate_limit`) [grpc_rate_limit.feature]
 - [x] **P2** Keycloak auth for gRPC (`keycloak_auth_guards_grpc.feature`)
+- [ ] **P2** gRPC server and client spans: observability enables no gRPC instrumentation (`otel.feature` gRPC scenarios)
 - [x] **P3** Protobuf DTO base (`models/dtos/base_protobuf_dto.py`), TLS, client compression and streaming helpers [grpc_helpers.feature]
 - [ ] **P3** Server response compression: `grpc-js` does not compress responses
 
@@ -122,10 +124,10 @@ Each needs: port, adapter, mock where ArchiPy has one, config section, Nest modu
 - [x] **P3** Iranian payment gateways: `@archinest/parsian-ipg` and `@archinest/saman-ipg` [parsian_ipg_adapter.feature, saman_ipg_adapter.feature]
 - [ ] **P3** Check the Parsian message format against the real gateway; it is only tested against a stand-in
 
-## Behaviour that differs inside ported areas
-- [ ] **P2** JWT: `aud`, `jti` and token version claims and a clock skew leeway (`jwt_utils.py`) [jwt_utils.feature]
-- [ ] **P3** TOTP replay guard and secrets derived from a master key (`totp_utils.py`) [totp_utils.feature]
-- [ ] **P3** A retryable flag on errors [database_error_classification.feature]
+## Behaviour inside ported areas
+- [x] **P2** JWT: `aud`, `jti` and token version claims, clock skew leeway, required and protected claims, the HS256, HS384 and HS512 algorithms (`jwt_utils.py`) [jwt_utils.feature]
+- [x] **P3** TOTP replay guard (`verifyTotpOnce`) and secrets derived from a master key (`totp_utils.py`) [totp_utils.feature]
+- [x] **P3** A retryable flag on errors, set on deadlock, serialization and resource exhaustion [database_error_classification.feature]
 
 ## Not applicable to ArchiNest
 These ArchiPy pieces have no TypeScript counterpart worth building:

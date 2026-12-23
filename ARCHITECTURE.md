@@ -74,7 +74,7 @@ The transactional wrapper is confined to the SQL packages, so a change in the up
 
 ## Configuration
 
-`BaseConfig` composes one field per section: `APP`, `HTTP`, `POSTGRES`, `SQLITE`, `MYSQL`, `STARROCKS`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`, `OTEL`, `FILE`, `DATETIME`, `MINIO`, `KAFKA`, `GRPC`, `GRPC_RATE_LIMIT`, `EMAIL`, `ELASTIC`, `VAULT`, `PARSIAN_SHAPARAK` and `SAMAN_SHAPARAK`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use a section never sets it and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other. `TypeOrmConfigSection` is also in core but is not a field of its own: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`.
+`BaseConfig` composes one field per section: `APP`, `PAGINATION`, `HTTP`, `POSTGRES`, `SQLITE`, `MYSQL`, `STARROCKS`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`, `OTEL`, `FILE`, `DATETIME`, `MINIO`, `KAFKA`, `GRPC`, `GRPC_RATE_LIMIT`, `EMAIL`, `ELASTIC`, `VAULT`, `PARSIAN_SHAPARAK` and `SAMAN_SHAPARAK`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use a section never sets it and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other. `TypeOrmConfigSection` is also in core but is not a field of its own: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
@@ -84,7 +84,7 @@ Vault is a settings source: `withVaultSecrets(env)` reads the secrets named by t
 
 ## Entities, errors and DTOs
 
-Five entity bases replace ArchiPy's combinations: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`, `ArchivableEntity` and `ArchivableDeletableEntity`. Admin and manager columns are interfaces in core and schema fragments for Prisma. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
+Five entity bases replace ArchiPy's combinations: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`, `ArchivableEntity` and `ArchivableDeletableEntity`. Admin and manager columns are interfaces in core, schema fragments for Prisma and base classes for TypeORM. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
 
 ArchiPy's errors are ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus` and `defaultMessage`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
 
@@ -100,7 +100,7 @@ Error localisation happens at the edge. An error class carries one English defau
 
 `AppUtils.createHttpApp` assembles the HTTP application from the `HTTP` section and installs `ApplicationExceptionFilter` with `APP.LANGUAGE`, the validation pipe and the interceptor that turns a failure inside a server-sent event stream into an error event. CORS differs from ArchiPy on purpose: credentials are off by default, and the section is rejected when they are combined with an origin list or expression that matches any origin.
 
-`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`. `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` bind a search request from HTTP and implement the same interfaces the SQL adapters accept. Field rules (positive integers, `pageSize` at most 100) run in `ValidationPipe`; the item limit is checked by `PaginationDto.validate`, `SearchInputDto.validate` and every adapter `search`, which raise `OutOfRangeError` past it.
+`BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`. `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` bind a search request from HTTP and implement the same interfaces the SQL adapters accept. Field rules (positive integers, `pageSize` at most 100) run in `ValidationPipe`; the item limit, `PAGINATION__MAX_ITEMS` once `buildConfig` has run and 10000 otherwise, is checked by `PaginationDto.validate`, `SearchInputDto.validate` and every adapter `search`, which raise `OutOfRangeError` past it.
 
 ## Library architecture
 

@@ -255,9 +255,9 @@ Plain classes in `@archinest/core`, constructed from `AuthConfigSection` (`AUTH_
 
 | Class | Methods |
 | --- | --- |
-| `JwtUtils` | `createToken`, `createAccessToken`, `createRefreshToken`, `decodeToken`, `verifyAccessToken`, `verifyRefreshToken`, `extractUserUuid`, `getTokenExpiry`. HS256 with `AUTH__JWT_SECRET_KEY`; access and refresh tokens are not interchangeable |
+| `JwtUtils` | `createToken`, `createAccessToken`, `createRefreshToken`, `decodeToken`, `verifyAccessToken`, `verifyRefreshToken`, `extractUserUuid`, `getTokenExpiry`. HS256, HS384 or HS512 (`AUTH__JWT_ALGORITHM`) with `AUTH__JWT_SECRET_KEY`; `iss`, `aud`, `jti` and the token version are written and checked (`AUTH__JWT_ISSUER`, `AUTH__JWT_AUDIENCE`, `AUTH__JWT_TOKEN_VERSION`, `AUTH__JWT_LEEWAY_SECONDS`); access and refresh tokens are not interchangeable |
 | `PasswordUtils` | `hashPassword`, `verifyPassword`, `unmetRequirements`, `validatePassword`, `validatePasswordHistory`, `generatePassword`. scrypt, self-describing hashes, policy from `AUTH__PASSWORD_*` |
-| `TotpUtils` | `generateSecretKey`, `generateTotp`, `verifyTotp`, `provisioningUri`. RFC 6238, SHA-1, constant-time comparison, drift window |
+| `TotpUtils` | `generateSecretKey` (needs `AUTH__TOTP_SECRET_KEY`), `generateTotp`, `verifyTotp`, `verifyTotpOnce` with a replay guard, `provisioningUri`. RFC 6238, SHA-1, constant-time comparison, drift window |
 
 They throw `InvalidTokenError`, `TokenExpiredError` and `InvalidPasswordError` (400, with the unmet `requirements` in `details`). Import them from `@archinest/core` and register them as providers where needed: `{ provide: JwtUtils, useFactory: (c: AppConfig) => new JwtUtils(c.AUTH), inject: [AppConfig] }`.
 
