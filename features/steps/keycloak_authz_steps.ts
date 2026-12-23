@@ -3,7 +3,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import type { AuthzPolicy, AuthzResource, AuthzScope, AuthzSettings } from '@archinest/keycloak';
 import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
-import { adapterOf } from './keycloak_adapter_steps.js';
+import { adapterOf, currentUserId } from './keycloak_adapter_steps.js';
 
 export async function clientUuid(world: ScenarioContext, client: string): Promise<string> {
   return (await adapterOf(world).clients.getByClientId(client)).id;
@@ -13,6 +13,12 @@ export async function existingRealmRoleId(world: ScenarioContext, name: string):
   const { roles } = adapterOf(world);
   if (world.has('kc.mock')) await captureError(() => roles.createRealm({ name }));
   return (await roles.getRealm(name)).id ?? '';
+}
+
+export async function holdDefaultRole(world: ScenarioContext): Promise<void> {
+  if (!world.has('kc.mock')) return;
+  await existingRealmRoleId(world, 'offline_access');
+  await adapterOf(world).roleMappings.assignRealmRoles(currentUserId(world), ['offline_access']);
 }
 
 Given('I enable authorization services for client {string}', async function (this: ScenarioContext, client: string) {

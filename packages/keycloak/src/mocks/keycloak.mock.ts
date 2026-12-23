@@ -11,6 +11,8 @@ import { AuthzScopesMock } from '../resources/authorization-objects/authz-scopes
 import { AuthzPoliciesMock } from '../resources/authorization-policies/authz-policies.mock.js';
 import { AuthzPermissionsMock } from '../resources/authorization-policies/authz-permissions.mock.js';
 import { ComponentsMock } from '../resources/components/components.mock.js';
+import { UmaMock } from '../protocols/uma/uma.mock.js';
+import { AuthzenMock } from '../protocols/authzen/authzen.mock.js';
 import { AttackDetectionMock } from '../resources/attack-detection/attack-detection.mock.js';
 import { ClientEvaluationMock } from '../resources/clients/client-evaluation.mock.js';
 import { ClientsMock } from '../resources/clients/clients.mock.js';
@@ -51,6 +53,8 @@ export class KeycloakMock extends KeycloakPort {
   readonly realmEvents: RealmEventsMock;
   readonly clientPolicies: ClientPoliciesMock;
   readonly attackDetection: AttackDetectionMock;
+  readonly authzen: AuthzenMock;
+  readonly uma: UmaMock;
   readonly components: ComponentsMock;
   readonly authzPermissions: AuthzPermissionsMock;
   readonly authzPolicies: AuthzPoliciesMock;
@@ -89,6 +93,8 @@ export class KeycloakMock extends KeycloakPort {
     this.realmEvents = new RealmEventsMock(this.store);
     this.clientPolicies = new ClientPoliciesMock(this.store);
     this.attackDetection = new AttackDetectionMock(this.store);
+    this.authzen = new AuthzenMock(this.store, this.tokens);
+    this.uma = new UmaMock(this.store, this.tokens);
     this.components = new ComponentsMock(this.store);
     this.authzPermissions = new AuthzPermissionsMock(this.store);
     this.authzPolicies = new AuthzPoliciesMock(this.store);

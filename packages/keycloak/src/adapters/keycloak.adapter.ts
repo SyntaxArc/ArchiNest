@@ -15,6 +15,8 @@ import { AuthzScopesAdapter } from '../resources/authorization-objects/authz-sco
 import { AuthzPoliciesAdapter } from '../resources/authorization-policies/authz-policies.adapter.js';
 import { AuthzPermissionsAdapter } from '../resources/authorization-policies/authz-permissions.adapter.js';
 import { ComponentsAdapter } from '../resources/components/components.adapter.js';
+import { UmaAdapter } from '../protocols/uma/uma.adapter.js';
+import { AuthzenAdapter } from '../protocols/authzen/authzen.adapter.js';
 import { AttackDetectionAdapter } from '../resources/attack-detection/attack-detection.adapter.js';
 import { ClientEvaluationAdapter } from '../resources/clients/client-evaluation.adapter.js';
 import { ClientsAdapter } from '../resources/clients/clients.adapter.js';
@@ -47,6 +49,8 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
   readonly realmEvents: RealmEventsAdapter;
   readonly clientPolicies: ClientPoliciesAdapter;
   readonly attackDetection: AttackDetectionAdapter;
+  readonly authzen: AuthzenAdapter;
+  readonly uma: UmaAdapter;
   readonly components: ComponentsAdapter;
   readonly authzPermissions: AuthzPermissionsAdapter;
   readonly authzPolicies: AuthzPoliciesAdapter;
@@ -79,6 +83,8 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
     this.realmEvents = new RealmEventsAdapter(this.connection);
     this.clientPolicies = new ClientPoliciesAdapter(this.connection);
     this.attackDetection = new AttackDetectionAdapter(this.connection);
+    this.authzen = new AuthzenAdapter(this.connection);
+    this.uma = new UmaAdapter(this.connection, config);
     this.components = new ComponentsAdapter(this.connection);
     this.authzPermissions = new AuthzPermissionsAdapter(this.connection);
     this.authzPolicies = new AuthzPoliciesAdapter(this.connection);

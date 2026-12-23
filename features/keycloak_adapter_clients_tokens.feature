@@ -97,3 +97,31 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     And the required action providers should include "UPDATE_PASSWORD"
     When I send the password reset email and the verify email
     Then the mock should have recorded the email kinds "execute-actions,verify-email"
+
+  @tokens
+  Scenario Outline: Token exchange and the JWT authorization grant
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I enable standard token exchange on the client "<client_name>"
+    Then the access token of "<username>" with password "<password>" is exchanged for another access token and an ID token
+    When I trust an external issuer for the client "<client_name>" and link user "<username>" as "<external>"
+    Then a JWT signed by the external issuer is traded for an access token
+
+    Examples:
+      | adapter_type | username      | password | external     | client_name   |
+      | container    | exchuser-cont | pass123  | exchext-cont | exchange-cont |
+      | mock         | exchuser-mock | pass123  | exchext-mock | exchange-mock |
+
+  @authz
+  Scenario Outline: Requesting party tokens and AuthZEN decisions
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I enable authorization services for client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I protect the resource "<resource>" with scope "<scope>" for the realm role "offline_access" on client "<client_name>"
+    Then the user "<username>" with password "<password>" gets a requesting party token for "<resource>#<scope>"
+    And AuthZEN decides access to "<resource>" for "<username>" as granted for "<scope>" and denied for "write"
+
+    Examples:
+      | adapter_type | username     | password | resource     | scope | client_name     |
+      | container    | rptuser-cont | pass123  | rpt-doc-cont | read  | rpt-client-cont |
+      | mock         | rptuser-mock | pass123  | rpt-doc-mock | read  | rpt-client-mock |

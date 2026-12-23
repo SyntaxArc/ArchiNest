@@ -7,7 +7,6 @@ import type { KeycloakRole } from '../resources/roles/roles.types.js';
 import type { KeycloakSession } from '../resources/sessions/sessions.types.js';
 import type { KeycloakUser } from '../resources/users/users.types.js';
 import { AuthzState } from './stores/authz-state.js';
-import type { AuthzSubject } from './stores/authz-evaluate.js';
 import { ClientState } from './stores/client-state.js';
 import { ComponentState } from './stores/component-state.js';
 import { IdentityState } from './stores/identity-state.js';
@@ -185,13 +184,6 @@ export class MockStore {
     const role = this.findRole(idOrName);
     if (role === undefined) throw new KeycloakResourceNotFoundError({ role: idOrName });
     return role;
-  }
-
-  authzSubject(userId: string | undefined, clientUuid: string, extraRoleIds: string[] = []): AuthzSubject {
-    const user = userId === undefined ? undefined : this.users.get(userId);
-    const names = user === undefined ? [] : this.effectiveRealmRoles(user);
-    const roleIds = names.flatMap((name) => this.realmRoles.get(name)?.id ?? []);
-    return { clientUuid, roleIds: new Set([...roleIds, ...extraRoleIds]), ...(userId === undefined ? {} : { userId }) };
   }
 
   compositeKey(role: KeycloakRole): string {

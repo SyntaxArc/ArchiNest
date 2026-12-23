@@ -200,3 +200,21 @@ Feature: Keycloak Management Testing
       | adapter_type | client_name    |
       | container    | authz-obj-cont |
       | mock         | authz-obj-mock |
+
+  @uma
+  Scenario Outline: UMA resource sets policies and permission tickets
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I enable authorization services for client "<client_name>"
+    When I create the UMA resource set "docs" with scope "view"
+    Then the UMA resource set "docs" is typed, owned by the client and listed
+    When I create the UMA policy "viewers" for realm role "offline_access" on resource set "docs"
+    And I set the description of UMA policy "viewers" on resource set "docs" to "updated"
+    Then querying UMA policies of resource set "docs" returns "viewers" with description "updated"
+    And a UMA permission ticket for resource "docs" scope "view" is issued
+    When I delete the UMA policy "viewers" and resource set "docs"
+    Then the UMA resource set "docs" no longer exists
+
+    Examples:
+      | adapter_type | client_name   |
+      | container    | uma-mgmt-cont |
+      | mock         | uma-mgmt-mock |

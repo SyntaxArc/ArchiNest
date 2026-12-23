@@ -62,3 +62,7 @@ export { AuthzPoliciesPort } from './resources/authorization-policies/authz-poli
 export { AuthzPermissionsPort } from './resources/authorization-policies/authz-permissions.port.js';
 export { ComponentsPort } from './resources/components/components.port.js';
 export type * from './resources/components/components.types.js';
+export { UmaPort } from './protocols/uma/uma.port.js';
+export type * from './protocols/uma/uma.types.js';
+export { AuthzenPort } from './protocols/authzen/authzen.port.js';
+export type * from './protocols/authzen/authzen.types.js';

@@ -39,3 +39,19 @@ Feature: Keycloak Authentication Flows, Mappers and UMA Testing
       | adapter_type | scope            | claim | client_claim | client_name       | audience_client     |
       | container    | typed-scope-cont | tier  | origin       | typed-client-cont | typed-audience-cont |
       | mock         | typed-scope-mock | tier  | origin       | typed-client-mock | typed-audience-mock |
+
+  @authz
+  Scenario Outline: UMA permission checks with several permissions and creating an existing realm
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    And I enable authorization services for client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I protect the resource "<resource>" with scope "read" for the realm role "offline_access" on client "<client_name>"
+    And I protect the resource "<resource2>" with scope "write" for the realm role "offline_access" on client "<client_name>"
+    And I remember the user "<username>" with password "<password>" for the UMA checks
+    Then UMA permissions_check answers true for "<resource>#read" and "<resource2>#write" together and false when "<resource>#write" is added
+    And creating the realm "archinest" again with skip_exists reports it as existing and without skip_exists fails
+
+    Examples:
+      | adapter_type | username     | password | resource     | resource2     | client_name    |
+      | container    | umauser-cont | pass123  | uma-doc-cont | uma-doc2-cont | uma-check-cont |
+      | mock         | umauser-mock | pass123  | uma-doc-mock | uma-doc2-mock | uma-check-mock |

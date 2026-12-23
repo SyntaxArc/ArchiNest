@@ -1,4 +1,5 @@
 import type { AuthzPolicy, AuthzResource } from '../../resources/authorization/authorization.types.js';
+import type { MockStore } from '../mock-store.js';
 import { isPermission } from './authz-state.js';
 import type { MockResourceServer } from './authz-state.js';
 
@@ -12,6 +13,26 @@ export interface GrantedPermission {
   rsid: string;
   rsname: string;
   scopes: string[];
+}
+
+export function subjectOf(store: MockStore, userId: string | undefined, clientUuid: string, extraRoleIds: string[] = []): AuthzSubject {
+  const user = userId === undefined ? undefined : store.users.get(userId);
+  const names = user === undefined ? [] : store.effectiveRealmRoles(user);
+  const roleIds = names.flatMap((name) => store.realmRoles.get(name)?.id ?? []);
+  return { clientUuid, roleIds: new Set([...roleIds, ...extraRoleIds]), ...(userId === undefined ? {} : { userId }) };
+}
+
+export function grantsFor(store: MockStore, clientId: string, userId: string): GrantedPermission[] {
+  const uuid = store.clientByClientId(clientId).representation.id;
+  return grantedPermissions(store.authz.of(uuid), subjectOf(store, userId, uuid));
+}
+
+export function isAsked(granted: GrantedPermission[], wanted: { resource?: string; scope?: string }): boolean {
+  return granted.some(
+    (permission) =>
+      (wanted.resource === undefined || permission.rsname === wanted.resource || permission.rsid === wanted.resource) &&
+      (wanted.scope === undefined || permission.scopes.includes(wanted.scope)),
+  );
 }
 
 function decide(strategy: string | undefined, votes: boolean[]): boolean {

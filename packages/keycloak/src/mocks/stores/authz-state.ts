@@ -1,6 +1,8 @@
+import type { UmaPolicy } from '../../protocols/uma/uma.types.js';
 import type { AuthzPolicy, AuthzResource, AuthzScope, AuthzSettings } from '../../resources/authorization/authorization.types.js';
 
 export interface MockResourceServer {
+  umaPolicies: Map<string, UmaPolicy>;
   settings: AuthzSettings;
   resources: Map<string, AuthzResource>;
   scopes: Map<string, AuthzScope>;
@@ -30,6 +32,7 @@ export class AuthzState {
       resources: new Map(),
       scopes: new Map(),
       policies: new Map(),
+      umaPolicies: new Map(),
     };
     this.servers.set(clientUuid, server);
     return server;

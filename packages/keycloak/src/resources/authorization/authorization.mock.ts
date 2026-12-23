@@ -1,5 +1,5 @@
 import type { MockStore } from '../../mocks/mock-store.js';
-import { grantsScope } from '../../mocks/stores/authz-evaluate.js';
+import { grantsScope, subjectOf } from '../../mocks/stores/authz-evaluate.js';
 import { isPermission } from '../../mocks/stores/authz-state.js';
 import type { MockResourceServer } from '../../mocks/stores/authz-state.js';
 import { AuthorizationPort } from './authorization.port.js';
@@ -49,7 +49,7 @@ export class AuthorizationMock extends AuthorizationPort {
 
   private evaluate(clientUuid: string, request: AuthzEvaluationRequest): AuthzEvaluationResponse {
     const server = this.server(clientUuid);
-    const subject = this.store.authzSubject(request.userId, clientUuid, request.roleIds);
+    const subject = subjectOf(this.store, request.userId, clientUuid, request.roleIds);
     const wanted = request.resources?.map((resource) => resource.name);
     const results: AuthzEvaluationResult[] = [...server.resources.values()]
       .filter((resource) => wanted === undefined || wanted.includes(resource.name))
