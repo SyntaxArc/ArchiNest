@@ -28,6 +28,7 @@ export type TestImage =
   | 'KAFKA'
   | 'MAILPIT'
   | 'ELASTIC'
+  | 'VAULT'
   | 'MYSQL'
   | 'STARROCKS';
 

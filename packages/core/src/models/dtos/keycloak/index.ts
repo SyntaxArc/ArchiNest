@@ -1,3 +1,4 @@
+export * from './ownership.js';
 export * from './protocol-mapper-config.js';
 export * from './protocol-mapper-registry.js';
 export {

@@ -7,10 +7,10 @@ import { promisify } from 'node:util';
 import { GenericContainer, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
 import pg from 'pg';
-import { createConnection } from 'mysql2/promise';
 import { applyTestcontainersEnvironment, testImage } from '../scripts/test-images.js';
 import { generateServerCertificate } from '../test-support/certificates.js';
 import type { CertificateAuthority } from '../test-support/certificates.js';
+import { createConnection } from 'mysql2/promise';
 
 const run = promisify(execFile);
 const repositoryRoot = resolve(import.meta.dirname, '..');
@@ -33,6 +33,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-elasticsearch': 'elasticsearch',
   'needs-mailpit': 'mailpit',
   'needs-mailpit-plain': 'mailpit-plain',
+  'needs-vault': 'vault',
   'needs-mysql': 'mysql',
   'needs-starrocks': 'starrocks',
 };
@@ -297,91 +298,6 @@ export class OtelCollectorTestContainer implements TestContainer {
   }
 }
 
-export class MySQLTestContainer implements TestContainer {
-  static readonly username = 'test_user';
-  static readonly password = 'test_password';
-  static readonly database = 'test_db';
-  private started?: StartedTestContainer;
-
-  async start(): Promise<void> {
-    this.started = await new GenericContainer(testImage('MYSQL'))
-      .withEnvironment({
-        MYSQL_ROOT_PASSWORD: MySQLTestContainer.password,
-        MYSQL_DATABASE: MySQLTestContainer.database,
-        MYSQL_USER: MySQLTestContainer.username,
-        MYSQL_PASSWORD: MySQLTestContainer.password,
-      })
-      .withExposedPorts(3306)
-      .withWaitStrategy(Wait.forLogMessage(/port: 3306 +MySQL Community Server/))
-      .withStartupTimeout(180_000)
-      .start();
-  }
-
-  async stop(): Promise<void> {
-    await this.started?.stop();
-    this.started = undefined;
-  }
-
-  get host(): string {
-    return this.running().getHost();
-  }
-
-  get port(): number {
-    return this.running().getMappedPort(3306);
-  }
-
-  private running(): StartedTestContainer {
-    if (this.started === undefined) throw new Error('the mysql test container is not running');
-    return this.started;
-  }
-}
-
-const STARROCKS_LOW_MEMORY_COMMAND = [
-  'bash',
-  '-c',
-  "sed -i 's/-Xmx8192m/-Xmx512m/' /data/deploy/starrocks/fe/conf/fe.conf && echo 'mem_limit = 512M' >> /data/deploy/starrocks/be/conf/be.conf && exec ./entrypoint.sh",
-];
-
-export class StarRocksTestContainer implements TestContainer {
-  static readonly username = 'root';
-  static readonly database = 'test_db';
-  private started?: StartedTestContainer;
-
-  async start(): Promise<void> {
-    this.started = await new GenericContainer(testImage('STARROCKS'))
-      .withCommand(STARROCKS_LOW_MEMORY_COMMAND)
-      .withResourcesQuota({ memory: 1.25 })
-      .withExposedPorts(9030, 8030, 8040)
-      .withWaitStrategy(Wait.forLogMessage(/Enjoy the journey to StarRocks blazing-fast lake-house engine!/))
-      .withStartupTimeout(240_000)
-      .start();
-    const connection = await createConnection({ host: this.host, port: this.port, user: StarRocksTestContainer.username });
-    try {
-      await connection.query(`CREATE DATABASE IF NOT EXISTS ${StarRocksTestContainer.database}`);
-    } finally {
-      await connection.end();
-    }
-  }
-
-  async stop(): Promise<void> {
-    await this.started?.stop();
-    this.started = undefined;
-  }
-
-  get host(): string {
-    return this.running().getHost();
-  }
-
-  get port(): number {
-    return this.running().getMappedPort(9030);
-  }
-
-  private running(): StartedTestContainer {
-    if (this.started === undefined) throw new Error('the starrocks test container is not running');
-    return this.started;
-  }
-}
-
 export class MinioTestContainer implements TestContainer {
   static readonly accessKey = 'test_access_key';
   static readonly secretKey = 'test_secret_key';
@@ -600,6 +516,116 @@ export class ElasticsearchTestContainer implements TestContainer {
   }
 }
 
+export class VaultTestContainer implements TestContainer {
+  static readonly rootToken = 'test_root_token';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('VAULT'))
+      .withEnvironment({ VAULT_DEV_ROOT_TOKEN_ID: VaultTestContainer.rootToken, SKIP_SETCAP: 'true' })
+      .withExtraHosts([{ host: 'host.docker.internal', ipAddress: 'host-gateway' }])
+      .withExposedPorts(8200)
+      .withWaitStrategy(Wait.forHttp('/v1/sys/health', 8200).forStatusCode(200))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the vault test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(8200)}`;
+  }
+}
+
+export class MySQLTestContainer implements TestContainer {
+  static readonly username = 'test_user';
+  static readonly password = 'test_password';
+  static readonly database = 'test_db';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('MYSQL'))
+      .withEnvironment({
+        MYSQL_ROOT_PASSWORD: MySQLTestContainer.password,
+        MYSQL_DATABASE: MySQLTestContainer.database,
+        MYSQL_USER: MySQLTestContainer.username,
+        MYSQL_PASSWORD: MySQLTestContainer.password,
+      })
+      .withExposedPorts(3306)
+      .withWaitStrategy(Wait.forLogMessage(/port: 3306 +MySQL Community Server/))
+      .withStartupTimeout(180_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(3306);
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the mysql test container is not running');
+    return this.started;
+  }
+}
+
+const STARROCKS_LOW_MEMORY_COMMAND = [
+  'bash',
+  '-c',
+  "sed -i 's/-Xmx8192m/-Xmx512m/' /data/deploy/starrocks/fe/conf/fe.conf && echo 'mem_limit = 512M' >> /data/deploy/starrocks/be/conf/be.conf && exec ./entrypoint.sh",
+];
+
+export class StarRocksTestContainer implements TestContainer {
+  static readonly username = 'root';
+  static readonly database = 'test_db';
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('STARROCKS'))
+      .withCommand(STARROCKS_LOW_MEMORY_COMMAND)
+      .withResourcesQuota({ memory: 1.25 })
+      .withExposedPorts(9030, 8030, 8040)
+      .withWaitStrategy(Wait.forLogMessage(/Enjoy the journey to StarRocks blazing-fast lake-house engine!/))
+      .withStartupTimeout(240_000)
+      .start();
+    const connection = await createConnection({ host: this.host, port: this.port, user: StarRocksTestContainer.username });
+    try {
+      await connection.query(`CREATE DATABASE IF NOT EXISTS ${StarRocksTestContainer.database}`);
+    } finally {
+      await connection.end();
+    }
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get host(): string {
+    return this.running().getHost();
+  }
+
+  get port(): number {
+    return this.running().getMappedPort(9030);
+  }
+
+  private running(): StartedTestContainer {
+    if (this.started === undefined) throw new Error('the starrocks test container is not running');
+    return this.started;
+  }
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -612,6 +638,7 @@ interface ContainerMap {
   mailpit: MailpitTestContainer;
   elasticsearch: ElasticsearchTestContainer;
   'mailpit-plain': MailpitTestContainer;
+  vault: VaultTestContainer;
   mysql: MySQLTestContainer;
   starrocks: StarRocksTestContainer;
 }
@@ -630,6 +657,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   mailpit: () => new MailpitTestContainer(),
   elasticsearch: () => new ElasticsearchTestContainer(),
   'mailpit-plain': () => new MailpitTestContainer(false),
+  vault: () => new VaultTestContainer(),
   mysql: () => new MySQLTestContainer(),
   starrocks: () => new StarRocksTestContainer(),
 };
@@ -672,7 +700,6 @@ export class ContainerManager {
       ContainerManager.instances.set(name, instance);
     });
     ContainerManager.pending.set(name, starting);
-    starting.catch(() => ContainerManager.pending.delete(name));
     return starting;
   }
 

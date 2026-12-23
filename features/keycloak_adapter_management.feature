@@ -6,7 +6,7 @@ Feature: Keycloak Management Testing
 
   Mirrors ArchiPy keycloak_adapter_management.feature against a real Keycloak 26 container.
   The examples use the configured realm instead of creating a realm and a client per example.
-  ArchiPy rejects plain dictionaries for typed inputs; ArchiNest inputs are TypeScript interfaces, so that scenario has no runtime equivalent.
+  ArchiPy rejects plain dictionaries for typed inputs and unknown fields in realm updates before sending them; ArchiNest inputs are TypeScript interfaces checked at compile time, so those two scenarios have no runtime equivalent.
 
   @groups
   Scenario Outline: Group CRUD hierarchy membership and roles

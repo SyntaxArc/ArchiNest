@@ -8,9 +8,22 @@ export type {
   KeycloakModuleOptions,
   KeycloakTestingModuleOptions,
 } from './keycloak.module.js';
-export { AllRoles, CurrentUser, Public, Roles, Scopes } from './nest/auth.decorators.js';
+export {
+  AllRoles,
+  CurrentUser,
+  Public,
+  RequireOrganization,
+  RequirePermissions,
+  ResourceOwner,
+  Roles,
+  Scopes,
+} from './nest/auth.decorators.js';
+export { authenticatedActor, authenticatedOwner, CurrentActor, CurrentOwner } from './nest/ownership.js';
+export { KeycloakRemoteCache } from './nest/remote-cache.js';
+export { assertResourceOwner, withOrganizationContext } from './nest/resource-owner.js';
+export type { OrganizationContext, ResourceOwnerOptions, ResourceOwnership } from './nest/resource-owner.js';
 export { AuthenticatedUser } from './nest/authenticated-user.js';
-export type { TokenClaims } from './nest/authenticated-user.js';
+export type { SessionDetails, TokenClaims } from './nest/authenticated-user.js';
 export { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';
 export { RolesGuard } from './nest/roles.guard.js';
 export { BearerTokenExtractor, extractBearerToken, KeycloakTokenExtractor } from './nest/token-extractor.js';
