@@ -1,4 +1,5 @@
 import { ENV_DELIMITER } from './env-loader.js';
+import { isOptionalStringList } from './sections/section-fields.js';
 
 function isSection(value: unknown): value is object {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
@@ -16,6 +17,7 @@ function linesOf(section: object, prefix: string): string[] {
     if (typeof value === 'function') return [];
     if (isSection(value)) return linesOf(value, `${name}${ENV_DELIMITER}`);
     if (!Object.prototype.propertyIsEnumerable.call(section, key)) return [`${name}=`];
+    if (value === undefined && isOptionalStringList(section, key)) return [`# ${name}=`];
     return [`${name}=${textOf(value)}`];
   });
 }

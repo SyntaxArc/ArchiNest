@@ -1,4 +1,5 @@
 import { BaseError } from './base.error.js';
+import type { ErrorDetails, ErrorOptions } from './base.error.js';
 
 export class InternalError extends BaseError {
   static override readonly code: string = 'INTERNAL_ERROR';
@@ -7,11 +8,20 @@ export class InternalError extends BaseError {
   static override readonly defaultMessage: string = 'Internal system error occurred';
 }
 
+function withIssues(issues: unknown): string | undefined {
+  if (!Array.isArray(issues) || issues.length === 0) return undefined;
+  return `${ConfigurationError.defaultMessage}: ${issues.join('; ')}`;
+}
+
 export class ConfigurationError extends BaseError {
   static override readonly code: string = 'CONFIGURATION_ERROR';
   static override readonly httpStatus: number = 500;
   static override readonly grpcStatus: number = 13;
   static override readonly defaultMessage: string = 'Error in system configuration';
+
+  constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
+    super(details, { ...options, message: options.message ?? withIssues(details?.['issues']) });
+  }
 }
 
 export class UnavailableError extends BaseError {

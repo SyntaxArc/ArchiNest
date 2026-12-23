@@ -75,7 +75,14 @@ function parseStringList(value: string): unknown {
   }
 }
 
+const optionalLists = new WeakMap<object, Set<string>>();
+
+export function isOptionalStringList(target: object, field: string): boolean {
+  return optionalLists.get(target)?.has(field) ?? false;
+}
+
 export function defineOptionalStringList<T extends object>(target: T, field: keyof T & string): void {
+  optionalLists.set(target, (optionalLists.get(target) ?? new Set<string>()).add(field));
   let current: unknown = target[field];
   Object.defineProperty(target, field, {
     get: () => current,
