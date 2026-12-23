@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { SpanKind } from '@opentelemetry/api';
 import type { ClientInterceptors, WorkflowClientInterceptor } from '@temporalio/client';
 import { OpenTelemetryActivityInboundInterceptor, OpenTelemetryActivityOutboundInterceptor, OpenTelemetryWorkflowClientInterceptor, makeWorkflowExporter } from '@temporalio/interceptors-opentelemetry';
 import type { OpenTelemetryWorkflowExporter } from '@temporalio/interceptors-opentelemetry/workflow';
@@ -57,10 +58,13 @@ export function workerTracingOptions(
 }
 
 interface IsolateSpan {
+  name: string;
   spanContext(): { traceId: string; spanId: string; traceFlags: number };
   parentSpanId?: string;
   instrumentationLibrary?: { name: string };
 }
+
+const ENTRY_SPAN = /^(RunWorkflow|HandleSignal|HandleUpdate|HandleQuery|ValidateUpdate):/;
 
 function workflowExporter({ spanProcessor, resource }: TemporalTracing): InjectedSink<OpenTelemetryWorkflowExporter> {
   const onEnd = spanProcessor.onEnd.bind(spanProcessor) as (span: unknown) => void;
@@ -68,6 +72,7 @@ function workflowExporter({ spanProcessor, resource }: TemporalTracing): Injecte
     const { traceId, traceFlags } = span.spanContext();
     onEnd({
       ...span,
+      ...(ENTRY_SPAN.test(span.name) ? { kind: SpanKind.CONSUMER } : {}),
       resource,
       instrumentationScope: span.instrumentationLibrary ?? { name: '@temporalio/interceptors-workflow' },
       parentSpanContext: span.parentSpanId === undefined ? undefined : { traceId, spanId: span.parentSpanId, traceFlags },

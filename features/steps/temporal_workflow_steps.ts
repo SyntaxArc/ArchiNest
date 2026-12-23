@@ -344,3 +344,28 @@ Then(
   },
 );
 
+
+Then(
+  'listing completed {string} runs on the queue {string} page by page should give {int} different runs',
+  async function (this: ScenarioContext, workflow: string, queue: string, count: number) {
+    const query = `WorkflowType='${workflow}' AND TaskQueue='${queue}' AND ExecutionStatus='Completed'`;
+    const adapter = adapterOf(this);
+    await eventually(async () => (await adapter.listWorkflows({ query })).length >= count || undefined, {
+      timeoutMs: 20_000,
+      description: 'visible workflows',
+    });
+    const seen = new Set<string>();
+    let nextPageToken: Uint8Array | undefined;
+    for (let page = 0; page < count; page += 1) {
+      const listing = await adapter.iterWorkflows({
+        query,
+        pageSize: 1,
+        limit: 1,
+        ...(nextPageToken === undefined ? {} : { nextPageToken }),
+      });
+      for await (const execution of listing) seen.add(execution.runId);
+      nextPageToken = listing.nextPageToken;
+    }
+    assert.equal(seen.size, count);
+  },
+);

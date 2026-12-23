@@ -1,5 +1,5 @@
 import type { SearchAttributes, Workflow } from '@temporalio/common';
-import type { ScheduleOverlapPolicy, ScheduleSpec, WorkflowIdConflictPolicy, WorkflowIdReusePolicy } from '@temporalio/client';
+import type { ScheduleOverlapPolicy, ScheduleSpec, WorkflowExecutionInfo, WorkflowIdConflictPolicy, WorkflowIdReusePolicy } from '@temporalio/client';
 
 export type WorkflowType = string | Workflow;
 
@@ -22,6 +22,11 @@ export interface ListWorkflowsOptions {
   query?: string;
   pageSize?: number;
   limit?: number;
+  nextPageToken?: Uint8Array;
+}
+
+export interface WorkflowListing extends AsyncIterable<WorkflowExecutionInfo> {
+  readonly nextPageToken: Uint8Array | undefined;
 }
 
 export interface SchedulePolicies {

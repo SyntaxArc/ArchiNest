@@ -4,13 +4,48 @@ Feature: Kafka Clients and Spans Testing
   I want to test Kafka adapter operations
   So that I can ensure reliable messaging functionality
 
-  Mirrors ArchiPy features/kafka_clients_spans.feature. ArchiPy sync and async cases are one case here and the span
-  scenarios are not applicable: @archinest/observability starts no instrumentation for the Kafka client. The client has no
-  partition end-of-file event, no RECONNECT_BACKOFF_MAX_MS, ENABLE_AUTO_OFFSET_STORE or message timeout option, and always
-  has a socket timeout, which falls back to REQUEST_TIMEOUT_MS. A transaction needs no separate async client.
+  Mirrors ArchiPy features/kafka_clients_spans.feature. ArchiPy sync and async cases are one case here. Spans are read
+  from the in-memory exporter of the observability package instead of a collector, and a consume span does not become
+  the active span of the caller. The client has no partition end-of-file event, no RECONNECT_BACKOFF_MAX_MS,
+  ENABLE_AUTO_OFFSET_STORE or message timeout option, and always has a socket timeout, which falls back to
+  REQUEST_TIMEOUT_MS. A transaction needs no separate async client.
 
   Background:
     Given a configured Kafka admin adapter
+
+  Scenario: Kafka consume span ends when the message is committed
+    Given adapter spans are exported to the collector
+    When I produce and consume a message on topic "span-topic-commit" through the Kafka adapters
+    Then the collector should have a span whose name contains "span-topic-commit process"
+    And no span of this thread should be left active
+
+  Scenario: A batch consume produces one consume span that ends at the commit
+    Given adapter spans are exported to the collector
+    When I produce 3 messages on topic "span-topic-batch" and consume them as one batch
+    Then the consume span of topic "span-topic-batch" should not have been exported yet
+    When I commit the last message of the batch
+    Then exactly one consume span of topic "span-topic-batch" should be exported with 3 links
+    And no span of this thread should be left active
+
+  Scenario: With auto commit the consume span stays open until the consumer is closed
+    Given adapter spans are exported to the collector
+    When I poll one message from topic "span-topic-auto" with auto commit enabled
+    Then the consume span of topic "span-topic-auto" should not have been exported yet
+    When the auto commit consumer is closed
+    Then exactly one consume span of topic "span-topic-auto" should be exported with 1 links
+
+  Scenario: Each polled message gets its own consume span that ends at its commit
+    Given adapter spans are exported to the collector
+    When 3 messages are produced on topic "span-topic-multi" and polled and committed one by one
+    Then 3 consume spans of topic "span-topic-multi" should be exported
+    And no span of this thread should be left active
+
+  Scenario: Without commits each consume span ends at the next poll
+    Given adapter spans are exported to the collector
+    When 3 messages are produced on topic "span-topic-nocommit" and polled without committing
+    Then 2 consume spans of topic "span-topic-nocommit" should be exported and the last one still open
+    When the multi message consumer is closed
+    Then 3 consume spans of topic "span-topic-nocommit" should be exported
 
   Scenario: Health check of a producer reports an unreachable broker as unavailable
     Given an unreachable Kafka broker

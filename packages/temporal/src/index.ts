@@ -12,6 +12,7 @@ export type {
   SchedulePolicies,
   StartWorkflowOptions,
   UpdateScheduleOptions,
+  WorkflowListing,
   WorkflowType,
 } from './ports/temporal.types.js';
 export { WorkerHandle, WorkerPort } from './ports/worker.port.js';

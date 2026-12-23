@@ -70,7 +70,10 @@ const operations = {
   async elasticsearch(settings) {
     const { ElasticsearchConfigSection } = await import('@archinest/core');
     const { ElasticsearchAdapter } = await import('@archinest/elasticsearch');
-    const adapter = new ElasticsearchAdapter(Object.assign(new ElasticsearchConfigSection(), settings));
+    const { AUTH, ...rest } = settings;
+    const config = Object.assign(new ElasticsearchConfigSection(), rest);
+    Object.assign(config.AUTH, AUTH);
+    const adapter = new ElasticsearchAdapter(config);
     await adapter.index('span-index', { title: 'span' }, '1', { refresh: true });
     await adapter.search('span-index', { query: { match: { title: 'span' } } });
     await adapter.close();
@@ -78,13 +81,33 @@ const operations = {
   async mailpit({ url }) {
     await (await fetch(`${url}/api/v1/info`)).json();
   },
+  async kafka({ topic, ...settings }) {
+    const { KafkaConfigSection } = await import('@archinest/core');
+    const { KafkaAdminAdapter, KafkaConsumerAdapter, KafkaProducerAdapter } = await import('@archinest/kafka');
+    const config = Object.assign(new KafkaConfigSection(), settings);
+    const admin = new KafkaAdminAdapter(config);
+    if (!(await admin.listTopics()).topics.has(topic)) await admin.createTopic(topic);
+    await admin.close();
+    const producer = new KafkaProducerAdapter(topic, config);
+    await producer.produce('apm-message');
+    await producer.close();
+    const consumer = new KafkaConsumerAdapter(config, { groupId: `apm-${Date.now()}`, topicList: [topic] });
+    const deadline = Date.now() + 45_000;
+    let message;
+    while (message === undefined && Date.now() < deadline) message = await consumer.poll(1);
+    if (message === undefined) throw new Error('no Kafka message was received');
+    await consumer.commit(message, false);
+    await consumer.close();
+  },
   async minio(settings) {
     const { MinioConfigSection } = await import('@archinest/core');
     const { MinioAdapter } = await import('@archinest/minio');
     const adapter = new MinioAdapter(Object.assign(new MinioConfigSection(), settings));
-    await adapter.makeBucket('apm-bucket');
-    await adapter.putObjectStream('apm-bucket', 'apm-object', Buffer.from('apm'));
-    await adapter.getObjectStream('apm-bucket', 'apm-object');
+    const { randomUUID } = await import('node:crypto');
+    const bucket = `apm-${randomUUID()}`;
+    await adapter.makeBucket(bucket);
+    await adapter.putObjectStream(bucket, 'apm-object', Buffer.from('apm'));
+    await adapter.getObjectStream(bucket, 'apm-object');
     await adapter.close();
   },
   async keycloakRealm({ realm, displayName, ...settings }) {

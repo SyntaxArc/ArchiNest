@@ -4,6 +4,7 @@ import { Logger } from '@nestjs/common';
 import type { BaseOptions, ConsumerOptions, ProducerOptions, SASLOptions } from '@platformatic/kafka';
 import { ConfigurationError } from '@archinest/core';
 import type { KafkaConfigSection } from '@archinest/core';
+import { backoffDelay } from './coordinator-wait.js';
 import { rangeAssigner } from './range-assigner.js';
 
 const DEFAULT_RETRY_BACKOFF_MS = 100;
@@ -72,11 +73,15 @@ export function baseOptions(config: KafkaConfigSection): BaseOptions {
     connectionsMaxIdle: config.CONNECTIONS_MAX_IDLE_MS,
     requestTimeout: config.SOCKET_TIMEOUT_MS ?? config.REQUEST_TIMEOUT_MS,
     retries: config.RETRIES,
-    retryDelay: config.RETRY_BACKOFF_MS ?? DEFAULT_RETRY_BACKOFF_MS,
+    retryDelay: (_client, _operation, attempt) => backoffDelay(retryBackoffMs(config), attempt),
     maxInflights: config.MAX_IN_FLIGHT_REQUESTS,
     ...(tls === undefined ? {} : { tls }),
     ...(sasl === undefined ? {} : { sasl }),
   };
+}
+
+export function retryBackoffMs(config: KafkaConfigSection): number {
+  return config.RETRY_BACKOFF_MS ?? DEFAULT_RETRY_BACKOFF_MS;
 }
 
 export function deliveryTimeoutMs(config: KafkaConfigSection): number {

@@ -1,4 +1,4 @@
-import { trace } from '@opentelemetry/api';
+import { SpanKind, trace } from '@opentelemetry/api';
 import type { WorkflowClientInterceptor } from '@temporalio/client';
 import type { ActivityInterceptorsFactory } from '@temporalio/worker';
 
@@ -29,6 +29,7 @@ export const messagingActivityInterceptor: ActivityInterceptorsFactory = (contex
   inbound: {
     execute(input, next) {
       markMessaging(context.info.taskQueue);
+      markAsEntry();
       return next(input);
     },
   },
@@ -39,4 +40,9 @@ function markMessaging(taskQueue: string | undefined, operation: 'process' | 'se
   span?.setAttribute('messaging.system', 'temporal');
   span?.setAttribute('messaging.operation.type', operation);
   if (taskQueue !== undefined) span?.setAttribute('messaging.destination.name', taskQueue);
+}
+
+function markAsEntry(): void {
+  const span = trace.getActiveSpan();
+  if (span !== undefined) Object.assign(span, { kind: SpanKind.CONSUMER });
 }

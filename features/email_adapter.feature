@@ -390,3 +390,9 @@ Feature: Email adapter
     And no exported span exposes "alice@example.com"
     And no exported span exposes "Quarterly numbers"
     And no exported span exposes "Confidential body"
+
+  Scenario: An empty list of URL attachment hosts allows no host
+    Given no SMTP server is configured
+    And no URL attachment host is allowed
+    When I try to create a URL attachment from "http://127.0.0.1:9/secret"
+    Then the attachment is rejected as an invalid argument with reason "url_host_not_allowed"

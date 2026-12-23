@@ -348,3 +348,9 @@ Feature: Temporal Adapter Operations
       | GRPC_COMPRESSION   | gzip   | grpc_compression | gzip                                              |
       | GRPC_COMPRESSION   | "none" | grpc_compression | identity                                                |
       | GRPC_COMPRESSION   | none   | grpc_compression | absent                                                              |
+
+  Scenario: Listing workflows resumes from the next page token
+    Given a worker is started for task queue "page-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "first"
+    And I execute workflow "GreetingWorkflow" with argument "second"
+    Then listing completed "GreetingWorkflow" runs on the queue "page-queue" page by page should give 2 different runs

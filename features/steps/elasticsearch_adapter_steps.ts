@@ -218,7 +218,12 @@ Then('the search query passed to the adapter should be unchanged', function (thi
 
 When('I index and search a document through the Elasticsearch adapter', async function (this: ScenarioContext) {
   if (this.has('apm-target')) {
-    await runAdapterSpans(this, 'elasticsearch', elasticConfig());
+    const { HOSTS, REQUEST_TIMEOUT, AUTH } = elasticConfig();
+    await runAdapterSpans(this, 'elasticsearch', {
+      HOSTS,
+      REQUEST_TIMEOUT,
+      AUTH: { USER_NAME: AUTH.USER_NAME, PASSWORD: AUTH.PASSWORD },
+    });
     return;
   }
   const adapter = elastic(this);

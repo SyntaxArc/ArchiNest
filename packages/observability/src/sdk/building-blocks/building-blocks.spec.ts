@@ -166,10 +166,10 @@ describe('exporters', () => {
 describe('instrumentations', () => {
   it('creates the requested instrumentations and reports unavailable optional ones', () => {
     const { instrumentations, report } = createInstrumentations(
-      config({ INSTRUMENTATIONS: ['http', 'grpc', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'cassandra-driver', 'typeorm', 'prisma'] }),
+      config({ INSTRUMENTATIONS: ['http', 'grpc', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'cassandra-driver', 'kafka', 'typeorm', 'prisma'] }),
     );
 
-    expect(report.enabled).toEqual(expect.arrayContaining(['http', 'grpc', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'cassandra-driver']));
+    expect(report.enabled).toEqual(expect.arrayContaining(['http', 'grpc', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'cassandra-driver', 'kafka']));
     expect(instrumentations.length).toBe(report.enabled.length);
     for (const instrumentation of instrumentations) instrumentation.disable();
   });

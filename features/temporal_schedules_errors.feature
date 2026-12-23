@@ -1,11 +1,13 @@
 @needs-temporal
 Feature: Temporal Schedules, Timeouts and Errors
   Mirrors ArchiPy features/temporal_schedules_errors.feature. Differences: spans
-  are collected by an in-memory exporter that stands in for the collector; the
-  standalone activity part of the update-with-start scenario is left out, and
-  that client span is named UpdateWithStartWorkflow:{update} by the SDK. Not
-  ported: the scenarios that read Temporal SDK metrics from a collector or a
-  scrape endpoint, and the two that depend on the Python tracer provider.
+  are collected by an in-memory exporter that stands in for the collector, while
+  SDK metrics are read from the collector; the standalone activity part of the
+  update-with-start scenario is left out, and that client span is named
+  UpdateWithStartWorkflow:{update} by the SDK. Not ported: the client request
+  metrics scenario, because the TypeScript client calls the server through
+  grpc-js, which reports no SDK metrics, and the two scenarios that depend on the
+  Python tracer provider.
 
   Background:
     Given a Temporal test container is running
@@ -152,6 +154,58 @@ Feature: Temporal Schedules, Timeouts and Errors
     And the temporal adapter config should have client identity "archipy-bdd-client"
     And the temporal worker manager config should have debug mode enabled
 
+  @needs-otel-collector
+  Scenario: Worker exports activity slot gauges
+    Given Temporal metrics and traces are exported to the collector
+    And a worker limited to 3 concurrent activities is started for task queue "otel-slots-queue"
+    When I execute workflow "GreetingWorkflow" with argument "slots"
+    Then the Temporal gauge "temporal_worker_task_slots_available" for task queue "otel-slots-queue" and worker type "ActivityWorker" should settle at 3
+    And the Temporal gauge "temporal_worker_task_slots_used" for task queue "otel-slots-queue" and worker type "ActivityWorker" should settle at 0
+
+  @needs-otel-collector
+  Scenario: Worker exports poller and sticky cache metrics
+    Given Temporal metrics and traces are exported to the collector
+    And a worker is started for task queue "otel-pollers-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "pollers"
+    Then the collector should expose Temporal metric "temporal_num_pollers" for task queue "otel-pollers-queue" where poller_type is "activity_task"
+    And the collector should expose Temporal metric "temporal_num_pollers" for task queue "otel-pollers-queue" where poller_type is "sticky_workflow_task"
+    And the collector should expose Temporal metric "temporal_sticky_cache_size" for the task queue "otel-pollers-queue"
+    And the collector should expose Temporal metric "temporal_worker_start" for the task queue "otel-pollers-queue"
+
+  @needs-otel-collector
+  Scenario: Worker exports workflow completion and latency metrics
+    Given Temporal metrics and traces are exported to the collector
+    And a worker is started for task queue "otel-workflow-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "workflow"
+    Then the Temporal "temporal_workflow_completed" count for task queue "otel-workflow-queue" and workflow_type "GreetingWorkflow" should be at least 1
+    And the collector should expose Temporal metric "temporal_workflow_task_execution_latency" for task queue "otel-workflow-queue" where workflow_type is "GreetingWorkflow"
+    And the collector should expose Temporal metric "temporal_workflow_endtoend_latency" for task queue "otel-workflow-queue" where workflow_type is "GreetingWorkflow"
+    And the collector should expose Temporal metric "temporal_workflow_task_schedule_to_start_latency" for the task queue "otel-workflow-queue"
+
+  @needs-otel-collector
+  Scenario: Worker exports activity execution metrics
+    Given Temporal metrics and traces are exported to the collector
+    And a worker is started for task queue "otel-activity-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "activity"
+    Then the collector should expose Temporal metric "temporal_activity_execution_latency" for task queue "otel-activity-queue" where activity_type is "greeting_activity"
+    And the Temporal "temporal_activity_task_received" count for task queue "otel-activity-queue" and activity_type "greeting_activity" should be at least 1
+    And the collector should expose Temporal metric "temporal_activity_succeed_endtoend_latency" for task queue "otel-activity-queue" where activity_type is "greeting_activity"
+
+  @needs-otel-collector
+  Scenario: Worker exports failed activity metrics
+    Given Temporal metrics and traces are exported to the collector
+    And a worker is started for task queue "otel-failing-queue" with RetryWorkflow
+    When I execute the failing retry workflow with 2 attempts on task queue "otel-failing-queue"
+    Then the Temporal "temporal_activity_execution_failed" count for task queue "otel-failing-queue" and activity_type "failing_activity" should be at least 1
+    And the collector should expose Temporal metric "temporal_activity_execution_failed" for task queue "otel-failing-queue" where failure_reason is "ActivityError"
+
+  @needs-otel-collector
+  Scenario: Temporal metrics stay off when ENABLE_METRICS is false
+    Given Temporal traces are exported to the collector while Temporal metrics are disabled
+    And a worker is started for task queue "otel-disabled-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "disabled"
+    Then the collector should not expose any Temporal metric for task queue "otel-disabled-queue"
+
   Scenario: Temporal tracing interceptor exports one trace for client and worker
     Given Temporal traces are exported to the collector
     And a worker is started for task queue "otel-trace-queue" with GreetingWorkflow
@@ -219,3 +273,25 @@ Feature: Temporal Schedules, Timeouts and Errors
   Scenario: Temporal runtime manager reuses one runtime until it is reset
     Given Temporal traces are exported to the collector
     Then the Temporal runtime manager should reuse one runtime until it is reset
+
+  @needs-otel-collector
+  Scenario: Worker metrics are served on a scrape endpoint when the exporter is pull
+    Given Temporal metrics are served on a scrape endpoint
+    And a worker is started for task queue "otel-scrape-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "scrape"
+    Then the Temporal scrape endpoint should expose "temporal_workflow_completed" for task queue "otel-scrape-queue"
+
+  @needs-otel-collector
+  Scenario: Worker metrics fall back to OTLP when the exporter is the Pushgateway
+    Given Temporal metrics are exported over OTLP while the app exporter is the Pushgateway
+    And a worker is started for task queue "otel-fallback-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "fallback"
+    Then the Temporal "temporal_workflow_completed" count for task queue "otel-fallback-queue" and workflow_type "GreetingWorkflow" should be at least 1
+
+  @needs-otel-collector
+  Scenario: Temporal telemetry is exported over HTTP/protobuf
+    Given Temporal metrics and traces are exported to the collector over HTTP/protobuf
+    And a worker is started for task queue "otel-http-queue" with GreetingWorkflow
+    When I execute workflow "GreetingWorkflow" with argument "http"
+    Then the Temporal client should carry a tracing interceptor
+    And the Temporal "temporal_workflow_completed" count for task queue "otel-http-queue" and workflow_type "GreetingWorkflow" should be at least 1

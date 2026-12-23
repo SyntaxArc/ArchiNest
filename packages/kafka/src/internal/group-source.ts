@@ -4,7 +4,8 @@ import type { Message, MessagesStream } from '@platformatic/kafka';
 import { PermissionDeniedError, ServiceUnavailableError, UnauthenticatedError } from '@archinest/core';
 import type { BaseError, KafkaConfigSection } from '@archinest/core';
 import type { KafkaMessage, SubscribeCallbacks } from '../ports/kafka.types.js';
-import { consumerOptions } from './client-options.js';
+import { consumerOptions, retryBackoffMs } from './client-options.js';
+import { whenCoordinatorReady } from './coordinator-wait.js';
 import { protocolCodes, toKafkaError } from './error-mapping.js';
 import { MessageQueue } from './message-queue.js';
 import type { CommitOffset, MessageSource } from './message-source.js';
@@ -34,6 +35,7 @@ export class GroupSource implements MessageSource {
   private readonly consumer: Consumer<Buffer, Buffer, Buffer, Buffer>;
   private stream: Stream | undefined;
   private starting: Promise<void> | undefined;
+  private closing = false;
 
   constructor(
     private readonly config: KafkaConfigSection,
@@ -51,7 +53,11 @@ export class GroupSource implements MessageSource {
   }
 
   async start(): Promise<void> {
-    this.starting ??= this.open().catch((error: unknown) => {
+    this.starting ??= whenCoordinatorReady(() => this.open(), {
+      timeoutMs: this.config.REQUEST_TIMEOUT_MS,
+      backoffMs: retryBackoffMs(this.config),
+      abandoned: () => this.closing,
+    }).catch((error: unknown) => {
       this.starting = undefined;
       throw toKafkaError(error, 'subscribe');
     });
@@ -74,6 +80,7 @@ export class GroupSource implements MessageSource {
   }
 
   async close(): Promise<void> {
+    this.closing = true;
     await this.starting?.catch(() => undefined);
     const stream = this.stream;
     this.stream = undefined;

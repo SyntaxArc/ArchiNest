@@ -46,7 +46,7 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 - [x] **P2** Config template / example generator (`config_template.py`)
 - [x] **P3** Vault settings source: load secrets from Vault into config sections (`vault_settings_source.py`)
 - [x] **P3** Sections `ELASTIC`, `EMAIL`, `GRPC`, `GRPC_RATE_LIMIT`, `KAFKA`, `MINIO`, `PARSIAN_SHAPARAK`, `SAMAN_SHAPARAK`, `VAULT`, the SQL sections and `HTTP` for the Nest server
-- [ ] **P3** `SCYLLADB` and `TEMPORAL` sections (with their packages)
+- [x] **P3** `SCYLLADB` and `TEMPORAL` sections
 - [x] **P3** `PAGINATION` section: `MAX_ITEMS` limits `PaginationDto` and the search adapters
 - [x] **P3** `COUNT_THRESHOLD` of the SQL sections is filled from `PAGINATION__MAX_ITEMS` when it is unset (`base_config.py`)
 
@@ -115,9 +115,10 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 Each needs: port, adapter, mock where ArchiPy has one, config section, Nest module, testcontainers support, features ported from ArchiPy.
 - [x] **P2** `@archinest/minio` (S3 object storage, presigned URLs, large uploads) [minio_adapter.feature, fastapi_minio_upload.feature]
 - [x] **P2** `@archinest/kafka` (producer, consumer, admin) [kafka_adapters.feature, kafka_clients_spans.feature]
-- [ ] **P2** Kafka spans: the client has no instrumentation (`kafka_adapters_apm.feature`)
+- [x] **P2** Kafka spans from the client's diagnostics channels [kafka_clients_spans.feature, kafka_adapters_apm.feature]
 - [x] **P2** `@archinest/email` (SMTP with templates and attachments) [email_adapter.feature]
-- [ ] **P2** `@archinest/temporal` (client, worker, schedules, tracing) [temporal_adapter.feature, temporal_schedules_errors.feature]
+- [x] **P2** `@archinest/temporal` (client, worker, schedules, tracing) [temporal_adapter.feature, temporal_schedules_errors.feature, temporal_adapter_apm.feature]
+- [ ] **P3** Temporal client request metrics: the TypeScript client runs on `grpc-js` and reports no SDK metrics
 - [x] **P2** `@archinest/elasticsearch` [elastic_adapter.feature]
 - [x] **P3** `@archinest/vault` (KV, leases, transit) [vault_adapter.feature]
 - [ ] **P3** `@archinest/scylladb` [scylladb_adapter.feature]

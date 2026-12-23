@@ -12,6 +12,7 @@ import { PgInstrumentation } from '@opentelemetry/instrumentation-pg';
 import { RedisInstrumentation } from '@opentelemetry/instrumentation-redis';
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici';
 import type { OtelConfigSection } from '@archinest/core';
+import { KafkaInstrumentation } from './kafka.instrumentation.js';
 
 const require = createRequire(import.meta.url);
 
@@ -71,6 +72,7 @@ export function createInstrumentations(config: OtelConfigSection): {
   if (requested.has('undici')) add('undici', new UndiciInstrumentation());
   if (requested.has('aws-sdk')) add('aws-sdk', new AwsInstrumentation());
   if (requested.has('cassandra-driver')) add('cassandra-driver', new CassandraDriverInstrumentation());
+  if (requested.has('kafka')) add('kafka', new KafkaInstrumentation());
   if (requested.has('typeorm')) {
     add(
       'typeorm',

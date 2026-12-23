@@ -23,6 +23,8 @@ interface KafkaFailure {
   cause?: unknown;
 }
 
+const COORDINATOR_NOT_READY = ['COORDINATOR_NOT_AVAILABLE', 'COORDINATOR_LOAD_IN_PROGRESS', 'NOT_COORDINATOR'];
+
 const AUTHORIZATION = [
   'TOPIC_AUTHORIZATION_FAILED',
   'GROUP_AUTHORIZATION_FAILED',
@@ -38,6 +40,10 @@ function flatten(error: unknown, seen = new Set<unknown>()): KafkaFailure[] {
   return [failure, ...[...nested, failure.cause].flatMap((item) => flatten(item, seen))];
 }
 
+export function isCoordinatorNotReady(error: unknown): boolean {
+  return protocolCodes(error).some((code) => COORDINATOR_NOT_READY.includes(code) || code === 'CONCURRENT_TRANSACTIONS');
+}
+
 export function protocolCodes(error: unknown): string[] {
   return flatten(error).flatMap((item) => (typeof item.apiId === 'string' ? [item.apiId] : []));
 }
@@ -49,7 +55,9 @@ function isNetworkFailure(failure: KafkaFailure): boolean {
 function byProtocolCode(code: string, operation: string, cause: unknown): BaseError | undefined {
   if (code === 'REQUEST_TIMED_OUT') return new ConnectionTimeoutError({ service: SERVICE }, { cause });
   if (code === 'NETWORK_EXCEPTION') return new NetworkError({ service: SERVICE }, { cause });
-  if (code === 'BROKER_NOT_AVAILABLE') return new ServiceUnavailableError({ service: SERVICE }, { cause });
+  if (code === 'BROKER_NOT_AVAILABLE' || COORDINATOR_NOT_READY.includes(code)) {
+    return new ServiceUnavailableError({ service: SERVICE }, { cause });
+  }
   if (code === 'SASL_AUTHENTICATION_FAILED') return new UnauthenticatedError({ service: SERVICE }, { cause });
   if (AUTHORIZATION.includes(code)) return new PermissionDeniedError({ operation }, { cause });
   if (code === 'INVALID_TOPIC_EXCEPTION') return new InvalidArgumentError({ argumentName: operation }, { cause });

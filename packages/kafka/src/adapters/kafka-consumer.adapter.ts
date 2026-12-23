@@ -15,6 +15,7 @@ import { assertValidConfig } from '../internal/client-options.js';
 import { toKafkaConfigurationError, toKafkaError } from '../internal/error-mapping.js';
 import { GroupSource } from '../internal/group-source.js';
 import type { CommitOffset, MessageSource } from '../internal/message-source.js';
+import { ProcessingChannel } from '../internal/processing-channel.js';
 import { requireTopicNames } from '../internal/topic-names.js';
 
 const AUTO_COMMIT_INTERVAL_MS = 5000;
@@ -25,6 +26,7 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   private source: MessageSource | undefined;
   private autoCommit: NodeJS.Timeout | undefined;
   private closed = false;
+  private readonly processing: ProcessingChannel;
 
   constructor(
     private readonly config: KafkaConfigSection,
@@ -39,10 +41,11 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
       });
     }
     assertValidConfig(config);
+    this.processing = new ProcessingChannel(options.groupId);
     if (topicList !== undefined && topicList.length > 0) this.source = this.groupSource(topicList, {});
     else this.source = this.assignedSource(partitionList ?? []);
     if (config.ENABLE_AUTO_COMMIT) {
-      this.autoCommit = setInterval(() => void this.commit(), AUTO_COMMIT_INTERVAL_MS);
+      this.autoCommit = setInterval(() => void this.commitOffsets(), AUTO_COMMIT_INTERVAL_MS);
       this.autoCommit.unref();
     }
   }
@@ -57,6 +60,12 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   }
 
   async commit(message?: KafkaMessage, asynchronous = true): Promise<KafkaTopicPartitionOffset[] | undefined> {
+    const committed = await this.commitOffsets(message, asynchronous);
+    this.processing.end();
+    return committed;
+  }
+
+  private async commitOffsets(message?: KafkaMessage, asynchronous = true): Promise<KafkaTopicPartitionOffset[] | undefined> {
     const offsets = message === undefined ? [...this.consumed.values()] : [this.after(message)];
     const partitions = offsets.map(({ topic, partition, offset }) => ({ topic, partition, offset }));
     const source = this.source;
@@ -93,12 +102,13 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
     this.closed = true;
     clearInterval(this.autoCommit);
     try {
-      if (this.config.ENABLE_AUTO_COMMIT) await this.commit(undefined, false);
+      if (this.config.ENABLE_AUTO_COMMIT) await this.commitOffsets(undefined, false);
       await this.source?.close();
     } catch (error) {
       throw toKafkaError(error, 'close');
     } finally {
       this.source = undefined;
+      this.processing.end();
     }
   }
 
@@ -108,8 +118,10 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
 
   private async receive(count: number, timeout: number): Promise<KafkaMessage[]> {
     if (this.source === undefined) throw new InvalidArgumentError({ argumentName: 'consumer', reason: 'the consumer is closed' });
+    this.processing.end();
     const messages = await this.source.take(count, timeout * 1000);
     for (const message of messages) this.consumed.set(`${message.topic}:${message.partition}`, this.after(message));
+    this.processing.start(messages);
     return messages;
   }
 
@@ -119,6 +131,7 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
 
   private async replace(next: MessageSource): Promise<void> {
     const previous = this.source;
+    this.processing.end();
     this.consumed.clear();
     this.source = next;
     await previous?.close();
