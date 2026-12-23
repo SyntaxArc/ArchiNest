@@ -11,6 +11,7 @@
     "packages/observability",
     "packages/keycloak",
     "packages/minio",
+    "packages/kafka",
     "packages/lint-config"
   ],
   "engines": {
@@ -20,7 +21,7 @@
     "build": "npm run build --workspaces --if-present",
     "clean": "npm run clean --workspaces --if-present",
     "test": "vitest run --project unit",
-    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres-prisma/src packages/postgres-prisma/test packages/postgres-typeorm/src packages/postgres-typeorm/test packages/redis/src packages/redis/test packages/observability/src packages/observability/test packages/keycloak/src packages/keycloak/test packages/minio/src packages/lint-config/test features scripts/test-images.ts test-support && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
+    "lint": "oxlint -c oxlintrc.json --type-aware packages/core/src packages/postgres-prisma/src packages/postgres-prisma/test packages/postgres-typeorm/src packages/postgres-typeorm/test packages/redis/src packages/redis/test packages/observability/src packages/observability/test packages/keycloak/src packages/keycloak/test packages/minio/src packages/kafka/src packages/lint-config/test features scripts/test-images.ts test-support && node scripts/check-no-comments.mjs && npm run check -w @archinest/lint-config",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "test:integration": "vitest run --project integration",
     "verify": "npm run build && npm run lint && npm run typecheck && npm test",

@@ -25,6 +25,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
   'needs-minio': 'minio',
+  'needs-kafka': 'kafka',
 };
 
 export interface TestContainer {
@@ -306,6 +307,55 @@ export class MinioTestContainer implements TestContainer {
   }
 }
 
+export class KafkaTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+  private port = 0;
+
+  async start(): Promise<void> {
+    this.port = await freePort();
+    this.started = await new GenericContainer(testImage('KAFKA'))
+      .withEnvironment({
+        KAFKA_NODE_ID: '1',
+        KAFKA_PROCESS_ROLES: 'broker,controller',
+        KAFKA_LISTENERS: `PLAINTEXT://0.0.0.0:${this.port},CONTROLLER://0.0.0.0:9093`,
+        KAFKA_ADVERTISED_LISTENERS: `PLAINTEXT://localhost:${this.port}`,
+        KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER',
+        KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT',
+        KAFKA_CONTROLLER_QUORUM_VOTERS: '1@localhost:9093',
+        KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1',
+        KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1',
+        KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1',
+        KAFKA_LOG_DIRS: '/var/lib/kafka/data',
+        KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true',
+      })
+      .withExposedPorts({ container: this.port, host: this.port })
+      .withWaitStrategy(Wait.forLogMessage(/Kafka Server started/))
+      .withStartupTimeout(120_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get bootstrapServer(): string {
+    if (this.started === undefined) throw new Error('the kafka test container is not running');
+    return `localhost:${this.port}`;
+  }
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolvePort, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => (address === null || typeof address === 'string' ? reject(new Error('no free port')) : resolvePort(address.port)));
+    });
+  });
+}
+
 interface ContainerMap {
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
@@ -313,6 +363,7 @@ interface ContainerMap {
   keycloak: KeycloakTestContainer;
   'otel-collector': OtelCollectorTestContainer;
   minio: MinioTestContainer;
+  kafka: KafkaTestContainer;
 }
 
 export type ContainerName = keyof ContainerMap;
@@ -324,6 +375,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
   minio: () => new MinioTestContainer(),
+  kafka: () => new KafkaTestContainer(),
 };
 
 export class ContainerManager {

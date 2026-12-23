@@ -2,6 +2,7 @@ import {
   AppConfigSection,
   AuthConfigSection,
   HttpConfigSection,
+  KafkaConfigSection,
   KeycloakConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
@@ -20,6 +21,7 @@ export abstract class BaseConfig {
   REDIS = new RedisConfigSection();
   OTEL = new OtelConfigSection();
   MINIO = new MinioConfigSection();
+  KAFKA = new KafkaConfigSection();
 
   customize(): void {}
 }

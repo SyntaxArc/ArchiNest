@@ -17,7 +17,7 @@ function readTestEnvironment(): Record<string, string> {
 
 const testEnvironment = readTestEnvironment();
 
-export type TestImage = 'POSTGRES' | 'REDIS' | 'REDIS_CLUSTER' | 'KEYCLOAK' | 'OTEL_COLLECTOR' | 'MINIO';
+export type TestImage = 'POSTGRES' | 'REDIS' | 'REDIS_CLUSTER' | 'KEYCLOAK' | 'OTEL_COLLECTOR' | 'MINIO' | 'KAFKA';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;
