@@ -14,6 +14,8 @@ import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
 import { KeysAdapter } from '../resources/keys/keys.adapter.js';
 import { ListsAdapter } from '../resources/lists/lists.adapter.js';
 import { PubsubAdapter } from '../resources/pubsub/pubsub.adapter.js';
+import { RedisSearchHandle, listSearchIndexes } from '../resources/search/search.adapter.js';
+import type { RedisSearchHandlePort } from '../resources/search/search.port.js';
 import { SetsAdapter } from '../resources/sets/sets.adapter.js';
 import { SortedSetsAdapter } from '../resources/sorted-sets/sorted-sets.adapter.js';
 import { StreamsAdapter } from '../resources/streams/streams.adapter.js';
@@ -148,6 +150,14 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
       }
       return result;
     });
+  }
+
+  searchIndex(name: string): RedisSearchHandlePort {
+    return new RedisSearchHandle(this.connection, name);
+  }
+
+  listSearchIndexes(): Promise<string[]> {
+    return listSearchIndexes(this.connection);
   }
 
   getPipeline(transaction = true): RedisPipeline {
