@@ -14,6 +14,7 @@ import type { ClientCallDetails, GrpcCall, GrpcMethodName, MetadataDict, Protobu
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
 import { status } from '@grpc/grpc-js';
+import type { Metadata } from '@grpc/grpc-js';
 import type { CallHandler } from '@nestjs/common';
 import {
   AggregationTemporality,
@@ -181,7 +182,7 @@ class AddingInterceptor extends GrpcClientInterceptor {
 
 function recordingBehaviour(world: ScenarioContext): TestBehaviour {
   return {
-    unary: (request, metadata) => {
+    unary: (request, metadata: Metadata) => {
       world.store('grpc.received', metadata.getMap());
       return { data: request.data };
     },

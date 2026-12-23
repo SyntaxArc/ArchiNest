@@ -8,7 +8,7 @@ import type { Client, ClientOptions, Interceptor, ServiceError } from '@grpc/grp
 import { loadSync } from '@grpc/proto-loader';
 import { Controller, Module } from '@nestjs/common';
 import type { INestMicroservice, ModuleMetadata, Type } from '@nestjs/common';
-import { GrpcMethod, GrpcStreamMethod } from '@nestjs/microservices';
+import { GrpcMethod, GrpcStreamMethod, Payload } from '@nestjs/microservices';
 import { firstValueFrom, map, toArray } from 'rxjs';
 import type { Observable } from 'rxjs';
 import { freePort } from './test_helpers_otel.js';
@@ -24,8 +24,8 @@ export interface TestMessage {
 }
 
 export interface TestBehaviour {
-  unary?: (request: TestMessage, metadata: Metadata) => unknown;
-  serverStream?: (request: TestMessage) => unknown;
+  unary?: (request: TestMessage, second: never) => unknown;
+  serverStream?: (request: TestMessage, second: never) => unknown;
 }
 
 export type RpcKind = 'unary_unary' | 'unary_stream' | 'stream_unary' | 'stream_stream';
@@ -36,6 +36,7 @@ export interface TestServerOptions extends Partial<CreateGrpcAppOptions> {
   config?: BaseConfig;
   behaviour?: TestBehaviour;
   decorators?: MethodDecorator[];
+  secondParameter?: () => ParameterDecorator;
   imports?: ModuleMetadata['imports'];
 }
 
@@ -58,14 +59,18 @@ export interface CallOptions {
   config?: BaseConfig;
 }
 
-function testController(behaviour: TestBehaviour, decorators: MethodDecorator[]): Type<unknown> {
+function testController(
+  behaviour: TestBehaviour,
+  decorators: MethodDecorator[],
+  secondParameter: TestServerOptions['secondParameter'],
+): Type<unknown> {
   class TestController {
-    unary(request: TestMessage, metadata: Metadata): unknown {
-      return behaviour.unary === undefined ? { data: request.data } : behaviour.unary(request, metadata);
+    unary(request: TestMessage, second: never): unknown {
+      return behaviour.unary === undefined ? { data: request.data } : behaviour.unary(request, second);
     }
 
-    serverStream(request: TestMessage): unknown {
-      if (behaviour.serverStream !== undefined) return behaviour.serverStream(request);
+    serverStream(request: TestMessage, second: never): unknown {
+      if (behaviour.serverStream !== undefined) return behaviour.serverStream(request, second);
       return iterateStreamResult(request.data.split(',').map((data) => ({ data })));
     }
 
@@ -93,15 +98,20 @@ function testController(behaviour: TestBehaviour, decorators: MethodDecorator[])
     const descriptor = Object.getOwnPropertyDescriptor(TestController.prototype, name) as PropertyDescriptor;
     for (const decorate of [route, ...decorators]) decorate(TestController.prototype, name, descriptor);
     Object.defineProperty(TestController.prototype, name, descriptor);
+    if (secondParameter !== undefined && (name === 'unary' || name === 'serverStream')) {
+      Payload()(TestController.prototype, name, 0);
+      secondParameter()(TestController.prototype, name, 1);
+    }
   }
   Controller()(TestController);
   return TestController;
 }
 
 export async function startGrpcServer(world: ScenarioContext, options: TestServerOptions = {}): Promise<TestServer> {
-  const { config = new GrpcTestConfig(), behaviour = {}, decorators = [], imports = [], ...appOptions } = options;
+  const { config = new GrpcTestConfig(), behaviour = {}, decorators = [], imports = [], secondParameter, ...appOptions } =
+    options;
   class TestGrpcModule {}
-  Module({ imports, controllers: [testController(behaviour, decorators)] })(TestGrpcModule);
+  Module({ imports, controllers: [testController(behaviour, decorators, secondParameter)] })(TestGrpcModule);
   const url = appOptions.url ?? `127.0.0.1:${await freePort()}`;
   const app = await createGrpcApp(TestGrpcModule, config, {
     logger: false,
