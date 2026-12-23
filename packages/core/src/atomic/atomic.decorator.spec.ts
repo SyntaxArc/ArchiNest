@@ -3,7 +3,7 @@ import { Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { ATOMIC_RUNNER_PROPERTY, Atomic } from './atomic.decorator.js';
-import { AtomicRunner } from './atomic-runner.js';
+import { AtomicRunner, getAtomicRunnerToken } from './atomic-runner.js';
 import type { AtomicOptions } from './atomic-runner.js';
 
 class FakeRunner extends AtomicRunner {
@@ -133,5 +133,63 @@ describe('@Atomic()', () => {
     expect(() => {
       Atomic()({}, 'field', { value: 1 } as unknown as PropertyDescriptor);
     }).toThrow(TypeError);
+  });
+});
+
+describe('named databases', () => {
+  it('resolves a distinct token per database and the class for the default', () => {
+    expect(getAtomicRunnerToken()).toBe(AtomicRunner);
+    expect(getAtomicRunnerToken('default')).toBe(AtomicRunner);
+    expect(getAtomicRunnerToken('reports')).not.toBe(getAtomicRunnerToken('billing'));
+  });
+
+  it('wires each method to the runner of its database', async () => {
+    const main = new FakeRunner();
+    const reports = new FakeRunner();
+
+    @Injectable()
+    class Both {
+      @Atomic()
+      async onMain(): Promise<string> {
+        return 'main';
+      }
+
+      @Atomic('reports')
+      async onReports(): Promise<string> {
+        return 'reports';
+      }
+    }
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        Both,
+        { provide: AtomicRunner, useValue: main },
+        { provide: getAtomicRunnerToken('reports'), useValue: reports },
+      ],
+    }).compile();
+    const both = moduleRef.get(Both);
+    const calls: string[] = [];
+    main.run = async (work) => {
+      calls.push('main');
+      return work();
+    };
+    reports.run = async (work) => {
+      calls.push('reports');
+      return work();
+    };
+
+    await both.onReports();
+    await both.onMain();
+
+    expect(calls).toEqual(['reports', 'main']);
+  });
+
+  it('names the database when no runner was provided', () => {
+    class Lonely {
+      @Atomic('reports')
+      async run(): Promise<void> {}
+    }
+
+    expect(() => new Lonely().run()).toThrow(/database "reports"/);
   });
 });
