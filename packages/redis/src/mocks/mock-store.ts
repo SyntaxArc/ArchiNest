@@ -20,7 +20,13 @@ export interface StreamValue {
   groups: Map<string, ConsumerGroup>;
 }
 
+export interface ArrayValue {
+  items: Map<number, string>;
+  cursor: number;
+}
+
 interface Values {
+  array: ArrayValue;
   string: string;
   hash: Map<string, string>;
   list: string[];
@@ -39,6 +45,7 @@ export interface Slot {
 export interface Listener {
   patterns: string[];
   channels: string[];
+  shardChannels?: string[];
   handler: PubSubHandler;
 }
 
@@ -135,6 +142,7 @@ export class MockStore {
     const { data } = slot;
     const empty =
       (data.kind === 'list' && data.value.length === 0) ||
+      (data.kind === 'array' && data.value.items.size === 0) ||
       ((data.kind === 'set' || data.kind === 'hash' || data.kind === 'zset') && data.value.size === 0);
     if (empty) this.keyspace.delete(key);
   }

@@ -5,7 +5,7 @@ import type { TokenSet } from '@archinest/keycloak';
 import type { KeycloakConfigSection } from '@archinest/core';
 import { CookieTokenExtractor, httpGet, startGuardedApp } from '../test_servers.js';
 import type { HttpReply } from '../test_servers.js';
-import { adapterOf, currentTokens, keycloakConfig, mockOf, newAdapter } from './keycloak_adapter_steps.js';
+import { adapterOf, configOf, currentTokens, mockOf, newAdapter } from './keycloak_adapter_steps.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { captureError, sleep } from '../test_helpers.js';
 
@@ -14,7 +14,7 @@ Given('a Nest application protected by the Keycloak mock guards', async function
 });
 
 async function start(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}, global = true): Promise<void> {
-  await startGuardedApp(world, KeycloakModule.forRoot({ config: keycloakConfig(overrides), registerGuards: global }));
+  await startGuardedApp(world, KeycloakModule.forRoot({ config: configOf(world, overrides), registerGuards: global }));
 }
 
 function reply(world: ScenarioContext): HttpReply {
@@ -44,7 +44,7 @@ Given('a Nest application with remote introspection', async function (this: Scen
 Given('a Nest application using a custom token extractor', async function (this: ScenarioContext) {
   await startGuardedApp(
     this,
-    KeycloakModule.forRoot({ config: keycloakConfig(), registerGuards: true, tokenExtractor: CookieTokenExtractor }),
+    KeycloakModule.forRoot({ config: configOf(this), registerGuards: true, tokenExtractor: CookieTokenExtractor }),
   );
 });
 
@@ -106,6 +106,11 @@ Then('the missing scopes should be {string}', function (this: ScenarioContext, s
 });
 
 Given('a Keycloak adapter that caches remote lookups for {int} seconds', function (this: ScenarioContext, seconds: number) {
+  this.store('kc.adapter', newAdapter(this, { REMOTE_CACHE_TTL_SECONDS: seconds }));
+});
+
+Given('a Keycloak adapter that caches remote lookups for {int} seconds via {word}', function (this: ScenarioContext, seconds: number, via: string) {
+  this.store('kc.via', via);
   this.store('kc.adapter', newAdapter(this, { REMOTE_CACHE_TTL_SECONDS: seconds }));
 });
 

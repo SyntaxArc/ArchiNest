@@ -5,7 +5,7 @@ Feature: MinIO Operations Testing
   So that I can ensure reliable object storage functionality
   Mirrors ArchiPy minio_adapter.feature. ArchiPy has no MinIO mock, so every scenario runs against the container. ArchiNest is asynchronous only and uses the AWS SDK for JavaScript instead of boto3.
   Differences from ArchiPy: the botocore connection failures are stood in for by the errors the Node HTTP handler raises for the same conditions (a TimeoutError for the read and connect timeouts, ECONNRESET for a closed connection). The CA bundle is the Node root certificate list written to a file. Certificate and key files are read when the adapter is built, so the client option scenarios use temporary files instead of paths that do not exist. An unknown profile is rejected by connect(), which MinioModule calls while building the adapter. SIGNATURE_VERSION accepts s3v4 only and MINIO__ prefixed variables replace the pydantic model.
-  Not applicable to ArchiNest: the "MinIO adapter calls emit boto spans" scenario, because @archinest/observability does not start the AWS SDK instrumentation, and minio_adapter_apm.feature, because ArchiNest has no Elastic APM mode.
+  The Elastic APM scenarios are in minio_adapter_apm.feature.
 
   Background:
     Given a configured MinIO adapter
@@ -311,3 +311,10 @@ Feature: MinIO Operations Testing
       | object list |
       | bucket list |
       | object stat |
+
+  @needs-otel-collector
+  Scenario: MinIO adapter calls emit AWS SDK spans
+    Given adapter spans are exported to the collector
+    When I upload and download an object through the MinIO adapter
+    Then the collector should have a span named "S3.PutObject" with attribute "rpc.service" containing "S3"
+    And the collector should have a span named "S3.GetObject" with attribute "rpc.service" containing "S3"

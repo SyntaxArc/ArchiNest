@@ -4,7 +4,7 @@ import { Cluster, Redis } from 'ioredis';
 import type { ClusterNode, ClusterOptions, RedisOptions } from 'ioredis';
 import { CacheError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
-import { groupBySlot } from '../resources/cluster/key-slot.js';
+import { groupBySlot, keySlot } from '../resources/cluster/key-slot.js';
 
 export interface RedisClients {
   writer: Redis | Cluster;
@@ -86,6 +86,20 @@ function createSentinel(config: RedisConfigSection): RedisClients {
   return { writer, reader };
 }
 
+export function paceTopologyRefresh(cluster: Cluster, minimumMs: number, now: () => number = () => performance.now()): void {
+  if (minimumMs <= 0) return;
+  const refresh = cluster.refreshSlotsCache.bind(cluster);
+  let last = Number.NEGATIVE_INFINITY;
+  cluster.refreshSlotsCache = (callback) => {
+    if (cluster.status === 'ready' && now() - last < minimumMs) {
+      callback?.();
+      return;
+    }
+    last = now();
+    refresh(callback);
+  };
+}
+
 function createCluster(config: RedisConfigSection): RedisClients {
   const { lazyConnect, enableOfflineQueue, enableAutoPipelining, retryStrategy, ...redisOptions } =
     buildRedisOptions(config);
@@ -101,6 +115,7 @@ function createCluster(config: RedisConfigSection): RedisClients {
   }
   const nodes: ClusterNode[] = config.CLUSTER_NODES.map((node) => parseNode(node, config.PORT));
   const cluster = new Cluster(nodes, options);
+  paceTopologyRefresh(cluster, config.CLUSTER_TOPOLOGY_REFRESH_MIN_INTERVAL * SECONDS);
   return { writer: cluster, reader: cluster };
 }
 
@@ -146,6 +161,16 @@ export class RedisConnection {
     const [node] = this.masters();
     if (node === undefined) throw new CacheError({ reason: 'cluster has no master node' });
     return work(node);
+  }
+
+  async shardOwner(key: string): Promise<Redis | undefined> {
+    if (!this.isCluster) return undefined;
+    const cluster = this.clients.writer as Cluster;
+    if (cluster.status !== 'ready') await cluster.ping();
+    const [address] = cluster.slots[keySlot(key)] ?? [];
+    const owner = this.masters().find((node) => `${node.options.host}:${node.options.port}` === address);
+    if (owner === undefined) throw new CacheError({ reason: 'no cluster node serves the channel slot' });
+    return owner;
   }
 
   async perSlot<T>(keys: string[], run: (group: string[]) => Promise<T>): Promise<{ group: string[]; result: T }[]> {

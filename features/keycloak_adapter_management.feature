@@ -1,4 +1,4 @@
-@needs-keycloak
+@needs-keycloak @needs-envoy
 Feature: Keycloak Management Testing
   As a developer
   I want to test Keycloak authentication operations
@@ -10,7 +10,7 @@ Feature: Keycloak Management Testing
 
   @groups
   Scenario Outline: Group CRUD hierarchy membership and roles
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create a user with username "<username>" and password "<password>"
     And I create the realm role "<role>" with description "group role"
     When I create the group "<group>" and the child group "<child>"
@@ -37,13 +37,14 @@ Feature: Keycloak Management Testing
     Then reading the deleted group should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | adapter_type | username  | password  | role         | group        | child       | tier | client_role  |
-      | container    | groupuser | Pass-123a | bdd-group-r1 | bdd-group-g1 | bdd-child-1 | gold | bdd-group-c1 |
-      | mock         | groupuser | Pass-123a | bdd-group-r1 | bdd-group-g1 | bdd-child-1 | gold | bdd-group-c2 |
+      | adapter_type | username        | password  | role               | group              | child             | tier | client_role        | via    |
+      | container    | groupuser       | Pass-123a | bdd-group-r1       | bdd-group-g1       | bdd-child-1       | gold | bdd-group-c1       | direct |
+      | container    | groupuser-envoy | Pass-123a | bdd-group-r1-envoy | bdd-group-g1-envoy | bdd-child-1-envoy | gold | bdd-group-c1-envoy | envoy  |
+      | mock         | groupuser       | Pass-123a | bdd-group-r1       | bdd-group-g1       | bdd-child-1       | gold | bdd-group-c2       | direct |
 
   @users
   Scenario Outline: User counts, credentials, groups, federated identities, sessions and profile
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create a user with username "<username>" and password "<password>"
     Then the users are counted and filtered, and the user "<username>" has credentials, no consents and no unmanaged attributes
     When I add user "<username>" to a new group "<group>"
@@ -55,9 +56,10 @@ Feature: Keycloak Management Testing
     And deleting the user "00000000-0000-0000-0000-000000000000" should fail with KeycloakResourceNotFoundError
 
     Examples:
-      | adapter_type | username  | password  | group     | idp_alias | external |
-      | container    | usrextra  | Pass-123a | extra-grp | usr-idp   | usrext   |
-      | mock         | usrextra  | Pass-123a | extra-grp | usr-idp   | usrext   |
+      | adapter_type | username       | password  | group           | idp_alias     | external     | via    |
+      | container    | usrextra       | Pass-123a | extra-grp       | usr-idp       | usrext       | direct |
+      | container    | usrextra-envoy | Pass-123a | extra-grp-envoy | usr-idp-envoy | usrext-envoy | envoy  |
+      | mock         | usrextra       | Pass-123a | extra-grp       | usr-idp       | usrext       | direct |
 
   @clients
   Scenario Outline: Clients by UUID with secrets and service accounts
@@ -82,7 +84,7 @@ Feature: Keycloak Management Testing
 
   @clients
   Scenario Outline: Clients by UUID with secrets, evaluation, sessions and nodes
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     When I create the confidential client "<client>" with the secret "initial-secret" and service accounts
     And I list, read and update the client "<client>" by its UUID
     Then the client "<client>" is found by client id and carries the new description
@@ -93,19 +95,25 @@ Feature: Keycloak Management Testing
     Then the deleted client is no longer found
 
     Examples:
-      | adapter_type | client       |
-      | container    | extra-client |
-      | mock         | extra-client |
+      | adapter_type | client             | via    |
+      | container    | extra-client       | direct |
+      | container    | extra-client-envoy | envoy  |
+      | mock         | extra-client       | direct |
 
   @realms
-  Scenario: Keycloak rejects unknown fields in realm updates
-    Given a configured container Keycloak adapter
+  Scenario Outline: Keycloak rejects unknown fields in realm updates
+    Given a configured container Keycloak adapter via <via>
     When I update the realm with the unknown field "notARealmField"
     Then the operation should fail with an error that is a KeycloakBadRequestError
 
+    Examples:
+      | via    |
+      | direct |
+      | envoy  |
+
   @clientscopes
   Scenario Outline: Client scope CRUD mappers and assignments
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
     When I create a coverage client scope
     Then client scope creation should succeed
@@ -163,26 +171,28 @@ Feature: Keycloak Management Testing
     Then deleting the coverage client scope should succeed
 
     Examples:
-      | adapter_type | client_name     |
-      | container    | cov-client-cont |
-      | mock         | cov-client-mock |
+      | adapter_type | client_name      | via    |
+      | container    | cov-client-cont  | direct |
+      | container    | cov-client-envoy | envoy  |
+      | mock         | cov-client-mock  | direct |
 
   @authz
   Scenario Outline: Authorization settings retrieval
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
     And I enable authorization services for client "<client_name>"
     When I get authorization settings for client "<client_name>"
     Then the authorization settings request should succeed
 
     Examples:
-      | adapter_type | client_name    |
-      | container    | authz-set-cont |
-      | mock         | authz-set-mock |
+      | adapter_type | client_name     | via    |
+      | container    | authz-set-cont  | direct |
+      | container    | authz-set-envoy | envoy  |
+      | mock         | authz-set-mock  | direct |
 
   @authz
   Scenario Outline: Authorization resources scopes policies and permissions
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
     And I enable authorization services for client "<client_name>"
     When I create the authorization scope "read" for client "<client_name>"
@@ -197,13 +207,14 @@ Feature: Keycloak Management Testing
     Then the policy "self" and resource "report" of client "<client_name>" no longer exist
 
     Examples:
-      | adapter_type | client_name    |
-      | container    | authz-obj-cont |
-      | mock         | authz-obj-mock |
+      | adapter_type | client_name     | via    |
+      | container    | authz-obj-cont  | direct |
+      | container    | authz-obj-envoy | envoy  |
+      | mock         | authz-obj-mock  | direct |
 
   @uma
   Scenario Outline: UMA resource sets policies and permission tickets
-    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>" via <via>
     And I enable authorization services for client "<client_name>"
     When I create the UMA resource set "docs" with scope "view"
     Then the UMA resource set "docs" is typed, owned by the client and listed
@@ -215,13 +226,14 @@ Feature: Keycloak Management Testing
     Then the UMA resource set "docs" no longer exists
 
     Examples:
-      | adapter_type | client_name   |
-      | container    | uma-mgmt-cont |
-      | mock         | uma-mgmt-mock |
+      | adapter_type | client_name    | via    |
+      | container    | uma-mgmt-cont  | direct |
+      | container    | uma-mgmt-envoy | envoy  |
+      | mock         | uma-mgmt-mock  | direct |
 
   @authentication
   Scenario Outline: Create and manage authentication flows
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     When I create a coverage authentication flow
     Then the authentication flow creation should succeed
     And the coverage flow creation result has the id of the new resource
@@ -263,6 +275,7 @@ Feature: Keycloak Management Testing
     Then the authentication flow deletion should succeed
 
     Examples:
-      | adapter_type |
-      | container    |
-      | mock         |
+      | adapter_type | via    |
+      | container    | direct |
+      | container    | envoy  |
+      | mock         | direct |

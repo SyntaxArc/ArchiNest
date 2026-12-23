@@ -238,7 +238,9 @@ export class KeycloakConnection {
   private send(request: KeycloakRequest): Promise<KeycloakResponse> {
     const url = new URL(`${this.config.baseUrl}${request.path}${buildQuery(request.query)}`);
     const secure = url.protocol === 'https:';
-    const headers: Record<string, string> = { accept: 'application/json' };
+    const headers: Record<string, string> = {
+      accept: request.binary === true ? 'application/octet-stream' : 'application/json, */*;q=0.5',
+    };
     let payload: string | undefined;
     if (request.form !== undefined) {
       payload = encodeForm(request.form);

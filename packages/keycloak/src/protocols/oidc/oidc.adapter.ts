@@ -28,6 +28,7 @@ import type {
 import { JwksProvider, TokenVerifier } from './token-verifier.js';
 
 const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exchange';
+const DEFAULT_GRANT_SCOPE = 'openid';
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 
@@ -74,13 +75,13 @@ export class OidcAdapter extends OidcPort {
       grant_type: 'password',
       username,
       password,
-      scope: options.scope,
+      scope: options.scope ?? DEFAULT_GRANT_SCOPE,
       totp: options.totp,
     });
   }
 
   getClientCredentialsToken(options: ClientCredentialsOptions = {}): Promise<TokenSet> {
-    return this.connection.tokenRequest({ grant_type: 'client_credentials', scope: options.scope });
+    return this.connection.tokenRequest({ grant_type: 'client_credentials', scope: options.scope ?? DEFAULT_GRANT_SCOPE });
   }
 
   getTokenFromCode(code: string, redirectUri: string, codeVerifier?: string): Promise<TokenSet> {
@@ -89,6 +90,7 @@ export class OidcAdapter extends OidcPort {
       code,
       redirect_uri: redirectUri,
       code_verifier: codeVerifier,
+      scope: DEFAULT_GRANT_SCOPE,
     });
   }
 

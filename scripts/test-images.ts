@@ -22,6 +22,7 @@ export type TestImage =
   | 'REDIS'
   | 'REDIS_CLUSTER'
   | 'KEYCLOAK'
+  | 'ENVOY'
   | 'OTEL_COLLECTOR'
   | 'MINIO'
   | 'PUSHGATEWAY'
@@ -30,7 +31,8 @@ export type TestImage =
   | 'ELASTIC'
   | 'VAULT'
   | 'MYSQL'
-  | 'STARROCKS';
+  | 'STARROCKS'
+  | 'APM_SERVER';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;

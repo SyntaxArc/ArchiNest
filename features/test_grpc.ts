@@ -54,7 +54,7 @@ export interface RpcOutcome {
 export interface CallOptions {
   data?: string;
   userId?: string;
-  metadata?: Record<string, string>;
+  metadata?: Record<string, string | string[]>;
   interceptors?: Interceptor[];
   config?: BaseConfig;
 }
@@ -171,7 +171,9 @@ function answered(resolve: (outcome: RpcOutcome) => void): (error: ServiceError 
 export async function invoke(url: string, kind: RpcKind, options: CallOptions = {}): Promise<RpcOutcome> {
   const client = testClient(url, options.config ?? new GrpcTestConfig(), options.interceptors ?? []);
   const metadata = new Metadata();
-  for (const [key, value] of Object.entries(options.metadata ?? {})) metadata.set(key, value);
+  for (const [key, value] of Object.entries(options.metadata ?? {})) {
+    for (const item of [value].flat()) metadata.add(key, item);
+  }
   const data = options.data ?? 'test';
   const request = { data, ...(options.userId === undefined ? {} : { userId: options.userId }) };
   try {

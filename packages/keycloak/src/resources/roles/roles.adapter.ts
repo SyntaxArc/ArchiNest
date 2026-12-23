@@ -1,3 +1,4 @@
+import { KeycloakResourceExistsError } from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
 import { adminGet, adminList } from '../../internal/admin-requests.js';
 import { resolveClientUuid } from '../../internal/client-directory.js';
@@ -31,8 +32,8 @@ export class RolesAdapter extends RolesPort {
     return adminGet(this.connection, this.realmRole(name));
   }
 
-  async createRealm(role: KeycloakRole): Promise<void> {
-    await this.connection.admin('POST', '/roles', { json: role, creating: true });
+  createRealm(role: KeycloakRole, skipExists = true): Promise<void> {
+    return this.createRole('/roles', role, skipExists);
   }
 
   async updateRealm(name: string, input: Partial<KeycloakRole>): Promise<void> {
@@ -52,8 +53,8 @@ export class RolesAdapter extends RolesPort {
     return adminGet(this.connection, await this.clientRole(clientId, name));
   }
 
-  async createClient(clientId: string, role: KeycloakRole): Promise<void> {
-    await this.connection.admin('POST', await this.clientRoles(clientId), { json: role, creating: true });
+  async createClient(clientId: string, role: KeycloakRole, skipExists = true): Promise<void> {
+    await this.createRole(await this.clientRoles(clientId), role, skipExists);
   }
 
   async updateClient(clientId: string, name: string, input: Partial<KeycloakRole>): Promise<void> {
@@ -126,5 +127,13 @@ export class RolesAdapter extends RolesPort {
 
   private async clientRole(clientId: string, name: string): Promise<string> {
     return `${await this.clientRoles(clientId)}/${segment(name)}`;
+  }
+
+  private async createRole(path: string, role: KeycloakRole, skipExists: boolean): Promise<void> {
+    try {
+      await this.connection.admin('POST', path, { json: role, creating: true });
+    } catch (error) {
+      if (!skipExists || !(error instanceof KeycloakResourceExistsError)) throw error;
+    }
   }
 }

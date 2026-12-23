@@ -1,4 +1,4 @@
-@needs-keycloak
+@needs-keycloak @needs-envoy
 Feature: Keycloak Clients, Keys and Tokens Testing
   As a developer
   I want to test Keycloak authentication operations
@@ -11,7 +11,7 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   @realms
   Scenario Outline: Realm administration with events, policies, localization, import and deletion
-    Given a <adapter_type> Keycloak adapter pointed at a new realm "<realm_name>"
+    Given a <adapter_type> Keycloak adapter pointed at a new realm "<realm_name>" via <via>
     Then the realm "<realm_name>" is listed and its event settings, client policies, profiles and types round-trip
     And the realm "<realm_name>" records and clears events and admin events
     And the realm "<realm_name>" manages default groups and localization texts
@@ -19,9 +19,10 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     And the realm "<realm_name>" deletes a session, reports SMTP and permission settings and can be deleted
 
     Examples:
-      | adapter_type | realm_name            |
-      | container    | realm-admin-container |
-      | mock         | realm-admin-mock      |
+      | adapter_type | realm_name            | via    |
+      | container    | realm-admin-container | direct |
+      | container    | realm-admin-envoy     | envoy  |
+      | mock         | realm-admin-mock      | direct |
 
   @realms
   Scenario Outline: Realm administration of token lifetimes
@@ -100,7 +101,7 @@ Feature: Keycloak Clients, Keys and Tokens Testing
 
   @attackdetection
   Scenario Outline: Realm keys, attack detection, initial access tokens and client certificates
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
     And I create a user with username "<username>" and password "<password>"
     Then the realm keys and the client registration policy providers are listed
@@ -109,24 +110,26 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     And the client "<client_name>" generates and downloads a certificate
 
     Examples:
-      | adapter_type | username       | password | client_name      |
-      | container    | misc-user-cont | pass123  | misc-client-cont |
-      | mock         | misc-user-mock | pass123  | misc-client-mock |
+      | adapter_type | username        | password | client_name       | via    |
+      | container    | misc-user-cont  | pass123  | misc-client-cont  | direct |
+      | container    | misc-user-envoy | pass123  | misc-client-envoy | envoy  |
+      | mock         | misc-user-mock  | pass123  | misc-client-mock  | direct |
 
   @identityproviders
   Scenario Outline: Identity providers with mappers
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     When I create the identity provider "<idp_alias>" with a mapper "<mapper>"
     Then the identity provider "<idp_alias>" and its mapper "<mapper>" are listed, read, updated and deleted
 
     Examples:
-      | adapter_type | idp_alias | mapper      |
-      | container    | idp-cont  | mapper-cont |
-      | mock         | idp-mock  | mapper-mock |
+      | adapter_type | idp_alias | mapper       | via    |
+      | container    | idp-cont  | mapper-cont  | direct |
+      | container    | idp-envoy | mapper-envoy | envoy  |
+      | mock         | idp-mock  | mapper-mock  | direct |
 
   @tokens
   Scenario Outline: Token exchange and the JWT authorization grant
-    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>" via <via>
     And I create a user with username "<username>" and password "<password>"
     When I enable standard token exchange on the client "<client_name>"
     Then the access token of "<username>" with password "<password>" is exchanged for another access token and an ID token
@@ -134,13 +137,14 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     Then a JWT signed by the external issuer is traded for an access token
 
     Examples:
-      | adapter_type | username      | password | external     | client_name   |
-      | container    | exchuser-cont | pass123  | exchext-cont | exchange-cont |
-      | mock         | exchuser-mock | pass123  | exchext-mock | exchange-mock |
+      | adapter_type | username       | password | external      | client_name    | via    |
+      | container    | exchuser-cont  | pass123  | exchext-cont  | exchange-cont  | direct |
+      | container    | exchuser-envoy | pass123  | exchext-envoy | exchange-envoy | envoy  |
+      | mock         | exchuser-mock  | pass123  | exchext-mock  | exchange-mock  | direct |
 
   @authz
   Scenario Outline: Requesting party tokens and AuthZEN decisions
-    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>"
+    Given a configured <adapter_type> Keycloak adapter for the new client "<client_name>" via <via>
     And I enable authorization services for client "<client_name>"
     And I create a user with username "<username>" and password "<password>"
     When I protect the resource "<resource>" with scope "<scope>" for the realm role "offline_access" on client "<client_name>"
@@ -148,13 +152,14 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     And AuthZEN decides access to "<resource>" for "<username>" as granted for "<scope>" and denied for "write"
 
     Examples:
-      | adapter_type | username     | password | resource     | scope | client_name     |
-      | container    | rptuser-cont | pass123  | rpt-doc-cont | read  | rpt-client-cont |
-      | mock         | rptuser-mock | pass123  | rpt-doc-mock | read  | rpt-client-mock |
+      | adapter_type | username      | password | resource      | scope | client_name      | via    |
+      | container    | rptuser-cont  | pass123  | rpt-doc-cont  | read  | rpt-client-cont  | direct |
+      | container    | rptuser-envoy | pass123  | rpt-doc-envoy | read  | rpt-client-envoy | envoy  |
+      | mock         | rptuser-mock  | pass123  | rpt-doc-mock  | read  | rpt-client-mock  | direct |
 
   @roles
   Scenario Outline: Required actions, authentication providers and roles by name
-    Given a configured <adapter_type> Keycloak adapter
+    Given a configured <adapter_type> Keycloak adapter via <via>
     And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
     Then the authenticator, form and client authenticator providers are listed
     And the required actions are listed, updated and reordered, and their settings are described
@@ -162,6 +167,7 @@ Feature: Keycloak Clients, Keys and Tokens Testing
     Then the roles "<role>" and "<client_role>" are listed with composites, users and groups
 
     Examples:
-      | adapter_type | role            | client_role      | client_name       |
-      | container    | named-role-cont | named-crole-cont | named-client-cont |
-      | mock         | named-role-mock | named-crole-mock | named-client-mock |
+      | adapter_type | role             | client_role       | client_name        | via    |
+      | container    | named-role-cont  | named-crole-cont  | named-client-cont  | direct |
+      | container    | named-role-envoy | named-crole-envoy | named-client-envoy | envoy  |
+      | mock         | named-role-mock  | named-crole-mock  | named-client-mock  | direct |

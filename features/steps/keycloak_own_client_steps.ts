@@ -7,16 +7,16 @@ import { adapterOf, ignoringErrors, newAdapter } from './keycloak_adapter_steps.
 
 const SECRET = 'cov-secret';
 
-Given('a configured {word} Keycloak adapter for the new client {string}', async function (this: ScenarioContext, adapterType: string, clientId: string) {
-  this.store('kc.clientId', clientId);
+async function configureOwnClient(world: ScenarioContext, adapterType: string, clientId: string): Promise<void> {
+  world.store('kc.clientId', clientId);
   if (adapterType === 'mock') {
     const mock = new KeycloakMock({ realm: 'archinest', clientId, clientSecret: SECRET });
-    this.store('kc.mock', mock);
-    this.store('kc.adapter', mock);
+    world.store('kc.mock', mock);
+    world.store('kc.adapter', mock);
     return;
   }
   assert.equal(adapterType, 'container', `unsupported adapter type ${adapterType}`);
-  const { clients, protocolMappers } = adapterOf(this);
+  const { clients, protocolMappers } = adapterOf(world);
   const id = await clients.create({
     clientId,
     secret: SECRET,
@@ -24,11 +24,21 @@ Given('a configured {word} Keycloak adapter for the new client {string}', async 
     serviceAccountsEnabled: true,
     directAccessGrantsEnabled: true,
   });
-  this.onCleanup(ignoringErrors(() => clients.delete(id)));
+  world.onCleanup(ignoringErrors(() => clients.delete(id)));
   await protocolMappers.addWithConfig('client', id, `audience-${clientId}`, oidcAudienceMapper, {
     includedClientAudience: clientId,
     idTokenClaim: false,
     accessTokenClaim: true,
   });
-  this.store('kc.adapter', newAdapter(this, { CLIENT_ID: clientId, CLIENT_SECRET: SECRET }));
+  world.store('kc.adapter', newAdapter(world, { CLIENT_ID: clientId, CLIENT_SECRET: SECRET }));
+}
+
+Given('a configured {word} Keycloak adapter for the new client {string}', async function (this: ScenarioContext, adapterType: string, clientId: string) {
+  await configureOwnClient(this, adapterType, clientId);
+});
+
+Given('a configured {word} Keycloak adapter for the new client {string} via {word}', async function (this: ScenarioContext, adapterType: string, clientId: string, via: string) {
+  assert.ok(adapterType !== 'mock' || via === 'direct', 'the Keycloak mock is not reached through Envoy');
+  this.store('kc.via', via);
+  await configureOwnClient(this, adapterType, clientId);
 });

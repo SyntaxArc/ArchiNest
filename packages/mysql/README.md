@@ -1,0 +1,38 @@
+# @archinest/mysql
+
+MySQL on the TypeORM adapter of `@archinest/postgres-typeorm`, the counterpart of ArchiPy's SQLAlchemy MySQL adapter. Queries, `@Atomic()`, search helpers, error mapping and the adapter API are described in that package's README and behave the same here.
+
+## Install
+
+```
+npm install @archinest/mysql typeorm mysql2
+```
+
+## Wiring
+
+```ts
+import { MySQLConfigSection } from '@archinest/core';
+import { MySQLModule } from '@archinest/mysql';
+
+MySQLModule.forRoot({ config: new MySQLConfigSection(), entities: [User] });
+```
+
+`forRootAsync` takes a factory, and `forTesting()` provides the in-memory adapter. Entities extend `MySQLBaseEntity`, `MySQLUpdatableEntity` or `MySQLDeletableEntity`.
+
+## Settings
+
+`MySQLConfigSection` lives in `@archinest/core`, with environment names `MYSQL__FIELD`.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE` | `localhost`, `3306`, `root`, empty, `app` | Server and credentials |
+| `POOL_SIZE` | `10` | Pool size |
+| `SSL_MODE` | empty | Empty, `required`, `verify_ca` or `verify_identity` |
+| `SSL_CA`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Cert and key go together |
+| `CONNECT_TIMEOUT_MS` | `0` | Driver default when `0` |
+| `STATEMENT_TIMEOUT_MS`, `LOCK_WAIT_TIMEOUT_SECONDS` | `0` | Session `max_execution_time` and `innodb_lock_wait_timeout` |
+| `ISOLATION_LEVEL` | `REPEATABLE READ` | Session isolation level |
+| `SYNCHRONIZE`, `MIGRATIONS_RUN`, `MIGRATIONS_TABLE`, `LOGGING` | `false`, `false`, `migrations`, `false` | TypeORM options |
+| `COUNT_THRESHOLD`, `COUNT_CACHE_IS_ENABLED`, `COUNT_CACHE_MAX_SIZE`, `COUNT_CACHE_TTL_SECONDS` | `10000`, `false`, `1000`, `60` | Search totals |
+
+Sessions use UTC. `overrides` merges raw TypeORM MySQL options over what the section produced.

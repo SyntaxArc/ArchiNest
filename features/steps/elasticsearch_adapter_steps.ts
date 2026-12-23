@@ -3,8 +3,9 @@ import type { ElasticsearchBulkAction, ElasticsearchHit, ElasticsearchResponse }
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
 import type { ScenarioContext } from '../scenario_context.js';
+import { runAdapterSpans } from '../test_apm.js';
 import { captureError, eventually } from '../test_helpers.js';
-import { elastic, ensureIndex } from './elasticsearch_support.js';
+import { elastic, elasticConfig, ensureIndex } from './elasticsearch_support.js';
 
 function result(world: ScenarioContext, key: string): ElasticsearchResponse {
   return world.require<ElasticsearchResponse>(key);
@@ -216,6 +217,10 @@ Then('the search query passed to the adapter should be unchanged', function (thi
 });
 
 When('I index and search a document through the Elasticsearch adapter', async function (this: ScenarioContext) {
+  if (this.has('apm-target')) {
+    await runAdapterSpans(this, 'elasticsearch', elasticConfig());
+    return;
+  }
   const adapter = elastic(this);
   await adapter.index('span-index', { title: 'span' }, '1', { refresh: true });
   await adapter.search('span-index', { query: { match: { title: 'span' } } });

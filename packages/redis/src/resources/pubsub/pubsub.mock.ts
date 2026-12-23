@@ -9,6 +9,22 @@ export class PubsubMock extends PubsubPort {
     super();
   }
 
+  async spublish(channel: string, message: string): Promise<number> {
+    let delivered = 0;
+    for (const listener of [...this.store.listeners]) {
+      if (listener.shardChannels?.includes(channel) === true) {
+        this.deliver(listener, message, channel);
+        delivered += 1;
+      }
+    }
+    return delivered;
+  }
+
+  async ssubscribe(channels: string | string[], handler: PubSubHandler): Promise<RedisSubscription> {
+    const shardChannels = Array.isArray(channels) ? channels : [channels];
+    return this.register({ channels: [], patterns: [], shardChannels, handler });
+  }
+
   async publish(channel: string, message: string): Promise<number> {
     let delivered = 0;
     for (const listener of [...this.store.listeners]) {
