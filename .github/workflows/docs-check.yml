@@ -42,7 +42,7 @@ jobs:
 
       - name: Install the site generator and the browser
         run: |
-          pip install -r scripts/docs/requirements.txt playwright==1.56.0
+          pip install -r scripts/docs/requirements.txt playwright==1.66.1
           playwright install --with-deps --only-shell chromium
 
       # The API reference reads the declarations the packages build.
