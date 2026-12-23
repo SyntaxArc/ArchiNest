@@ -48,7 +48,7 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 - [x] **P3** Sections `ELASTIC`, `EMAIL`, `GRPC`, `GRPC_RATE_LIMIT`, `KAFKA`, `MINIO`, `PARSIAN_SHAPARAK`, `SAMAN_SHAPARAK`, `VAULT`, the SQL sections and `HTTP` for the Nest server
 - [ ] **P3** `SCYLLADB` and `TEMPORAL` sections (with their packages)
 - [x] **P3** `PAGINATION` section: `MAX_ITEMS` limits `PaginationDto` and the search adapters
-- [ ] **P3** `COUNT_THRESHOLD` of the SQL sections is not filled from `PAGINATION__MAX_ITEMS` when it is unset (`base_config.py`)
+- [x] **P3** `COUNT_THRESHOLD` of the SQL sections is filled from `PAGINATION__MAX_ITEMS` when it is unset (`base_config.py`)
 
 ## SQL (`@archinest/postgres-prisma`, `@archinest/postgres-typeorm`, `sqlite`, `mysql`, `starrocks`)
 - [x] **P1** Several databases in one app: named Nest providers, and `@Atomic('reports')` choosing the database (`session_manager_registry.py`) [sqlalchemy_multiple_databases.feature]
@@ -107,7 +107,7 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 - [x] **P2** OpenTelemetry metrics interceptor (`interceptors/grpc/otel_metrics`)
 - [x] **P2** Rate limit guard with identifiers and stores (`interceptors/grpc/rate_limit`) [grpc_rate_limit.feature]
 - [x] **P2** Keycloak auth for gRPC (`keycloak_auth_guards_grpc.feature`)
-- [ ] **P2** gRPC server and client spans: observability enables no gRPC instrumentation (`otel.feature` gRPC scenarios)
+- [x] **P2** gRPC server and client spans with trace context in metadata, through `@opentelemetry/instrumentation-grpc` [otel.feature and otel_configuration.feature gRPC scenarios]
 - [x] **P3** Protobuf DTO base (`models/dtos/base_protobuf_dto.py`), TLS, client compression and streaming helpers [grpc_helpers.feature]
 - [ ] **P3** Server response compression: `grpc-js` does not compress responses
 
