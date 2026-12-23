@@ -1,4 +1,4 @@
 export enum LanguageType {
-  FA = 'FA',
-  EN = 'EN',
+  Fa = 'FA',
+  En = 'EN',
 }

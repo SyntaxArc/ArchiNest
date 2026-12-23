@@ -1,4 +1,4 @@
 export enum ActorType {
-  USER = 'USER',
-  CLIENT = 'CLIENT',
+  User = 'USER',
+  Client = 'CLIENT',
 }

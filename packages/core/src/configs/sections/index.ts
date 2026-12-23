@@ -51,6 +51,8 @@ export type {
   MinioProxiesConfig,
   MinioRetryMode,
 } from './minio.section.js';
+export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
+export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
 export {
   GrpcConfigSection,
   GrpcRateLimitConfigSection,
@@ -58,8 +60,16 @@ export {
   GrpcTlsConfigSection,
 } from './grpc.section.js';
 export type { GrpcChannelSettings, GrpcCompression } from './grpc.section.js';
-export { KafkaConfigSection, KafkaSaslConfigSection, KafkaSslConfigSection } from './kafka.section.js';
-export type { KafkaCompressionType, KafkaSecurityProtocol } from './kafka.section.js';
+export { EmailAttachmentsConfigSection, EmailConfigSection, EmailPoolConfigSection, EmailTlsConfigSection } from './email.section.js';
+export type { EmailTlsMode } from './email.section.js';
+export {
+  ElasticsearchAuthConfigSection,
+  ElasticsearchConfigSection,
+  ElasticsearchRetryConfigSection,
+  ElasticsearchSniffingConfigSection,
+  ElasticsearchTlsConfigSection,
+} from './elasticsearch.section.js';
+export type { ElasticsearchNodeSelector, ElasticsearchTlsVersion } from './elasticsearch.section.js';
 export {
   VaultAppRoleConfigSection,
   VaultAuthMethod,

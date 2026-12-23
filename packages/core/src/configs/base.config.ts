@@ -5,6 +5,8 @@ import {
   FileConfigSection,
   GrpcConfigSection,
   GrpcRateLimitConfigSection,
+  ElasticsearchConfigSection,
+  EmailConfigSection,
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
@@ -36,9 +38,11 @@ export abstract class BaseConfig {
   FILE = new FileConfigSection();
   DATETIME = new DatetimeConfigSection();
   MINIO = new MinioConfigSection();
+  KAFKA = new KafkaConfigSection();
   GRPC = new GrpcConfigSection();
   GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
-  KAFKA = new KafkaConfigSection();
+  EMAIL = new EmailConfigSection();
+  ELASTIC = new ElasticsearchConfigSection();
   VAULT = new VaultConfigSection();
   PARSIAN_SHAPARAK = new ParsianShaparakConfigSection();
   SAMAN_SHAPARAK = new SamanShaparakConfigSection();

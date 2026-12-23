@@ -1,9 +1,9 @@
 export enum TimeIntervalUnitType {
-  SECONDS = 'SECONDS',
-  MINUTES = 'MINUTES',
-  HOURS = 'HOURS',
-  DAYS = 'DAYS',
-  WEEKS = 'WEEKS',
-  MONTHS = 'MONTHS',
-  YEAR = 'YEAR',
+  Seconds = 'SECONDS',
+  Minutes = 'MINUTES',
+  Hours = 'HOURS',
+  Days = 'DAYS',
+  Weeks = 'WEEKS',
+  Months = 'MONTHS',
+  Year = 'YEAR',
 }

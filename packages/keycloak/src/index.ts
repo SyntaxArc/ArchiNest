@@ -8,9 +8,22 @@ export type {
   KeycloakModuleOptions,
   KeycloakTestingModuleOptions,
 } from './keycloak.module.js';
-export { AllRoles, CurrentUser, Public, Roles, Scopes } from './nest/auth.decorators.js';
+export {
+  AllRoles,
+  CurrentUser,
+  Public,
+  RequireOrganization,
+  RequirePermissions,
+  ResourceOwner,
+  Roles,
+  Scopes,
+} from './nest/auth.decorators.js';
+export { authenticatedActor, authenticatedOwner, CurrentActor, CurrentOwner } from './nest/ownership.js';
+export { KeycloakRemoteCache } from './nest/remote-cache.js';
+export { assertResourceOwner, withOrganizationContext } from './nest/resource-owner.js';
+export type { OrganizationContext, ResourceOwnerOptions, ResourceOwnership } from './nest/resource-owner.js';
 export { AuthenticatedUser } from './nest/authenticated-user.js';
-export type { TokenClaims } from './nest/authenticated-user.js';
+export type { SessionDetails, TokenClaims } from './nest/authenticated-user.js';
 export { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';
 export { RolesGuard } from './nest/roles.guard.js';
 export { BearerTokenExtractor, extractBearerToken, KeycloakTokenExtractor } from './nest/token-extractor.js';
@@ -66,3 +79,12 @@ export { UmaPort } from './protocols/uma/uma.port.js';
 export type * from './protocols/uma/uma.types.js';
 export { AuthzenPort } from './protocols/authzen/authzen.port.js';
 export type * from './protocols/authzen/authzen.types.js';
+export { AuthenticationFlowsPort } from './resources/authentication-flows/authentication-flows.port.js';
+export type * from './resources/authentication-flows/authentication-flows.types.js';
+export { AuthenticatorsPort } from './resources/authenticators/authenticators.port.js';
+export type * from './resources/authenticators/authenticators.types.js';
+export { ClientCertificatesPort } from './resources/client-certificates/client-certificates.port.js';
+export type * from './resources/client-certificates/client-certificates.types.js';
+export { ClientInitialAccessPort } from './resources/client-initial-access/client-initial-access.port.js';
+export type * from './resources/client-initial-access/client-initial-access.types.js';
+export { ClientRegistrationPolicyPort } from './resources/client-registration-policy/client-registration-policy.port.js';

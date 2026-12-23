@@ -8,6 +8,9 @@ export class TypeOrmConfigSection extends PostgresConfigSection {
   MIGRATIONS_RUN = false;
   MIGRATIONS_TABLE = 'migrations';
   COUNT_THRESHOLD = 10000;
+  COUNT_CACHE_IS_ENABLED = false;
+  COUNT_CACHE_MAX_SIZE = 1000;
+  COUNT_CACHE_TTL_SECONDS = 60;
 
   override validate(): string[] {
     const issues = super.validate();
@@ -19,6 +22,12 @@ export class TypeOrmConfigSection extends PostgresConfigSection {
     }
     if (!Number.isInteger(this.COUNT_THRESHOLD) || this.COUNT_THRESHOLD < 1) {
       issues.push('POSTGRES__COUNT_THRESHOLD must be a positive integer');
+    }
+    if (!Number.isInteger(this.COUNT_CACHE_MAX_SIZE) || this.COUNT_CACHE_MAX_SIZE < 1) {
+      issues.push('POSTGRES__COUNT_CACHE_MAX_SIZE must be a positive integer');
+    }
+    if (!Number.isInteger(this.COUNT_CACHE_TTL_SECONDS) || this.COUNT_CACHE_TTL_SECONDS < 1) {
+      issues.push('POSTGRES__COUNT_CACHE_TTL_SECONDS must be a positive integer');
     }
     return issues;
   }

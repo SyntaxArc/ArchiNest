@@ -35,7 +35,7 @@ export function MethodDeprecationWarning(message: string = METHOD_WARNING): Meth
 }
 
 export function MethodDeprecationError(options: DeprecationErrorOptions = {}): MethodDecorator {
-  const { operation, lang = LanguageType.EN } = options;
+  const { operation, lang = LanguageType.En } = options;
   return (_target, propertyKey, descriptor) => {
     const original = descriptor.value as unknown as object;
     const wrapped = function (): never {
@@ -57,7 +57,7 @@ export function ClassDeprecationWarning(message: string = CLASS_WARNING): <T ext
 }
 
 export function ClassDeprecationError(options: DeprecationErrorOptions = {}): <T extends AnyClass>(target: T) => T {
-  const { operation, lang = LanguageType.FA } = options;
+  const { operation, lang = LanguageType.Fa } = options;
   return <T extends AnyClass>(target: T): T =>
     new Proxy(target, {
       construct(): never {

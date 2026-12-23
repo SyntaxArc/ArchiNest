@@ -6,7 +6,7 @@ Feature: Keycloak Management Testing
 
   Mirrors ArchiPy keycloak_adapter_management.feature against a real Keycloak 26 container.
   The examples use the configured realm instead of creating a realm and a client per example.
-  ArchiPy rejects plain dictionaries for typed inputs; ArchiNest inputs are TypeScript interfaces, so that scenario has no runtime equivalent.
+  ArchiPy rejects plain dictionaries for typed inputs and unknown fields in realm updates before sending them; ArchiNest inputs are TypeScript interfaces checked at compile time, so those two scenarios have no runtime equivalent.
 
   @groups
   Scenario Outline: Group CRUD hierarchy membership and roles
@@ -218,3 +218,51 @@ Feature: Keycloak Management Testing
       | adapter_type | client_name   |
       | container    | uma-mgmt-cont |
       | mock         | uma-mgmt-mock |
+
+  @authentication
+  Scenario Outline: Create and manage authentication flows
+    Given a configured <adapter_type> Keycloak adapter
+    When I create a coverage authentication flow
+    Then the authentication flow creation should succeed
+    And the coverage flow creation result has the id of the new resource
+    When I list all authentication flows
+    Then the authentication flows list should include the coverage flow
+    When I get the coverage authentication flow by id
+    Then the authentication flow get by id should succeed
+    When I update the coverage authentication flow description
+    Then the authentication flow update should succeed
+    When I copy the coverage authentication flow
+    Then the authentication flow copy should succeed
+    And the coverage copy creation result has the id of the new resource
+    When I add a subflow to the coverage authentication flow
+    Then the authentication subflow creation should succeed
+    And the coverage subflow creation result has the id of the new resource
+    When I add a username-password execution to the coverage flow
+    Then the authentication execution creation should succeed
+    And the coverage execution creation result has the id of the new resource
+    When I list executions for the coverage authentication flow
+    Then the authentication executions list should succeed
+    When I get the coverage flow execution details
+    Then the authentication execution get should succeed
+    When I update the coverage flow execution
+    Then the authentication execution update should succeed
+    When I change the coverage flow execution priority
+    Then the execution priority change should succeed
+    When I list authenticator providers
+    Then the authenticator providers list should succeed
+    When I get the username-password authenticator config description
+    Then the authenticator config description get should succeed
+    When I create execution config for the coverage flow execution
+    Then the execution config step should succeed or be skipped
+    And the coverage config creation result has the id of the new resource
+    When I delete the coverage flow execution
+    Then the authentication execution deletion should succeed
+    When I delete the copied coverage authentication flow
+    Then the copied authentication flow deletion should succeed
+    When I delete the coverage authentication flow
+    Then the authentication flow deletion should succeed
+
+    Examples:
+      | adapter_type |
+      | container    |
+      | mock         |

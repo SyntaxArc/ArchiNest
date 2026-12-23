@@ -1,4 +1,4 @@
 export enum OwnerType {
-  USER = 'USER',
-  ORGANIZATION = 'ORGANIZATION',
+  User = 'USER',
+  Organization = 'ORGANIZATION',
 }

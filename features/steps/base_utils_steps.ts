@@ -122,6 +122,6 @@ Then('the validation should fail', function (this: ScenarioContext) {
 
 Then('an error message {string} should be raised', function (this: ScenarioContext, message: string) {
   const error = this.get<unknown>('validation-error');
-  if (error instanceof BaseError) assert.equal(localizeError(error, LanguageType.FA), message);
+  if (error instanceof BaseError) assert.equal(localizeError(error, LanguageType.Fa), message);
   else assert.equal(this.get('exception-message'), message);
 });

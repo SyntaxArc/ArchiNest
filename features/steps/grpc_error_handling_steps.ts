@@ -26,7 +26,7 @@ class Profile {
 }
 
 const languageFromMetadata = (metadata: Metadata): LanguageType =>
-  metadata.get('lang')[0] === 'FA' ? LanguageType.FA : LanguageType.EN;
+  metadata.get('lang')[0] === 'FA' ? LanguageType.Fa : LanguageType.En;
 
 async function call(world: ScenarioContext, raise: () => unknown, lang = 'EN'): Promise<void> {
   await startGrpcServer(world, {
@@ -180,6 +180,6 @@ Then('the trailing metadata {string} should be the truncation marker', function 
 });
 
 Then("the error message should match the error's get_message\\() result", function (this: ScenarioContext) {
-  assert.equal(failure(this).details, localizeError(this.require<BaseError>('error'), LanguageType.EN));
+  assert.equal(failure(this).details, localizeError(this.require<BaseError>('error'), LanguageType.En));
 });
 

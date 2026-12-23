@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
 import { SQLiteConfigSection } from '@archinest/core';
+import type { CountCacheOptions } from '@archinest/core';
 import { TypeOrmModule } from '@archinest/postgres-typeorm';
 import type { TypeOrmModuleOptions, TypeOrmRuntimeOptions } from '@archinest/postgres-typeorm';
 import { buildSQLiteDataSourceOptions } from './data-source/sqlite.options.js';
@@ -14,10 +15,16 @@ export interface SQLiteModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'
   useFactory: (...args: any[]) => SQLiteModuleOptions | Promise<SQLiteModuleOptions>;
 }
 
+function countCacheOf({ config, countCache }: SQLiteModuleOptions): CountCacheOptions | undefined {
+  if (countCache !== undefined || !config.COUNT_CACHE_IS_ENABLED) return countCache;
+  return { maxSize: config.COUNT_CACHE_MAX_SIZE, ttlSeconds: config.COUNT_CACHE_TTL_SECONDS };
+}
+
 export function toTypeOrmOptions(options: SQLiteModuleOptions): TypeOrmModuleOptions {
   return {
     dataSource: buildSQLiteDataSourceOptions(options),
     countThreshold: options.countThreshold ?? options.config.COUNT_THRESHOLD,
+    ...(countCacheOf(options) === undefined ? {} : { countCache: countCacheOf(options) as CountCacheOptions }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
     ...(options.isolationLevel === undefined ? {} : { isolationLevel: options.isolationLevel }),
   };

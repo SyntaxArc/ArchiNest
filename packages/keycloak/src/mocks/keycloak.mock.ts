@@ -13,6 +13,11 @@ import { AuthzPermissionsMock } from '../resources/authorization-policies/authz-
 import { ComponentsMock } from '../resources/components/components.mock.js';
 import { UmaMock } from '../protocols/uma/uma.mock.js';
 import { AuthzenMock } from '../protocols/authzen/authzen.mock.js';
+import { AuthenticationFlowsMock } from '../resources/authentication-flows/authentication-flows.mock.js';
+import { AuthenticatorsMock } from '../resources/authenticators/authenticators.mock.js';
+import { ClientCertificatesMock } from '../resources/client-certificates/client-certificates.mock.js';
+import { ClientInitialAccessMock } from '../resources/client-initial-access/client-initial-access.mock.js';
+import { ClientRegistrationPolicyMock } from '../resources/client-registration-policy/client-registration-policy.mock.js';
 import { AttackDetectionMock } from '../resources/attack-detection/attack-detection.mock.js';
 import { ClientEvaluationMock } from '../resources/clients/client-evaluation.mock.js';
 import { ClientsMock } from '../resources/clients/clients.mock.js';
@@ -53,6 +58,11 @@ export class KeycloakMock extends KeycloakPort {
   readonly realmEvents: RealmEventsMock;
   readonly clientPolicies: ClientPoliciesMock;
   readonly attackDetection: AttackDetectionMock;
+  readonly clientRegistrationPolicy: ClientRegistrationPolicyMock;
+  readonly clientInitialAccess: ClientInitialAccessMock;
+  readonly clientCertificates: ClientCertificatesMock;
+  readonly authenticators: AuthenticatorsMock;
+  readonly authenticationFlows: AuthenticationFlowsMock;
   readonly authzen: AuthzenMock;
   readonly uma: UmaMock;
   readonly components: ComponentsMock;
@@ -93,6 +103,11 @@ export class KeycloakMock extends KeycloakPort {
     this.realmEvents = new RealmEventsMock(this.store);
     this.clientPolicies = new ClientPoliciesMock(this.store);
     this.attackDetection = new AttackDetectionMock(this.store);
+    this.clientRegistrationPolicy = new ClientRegistrationPolicyMock();
+    this.clientInitialAccess = new ClientInitialAccessMock(this.store);
+    this.clientCertificates = new ClientCertificatesMock(this.store);
+    this.authenticators = new AuthenticatorsMock(this.store);
+    this.authenticationFlows = new AuthenticationFlowsMock(this.store);
     this.authzen = new AuthzenMock(this.store, this.tokens);
     this.uma = new UmaMock(this.store, this.tokens);
     this.components = new ComponentsMock(this.store);

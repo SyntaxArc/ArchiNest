@@ -7,7 +7,7 @@ Feature: Keycloak Authentication Testing
   Mirrors ArchiPy keycloak_adapter.feature against a real Keycloak 26 container with the archinest realm imported.
   Differences from ArchiPy: ArchiNest has one asynchronous KeycloakAdapter, so the sync and async dimension and the envoy dimension are gone.
   Like ArchiPy redis_adapter.feature, scenarios that both the real adapter and the KeycloakMock can run use the adapter_type column with the values container and mock.
-  The adapter is bound to one realm and cannot create realms, so realm scenarios read and update the imported archinest realm instead.
+  The realm scenarios read and update the imported archinest realm instead of creating one per example.
   Not ported: realm signing key rotation, cache clearing, admin client thread checks and the config repr check, because ArchiNest has no equivalent surface.
   The mock only scenarios (refresh token rotation, health and reset, token defects and audience) and the scenarios that drive the real adapter against a local fake HTTP server (status code error mapping, JWKS fetch count, outage and admin token refresh) follow the scenarios mirrored from ArchiPy.
 

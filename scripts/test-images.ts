@@ -26,7 +26,11 @@ export type TestImage =
   | 'MINIO'
   | 'PUSHGATEWAY'
   | 'KAFKA'
-  | 'VAULT';
+  | 'MAILPIT'
+  | 'ELASTIC'
+  | 'VAULT'
+  | 'MYSQL'
+  | 'STARROCKS';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;

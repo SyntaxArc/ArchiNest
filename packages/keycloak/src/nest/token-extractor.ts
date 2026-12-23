@@ -3,6 +3,7 @@ import type { AuthenticatedUser } from './authenticated-user.js';
 
 export interface KeycloakRequestLike {
   headers: Record<string, string | string[] | undefined>;
+  params?: Record<string, string | undefined>;
   user?: AuthenticatedUser;
 }
 

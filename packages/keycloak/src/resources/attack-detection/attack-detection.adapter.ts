@@ -16,4 +16,8 @@ export class AttackDetectionAdapter extends AttackDetectionPort {
   async clear(userId: string): Promise<void> {
     await this.connection.admin('DELETE', `/attack-detection/brute-force/users/${segment(userId)}`);
   }
+
+  async clearAll(): Promise<void> {
+    await this.connection.admin('DELETE', '/attack-detection/brute-force/users');
+  }
 }

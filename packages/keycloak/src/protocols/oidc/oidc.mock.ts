@@ -11,6 +11,7 @@ import type { MockTokens } from '../../mocks/mock-tokens.js';
 import { AuthenticatedUser } from '../../nest/authenticated-user.js';
 import { assertionGrant, mockRpt } from './oidc-grants.mock.js';
 import { OidcPort } from './oidc.port.js';
+import { organizationClaim } from './userinfo-organizations.mock.js';
 import type {
   ClientCredentialsOptions,
   KeycloakUserInfo,
@@ -153,6 +154,7 @@ export class OidcMock extends OidcPort {
       sub: String(claims.sub),
       ...(user?.representation.username === undefined ? {} : { preferred_username: user.representation.username }),
       ...(user?.representation.email === undefined ? {} : { email: user.representation.email }),
+      ...organizationClaim(this.store, String(claims.sub), claims['scope']),
     };
   }
 

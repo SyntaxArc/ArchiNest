@@ -3,12 +3,14 @@ import {
   FilterOperationType,
   InvalidArgumentError,
   SortOrderType,
+  countRows,
   escapeLike,
   paginationOffset,
+  stableStringify,
   validateFilter,
   validatePagination,
 } from '@archinest/core';
-import type { Filter, SearchQuery, SearchResult, Sort } from '@archinest/core';
+import type { CountCache, Filter, SearchQuery, SearchResult, SearchTotal, Sort } from '@archinest/core';
 import { isPrismaError, mapPrismaError } from '../adapters/prisma-error.mapper.js';
 
 export interface PrismaDelegateLike {
@@ -20,6 +22,9 @@ export interface PrismaSearchOptions {
   where?: object;
   maxItems?: number;
   fallbackSortColumn?: string;
+  countThreshold?: number;
+  estimate?: () => Promise<number | null>;
+  countCache?: { cache: CountCache; model: string };
 }
 
 const RESERVED_FIELDS: ReadonlySet<string> = new Set(['AND', 'OR', 'NOT']);
@@ -98,11 +103,23 @@ async function totalFor(
   where: object,
   query: SearchQuery,
   pageLength: number,
-): Promise<number> {
+  options: PrismaSearchOptions,
+): Promise<SearchTotal> {
   const { pagination } = query;
-  if (pagination === undefined) return pageLength;
-  if (pagination.page === 1 && pageLength < pagination.pageSize) return pageLength;
-  return delegate.count({ where });
+  if (pagination === undefined) return { totalCount: pageLength, estimated: false };
+  if (pagination.page === 1 && pageLength < pagination.pageSize) return { totalCount: pageLength, estimated: false };
+  const { countThreshold, countCache, estimate } = options;
+  const count = (): Promise<SearchTotal> =>
+    countRows(
+      {
+        exact: () => delegate.count({ where }),
+        bounded: (take) => delegate.count({ where, take }),
+        ...(estimate === undefined ? {} : { estimate }),
+      },
+      countThreshold,
+    );
+  if (countCache === undefined) return count();
+  return countCache.cache.total(stableStringify([countCache.model, where, countThreshold ?? null]), count);
 }
 
 export async function searchPrisma<T>(
@@ -122,8 +139,8 @@ export async function searchPrisma<T>(
   }
   try {
     const items = (await delegate.findMany(args)) as T[];
-    const totalCount = await totalFor(delegate, where, query, items.length);
-    return { items, totalCount, totalCountEstimated: false };
+    const { totalCount, estimated } = await totalFor(delegate, where, query, items.length, options);
+    return { items, totalCount, totalCountEstimated: estimated };
   } catch (error) {
     throw isPrismaError(error) ? mapPrismaError(error) : error;
   }

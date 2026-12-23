@@ -27,3 +27,13 @@ export function generateRedisCertificates(): CertificateAuthority {
   }
   return { directory, remove: () => rmSync(directory, { recursive: true, force: true }) };
 }
+
+export function generateServerCertificate(): CertificateAuthority {
+  const directory = mkdtempSync(join(tmpdir(), 'archinest-tls-'));
+  openssl(directory, [
+    'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes',
+    '-keyout', 'key.pem', '-out', 'cert.pem', '-days', '1', '-subj', '/CN=localhost',
+    '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+  ]);
+  return { directory, remove: () => rmSync(directory, { recursive: true, force: true }) };
+}

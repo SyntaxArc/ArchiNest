@@ -3,13 +3,16 @@ import {
   FilterOperationType,
   InvalidArgumentError,
   SortOrderType,
+  countRows,
   escapeLike,
   paginationOffset,
+  parsePlanRows,
   validateFilter,
   validatePagination,
 } from '@archinest/core';
-import type { Filter, SearchQuery, SearchResult, Sort } from '@archinest/core';
+import type { CountCache, CountStrategy, Filter, SearchQuery, SearchResult, SearchTotal, Sort } from '@archinest/core';
 import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
+import type { TypeOrmDialect } from '../adapters/typeorm.service.js';
 import type { TypeOrmSearchOptions } from '../ports/typeorm.types.js';
 
 const POSTGRES_TYPES: ReadonlySet<string> = new Set(['postgres', 'aurora-postgres', 'cockroachdb']);
@@ -56,7 +59,11 @@ function escapeClause(qb: SelectQueryBuilder<ObjectLiteral>): string {
   return BACKSLASH_LITERAL_TYPES.has(qb.connection.options.type) ? "ESCAPE '\\\\'" : "ESCAPE '\\'";
 }
 
-export function applyFilter<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, filter: Filter): SelectQueryBuilder<T> {
+export function applyFilter<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  filter: Filter,
+  dialect?: TypeOrmDialect,
+): SelectQueryBuilder<T> {
   validateFilter(filter);
   const column = resolveField(qb, filter.field);
   const { operation, value } = filter;
@@ -83,7 +90,7 @@ export function applyFilter<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, 
         : qb.andWhere(`${column} NOT IN (:...${parameter})`, { [parameter]: value });
     default: {
       const pattern = textPattern(operation, value as string);
-      const escape = escapeClause(qb);
+      const escape = dialect === 'starrocks' ? '' : escapeClause(qb);
       const insensitive = operation === FilterOperationType.ILike || operation === FilterOperationType.Contains;
       if (!insensitive) return qb.andWhere(`${column} LIKE :${parameter} ${escape}`, { [parameter]: pattern });
       if (isPostgres(qb)) return qb.andWhere(`${column} ILIKE :${parameter} ${escape}`, { [parameter]: pattern });
@@ -110,24 +117,29 @@ function primaryProperty(qb: SelectQueryBuilder<ObjectLiteral>): string {
   return `${qb.alias}.${primary.propertyPath}`;
 }
 
-function planRows(plan: unknown): number {
-  const rows = Array.isArray(plan) ? (plan[0] as { Plan?: { 'Plan Rows'?: number } } | undefined)?.Plan?.['Plan Rows'] : undefined;
-  return typeof rows === 'number' ? rows : 0;
+async function scalar(qb: SelectQueryBuilder<ObjectLiteral>, sql: string, parameters: unknown[]): Promise<number> {
+  const rows = (await qb.connection.manager.query(sql, parameters)) as { count: string | number }[];
+  return Number(rows[0]?.count ?? 0);
 }
 
-async function boundedCount<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, threshold: number): Promise<{ totalCount: number; estimated: boolean }> {
+function countStrategy<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>): CountStrategy {
   const primary = primaryProperty(qb);
   const keys = qb.clone().select(primary, 'archinest_key').distinct(true).orderBy().skip(undefined).take(undefined).limit(undefined).offset(undefined);
   const [sql, parameters] = keys.getQueryAndParameters();
-  const manager = qb.connection.manager;
-  const counted = (await manager.query(
-    `SELECT COUNT(*) AS "count" FROM (${sql} LIMIT ${threshold + 1}) AS "archinest_bounded"`,
-    parameters,
-  )) as { count: string }[];
-  const exact = Number(counted[0]?.count ?? 0);
-  if (exact <= threshold) return { totalCount: exact, estimated: false };
-  const explained = (await manager.query(`EXPLAIN (FORMAT JSON) ${sql}`, parameters)) as { 'QUERY PLAN': unknown }[];
-  return { totalCount: Math.max(planRows(explained[0]?.['QUERY PLAN']), threshold + 1), estimated: true };
+  return {
+    exact: () => qb.getCount(),
+    bounded: (limit) => scalar(qb, `SELECT COUNT(*) AS count FROM (${sql} LIMIT ${limit}) AS archinest_bounded`, parameters),
+    ...(isPostgres(qb)
+      ? {
+          estimate: async () => {
+            const explained = (await qb.connection.manager.query(`EXPLAIN (FORMAT JSON) ${sql}`, parameters)) as {
+              'QUERY PLAN': unknown;
+            }[];
+            return parsePlanRows(explained[0]?.['QUERY PLAN']);
+          },
+        }
+      : {}),
+  };
 }
 
 async function totalFor<T extends ObjectLiteral>(
@@ -135,20 +147,24 @@ async function totalFor<T extends ObjectLiteral>(
   pageLength: number,
   query: SearchQuery,
   options: TypeOrmSearchOptions,
-  defaultThreshold: number | undefined,
-): Promise<{ totalCount: number; estimated: boolean }> {
+  settings: ExecuteSearchSettings,
+): Promise<SearchTotal> {
   const pagination = query.pagination;
   if (pagination === undefined) return { totalCount: pageLength, estimated: false };
   if (pagination.page === 1 && pageLength < pagination.pageSize) return { totalCount: pageLength, estimated: false };
-  const threshold = options.countThreshold ?? defaultThreshold;
+  const threshold = options.countThreshold ?? settings.countThreshold;
   const unpaged = qb.clone().orderBy().skip(undefined).take(undefined);
-  if (threshold !== undefined && isPostgres(qb)) return boundedCount(unpaged, threshold);
-  return { totalCount: await unpaged.getCount(), estimated: false };
+  const count = (): Promise<SearchTotal> => countRows(countStrategy(unpaged), threshold);
+  if (settings.countCache === undefined) return count();
+  const [sql, parameters] = unpaged.getQueryAndParameters();
+  return settings.countCache.total(JSON.stringify([sql, parameters, threshold ?? null]), count);
 }
 
 export interface ExecuteSearchSettings {
+  dialect?: TypeOrmDialect;
   countThreshold?: number;
   maxItems?: number;
+  countCache?: CountCache;
 }
 
 export async function executeSearch<T extends ObjectLiteral>(
@@ -157,7 +173,7 @@ export async function executeSearch<T extends ObjectLiteral>(
   options: TypeOrmSearchOptions = {},
   settings: ExecuteSearchSettings = {},
 ): Promise<SearchResult<T>> {
-  for (const filter of query.filters ?? []) applyFilter(qb, filter);
+  for (const filter of query.filters ?? []) applyFilter(qb, filter, settings.dialect);
   if (options.withDeleted === true) qb.withDeleted();
   const sorts = query.sort ?? [];
   if (sorts.length > 0) applySort(qb, sorts);
@@ -170,6 +186,6 @@ export async function executeSearch<T extends ObjectLiteral>(
     qb.skip(paginationOffset(paged)).take(paged.pageSize);
   }
   const items = await qb.getMany();
-  const { totalCount, estimated } = await totalFor(qb, items.length, query, options, settings.countThreshold);
+  const { totalCount, estimated } = await totalFor(qb, items.length, query, options, settings);
   return { items, totalCount, totalCountEstimated: estimated };
 }

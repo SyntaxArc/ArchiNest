@@ -5,6 +5,7 @@ import {
   DatabaseDeadlockError,
   DatabaseIntegrityError,
   DatabaseQueryError,
+  DatabaseResourceExhaustedError,
   DatabaseTimeoutError,
   InvalidArgumentError,
   NETWORK_ERROR_CODES,
@@ -36,9 +37,19 @@ const OTHER_CODES: Readonly<Record<string, DatabaseErrorClass>> = {
   ER_CHECK_CONSTRAINT_VIOLATED: DatabaseIntegrityError,
   ER_LOCK_DEADLOCK: DatabaseDeadlockError,
   ER_LOCK_WAIT_TIMEOUT: DatabaseTimeoutError,
+  ER_QUERY_TIMEOUT: DatabaseTimeoutError,
+  ER_NO_DEFAULT_FOR_FIELD: DatabaseIntegrityError,
+  ER_OUTOFMEMORY: DatabaseResourceExhaustedError,
+  ER_OUT_OF_SORTMEMORY: DatabaseResourceExhaustedError,
+  ER_CON_COUNT_ERROR: DatabaseResourceExhaustedError,
+  ER_OUT_OF_RESOURCES: DatabaseResourceExhaustedError,
+  PROTOCOL_CONNECTION_LOST: DatabaseConnectionError,
   ER_DATA_TOO_LONG: InvalidArgumentError,
   ER_TRUNCATED_WRONG_VALUE: InvalidArgumentError,
   ER_OUT_OF_RANGE_VALUE: InvalidArgumentError,
+  SQLITE_CONSTRAINT: DatabaseConstraintError,
+  SQLITE_CONSTRAINT_TRIGGER: DatabaseConstraintError,
+  SQLITE_CANTOPEN: DatabaseConnectionError,
   SQLITE_CONSTRAINT_UNIQUE: DatabaseConstraintError,
   SQLITE_CONSTRAINT_PRIMARYKEY: DatabaseConstraintError,
   SQLITE_CONSTRAINT_FOREIGNKEY: DatabaseConstraintError,
@@ -56,6 +67,9 @@ const MSSQL_NUMBERS: Readonly<Record<number, DatabaseErrorClass>> = {
   1205: DatabaseDeadlockError,
   1222: DatabaseTimeoutError,
 };
+
+const MYSQL_MEMORY_MESSAGE = /mem(?:ory)?\b.*\bexceed(?:ed|s)?\b.*\blimit|memory limit exceeded|mem usage has exceed|out of memory/is;
+const MYSQL_SYNTAX_MESSAGE = /error in your sql syntax/i;
 
 const POOL_TIMEOUT = /timeout exceeded when trying to connect|connection terminated|Connection terminated/i;
 
@@ -89,6 +103,10 @@ function classify(driver: DriverFields): DatabaseErrorClass | undefined {
   if (code !== undefined) {
     const mapped = classifySqlState(code) ?? OTHER_CODES[code];
     if (mapped !== undefined) return mapped;
+  }
+  const message = messageOf(driver.message);
+  if (typeof driver.errno === 'number' && !MYSQL_SYNTAX_MESSAGE.test(message) && MYSQL_MEMORY_MESSAGE.test(message)) {
+    return DatabaseResourceExhaustedError;
   }
   if (typeof driver.number === 'number') {
     const mapped = MSSQL_NUMBERS[driver.number];

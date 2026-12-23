@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Body, Controller, Get, Injectable, Module, Param, Post, Query, UseGuards, ValidationPipe } from '@nestjs/common';
-import type { DynamicModule, INestApplication } from '@nestjs/common';
+import type { DynamicModule, INestApplication, Type } from '@nestjs/common';
 import { APP_FILTER, HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ApplicationExceptionFilter, DomainExceptionFilter, LanguageType, requestValidationError } from '@archinest/core';
@@ -162,10 +162,14 @@ export interface HttpReply {
   body: Record<string, unknown> | undefined;
 }
 
-export async function startGuardedApp(world: ScenarioContext, keycloakModule: DynamicModule): Promise<string> {
+export async function startGuardedApp(
+  world: ScenarioContext,
+  keycloakModule: DynamicModule,
+  controllers: Type[] = [DemoController, AdminController, ManualController],
+): Promise<string> {
   const moduleRef = await Test.createTestingModule({
     imports: [keycloakModule],
-    controllers: [DemoController, AdminController, ManualController],
+    controllers,
     providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
   }).compile();
   const app: INestApplication = moduleRef.createNestApplication();
@@ -228,7 +232,7 @@ export interface RunningApp {
 export async function startErrorHandlingApp(): Promise<RunningApp> {
   const app = await NestFactory.create(ErrorHandlingModule, { logger: false });
   const language = (request: unknown): LanguageType =>
-    (request as { query: Record<string, unknown> }).query['lang'] === 'FA' ? LanguageType.FA : LanguageType.EN;
+    (request as { query: Record<string, unknown> }).query['lang'] === 'FA' ? LanguageType.Fa : LanguageType.En;
   app.useGlobalFilters(new ApplicationExceptionFilter(app.get(HttpAdapterHost), { language }));
   await app.listen(0, 'localhost');
   const { port } = app.getHttpServer().address() as AddressInfo;

@@ -19,7 +19,7 @@ export interface ExceptionFilterOptions {
 
 export const EXCEPTION_FILTER_OPTIONS = Symbol('EXCEPTION_FILTER_OPTIONS');
 
-export function toErrorBody(error: BaseError, language: LanguageType = LanguageType.EN): ErrorResponseBody {
+export function toErrorBody(error: BaseError, language: LanguageType = LanguageType.En): ErrorResponseBody {
   const isInternal = error.httpStatus >= HttpStatus.INTERNAL_SERVER_ERROR;
   const body: ErrorResponseBody = {
     statusCode: error.httpStatus,
@@ -31,6 +31,6 @@ export function toErrorBody(error: BaseError, language: LanguageType = LanguageT
 }
 
 export function resolveLanguage(options: ExceptionFilterOptions, request: unknown): LanguageType {
-  const { language = LanguageType.EN } = options;
+  const { language = LanguageType.En } = options;
   return typeof language === 'function' ? language(request) : language;
 }

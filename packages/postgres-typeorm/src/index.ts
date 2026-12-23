@@ -7,7 +7,7 @@ export type {
   TypeOrmRuntimeOptions,
 } from './typeorm.module.js';
 export { TypeOrmService } from './adapters/typeorm.service.js';
-export type { TypeOrmSettings } from './adapters/typeorm.service.js';
+export type { TypeOrmDialect, TypeOrmSettings } from './adapters/typeorm.service.js';
 export { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 export { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 export type {

@@ -51,3 +51,15 @@ export function defineNormalized<T extends object>(target: T, field: keyof T & s
     configurable: true,
   });
 }
+
+export function defineNumberList<T extends object>(target: T, field: keyof T & string): void {
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      current = Array.isArray(value) ? value.map(Number) : value;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}

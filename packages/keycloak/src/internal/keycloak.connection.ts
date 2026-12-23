@@ -20,6 +20,7 @@ export interface KeycloakRequest {
   form?: Record<string, string | string[] | undefined>;
   bearer?: string;
   creating?: boolean;
+  binary?: boolean;
 }
 
 export interface KeycloakResponse {
@@ -28,7 +29,7 @@ export interface KeycloakResponse {
   data: unknown;
 }
 
-export type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating'> & { realm?: string };
+export type AdminRequest = Pick<KeycloakRequest, 'query' | 'json' | 'creating' | 'binary'> & { realm?: string };
 
 function buildQuery(query: KeycloakRequest['query']): string {
   if (query === undefined) return '';
@@ -260,11 +261,10 @@ export class KeycloakConnection {
           incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
           incoming.on('error', (error) => reject(new KeycloakNetworkFailure(request.method, request.path, false, error)));
           incoming.on('end', () => {
-            resolve({
-              status: incoming.statusCode ?? 0,
-              headers: incoming.headers,
-              data: parseBody(Buffer.concat(chunks).toString('utf8')),
-            });
+            const status = incoming.statusCode ?? 0;
+            const body = Buffer.concat(chunks);
+            const data = request.binary === true && status < 300 ? body : parseBody(body.toString('utf8'));
+            resolve({ status, headers: incoming.headers, data });
           });
         },
       );
