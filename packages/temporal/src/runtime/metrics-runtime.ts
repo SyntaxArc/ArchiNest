@@ -24,12 +24,15 @@ export class TemporalRuntimeManager {
     return TemporalRuntimeManager.instance;
   }
 
-  constructor(private readonly install: (options: RuntimeOptions) => Runtime = (options) => Runtime.install(options)) {}
+  constructor(
+    private readonly install: (options: RuntimeOptions) => Runtime = (options) => Runtime.install(options),
+    private readonly isAlive: (runtime: Runtime) => boolean = installed,
+  ) {}
 
   getRuntime(settings: TemporalRuntimeSettings = {}): Runtime | undefined {
     const coreLogLevel = settings.coreLogLevel ?? '';
     if (settings.metricsEnabled !== true && coreLogLevel === '') return undefined;
-    if (this.runtime !== undefined) {
+    if (this.runtime !== undefined && this.isAlive(this.runtime)) {
       const current = settings as Record<string, unknown>;
       const changed = [...new Set([...Object.keys(current), ...Object.keys(this.settings)])]
         .filter((key) => JSON.stringify(current[key]) !== JSON.stringify(this.settings[key]))
@@ -54,6 +57,10 @@ export class TemporalRuntimeManager {
     this.runtime = undefined;
     this.settings = {};
   }
+}
+
+function installed(runtime: Runtime): boolean {
+  return !(runtime instanceof Runtime) || Reflect.get(Runtime, '_instance') === runtime;
 }
 
 export function runtimeOptions(settings: TemporalRuntimeSettings): RuntimeOptions {

@@ -7,8 +7,9 @@ import { AlreadyExistsError, TemporalConfigSection } from '@archinest/core';
 import { connectionOptions } from '../internal/connection-options.js';
 import { mapped } from '../internal/error-mapping.js';
 import { uuid7 } from '../internal/uuid.js';
+import { listWorkflowExecutions } from '../internal/workflow-listing.js';
 import type { TemporalPort } from '../ports/temporal.port.js';
-import type { ExecuteWorkflowOptions, ListWorkflowsOptions, StartWorkflowOptions, WorkflowType } from '../ports/temporal.types.js';
+import type { ExecuteWorkflowOptions, ListWorkflowsOptions, StartWorkflowOptions, WorkflowListing, WorkflowType } from '../ports/temporal.types.js';
 import { TemporalConnection, type TemporalAdapterOptions } from './temporal-connection.js';
 import { TemporalScheduleOperations } from './temporal-schedules.js';
 
@@ -98,23 +99,8 @@ export class TemporalAdapter extends TemporalScheduleOperations implements Tempo
     });
   }
 
-  async iterWorkflows(options: ListWorkflowsOptions = {}): Promise<AsyncIterable<WorkflowExecutionInfo>> {
-    const client = await this.getClient();
-    const { query, pageSize = 100, limit } = options;
-    const source = client.workflow.list({ pageSize, ...(query === undefined ? {} : { query }) });
-    return (async function* () {
-      let count = 0;
-      if (limit === 0) return;
-      try {
-        for await (const execution of source) {
-          yield execution;
-          count += 1;
-          if (count === limit) return;
-        }
-      } catch (error) {
-        throw await mapped('iterWorkflows', undefined, () => Promise.reject(error as Error)).catch((mappedError: unknown) => mappedError);
-      }
-    })();
+  async iterWorkflows(options: ListWorkflowsOptions = {}): Promise<WorkflowListing> {
+    return listWorkflowExecutions(await this.getClient(), options);
   }
 
   describeWorkflow(workflowId: string, runId?: string): Promise<WorkflowExecutionDescription> {
