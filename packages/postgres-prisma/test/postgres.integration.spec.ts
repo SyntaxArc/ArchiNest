@@ -9,8 +9,7 @@ import {
   InvalidArgumentError,
   NotFoundError,
   OutOfRangeError,
-  SortOrderType,
-} from '@archinest/core';
+  SortOrderType, DatabaseQueryError } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -276,6 +275,15 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
       const failure = await prisma.$queryRawUnsafe(`SELECT 'abc'::int`).catch((error: unknown) => error);
 
       expect(mapPrismaError(failure)).toBeInstanceOf(InvalidArgumentError);
+    });
+
+    it('binds the parameters of execute and scalars and maps their failures', async () => {
+      const adapter = app.get(PostgresAdapter<ItemClient>);
+      const value = "it's'; DROP TABLE accounts; --";
+
+      await expect(adapter.execute('SELECT $1::text AS bound', [value])).resolves.toEqual([{ bound: value }]);
+      await expect(adapter.scalars('SELECT $1::int + 1', [41])).resolves.toEqual([42]);
+      await expect(adapter.execute('SELECT * FROM missing_table')).rejects.toBeInstanceOf(DatabaseQueryError);
     });
 
     it('maps errors that escape a unit of work', async () => {

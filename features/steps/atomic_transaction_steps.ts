@@ -105,6 +105,15 @@ function typeorm(world: ScenarioContext): TypeOrmHarness {
   return world.require<TypeOrmHarness>('typeorm');
 }
 
+interface RawAdapter {
+  execute(sql: string, parameters?: readonly unknown[]): Promise<unknown>;
+  scalars(sql: string, parameters?: readonly unknown[]): Promise<unknown[]>;
+}
+
+function rawAdapter(world: ScenarioContext): RawAdapter {
+  return world.has('prisma') ? prisma(world).postgres : typeorm(world).db;
+}
+
 function accountsOf(world: ScenarioContext): BddEntities['Account'] {
   return typeorm(world).entities.Account;
 }
@@ -391,7 +400,7 @@ When(
   'a statement on a missing table is run as {word} through the adapter',
   async function (this: ScenarioContext, statementKind: string) {
     assert.ok(statementKind === 'execute' || statementKind === 'scalars', `unknown statement kind ${statementKind}`);
-    this.store('error', await captureError(() => typeorm(this).db[statementKind]('SELECT * FROM bdd_missing_table')));
+    this.store('error', await captureError(() => rawAdapter(this)[statementKind]('SELECT * FROM bdd_missing_table')));
   },
 );
 
@@ -788,7 +797,16 @@ Then('a DatabaseQueryError should be raised', function (this: ScenarioContext) {
 });
 
 Then('the adapter should remain usable', async function (this: ScenarioContext) {
-  assert.deepEqual(await typeorm(this).db.execute('SELECT 1 AS one'), [{ one: 1 }]);
+  assert.deepEqual(await rawAdapter(this).execute('SELECT 1 AS one'), [{ one: 1 }]);
+});
+
+When('the value {string} is bound to a statement run as {word}', async function (this: ScenarioContext, value: string, kind: string) {
+  assert.ok(kind === 'execute' || kind === 'scalars', `unknown statement kind ${kind}`);
+  this.store('selected', await rawAdapter(this)[kind]('SELECT $1::text AS bound', [value]));
+});
+
+Then('the statement should return the value {string} as {word}', function (this: ScenarioContext, value: string, kind: string) {
+  assert.deepEqual(this.require<unknown>('selected'), kind === 'scalars' ? [value] : [{ bound: value }]);
 });
 
 Then('the statement should return the rank {int}', function (this: ScenarioContext, rank: number) {

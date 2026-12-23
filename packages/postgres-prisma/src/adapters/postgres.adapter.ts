@@ -17,14 +17,23 @@ export class PostgresAdapter<TClient extends PrismaClientLike = PrismaClientLike
     return this.transactionHost.tx;
   }
 
-  async explain(sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
+  async execute<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T[]> {
     const client = this.transactionHost.tx as unknown as RawQueryable;
     try {
-      const rows = await client.$queryRawUnsafe(`EXPLAIN (FORMAT JSON) ${sql}`, ...parameters);
-      return rows[0]?.['QUERY PLAN'];
+      return (await client.$queryRawUnsafe(sql, ...parameters)) as T[];
     } catch (error) {
       throw mapPrismaError(error);
     }
+  }
+
+  async scalars<T = unknown>(sql: string, parameters: readonly unknown[] = []): Promise<T[]> {
+    const rows = await this.execute<Record<string, unknown>>(sql, parameters);
+    return rows.map((row) => Object.values(row)[0] as T);
+  }
+
+  async explain(sql: string, parameters: readonly unknown[] = []): Promise<unknown> {
+    const rows = await this.execute<Record<string, unknown>>(`EXPLAIN (FORMAT JSON) ${sql}`, parameters);
+    return rows[0]?.['QUERY PLAN'];
   }
 
   async estimateRows(sql: string, parameters: readonly unknown[] = []): Promise<number | null> {

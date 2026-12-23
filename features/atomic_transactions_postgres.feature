@@ -631,6 +631,20 @@ Feature: Atomic Transactions on PostgreSQL
       | adapter_type | statement_kind |
       | typeorm      | execute        |
       | typeorm      | scalars        |
+      | prisma       | execute        |
+      | prisma       | scalars        |
+
+  Scenario Outline: <statement_kind> binds its parameters through the <adapter_type> adapter
+    Given the application database is initialized for <adapter_type>
+    When the value "it's'; DROP TABLE accounts; --" is bound to a statement run as <statement_kind>
+    Then the statement should return the value "it's'; DROP TABLE accounts; --" as <statement_kind>
+
+    Examples:
+      | adapter_type | statement_kind |
+      | typeorm      | execute        |
+      | typeorm      | scalars        |
+      | prisma       | execute        |
+      | prisma       | scalars        |
 
   Scenario Outline: TLS modes of the <kind> driver against a server without TLS
     When I connect to postgres through the <kind> driver with TLS mode <tls_mode>
