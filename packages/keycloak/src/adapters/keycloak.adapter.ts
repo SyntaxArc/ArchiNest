@@ -9,6 +9,12 @@ import { RolesByIdAdapter } from '../resources/roles-by-id/roles-by-id.adapter.j
 import { ClientScopesAdapter } from '../resources/client-scopes/client-scopes.adapter.js';
 import { ProtocolMappersAdapter } from '../resources/protocol-mappers/protocol-mappers.adapter.js';
 import { ScopeMappingsAdapter } from '../resources/scope-mappings/scope-mappings.adapter.js';
+import { AuthorizationAdapter } from '../resources/authorization/authorization.adapter.js';
+import { AuthzResourcesAdapter } from '../resources/authorization-objects/authz-resources.adapter.js';
+import { AuthzScopesAdapter } from '../resources/authorization-objects/authz-scopes.adapter.js';
+import { AuthzPoliciesAdapter } from '../resources/authorization-policies/authz-policies.adapter.js';
+import { AuthzPermissionsAdapter } from '../resources/authorization-policies/authz-permissions.adapter.js';
+import { ComponentsAdapter } from '../resources/components/components.adapter.js';
 import { AttackDetectionAdapter } from '../resources/attack-detection/attack-detection.adapter.js';
 import { ClientEvaluationAdapter } from '../resources/clients/client-evaluation.adapter.js';
 import { ClientsAdapter } from '../resources/clients/clients.adapter.js';
@@ -41,6 +47,12 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
   readonly realmEvents: RealmEventsAdapter;
   readonly clientPolicies: ClientPoliciesAdapter;
   readonly attackDetection: AttackDetectionAdapter;
+  readonly components: ComponentsAdapter;
+  readonly authzPermissions: AuthzPermissionsAdapter;
+  readonly authzPolicies: AuthzPoliciesAdapter;
+  readonly authzScopes: AuthzScopesAdapter;
+  readonly authzResources: AuthzResourcesAdapter;
+  readonly authorization: AuthorizationAdapter;
   readonly scopeMappings: ScopeMappingsAdapter;
   readonly protocolMappers: ProtocolMappersAdapter;
   readonly clientScopes: ClientScopesAdapter;
@@ -67,6 +79,12 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
     this.realmEvents = new RealmEventsAdapter(this.connection);
     this.clientPolicies = new ClientPoliciesAdapter(this.connection);
     this.attackDetection = new AttackDetectionAdapter(this.connection);
+    this.components = new ComponentsAdapter(this.connection);
+    this.authzPermissions = new AuthzPermissionsAdapter(this.connection);
+    this.authzPolicies = new AuthzPoliciesAdapter(this.connection);
+    this.authzScopes = new AuthzScopesAdapter(this.connection);
+    this.authzResources = new AuthzResourcesAdapter(this.connection);
+    this.authorization = new AuthorizationAdapter(this.connection);
     this.scopeMappings = new ScopeMappingsAdapter(this.connection);
     this.protocolMappers = new ProtocolMappersAdapter(this.connection);
     this.clientScopes = new ClientScopesAdapter(this.connection);

@@ -166,3 +166,37 @@ Feature: Keycloak Management Testing
       | adapter_type | client_name     |
       | container    | cov-client-cont |
       | mock         | cov-client-mock |
+
+  @authz
+  Scenario Outline: Authorization settings retrieval
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I enable authorization services for client "<client_name>"
+    When I get authorization settings for client "<client_name>"
+    Then the authorization settings request should succeed
+
+    Examples:
+      | adapter_type | client_name    |
+      | container    | authz-set-cont |
+      | mock         | authz-set-mock |
+
+  @authz
+  Scenario Outline: Authorization resources scopes policies and permissions
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I enable authorization services for client "<client_name>"
+    When I create the authorization scope "read" for client "<client_name>"
+    And I create the authorization resource "report" with scope "read" for client "<client_name>"
+    And I create the role policy "readers" for realm role "offline_access" on client "<client_name>"
+    And I create the client policy "self" for client "<client_name>"
+    And I create the scope permission "read-report" on resource "report" scope "read" policy "readers" for client "<client_name>"
+    Then the authorization objects of client "<client_name>" are listed as scope "read", resource "report", policies "readers,self" and permission "read-report"
+    When I set the description of scope permission "read-report" to "updated" for client "<client_name>"
+    Then the scope permission "read-report" of client "<client_name>" has description "updated" and its policies and scopes are readable
+    When I delete the authorization policy "self" and resource "report" of client "<client_name>"
+    Then the policy "self" and resource "report" of client "<client_name>" no longer exist
+
+    Examples:
+      | adapter_type | client_name    |
+      | container    | authz-obj-cont |
+      | mock         | authz-obj-mock |

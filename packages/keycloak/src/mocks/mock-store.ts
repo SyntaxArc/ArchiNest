@@ -6,7 +6,10 @@ import type { RequiredActionConfig, RequiredActionProvider } from '../resources/
 import type { KeycloakRole } from '../resources/roles/roles.types.js';
 import type { KeycloakSession } from '../resources/sessions/sessions.types.js';
 import type { KeycloakUser } from '../resources/users/users.types.js';
+import { AuthzState } from './stores/authz-state.js';
+import type { AuthzSubject } from './stores/authz-evaluate.js';
 import { ClientState } from './stores/client-state.js';
+import { ComponentState } from './stores/component-state.js';
 import { IdentityState } from './stores/identity-state.js';
 import { OrganizationState } from './stores/organization-state.js';
 import { RealmState } from './stores/realm-state.js';
@@ -94,8 +97,10 @@ export class MockStore {
   readonly userState = new UserState();
   readonly role = new RoleState();
   readonly scope = new ScopeState();
+  readonly authz = new AuthzState();
   readonly client = new ClientState();
   readonly realmState: RealmState;
+  readonly component: ComponentState;
   readonly requiredActionConfigs = new Map<string, RequiredActionConfig>();
   healthy = true;
 
@@ -106,6 +111,7 @@ export class MockStore {
     this.clientSecret = options.clientSecret ?? 'test-secret';
     this.lifespan = options.accessTokenLifespanSeconds ?? 300;
     this.realmState = new RealmState(this.realm);
+    this.component = new ComponentState(this.realm);
     this.registerClient({ clientId: this.clientId, enabled: true, serviceAccountsEnabled: true }, this.clientSecret);
     for (const alias of ['VERIFY_EMAIL', 'UPDATE_PASSWORD', 'UPDATE_PROFILE', 'CONFIGURE_TOTP']) {
       this.requiredActionProviders.set(alias, {
@@ -133,6 +139,8 @@ export class MockStore {
     this.userState.clear();
     this.role.clear();
     this.scope.clear();
+    this.authz.clear();
+    this.component.clear();
     this.client.clear();
     this.realmState.clear();
     this.requiredActionConfigs.clear();
@@ -177,6 +185,13 @@ export class MockStore {
     const role = this.findRole(idOrName);
     if (role === undefined) throw new KeycloakResourceNotFoundError({ role: idOrName });
     return role;
+  }
+
+  authzSubject(userId: string | undefined, clientUuid: string, extraRoleIds: string[] = []): AuthzSubject {
+    const user = userId === undefined ? undefined : this.users.get(userId);
+    const names = user === undefined ? [] : this.effectiveRealmRoles(user);
+    const roleIds = names.flatMap((name) => this.realmRoles.get(name)?.id ?? []);
+    return { clientUuid, roleIds: new Set([...roleIds, ...extraRoleIds]), ...(userId === undefined ? {} : { userId }) };
   }
 
   compositeKey(role: KeycloakRole): string {

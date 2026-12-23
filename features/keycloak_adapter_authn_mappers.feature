@@ -7,6 +7,22 @@ Feature: Keycloak Authentication Flows, Mappers and UMA Testing
   Mirrors ArchiPy keycloak_adapter_authn_mappers.feature.
   The examples use the configured realm instead of creating a realm per example.
 
+  @authz
+  Scenario Outline: Authorization queries, evaluation, protocol mapper bulk calls and group and component settings
+    Given a configured <adapter_type> Keycloak adapter
+    And I create the confidential client "<client_name>" with the secret "cov-secret" and service accounts
+    And I enable authorization services for client "<client_name>"
+    And I create a user with username "<username>" and password "<password>"
+    When I protect the resource "<resource>" with scope "read" for the realm role "offline_access" on client "<client_name>"
+    Then the resource "<resource>" and scope "read" of client "<client_name>" are found, filtered, searched and described
+    And the policies and permissions of client "<client_name>" are found, searched, listed by provider and evaluated for user "<username>"
+    And the client scope "<scope>" lists, bulk-adds and reads protocol mappers by id and protocol, and the group "<group>" and a component report their settings
+
+    Examples:
+      | adapter_type | client_name     | username     | password | resource    | scope         | group         |
+      | container    | azx-client-cont | azxuser-cont | pass123  | az-doc-cont | az-scope-cont | az-group-cont |
+      | mock         | azx-client-mock | azxuser-mock | pass123  | az-doc-mock | az-scope-mock | az-group-mock |
+
   @clientscopes
   Scenario Outline: Typed protocol mapper configs change the tokens
     Given a configured <adapter_type> Keycloak adapter

@@ -6,6 +6,12 @@ import type { RolesByIdPort } from '../resources/roles-by-id/roles-by-id.port.js
 import type { ClientScopesPort } from '../resources/client-scopes/client-scopes.port.js';
 import type { ProtocolMappersPort } from '../resources/protocol-mappers/protocol-mappers.port.js';
 import type { ScopeMappingsPort } from '../resources/scope-mappings/scope-mappings.port.js';
+import type { AuthorizationPort } from '../resources/authorization/authorization.port.js';
+import type { AuthzResourcesPort } from '../resources/authorization-objects/authz-resources.port.js';
+import type { AuthzScopesPort } from '../resources/authorization-objects/authz-scopes.port.js';
+import type { AuthzPoliciesPort } from '../resources/authorization-policies/authz-policies.port.js';
+import type { AuthzPermissionsPort } from '../resources/authorization-policies/authz-permissions.port.js';
+import type { ComponentsPort } from '../resources/components/components.port.js';
 import type { AttackDetectionPort } from '../resources/attack-detection/attack-detection.port.js';
 import type { ClientEvaluationPort } from '../resources/clients/client-evaluation.port.js';
 import type { ClientsPort } from '../resources/clients/clients.port.js';
@@ -49,5 +55,11 @@ export abstract class KeycloakPort {
   abstract readonly clientScopes: ClientScopesPort;
   abstract readonly protocolMappers: ProtocolMappersPort;
   abstract readonly scopeMappings: ScopeMappingsPort;
+  abstract readonly authorization: AuthorizationPort;
+  abstract readonly authzResources: AuthzResourcesPort;
+  abstract readonly authzScopes: AuthzScopesPort;
+  abstract readonly authzPolicies: AuthzPoliciesPort;
+  abstract readonly authzPermissions: AuthzPermissionsPort;
+  abstract readonly components: ComponentsPort;
   abstract check(): Promise<KeycloakHealth>;
 }
