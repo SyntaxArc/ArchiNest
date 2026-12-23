@@ -19,7 +19,7 @@ Then('the token should expire in at most {int} seconds', function (this: Scenari
   assert.ok(currentTokens(this).expiresIn > 0);
 });
 
-function realmAdapter(world: ScenarioContext, adapterType: string, realm: string): KeycloakPort {
+export function realmAdapter(world: ScenarioContext, adapterType: string, realm: string): KeycloakPort {
   if (adapterType === 'mock') return new KeycloakMock({ realm, clientId: 'archinest-app' });
   const config = configOf(world, {
     REALM: realm,

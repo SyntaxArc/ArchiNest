@@ -15,4 +15,14 @@ describe('TokenLookupCache', () => {
     now = 10_000;
     expect(await cache.lookup('token', 10, fetch)).toBe(4);
   });
+
+  it('does not keep a value the caller rejects', async () => {
+    let reads = 0;
+    const cache = new TokenLookupCache<number>(() => 0);
+    const fetch = async (): Promise<number> => (reads += 1);
+
+    expect(await cache.lookup('token', 10, fetch, (value) => value > 1)).toBe(1);
+    expect(await cache.lookup('token', 10, fetch, (value) => value > 1)).toBe(2);
+    expect(await cache.lookup('token', 10, fetch, (value) => value > 1)).toBe(2);
+  });
 });
