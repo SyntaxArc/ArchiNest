@@ -183,7 +183,7 @@ export class RedisClusterTestContainer implements TestContainer {
     const script = [
       `for p in ${this.ports.join(' ')}; do`,
       'mkdir -p /data/$p && cd /data/$p',
-      'docker-entrypoint.sh redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" >/data/$p.log 2>&1 &',
+      'docker-entrypoint.sh redis-server --bind 127.0.0.1 --port $p --cluster-enabled yes --cluster-bus-port-protected-mode no --cluster-config-file nodes.conf --cluster-node-timeout 5000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" >/data/$p.log 2>&1 &',
       'done',
       `for p in ${this.ports.join(' ')}; do n=0; until redis-cli -p $p ping 2>/dev/null | grep -q PONG; do n=$((n+1)); if [ $n -gt 120 ]; then echo "node $p did not start"; tail -n 20 /data/$p.log; exit 1; fi; sleep 0.5; done; done`,
       `redis-cli --cluster create ${addresses} --cluster-replicas 1 --cluster-yes >/data/create.log 2>&1 || { tail -n 20 /data/create.log; exit 1; }`,
