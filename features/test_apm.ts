@@ -4,6 +4,7 @@ import type { ScenarioContext } from './scenario_context.js';
 import { ContainerManager } from './test_containers.js';
 import { eventually, uniqueName } from './test_helpers.js';
 import { runFixture } from './test_helpers_otel.js';
+import type { ChildRun } from './test_helpers_otel.js';
 
 export interface ApmTarget {
   service: string;
@@ -40,6 +41,7 @@ export async function runAdapterSpans(world: ScenarioContext, operation: string,
     environment['OTEL__PROTOCOL'] = 'grpc';
     environment['OTEL__OTLP_ENDPOINT'] = target.endpoint;
     environment['OTEL_SEMCONV_STABILITY_OPT_IN'] = 'http';
+    environment['OTEL_LOG_LEVEL'] = 'error';
   }
   const options = target === undefined ? {} : { service: target.service };
   const run = await runFixture('adapterSpans', environment, options).catch((error: unknown) => {
@@ -79,6 +81,7 @@ async function stored<T>(
   matches: (document: T) => boolean,
   description: string,
   line: (document: T) => string = (document) => JSON.stringify(document),
+  reported = '',
 ): Promise<T> {
   let seen: T[] = [];
   return eventually(
@@ -88,7 +91,7 @@ async function stored<T>(
       return seen.find(matches);
     },
     { timeoutMs: 30_000, intervalMs: 500, description },
-  ).catch(() => assert.fail(`${description} was not stored; stored ${seen.length}:\n${seen.map(line).join('\n')}`));
+  ).catch(() => assert.fail(`${description} was not stored; stored ${seen.length}:\n${seen.map(line).join('\n')}${reported}`));
 }
 
 function serviceOf(world: ScenarioContext): string {
@@ -96,11 +99,20 @@ function serviceOf(world: ScenarioContext): string {
 }
 
 export function storedEvent(world: ScenarioContext, matches: (event: ApmEvent) => boolean, description: string): Promise<ApmEvent> {
-  return stored('traces-apm*', serviceOf(world), matches, description, summary);
+  const stderr = world.get<ChildRun>('adapter-span-run')?.stderr.trim() ?? '';
+  const reported = stderr === '' ? '' : `\nthe fixture reported:\n${stderr.split('\n').slice(0, 12).join('\n')}`;
+  return stored('traces-apm*', serviceOf(world), matches, description, summary, reported);
+}
+
+function holds(document: object, name: string): boolean {
+  if (name in document) return true;
+  return Object.entries(document).some(
+    ([key, value]) => name.startsWith(`${key}.`) && typeof value === 'object' && value !== null && holds(value as object, name.slice(key.length + 1)),
+  );
 }
 
 export async function storedMetric(world: ScenarioContext, name: string): Promise<void> {
-  await stored<Record<string, unknown>>('metrics-apm.app.*', serviceOf(world), (document) => name in document, `metric ${name}`);
+  await stored<Record<string, unknown>>('metrics-apm.app.*', serviceOf(world), (document) => holds(document, name), `metric ${name}`);
 }
 
 export function storedLog(world: ScenarioContext, message: string): Promise<ApmLog> {

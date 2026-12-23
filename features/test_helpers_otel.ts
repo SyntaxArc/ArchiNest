@@ -210,6 +210,7 @@ export const FIXTURES = {
 export interface ChildRun {
   service: string;
   stdout: string;
+  stderr: string;
 }
 
 export async function runFixture(
@@ -219,7 +220,7 @@ export async function runFixture(
 ): Promise<ChildRun> {
   const service = options.service ?? uniqueName('archinest-child');
   const enabled = options.enabled ?? true;
-  const { stdout } = await run(process.execPath, [FIXTURES[fixture]], {
+  const { stdout, stderr } = await run(process.execPath, [FIXTURES[fixture]], {
     cwd: root,
     timeout: 90_000,
     env: {
@@ -233,7 +234,7 @@ export async function runFixture(
       ...environment,
     },
   });
-  return { service, stdout };
+  return { service, stdout, stderr };
 }
 
 

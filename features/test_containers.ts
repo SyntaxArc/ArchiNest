@@ -424,6 +424,28 @@ export class ApmServerTestContainer implements TestContainer {
       .withWaitStrategy(Wait.forLogMessage(/no longer blocking ingestion/))
       .withStartupTimeout(120_000)
       .start();
+    await this.warmUp();
+  }
+
+  private async warmUp(): Promise<void> {
+    const metadata = { service: { name: 'apm-warm-up', agent: { name: 'probe', version: '1' } } };
+    const transaction = { id: '1'.repeat(16), trace_id: '1'.repeat(32), name: 'warm-up', type: 'request', duration: 1, span_count: { started: 0 } };
+    const body = `${JSON.stringify({ metadata })}\n${JSON.stringify({ transaction })}\n`;
+    const index = `${this.elasticsearchUrl}/traces-apm*`;
+    let accepted = false;
+    await eventually(
+      async () => {
+        if (!accepted) {
+          const headers = { 'content-type': 'application/x-ndjson' };
+          accepted = (await fetch(`${this.endpoint}/intake/v2/events`, { method: 'POST', headers, body })).status === 202;
+        }
+        await fetch(`${index}/_refresh`, { method: 'POST' });
+        const response = await fetch(`${index}/_count?q=service.name:apm-warm-up`);
+        const found = response.ok ? ((await response.json()) as { count: number }).count : 0;
+        return found > 0 ? found : undefined;
+      },
+      { timeoutMs: 90_000, intervalMs: 500, description: 'the APM server storing its first event' },
+    );
   }
 
   async stop(): Promise<void> {
