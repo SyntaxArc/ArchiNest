@@ -58,7 +58,9 @@ export class TotpUtils {
   private hotp(secret: string, counter: number): string {
     const message = Buffer.alloc(8);
     message.writeBigUInt64BE(BigInt(counter));
-    const digest = createHmac('sha1', base32Decode(secret)).update(message).digest();
+    const key = base32Decode(secret);
+    if (key.length === 0) throw new InvalidArgumentError({ argumentName: 'secret' });
+    const digest = createHmac('sha1', key).update(message).digest();
     const offset = (digest[digest.length - 1] as number) & 15;
     const binary =
       (((digest[offset] as number) & 127) << 24) |

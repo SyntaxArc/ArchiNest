@@ -51,6 +51,12 @@ describe('TotpUtils', () => {
     expect(totp.verifyTotp(RFC_SECRET, '12', at)).toBe(false);
   });
 
+  it.each(['', ' ', '===='])('refuses the empty secret %j instead of using a predictable key', (secret) => {
+    const totp = utils();
+    expect(() => totp.generateTotp(secret)).toThrow(InvalidArgumentError);
+    expect(() => totp.verifyTotp(secret, '287082', 59_000)).toThrow(InvalidArgumentError);
+  });
+
   it('is strict with a zero window', () => {
     const totp = utils({ TOTP_WINDOW: 0 });
     const at = 1_700_000_000_000;
