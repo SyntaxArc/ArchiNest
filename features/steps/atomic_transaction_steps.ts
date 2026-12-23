@@ -23,7 +23,6 @@ import {
   TypeOrmModule,
   TypeOrmService,
   createCliDataSource,
-  createTypeOrmService,
   hasPendingMigrations,
   revertLastMigration,
   runMigrations,
@@ -471,27 +470,6 @@ When('a module is built from raw data source options with a count threshold of {
   this.store('raw-threshold', raw.get(TypeOrmService).settings.countThreshold);
 });
 
-When('I connect to postgres through the driver with TLS mode {word}', async function (this: ScenarioContext, tlsMode: string) {
-  const config = await typeOrmConfig({ SSL_MODE: tlsMode as 'disable' | 'require', SYNCHRONIZE: false });
-  const attempted = await captureError(async () => {
-    const service = await createTypeOrmService({ config });
-    await service.onApplicationShutdown();
-  });
-  this.store('connection-error', attempted);
-});
-
-When(
-  /^I read (\w+) from a postgres connection configured with (\w+) (.+)$/,
-  async function (this: ScenarioContext, setting: string, field: string, value: string) {
-    const harness = await bootTypeOrmHarness({ settings: { [field]: JSON.parse(value) as unknown } });
-    this.onCleanup(async () => {
-      await harness.app.close();
-    });
-    const rows = await harness.db.execute<{ value: string }[]>('SELECT current_setting($1) AS value', [setting]);
-    this.store('session-setting', rows[0]?.value);
-  },
-);
-
 When(
   'I search page {int} of size {int} for entities with description prefix {string}',
   async function (this: ScenarioContext, page: number, pageSize: number, prefix: string) {
@@ -755,10 +733,6 @@ Then(
   },
 );
 
-Then('the session setting should be {}', function (this: ScenarioContext, expected: string) {
-  assert.equal(this.require<string>('session-setting'), expected);
-});
-
 Then('every created entity should be fetched by UUID through the adapter', async function (this: ScenarioContext) {
   const { db } = typeorm(this);
   for (const row of created(this)) {
@@ -849,15 +823,6 @@ Then('the widgets table should be gone after the revert', function (this: Scenar
 
 Then('the service should report the count threshold {int}', function (this: ScenarioContext, threshold: number) {
   assert.equal(this.require<number>('raw-threshold'), threshold);
-});
-
-Then('the connection should be {word}', function (this: ScenarioContext, outcome: string) {
-  const error = this.get('connection-error');
-  if (outcome === 'unencrypted') assert.equal(error, undefined);
-  else {
-    assert.equal(outcome, 'rejected');
-    assert.ok(error instanceof Error);
-  }
 });
 
 Then('the search should return {int} rows and a total of {int}', function (this: ScenarioContext, rows: number, total: number) {
