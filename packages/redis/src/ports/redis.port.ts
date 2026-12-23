@@ -1,3 +1,4 @@
+import type { ArraysPort } from '../resources/arrays/arrays.port.js';
 import type { ClusterPort } from '../resources/cluster/cluster.port.js';
 import type { HashesPort } from '../resources/hashes/hashes.port.js';
 import type { KeysPort } from '../resources/keys/keys.port.js';
@@ -20,7 +21,14 @@ export abstract class RedisPort {
   abstract readonly streams: StreamsPort;
   abstract readonly pubsub: PubsubPort;
   abstract readonly cluster: ClusterPort;
+  abstract readonly arrays: ArraysPort;
   abstract close(): Promise<void>;
+  abstract backupStart(): Promise<string>;
+  abstract backupStatus(): Promise<Record<string, unknown>>;
+  abstract backupList(): Promise<string[]>;
+  abstract backupSeal(): Promise<string>;
+  abstract backupAbort(): Promise<string>;
+  abstract backupCleanup(): Promise<string>;
   abstract ping(): Promise<boolean>;
   abstract flushDb(asynchronous?: boolean): Promise<boolean>;
   abstract configSet(name: string, value: string): Promise<boolean>;

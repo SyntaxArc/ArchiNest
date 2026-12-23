@@ -2,6 +2,7 @@ import { CacheError, RedisConfigSection } from '@archinest/core';
 import { globMatcher } from '../internal/glob.js';
 import { RedisPort } from '../ports/redis.port.js';
 import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import { ArraysMock } from '../resources/arrays/arrays.mock.js';
 import { ClusterMock } from '../resources/cluster/cluster.mock.js';
 import { HashesMock } from '../resources/hashes/hashes.mock.js';
 import { KeysMock } from '../resources/keys/keys.mock.js';
@@ -31,6 +32,7 @@ export class RedisMock extends RedisPort {
   readonly streams: StreamsMock;
   readonly pubsub: PubsubMock;
   readonly cluster: ClusterMock;
+  readonly arrays: ArraysMock;
   private readonly store: MockStore;
 
   constructor(options: RedisMockOptions = {}) {
@@ -46,6 +48,7 @@ export class RedisMock extends RedisPort {
     this.streams = new StreamsMock(this.store);
     this.pubsub = new PubsubMock(this.store);
     this.cluster = new ClusterMock(this.store, this.config);
+    this.arrays = new ArraysMock(this.store);
   }
 
   now(): number {
@@ -62,6 +65,34 @@ export class RedisMock extends RedisPort {
 
   async close(): Promise<void> {
     this.store.listeners.clear();
+  }
+
+  async backupStart(): Promise<string> {
+    return this.unsupportedBackup();
+  }
+
+  async backupStatus(): Promise<Record<string, unknown>> {
+    return this.unsupportedBackup();
+  }
+
+  async backupList(): Promise<string[]> {
+    return this.unsupportedBackup();
+  }
+
+  async backupSeal(): Promise<string> {
+    return this.unsupportedBackup();
+  }
+
+  async backupAbort(): Promise<string> {
+    return this.unsupportedBackup();
+  }
+
+  async backupCleanup(): Promise<string> {
+    return this.unsupportedBackup();
+  }
+
+  private unsupportedBackup(): never {
+    throw new CacheError({ reason: 'node backups are not supported by the mock' });
   }
 
   async ping(): Promise<boolean> {

@@ -2,6 +2,8 @@ import type {
   AggregationDto,
   AggregationResult,
   HashDocumentUpsertDto,
+  HybridQueryDto,
+  HybridResult,
   IndexFieldConfig,
   IndexSchemaDto,
   JsonDocumentUpsertDto,
@@ -28,6 +30,7 @@ export abstract class RedisSearchHandlePort {
   abstract getDocument(docId: string): Promise<Record<string, unknown>>;
   abstract deleteDocument(docId: string, deleteActualDocument?: boolean): Promise<number>;
   abstract search(query: SearchQueryDto): Promise<SearchResultDto>;
+  abstract hybridSearch(query: HybridQueryDto, params?: Record<string, string | number | Buffer>): Promise<HybridResult>;
   abstract aggregate(aggregation: AggregationDto): Promise<AggregationResult>;
   abstract listAliases(): Promise<string[]>;
   abstract addAlias(alias: string): Promise<boolean>;
