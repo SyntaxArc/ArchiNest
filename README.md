@@ -6,15 +6,28 @@ This repository is the library. It is an npm workspaces monorepo.
 
 | Package | Role |
 | --- | --- |
-| `@archinest/core` | Config, entity bases, error taxonomy, exception filter, `@Atomic()` contract, `BaseDto`. No ORM dependency. |
+| `@archinest/core` | Config sections, entity bases, error taxonomy and localisation, exception filters, `AppUtils`, DTOs, helpers, the Vault settings source and the `@Atomic()` contract. No ORM or driver dependency. |
 | `@archinest/postgres-prisma` | `PrismaService`, `PostgresAdapter`, `PostgresModule` and the `AtomicRunner` implementation, built on `@nestjs-cls/transactional`. |
-| `@archinest/postgres-typeorm` | The TypeORM alternative to `@archinest/postgres-prisma`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmAtomicRunner`, entity bases, error mapping and migration helpers. See `packages/postgres-typeorm/README.md`. |
-| `@archinest/redis` | `RedisAdapter` on ioredis, `RedisMock`, cache decorators, distributed locks and rate limiting. See `packages/redis/README.md`. |
-| `@archinest/observability` | OpenTelemetry traces, metrics and logs over OTLP, a structured logger with trace correlation, `@Traced()` and health endpoints. See `packages/observability/README.md`. |
-| `@archinest/keycloak` | Keycloak adapter and admin API, JWT verification, auth guards, `@Roles()` and `@CurrentUser()`, and JWT, password and TOTP utilities. See `packages/keycloak/README.md`. |
+| `@archinest/postgres-typeorm` | The TypeORM alternative to `@archinest/postgres-prisma`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmAtomicRunner`, entity bases, error mapping and migration helpers. |
+| `@archinest/sqlite` | SQLite on the TypeORM adapter and `node:sqlite`. |
+| `@archinest/mysql` | MySQL on the TypeORM adapter and `mysql2`. |
+| `@archinest/starrocks` | StarRocks on the TypeORM adapter and the MySQL protocol. |
+| `@archinest/redis` | `RedisAdapter` on ioredis, `RedisMock`, streams, search, client-side caching, cache decorators, distributed locks and rate limiting. |
+| `@archinest/elasticsearch` | Elasticsearch adapter. |
+| `@archinest/kafka` | Kafka producer, consumer and admin adapters. |
+| `@archinest/minio` | S3-compatible object storage, including presigned URLs and large uploads. |
+| `@archinest/email` | SMTP with connection pooling, attachments and templates. |
+| `@archinest/vault` | Vault KV v2 secrets, dynamic leases and the transit engine. |
+| `@archinest/keycloak` | Keycloak adapter and admin API, mock, JWT verification, auth guards, `@Roles()` and `@CurrentUser()`. |
+| `@archinest/grpc` | gRPC interceptors, error mapping, metrics, rate limiting, protobuf DTOs, TLS and streaming helpers; Keycloak guards in `@archinest/grpc/keycloak`. |
+| `@archinest/observability` | OpenTelemetry traces, metrics and logs, OTLP or Pushgateway export, a structured logger with trace correlation, `@Traced()` and health endpoints. |
+| `@archinest/parsian-ipg` | Parsian Shaparak payment gateway. |
+| `@archinest/saman-ipg` | Saman Shaparak payment gateway, classic and Neo-PG. |
 | `@archinest/lint-config` | oxlint preset carrying the architecture policies, plus fixtures that prove the rules still fire. |
 
-ArchiNest does not cover all of ArchiPy yet. `docs/archipy-parity-checklist.md` lists what is still missing, package by package, with the ArchiPy module and feature each item should follow.
+Packages with more to explain than this table have their own `README.md`.
+
+ArchiNest does not cover all of ArchiPy. `docs/archipy-parity-checklist.md` says what is in the code and what is still open, with the ArchiPy module and feature each item follows.
 
 ## Is this for you
 
@@ -24,7 +37,7 @@ This structure earns its place when there are several domains, more than one dev
 
 ## Requirements
 
-Node 22 or newer. NestJS 12, TypeScript 6, Prisma 7.10.x. See `NOTES.md` for the exact versions that were verified.
+Node 22 or newer. NestJS 12, TypeScript 6, Prisma 7.10.x. The exact versions are pinned in the `package.json` files.
 
 ## Quick tour
 
@@ -51,7 +64,7 @@ HTTP__SERVE_PORT=8080
 POSTGRES__HOST=db.internal
 ```
 
-Errors carry a stable code and an HTTP status. A global filter turns them into a stable body.
+Errors carry a stable code and an HTTP status. An exception filter at the edge turns them into a stable body.
 
 ```ts
 class UserAlreadyExistsError extends AlreadyExistsError {
@@ -63,6 +76,21 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 
 ```ts
 providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }]
+```
+
+Messages are localised by the filter, not by the error class. The filter looks the error code up in a Persian catalogue when its `language` option is `fa`, and keeps the English message otherwise.
+
+`AppUtils.createHttpApp` builds the Nest application from the `HTTP` section: CORS, gzip, trusted hosts, HTTPS redirect, body and form limits, validation, and the catch-all `ApplicationExceptionFilter` answering in `APP.LANGUAGE`. One difference from ArchiPy is deliberate: CORS credentials are off by default, and the configuration is rejected when they are combined with an origin list or expression that matches any origin.
+
+```ts
+const app = await AppUtils.createHttpApp(AppModule, config);
+await AppUtils.listen(app, config);
+```
+
+Secrets kept in Vault are merged into the environment before the configuration is built.
+
+```ts
+const config = buildConfig(AppConfig, await withVaultSecrets(process.env));
 ```
 
 The unit of work lives on logics. Nested calls reuse the open transaction.
@@ -108,6 +136,8 @@ PostgresModule.forRootAsync({
 })
 ```
 
+An application with several databases registers each further one with a `name`, and picks it in the unit of work with `@Atomic('reports')`.
+
 `PostgresModule` is global and registers `ClsModule` with the transactional plugin, so `AtomicRunner` is injectable everywhere. Do not register a second `ClsModule.forRoot` with its own transactional plugin for the same connection.
 
 ## Architecture enforcement
@@ -116,7 +146,7 @@ PostgresModule.forRootAsync({
 npx archinest-lint-config
 ```
 
-writes a `.oxlintrc.json` that extends the preset. oxlint 1.93 does not inherit `settings` through `extends`, so the command copies the boundaries element definitions into your config. Alternatively point oxlint straight at the preset:
+writes a `.oxlintrc.json` that extends the preset. oxlint does not inherit `settings` through `extends`, so the command copies the boundaries element definitions into your config. Alternatively point oxlint straight at the preset:
 
 ```
 oxlint -c node_modules/@archinest/lint-config/oxlintrc.base.json src

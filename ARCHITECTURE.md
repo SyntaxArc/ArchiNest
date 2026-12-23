@@ -66,23 +66,27 @@ Silent-failure traps the fixtures guard against: oxlint `plugins` overwriting de
 
 The decorator is a legacy method decorator. It adds a property injection for `AtomicRunner` on the class prototype and wraps the method, so any provider class with a decorated method receives the runner from the container without a constructor parameter. When no runner is provided it throws a clear error at call time.
 
-`PostgresAtomicRunner` maps the seven propagation modes onto `@nestjs-cls/transactional`. The default is `required`: reuse the open transaction, create one only if none exists. A logic calling another logic therefore never opens a second transaction. Repositories resolve the ambient client through `PostgresAdapter.client`, which returns the open transaction client or the plain client when none is open.
+`PostgresAtomicRunner` and `TypeOrmAtomicRunner` map the seven propagation modes onto `@nestjs-cls/transactional`. The default is `required`: reuse the open transaction, create one only if none exists. A logic calling another logic therefore never opens a second transaction. Repositories resolve the ambient client through `PostgresAdapter.client`, which returns the open transaction client or the plain client when none is open.
 
-The transactional wrapper is confined to `@archinest/postgres-prisma`, so a change in the upstream package or in Prisma only touches that package.
+Several databases are told apart by name. A module registered with `name: 'reports'` provides its own adapter and runner under tokens derived from the name, and `@Atomic('reports')` asks for that runner. Without a name, `@Atomic()` uses the default database.
+
+The transactional wrapper is confined to the SQL packages, so a change in the upstream package or in an ORM only touches them.
 
 ## Configuration
 
-`BaseConfig` composes eight sections: `APP`, `HTTP`, `POSTGRES`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`, `OTEL`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use Keycloak, Redis or the auth utilities never sets them and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other. `TypeOrmConfigSection` is also in core but is not one of them: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`.
+`BaseConfig` composes one field per section: `APP`, `HTTP`, `POSTGRES`, `SQLITE`, `MYSQL`, `STARROCKS`, `LOGGING`, `KEYCLOAK`, `AUTH`, `REDIS`, `OTEL`, `FILE`, `DATETIME`, `MINIO`, `KAFKA`, `GRPC`, `GRPC_RATE_LIMIT`, `EMAIL`, `ELASTIC`, `VAULT`, `PARSIAN_SHAPARAK` and `SAMAN_SHAPARAK`. An application extends it and overrides `customize()`. Every section is valid with its defaults, so an application that does not use a section never sets it and `buildConfig` still passes; `validate()` only checks that the values in a section are consistent with each other. `TypeOrmConfigSection` is also in core but is not a field of its own: it extends `PostgresConfigSection`, and an application that uses TypeORM declares `override POSTGRES = new TypeOrmConfigSection()`.
 
 `buildConfig(ConfigClass, env)` does three things in order: instantiate the class with its defaults, apply `SECTION__FIELD` variables, then call `customize()`. Values are coerced by the type of the default. Unknown fields inside a known section, unparsable numbers and booleans, and values rejected by a section's `validate()` are collected and thrown together as one `ConfigError`. Variables whose first segment is not a section are ignored, so ambient variables never break startup.
 
-`process.env` is read in exactly one place, the default argument of `buildConfig`. Applications register the config class as its own provider with `useFactory: () => buildConfig(AppConfig)`, which keeps it overridable in `Test.createTestingModule`.
+`buildConfig` reads `process.env` only as the default of its second argument. Applications register the config class as its own provider with `useFactory: () => buildConfig(AppConfig)`, which keeps it overridable in `Test.createTestingModule`.
+
+Vault is a settings source: `withVaultSecrets(env)` reads the secrets named by the `VAULT` section and returns an environment with them merged in, which is then handed to `buildConfig`. It lives in core because it needs no SDK. The `@archinest/vault` package is the adapter an application uses at run time.
 
 ## Entities, errors and DTOs
 
-Three entity bases replace ArchiPy's nineteen: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
+Five entity bases replace ArchiPy's combinations: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`, `ArchivableEntity` and `ArchivableDeletableEntity`. Admin and manager columns are interfaces in core and schema fragments for Prisma. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
 
-Every ArchiPy error except the temporal ones is ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus` and `defaultMessage`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
+ArchiPy's errors are ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus` and `defaultMessage`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
 
 ```ts
 class UserAlreadyExistsError extends AlreadyExistsError {
@@ -92,7 +96,9 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 
 A domain error subclasses the closest one and overrides what differs. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
 
-`DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`. Server errors never expose their message or details.
+Error localisation happens at the edge. An error class carries one English default message. `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`; `ApplicationExceptionFilter` does the same for anything thrown, leaving Nest's `HttpException` answers as they are. With the `language` option set to `fa`, or to a function of the request that returns it, the message comes from a Persian catalogue keyed by error code, falling back to the code of the error's class and then to the English message. Server errors never expose their message or details.
+
+`AppUtils.createHttpApp` assembles the HTTP application from the `HTTP` section and installs `ApplicationExceptionFilter` with `APP.LANGUAGE`, the validation pipe and the interceptor that turns a failure inside a server-sent event stream into an error event. CORS differs from ArchiPy on purpose: credentials are off by default, and the section is rejected when they are combined with an origin list or expression that matches any origin.
 
 `BaseDto` gives DTO classes `from`, `validate`, `toPlain` and `toJSON`. `DTO_VALIDATION_DEFAULTS` holds the options to hand to Nest's `ValidationPipe`. `PaginationDto`, `SortDto`, `FilterDto` and `SearchInputDto` bind a search request from HTTP and implement the same interfaces the SQL adapters accept. Field rules (positive integers, `pageSize` at most 100) run in `ValidationPipe`; the item limit is checked by `PaginationDto.validate`, `SearchInputDto.validate` and every adapter `search`, which raise `OutOfRangeError` past it.
 
@@ -104,16 +110,21 @@ The application tree above is what a service built on ArchiNest looks like. This
 
 | Package | Owns | ArchiPy |
 | --- | --- | --- |
-| `@archinest/core` | Everything that needs no driver: config sections, the error taxonomy, entity bases, DTO bases, the SQL search contract, pure helpers, `@Atomic()`, the exception filter | `archipy` |
-| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping, so they are interchangeable | `packages/postgres` |
+| `@archinest/core` | Everything that needs no driver: config sections and the Vault settings source, the error taxonomy and message catalogue, entity and DTO bases, the SQL search contract, pure helpers, `AppUtils`, `@Atomic()`, the exception filters | `archipy` |
+| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping | `packages/postgres` |
+| `@archinest/sqlite`, `@archinest/mysql`, `@archinest/starrocks` | One SQL variant each: data source options and a module over the TypeORM adapter | `packages/sqlite`, `packages/mysql`, `packages/starrocks` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
+| `@archinest/elasticsearch`, `@archinest/kafka`, `@archinest/minio`, `@archinest/vault` | The adapter and error mapping for that service | the package of the same name |
+| `@archinest/email` | The SMTP adapter | `adapters/email` |
 | `@archinest/keycloak` | The Keycloak adapter, mock, error mapping and Nest auth guards | `packages/keycloak` |
+| `@archinest/parsian-ipg`, `@archinest/saman-ipg` | The payment gateway adapters | the package of the same name |
+| `@archinest/grpc` | Interceptors, error mapping, metrics, rate limiting and helpers for Nest gRPC microservices. The Keycloak guard is a separate entry point, `@archinest/grpc/keycloak`, so the package does not need Keycloak unless it is used | `helpers/interceptors/grpc`, `helpers/errors/grpc` |
 | `@archinest/observability` | The OpenTelemetry SDK bootstrap, logger, tracing and health wiring; the `OTEL` config section lives in core | `helpers/utils/_otel` |
 | `@archinest/lint-config` | The architecture lint preset | — |
 
 The test for placement: if a symbol can be used without the driver or SDK installed, it belongs in core. A Keycloak error class, the Keycloak config section and the JWT utilities are all usable without a Keycloak connection, so they live in core. Core may depend on small, dependency-free libraries such as `jose`, never on a driver or SDK.
 
-Each symbol has exactly one import path. When a symbol moves to core, the extra stops exporting it.
+Each symbol has exactly one import path. When a symbol moves to core, the extra stops exporting it. The SQL variants are the stated exception: `@archinest/sqlite`, `@archinest/mysql` and `@archinest/starrocks` are thin packages over the TypeORM adapter and re-export its adapter, runner, tokens and error mapping, so that an application of one variant imports from one package.
 
 ### Core layout
 
@@ -122,35 +133,30 @@ packages/core/src/
 ├── index.ts
 ├── configs/
 │   ├── base.config.ts               BaseConfig composes every section
+│   ├── config-template.ts
 │   ├── env-loader.ts
-│   └── sections/                    one file per section: app, http, logging, postgres, typeorm, keycloak, auth, redis, otel, …
+│   ├── sections/                    one file per section
+│   └── vault/                       the Vault settings source and its client
 ├── adapters/
 │   └── base/
 │       └── sql/                     driver-free SQL base, mirrors ArchiPy's adapters/base/sqlalchemy/
 │           ├── search.types.ts      Filter, Sort, Pagination, SearchQuery, SearchResult
 │           ├── search.validation.ts validateFilter, validatePagination, paginationOffset, escapeLike
+│           ├── count.ts             count strategies for large result sets
 │           ├── in-memory-search.ts  matchesFilter, sortRows, searchInMemory
 │           └── sql-state.ts         classifySqlState: PostgreSQL SQLSTATE to a core error class
 ├── models/
-│   ├── dtos/                        base.dto.ts, pagination.dto.ts, sort.dto.ts, filter.dto.ts, search-input.dto.ts
+│   ├── dtos/                        base, pagination, sort, filter, search, range and adapter DTOs
 │   ├── entities/
-│   ├── types/                       SortOrderType, FilterOperationType
+│   ├── types/
 │   └── errors/                      base.error.ts plus one file per concern
-│       ├── base.error.ts
-│       ├── auth.errors.ts           unauthenticated, permission denied, token, account
-│       ├── business.errors.ts
-│       ├── database.errors.ts       database family and cache errors
-│       ├── network.errors.ts        includes RateLimitExceededError
-│       ├── resource.errors.ts       not found, already exists, conflict, locked, …
-│       ├── system.errors.ts
-│       ├── validation.errors.ts
-│       ├── keycloak.errors.ts
-│       └── index.ts                 explicit named exports
 ├── helpers/
-│   ├── decorators/                  ttl-cache.decorator: @TtlCache, an in-process cache with no Redis
-│   └── utils/                       pure: jwt.utils, password.utils, totp.utils, json.utils (stableStringify)
+│   ├── app/                         AppUtils, CORS and HTTP middleware
+│   ├── decorators/                  retry, timeout, timing, deprecation, singleton, TtlCache
+│   ├── errors/                      capture, mapping, validation, localisation, OpenAPI responses
+│   └── utils/                       datetime, string, file, JWT, password, TOTP, TLS, HTTP and JSON helpers
 ├── atomic/
-└── filters/
+└── filters/                         DomainExceptionFilter, ApplicationExceptionFilter, SSE errors
 ```
 
 ### Extra package layout
@@ -201,30 +207,31 @@ packages/keycloak/src/
 │   ├── mock-store.ts                shared in-memory realm state
 │   └── mock-tokens.ts               signs test tokens the real verifier accepts
 ├── protocols/
-│   └── oidc/
-│       ├── oidc.port.ts             tokens, logout, revoke, introspect, userinfo, JWKS, discovery
-│       ├── oidc.adapter.ts
-│       ├── oidc.mock.ts
-│       ├── oidc.types.ts
-│       └── token-verifier.ts
-├── resources/
-│   ├── users/                       users, credentials, passwords, enable and disable
-│   ├── sessions/
-│   ├── roles/                       realm and client roles
-│   ├── role-mappings/               user and group role assignment
-│   ├── groups/
-│   ├── required-actions/            required actions and email actions
-│   ├── clients/
-│   ├── realms/
-│   └── attack-detection/            brute-force status
+│   ├── oidc/                        tokens, logout, introspection, userinfo, JWKS, discovery, permission requests
+│   ├── uma/
+│   └── authzen/
+├── resources/                       one folder per admin API area, among them
+│   ├── users/  sessions/  groups/  required-actions/  attack-detection/
+│   ├── roles/  roles-by-id/  role-mappings/
+│   ├── clients/  client-scopes/  protocol-mappers/  scope-mappings/
+│   ├── realms/  organizations/  identity-providers/
+│   ├── authentication-flows/  authenticators/
+│   ├── authorization/  authorization-objects/  authorization-policies/
+│   └── components/  client-certificates/  client-initial-access/  client-registration-policy/
 ├── nest/
 │   ├── keycloak-auth.guard.ts
 │   ├── roles.guard.ts
-│   ├── auth.decorators.ts           Public, Roles, AllRoles, Scopes, CurrentUser
+│   ├── auth.decorators.ts           Public, Roles, AllRoles, Scopes, CurrentUser and the rest
 │   ├── authenticated-user.ts
+│   ├── ownership.ts
+│   ├── resource-owner.ts
+│   ├── remote-cache.ts
 │   └── token-extractor.ts
 └── internal/
     ├── keycloak.connection.ts       HTTP transport, TLS, retries, admin token
+    ├── admin-requests.ts
+    ├── client-directory.ts
+    ├── payload.ts
     └── error-mapping.ts             Keycloak and HTTP failures to core errors
 ```
 
@@ -255,11 +262,11 @@ The public API changes from a flat adapter to composed resources:
 
 ArchiNest has two test layers. The first is unit and integration specs written with Vitest. They sit next to the sources as `*.spec.ts` and in `packages/*/test`, run with `npm test`, and need no Docker. `npm run verify` builds, lints, typechecks and runs this layer.
 
-The second is the acceptance layer in `features/` at the project root. It is ArchiPy's test layer ported to TypeScript: Gherkin features run by `@cucumber/cucumber`, every feature file and step file named after its ArchiPy counterpart, with ArchiPy's scenario titles and step wording wherever ArchiNest has the functionality and the ArchiNest-only scenarios after them. ArchiPy has no other tests, while here the features are an addition to the specs and replace none of them. The root of `features/` holds the same helper modules as ArchiPy's (`environment`, `scenario_context`, `test_containers`, `test_entity`, `test_entity_factory`, `test_helpers`, `test_helpers_otel`, `shared_telemetry_stack`, `test_servers`) and the step files sit in `features/steps/<area>_steps.ts`. Implementations are compared through an `adapter_type` outline column, as ArchiPy does for the Redis mock and container. Tags such as `@needs-postgres` start the matching container on demand through testcontainers, as ArchiPy's `needs-*` tags do. `npm run test:features` runs `scripts/features-parallel.mjs`, a port of ArchiPy's `behave_parallel.py` that starts one Cucumber process per feature with a general and a heavy (Keycloak) job limit, longest feature first, and `npm run test:coverage` merges the V8 coverage of those processes into one `c8` report over `packages/*/src`. The `tests` workflow follows ArchiPy's `tests.yml`: a `changes` job with path filters per feature group and a shared filter, a `dependencies` job, a features matrix of groups by Node 22 and 24 with the core group defined by exclusion, separate unit and integration jobs, a coverage job on push, and a `tests` job that aggregates the results. Each feature states in its description where ArchiNest behaves differently from ArchiPy. `features/README.md` describes the layout, the tags and the container lifecycle.
+The second is the acceptance layer in `features/` at the project root. It is ArchiPy's test layer ported to TypeScript: Gherkin features run by `@cucumber/cucumber`, every feature file and step file named after its ArchiPy counterpart, with ArchiPy's scenario titles and step wording wherever ArchiNest has the functionality and the ArchiNest-only scenarios after them. ArchiPy has no other tests, while here the features are an addition to the specs and replace none of them. The root of `features/` holds the same helper modules as ArchiPy's (`environment`, `scenario_context`, `test_containers`, `test_entity`, `test_entity_factory`, `test_helpers`, `test_helpers_otel`, `shared_telemetry_stack`, `test_servers`) and the step files sit in `features/steps/<area>_steps.ts`. Implementations are compared through an `adapter_type` outline column, as ArchiPy does for the Redis mock and container. Tags such as `@needs-postgres` start the matching container on demand through testcontainers, as ArchiPy's `needs-*` tags do. `npm run test:features` runs `scripts/features-parallel.mjs`, a port of ArchiPy's `behave_parallel.py` that starts one Cucumber process per feature with a general job limit and a lower one for the features that need heavy containers (Keycloak, the Redis cluster, APM Server, StarRocks), longest feature first, and `npm run test:coverage` merges the V8 coverage of those processes into one `c8` report over `packages/*/src`. The `tests` workflow follows ArchiPy's `tests.yml`: a `changes` job with path filters per feature group and a shared filter, a `dependencies` job, a features matrix of groups by Node 22 and 24 with the core group defined by exclusion, separate unit and integration jobs, a coverage job on push, and a `tests` job that aggregates the results. Each feature states in its description where ArchiNest behaves differently from ArchiPy. `features/README.md` describes the layout, the tags and the container lifecycle.
 
 ## What is deliberately absent
 
-No `BaseService`, `BaseController`, `BaseRepository` or generic `Repository<T>`. No CQRS, event bus or Result type. No wrappers around Nest's own decorators. No i18n message pair on errors, because translation belongs at the edge.
+No `BaseService`, `BaseController`, `BaseRepository` or generic `Repository<T>`. No CQRS, event bus or Result type. No wrappers around Nest's own decorators. No i18n message pair on error classes, because translation belongs at the edge.
 
 ## Known limits
 
