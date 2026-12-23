@@ -84,7 +84,7 @@ Then('the email actions for user {string} reach Keycloak and report the missing 
   ]) {
     const error = await captureError(operation);
     if (error !== undefined) {
-      assert.ok(['KeycloakInternalError', 'KeycloakBadRequestError'].includes((error as Error).constructor.name), String(error));
+      assert.ok(error instanceof Error && ['KeycloakInternalError', 'KeycloakBadRequestError'].includes(error.constructor.name));
     }
   }
 });
