@@ -823,3 +823,40 @@ Then('the last response should carry no rate limit headers', function (this: Sce
   assert.equal(headers.get('x-ratelimit-limit'), null);
   assert.equal(headers.get('x-ratelimit-remaining'), null);
 });
+
+async function serverGets(writer: RedisAdapter): Promise<number> {
+  const stats = await writer.client.info('commandstats');
+  return Number(/cmdstat_get:calls=(\d+)/.exec(stats)?.[1] ?? 0);
+}
+
+When('I cache selected Redis reads with both tracking modes', async function (this: ScenarioContext) {
+  const config = containerConfig();
+  const writer = new RedisAdapter(config);
+  this.onCleanup(() => writer.close());
+  const readings: [number, string][] = [];
+  for (const trackingMode of ['OPTIN', 'OPTOUT'] as const) {
+    const [cachedKey, otherKey] = [`cached-${trackingMode}`, `uncached-${trackingMode}`];
+    const cached = new RedisAdapter(config, undefined, {
+      clientCache: { trackingMode, cachePredicate: (command, keys) => command === 'GET' && keys[0] === cachedKey },
+    });
+    this.onCleanup(() => cached.close());
+    await writer.strings.mset({ [cachedKey]: 'first', [otherKey]: 'other' });
+    const before = await serverGets(writer);
+    for (const [key, value] of [[cachedKey, 'first'], [otherKey, 'other']] as const) {
+      assert.equal(await cached.strings.get(key), value);
+      assert.equal(await cached.strings.get(key), value);
+    }
+    const calls = (await serverGets(writer)) - before;
+    await writer.strings.set(cachedKey, 'second');
+    const latest = await eventually(async () => {
+      const value = await cached.strings.get(cachedKey);
+      return value === 'second' ? value : undefined;
+    });
+    readings.push([calls, latest]);
+  }
+  this.store('cache-readings', readings);
+});
+
+Then('tracking invalidates cached values and ineligible reads still reach Redis', function (this: ScenarioContext) {
+  assert.deepEqual(this.require('cache-readings'), [[3, 'second'], [3, 'second']]);
+});

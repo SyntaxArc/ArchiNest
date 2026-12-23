@@ -25,6 +25,8 @@ export type * from './resources/sorted-sets/sorted-sets.types.js';
 export { StreamsPort } from './resources/streams/streams.port.js';
 export type * from './resources/streams/streams.types.js';
 export { RedisSearchHandlePort } from './resources/search/search.port.js';
+export type { RedisClientCacheOptions } from './client-cache/client-cache.js';
+export type { RedisAdapterOptions } from './adapters/redis.adapter.js';
 export { packVector, unpackVector } from './resources/search/vectors.js';
 export { StringsPort } from './resources/strings/strings.port.js';
 export type * from './resources/strings/strings.types.js';

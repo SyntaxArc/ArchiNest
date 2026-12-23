@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency, Provider } from '@nestjs/common';
 import { RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from './adapters/redis.adapter.js';
+import type { RedisClientCacheOptions } from './client-cache/client-cache.js';
 import { CACHE_OPTIONS, CacheService } from './cache/cache.service.js';
 import type { CacheServiceOptions } from './cache/cache.service.js';
 import { DistributedLock, LOCK_OPTIONS } from './lock/distributed-lock.js';
@@ -23,6 +24,7 @@ import type { RateLimiterOptions } from './rate-limit/rate-limiter.js';
 
 export interface RedisModuleOptions {
   config: RedisConfigSection;
+  clientCache?: RedisClientCacheOptions;
   cache?: CacheServiceOptions;
   lock?: DistributedLockOptions;
   rateLimit?: RateLimiterOptions & RateLimitInterceptorOptions;
@@ -106,7 +108,9 @@ export class RedisModule {
         { provide: REDIS_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
         {
           provide: RedisAdapter,
-          useFactory: (resolved: RedisModuleOptions) => new RedisAdapter(resolved.config),
+          useFactory: (resolved: RedisModuleOptions) => new RedisAdapter(resolved.config, undefined, {
+              ...(resolved.clientCache && { clientCache: resolved.clientCache }),
+            }),
           inject: [REDIS_OPTIONS],
         },
         { provide: RedisPort, useExisting: RedisAdapter },

@@ -7,8 +7,9 @@ Feature: Redis Testing
   The cluster adapter type runs against a six node cluster (3 primaries, 3 replicas) started from the redis-cluster container on host networking, as ArchiPy does. Scenarios with a cluster row carry the needs-redis-cluster tag, so the cluster container only starts when one of them runs.
   Differences from ArchiPy: errors are CacheError subclasses on ioredis instead of redis-py errors, and there is no sentinel container. The mock has no RESP protocol switch, so the ZPOPMAX reply shaping scenario does not apply; its cluster mode replies come from a single-node mock and it stores no data per logical database.
   RediSearch runs on the server only, as in ArchiPy. Spans come from the ioredis instrumentation, so the search span scenario runs in an instrumented child process and asserts the command text instead of ArchiPy's redis.search.index attribute.
+  ioredis has no client-side cache, so the adapter keeps its own: tracking is redirected to a second connection, a write from another client is seen as soon as its invalidation arrives, and only standalone mode is supported.
   ArchiNest-only scenarios follow the mirrored ones: the mock-only behaviour (controllable clock, cluster mode replies, Nest testing module, command contract table), the distributed lock and the rate limiter. The cache-aside scenarios live in cache_decorator.feature.
-  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; the hybrid score explanation (FT.HYBRID); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the Elastic APM scenarios of redis_adapter_apm.feature; and the sync and async twins, because ArchiNest has one asynchronous API.
+  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; the hybrid score explanation (FT.HYBRID); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching in cluster mode; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the Elastic APM scenarios of redis_adapter_apm.feature; and the sync and async twins, because ArchiNest has one asynchronous API.
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Store and retrieve a simple key-value pair
@@ -1572,3 +1573,9 @@ Feature: Redis Testing
   Scenario: Unsupported search reducers fail validation
     When I build a search aggregation with the unsupported reducer "MEDIAN"
     Then the search aggregation is rejected
+
+  @redis-client-cache
+  Scenario: Cache selected keys in both tracking modes and invalidate writes
+    Given a configured container
+    When I cache selected Redis reads with both tracking modes
+    Then tracking invalidates cached values and ineligible reads still reach Redis
