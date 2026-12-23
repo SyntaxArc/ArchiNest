@@ -17,3 +17,21 @@ export * from './redis-search/index.js';
 export { EmailAttachmentDto } from './email-attachment.dto.js';
 export type { EmailAttachmentProps } from './email-attachment.dto.js';
 export * from './keycloak/index.js';
+export {
+  ParsianConfirmRequestDto,
+  ParsianConfirmResponseDto,
+  ParsianConfirmWithAmountRequestDto,
+  ParsianConfirmWithAmountResponseDto,
+  ParsianPaymentRequestDto,
+  ParsianPaymentResponseDto,
+  ParsianReverseRequestDto,
+  ParsianReverseResponseDto,
+} from './parsian-ipg.dto.js';
+export {
+  SamanPaymentRequestDto,
+  SamanPaymentResponseDto,
+  SamanReverseRequestDto,
+  SamanReverseResponseDto,
+  SamanVerifyRequestDto,
+  SamanVerifyResponseDto,
+} from './saman-ipg.dto.js';

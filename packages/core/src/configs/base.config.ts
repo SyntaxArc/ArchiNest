@@ -9,6 +9,8 @@ import {
   KafkaConfigSection,
   KeycloakConfigSection,
   VaultConfigSection,
+  ParsianShaparakConfigSection,
+  SamanShaparakConfigSection,
   LoggingConfigSection,
   MinioConfigSection,
   OtelConfigSection,
@@ -38,6 +40,8 @@ export abstract class BaseConfig {
   GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
   KAFKA = new KafkaConfigSection();
   VAULT = new VaultConfigSection();
+  PARSIAN_SHAPARAK = new ParsianShaparakConfigSection();
+  SAMAN_SHAPARAK = new SamanShaparakConfigSection();
 
   customize(): void {}
 }

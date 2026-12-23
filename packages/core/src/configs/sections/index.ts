@@ -78,3 +78,5 @@ export {
   VaultTokenRenewalConfigSection,
   VaultUserpassConfigSection,
 } from './vault.section.js';
+export { ParsianShaparakConfigSection, SamanShaparakConfigSection } from './payment.section.js';
+export type { PaymentProxies } from './payment.section.js';
