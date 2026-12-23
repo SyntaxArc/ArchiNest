@@ -6,7 +6,8 @@ import { FailedPreconditionError, InvalidArgumentError, ResourceExhaustedError, 
 import type { BaseError, KafkaConfigSection } from '@archinest/core';
 import { KafkaProducerPort } from '../ports/kafka-producer.port.js';
 import type { KafkaClusterMetadata, KafkaProducedMessage, ListTopicsOptions, ProduceOptions } from '../ports/kafka.types.js';
-import { deliveryTimeoutMs, producerOptions, transactionTimeoutMs } from '../internal/client-options.js';
+import { deliveryTimeoutMs, producerOptions, retryBackoffMs, transactionTimeoutMs } from '../internal/client-options.js';
+import { whenCoordinatorReady } from '../internal/coordinator-wait.js';
 import { withDeadline } from '../internal/deadline.js';
 import { toKafkaConfigurationError, toKafkaError } from '../internal/error-mapping.js';
 import { KafkaAdminAdapter } from './kafka-admin.adapter.js';
@@ -66,7 +67,11 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
     this.requireTransactional('beginTransaction');
     this.requireOpen();
     try {
-      this.transaction = await this.producer.beginTransaction();
+      this.transaction = await whenCoordinatorReady(() => this.openTransaction(), {
+        timeoutMs: this.config.REQUEST_TIMEOUT_MS,
+        backoffMs: retryBackoffMs(this.config),
+        abandoned: () => this.closed,
+      });
     } catch (error) {
       throw toKafkaError(error, 'beginTransaction');
     }
@@ -114,6 +119,16 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
 
   async onModuleDestroy(): Promise<void> {
     await this.close();
+  }
+
+  private async openTransaction(): Promise<Transaction> {
+    const before = this.producer.transaction;
+    try {
+      return await this.producer.beginTransaction();
+    } catch (error) {
+      if (before === undefined) await this.producer.transaction?.cancel();
+      throw error;
+    }
   }
 
   private deliver(message: KafkaProducedMessage): Promise<ProduceResult> {

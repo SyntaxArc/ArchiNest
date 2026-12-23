@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { promisify } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Consumer, Producer } from '@platformatic/kafka';
 import { GenericContainer, Wait } from 'testcontainers';
 import type { StartedTestContainer } from 'testcontainers';
 import pg from 'pg';
@@ -552,6 +554,7 @@ export class KafkaTestContainer implements TestContainer {
       .withWaitStrategy(Wait.forLogMessage(/Kafka Server started/))
       .withStartupTimeout(120_000)
       .start();
+    await waitForKafkaCoordinators(`127.0.0.1:${this.port}`);
   }
 
   async stop(): Promise<void> {
@@ -562,6 +565,27 @@ export class KafkaTestContainer implements TestContainer {
   get bootstrapServer(): string {
     if (this.started === undefined) throw new Error('the kafka test container is not running');
     return `127.0.0.1:${this.port}`;
+  }
+}
+
+async function waitForKafkaCoordinators(broker: string): Promise<void> {
+  const options = { clientId: 'readiness', bootstrapBrokers: [broker], retries: 0 };
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    const producer = new Producer({ ...options, idempotent: true, transactionalId: 'readiness' });
+    const consumer = new Consumer({ ...options, groupId: 'readiness' });
+    try {
+      const transaction = await producer.beginTransaction();
+      await transaction.abort();
+      await consumer.joinGroup({});
+      return;
+    } catch (error) {
+      if (Date.now() >= deadline) throw new Error('the kafka coordinators did not become ready', { cause: error });
+      await sleep(250);
+    } finally {
+      await consumer.close(true);
+      await producer.close(true);
+    }
   }
 }
 
