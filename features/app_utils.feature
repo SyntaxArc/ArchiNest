@@ -1,7 +1,8 @@
 Feature: App Utilities
   Mirrors ArchiPy app_utils.feature over a real NestJS Express application built by AppUtils.createHttpApp; "FastAPI" becomes "NestJS". The server-sent events scenarios use the Nest @Sse() decorator, because ArchiPy has no helper of its own for them.
   Differences: a Nest application has no title, so the default application is checked by its exception filters only; Nest answers a method or route it does not serve with 404 where FastAPI answers 405; the CONNECT row is left out because Node closes such a connection; CORS credentials are off by default and cannot be combined with the "*" origin, where ArchiPy allows them by default and then answers any origin with credentials; an error after a stream has started reaches the client as an error event with the body of the exception filter.
-  Not applicable from ArchiPy: every gRPC scenario (see the gRPC package), the WebSocket handshake scenarios, and the Uvicorn argument scenarios, of which only the TLS key without a certificate applies to the HTTP section.
+  The gRPC scenarios run a real in-process server built by createGrpcApp with @archinest/grpc, and ArchiPy's sync and async rows become one. grpc-js cannot compress server responses, so there is no SERVER_COMPRESSION setting; the compression rows set STUB_COMPRESSION.
+  Not applicable from ArchiPy: the tuple and set rows of the interceptor order (TypeScript passes an array), the WebSocket handshake scenarios, and the Uvicorn argument scenarios, of which only the TLS key without a certificate applies to the HTTP section.
 
   Scenario: Create a NestJS app with default settings
     When a NestJS app is created
@@ -278,3 +279,68 @@ Feature: App Utilities
     Given a NestJS app with default CORS settings
     When I make a request with origin "https://anywhere.example"
     Then the response should allow any origin without credentials
+
+  Scenario: A gRPC app runs custom interceptors in the order they were given
+    Given custom gRPC interceptors "first,second,third"
+    When a gRPC app is created with the custom interceptors
+    Then the gRPC app should run the custom interceptors in the order "first,second,third"
+
+  Scenario Outline: A gRPC server with TLS serves a TLS channel
+    When a gRPC server with TLS is called by a TLS channel with mutual TLS <mtls> and a client certificate <client>
+    Then the TLS call should be <outcome>
+
+    Examples:
+      | mtls         | client        | outcome  |
+      | not required | not presented | served   |
+      | required     | presented     | served   |
+      | required     | not presented | rejected |
+
+  Scenario: A gRPC server without TLS keeps serving plaintext channels
+    When a gRPC server without TLS is called by a plaintext channel
+    Then the TLS call should be served
+
+  Scenario Outline: A gRPC server and channel apply the configured compression and string options
+    When a gRPC server with <compression> compression and a string option is called by a channel with the same settings
+    Then the TLS call should be served
+    And a call to the stopped gRPC server should be rejected
+
+    Examples:
+      | compression |
+      | gzip        |
+      | deflate     |
+      | none        |
+
+  Scenario Outline: The gRPC config checks its compression and shutdown grace
+    When the gRPC config field <field> is set to <value>
+    Then the gRPC field setting should be <outcome>
+
+    Examples:
+      | field                  | value  | outcome  |
+      | STUB_COMPRESSION       | gzip   | accepted |
+      | STUB_COMPRESSION       | brotli | rejected |
+      | SHUTDOWN_GRACE_SECONDS | 2      | accepted |
+      | SHUTDOWN_GRACE_SECONDS | -1     | rejected |
+
+  Scenario Outline: The gRPC config checks its TLS settings
+    When a gRPC config is built with <settings>
+    Then the gRPC config should be <outcome>
+
+    Examples:
+      | settings                                  | outcome  |
+      | TLS.IS_ENABLED                            | rejected |
+      | TLS.IS_ENABLED,TLS.CERT_FILE              | rejected |
+      | TLS.IS_ENABLED,TLS.CERT_FILE,TLS.KEY_FILE | accepted |
+      | TLS.REQUIRE_CLIENT_AUTH                   | rejected |
+      | TLS.REQUIRE_CLIENT_AUTH,TLS.CA_FILE       | accepted |
+      | STUB_TLS.CERT_FILE                        | rejected |
+      | STUB_TLS.CERT_FILE,STUB_TLS.KEY_FILE      | accepted |
+
+  Scenario Outline: A rate limiter without a store stops a fail-closed gRPC server
+    Given gRPC rate limiting is enabled with fail closed set to <fail_closed> and no counter store
+    When the gRPC app is set up
+    Then the gRPC rate limit setup should <outcome>
+
+    Examples:
+      | fail_closed | outcome                          |
+      | true        | raise the initialization error   |
+      | false       | continue without the interceptor |

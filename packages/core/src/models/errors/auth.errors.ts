@@ -4,6 +4,7 @@ import { InvalidArgumentError } from './validation.errors.js';
 export class UnauthenticatedError extends BaseError {
   static override readonly code: string = 'UNAUTHENTICATED';
   static override readonly httpStatus: number = 401;
+  static override readonly grpcStatus: number = 16;
   static override readonly defaultMessage: string = 'You are not authorized to perform this action';
 }
 
@@ -30,6 +31,7 @@ export class SessionExpiredError extends UnauthenticatedError {
 export class PermissionDeniedError extends BaseError {
   static override readonly code: string = 'PERMISSION_DENIED';
   static override readonly httpStatus: number = 403;
+  static override readonly grpcStatus: number = 7;
   static override readonly defaultMessage: string = 'Permission denied for this operation';
 }
 

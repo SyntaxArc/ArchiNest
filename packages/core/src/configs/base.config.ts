@@ -3,6 +3,8 @@ import {
   AuthConfigSection,
   DatetimeConfigSection,
   FileConfigSection,
+  GrpcConfigSection,
+  GrpcRateLimitConfigSection,
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
@@ -32,6 +34,8 @@ export abstract class BaseConfig {
   DATETIME = new DatetimeConfigSection();
   MINIO = new MinioConfigSection();
   KAFKA = new KafkaConfigSection();
+  GRPC = new GrpcConfigSection();
+  GRPC_RATE_LIMIT = new GrpcRateLimitConfigSection();
 
   customize(): void {}
 }
