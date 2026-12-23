@@ -7,6 +7,7 @@ import { runFixture } from '../test_helpers_otel.js';
 import type { ChildRun } from '../test_helpers_otel.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { captureSpansInProcess, expectCapturedSpan } from './adapter_span_steps.js';
+import { mysqlConfig, starRocksConfig } from '../test_entity_factory.js';
 import { keycloakConfig } from './keycloak_adapter_steps.js';
 
 async function runAdapter(world: ScenarioContext, operation: string, settings: object): Promise<void> {
@@ -52,6 +53,11 @@ When('I search a Redis index through the adapter', async function (this: Scenari
 });
 
 When('I run a query through the {word} SQLAlchemy adapter', async function (this: ScenarioContext, database: string) {
+  if (database === 'mysql' || database === 'starrocks') {
+    const settings = database === 'mysql' ? mysqlConfig() : starRocksConfig();
+    await runAdapter(this, database, settings);
+    return;
+  }
   assert.equal(database, 'postgres');
   const url = new URL(await ContainerManager.get('postgres').ensureDatabase('archinest_typeorm'));
   await runAdapter(this, 'postgres', {

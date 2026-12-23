@@ -89,8 +89,8 @@ async function startAdapter(world: ScenarioContext, adapterType: string, boot: T
     await startPrisma(world, boot.style ?? 'forRoot');
     return;
   }
-  if (adapterType === 'sqlite') {
-    await startTypeOrm(world, { ...boot, dialect: 'sqlite' });
+  if (adapterType === 'sqlite' || adapterType === 'mysql' || adapterType === 'starrocks') {
+    await startTypeOrm(world, { ...boot, dialect: adapterType });
     return;
   }
   assert.equal(adapterType, 'typeorm', `unknown adapter type ${adapterType}`);
@@ -609,8 +609,9 @@ Then('no entity should exist in the database', async function (this: ScenarioCon
 });
 
 Then('the database session should remain usable', async function (this: ScenarioContext) {
+  const before = await driver(this).accountCount();
   await driver(this).unitOfWork.createAccount(email(this, 'after-rollback'));
-  assert.equal(await driver(this).accountCount(), 1);
+  assert.equal(await driver(this).accountCount(), before + 1);
 });
 
 Then('the outer transaction should be rolled back', async function (this: ScenarioContext) {

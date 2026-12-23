@@ -7,7 +7,9 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { DynamicModule, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Atomic, AtomicRunner, CountCache, SQLiteConfigSection, TypeOrmConfigSection } from '@archinest/core';
+import { Atomic, AtomicRunner, CountCache, MySQLConfigSection, SQLiteConfigSection, StarRocksConfigSection, TypeOrmConfigSection } from '@archinest/core';
+import { MySQLModule } from '@archinest/mysql';
+import { StarRocksModule } from '@archinest/starrocks';
 import { SQLiteModule } from '@archinest/sqlite';
 import { PostgresAdapter, PostgresModule, PrismaClientRef, buildPostgresPoolConfig, searchPrisma } from '@archinest/postgres-prisma';
 import type { PostgresModuleOptions } from '@archinest/postgres-prisma';
@@ -31,7 +33,7 @@ import type {
   SearchTarget,
   SeedRow,
 } from './test_entity.js';
-import { ContainerManager } from './test_containers.js';
+import { ContainerManager, MySQLTestContainer, StarRocksTestContainer } from './test_containers.js';
 import { uniqueName } from './test_helpers.js';
 
 type ClientConstructor = new (options: unknown) => BddPrismaClient;
@@ -548,7 +550,7 @@ export interface TypeOrmHarness {
   entities: BddEntities;
 }
 
-export type Dialect = 'postgres' | 'sqlite';
+export type Dialect = 'postgres' | 'sqlite' | 'mysql' | 'starrocks';
 
 export interface TypeOrmBootOptions {
   dialect?: Dialect;
@@ -569,6 +571,53 @@ export async function typeOrmConfig(settings: Partial<TypeOrmConfigSection> = {}
     SYNCHRONIZE: true,
     ...settings,
   });
+}
+
+export function mysqlConfig(settings: Partial<MySQLConfigSection> = {}): MySQLConfigSection {
+  const container = ContainerManager.get('mysql');
+  return Object.assign(new MySQLConfigSection(), {
+    HOST: container.host,
+    PORT: container.port,
+    USERNAME: MySQLTestContainer.username,
+    PASSWORD: MySQLTestContainer.password,
+    DATABASE: MySQLTestContainer.database,
+    POOL_SIZE: 5,
+    ...settings,
+  });
+}
+
+export function starRocksConfig(settings: Partial<StarRocksConfigSection> = {}): StarRocksConfigSection {
+  const container = ContainerManager.get('starrocks');
+  return Object.assign(new StarRocksConfigSection(), {
+    HOST: container.host,
+    PORT: container.port,
+    USERNAME: StarRocksTestContainer.username,
+    DATABASE: StarRocksTestContainer.database,
+    POOL_SIZE: 2,
+    ...settings,
+  });
+}
+
+const STARROCKS_TABLES: readonly [string, string][] = [
+  ['bdd_accounts', '`email` VARCHAR(255), `rank` INT, `description` VARCHAR(255)'],
+  ['bdd_posts', '`title` VARCHAR(255), `stars` INT, `authorUuid` VARCHAR(36)'],
+];
+
+async function resetTables(dialect: Dialect, dataSource: DataSource): Promise<void> {
+  if (dialect === 'postgres') await dataSource.query('TRUNCATE TABLE "bdd_posts", "bdd_accounts" CASCADE');
+  if (dialect === 'mysql') {
+    await dataSource.query('DELETE FROM `bdd_posts`');
+    await dataSource.query('DELETE FROM `bdd_accounts`');
+  }
+  if (dialect !== 'starrocks') return;
+  for (const [table, columns] of STARROCKS_TABLES) {
+    const deleted = table === 'bdd_accounts' ? ', `deletedAt` DATETIME' : '';
+    await dataSource.query(`DROP TABLE IF EXISTS \`${table}\``);
+    await dataSource.query(
+      `CREATE TABLE \`${table}\` (\`uuid\` VARCHAR(36) NOT NULL, \`createdAt\` DATETIME, \`updatedAt\` DATETIME${deleted}, ${columns}) ` +
+        'PRIMARY KEY (`uuid`) DISTRIBUTED BY HASH(`uuid`) BUCKETS 1 PROPERTIES ("replication_num" = "1")',
+    );
+  }
 }
 
 interface DialectModule {
@@ -593,6 +642,19 @@ async function sqlModule(boot: TypeOrmBootOptions, recorder: QueryRecorder): Pro
       style === 'forRoot' ? SQLiteModule.forRoot(options) : SQLiteModule.forRootAsync({ useFactory: () => options });
     return { entities, config: new TypeOrmConfigSection(), module };
   }
+  if (boot.dialect === 'mysql' || boot.dialect === 'starrocks') {
+    const entities = portableEntities;
+    const shared = { entities: [entities.Account, entities.Post], overrides, ...threshold };
+    if (boot.dialect === 'mysql') {
+      const options = { config: mysqlConfig({ SYNCHRONIZE: true }), ...shared };
+      const module = style === 'forRoot' ? MySQLModule.forRoot(options) : MySQLModule.forRootAsync({ useFactory: () => options });
+      return { entities, config: new TypeOrmConfigSection(), module };
+    }
+    const options = { config: starRocksConfig(), ...shared };
+    const module =
+      style === 'forRoot' ? StarRocksModule.forRoot(options) : StarRocksModule.forRootAsync({ useFactory: () => options });
+    return { entities, config: new TypeOrmConfigSection(), module };
+  }
   const entities = postgresEntities;
   const config = await typeOrmConfig(boot.settings);
   const options: TypeOrmModuleOptions = { config, entities: [entities.Account, entities.Post], overrides, ...threshold };
@@ -611,7 +673,7 @@ export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise
 
   const app = await NestFactory.createApplicationContext(TypeOrmTestModule, { logger: false, abortOnError: false });
   const dataSource = app.get(DataSource);
-  if (dialect === 'postgres') await dataSource.query('TRUNCATE TABLE "bdd_posts", "bdd_accounts" CASCADE');
+  await resetTables(dialect, dataSource);
   recorder.reset();
   return {
     app,
