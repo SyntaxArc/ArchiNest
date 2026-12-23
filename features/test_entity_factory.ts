@@ -1,12 +1,14 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Inject, Injectable, Module } from '@nestjs/common';
-import type { INestApplicationContext } from '@nestjs/common';
+import type { DynamicModule, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Atomic, AtomicRunner, TypeOrmConfigSection } from '@archinest/core';
+import { Atomic, AtomicRunner, CountCache, SQLiteConfigSection, TypeOrmConfigSection } from '@archinest/core';
+import { SQLiteModule } from '@archinest/sqlite';
 import { PostgresAdapter, PostgresModule, PrismaClientRef, buildPostgresPoolConfig, searchPrisma } from '@archinest/postgres-prisma';
 import type { PostgresModuleOptions } from '@archinest/postgres-prisma';
 import {
@@ -19,9 +21,11 @@ import {
 import type { TypeOrmModuleOptions } from '@archinest/postgres-typeorm';
 import { DataSource } from 'typeorm';
 import type { Logger } from 'typeorm';
-import { BddAccount, BddPost, account } from './test_entity.js';
+import { account, portableEntities, postgresEntities } from './test_entity.js';
 import type {
   AccountRow,
+  BddAccount,
+  BddEntities,
   BddPrismaClient,
   PostgresDriver,
   SearchTarget,
@@ -284,16 +288,21 @@ export async function bootPrismaHarness(style: PrismaModuleStyle = 'forRoot'): P
   };
 }
 
+const BDD_ENTITIES = Symbol('BDD_ENTITIES');
+
 @Injectable()
 export class TypeOrmRepository {
-  constructor(@Inject(TypeOrmAdapter) readonly db: TypeOrmAdapter) {}
+  constructor(
+    @Inject(TypeOrmAdapter) readonly db: TypeOrmAdapter,
+    @Inject(BDD_ENTITIES) readonly entities: BddEntities,
+  ) {}
 
   add(email: string, rank = 0): Promise<BddAccount> {
-    return this.db.create(account(email, rank));
+    return this.db.create(account(email, rank, null, this.entities));
   }
 
   addRaw(email: string): Promise<BddAccount> {
-    return this.db.repository(BddAccount).save(account(email));
+    return this.db.repository(this.entities.Account).save(account(email, 0, null, this.entities));
   }
 
   async transactionId(): Promise<string> {
@@ -423,28 +432,31 @@ export class TypeOrmUnitOfWork {
 
   @Atomic()
   async orphanPost(): Promise<void> {
-    await this.repository.db.execute('INSERT INTO "bdd_posts" ("title", "authorUuid") VALUES ($1, $2)', [
-      'orphan',
-      '00000000-0000-4000-8000-000000000000',
-    ]);
+    const { driver } = this.repository.db.dataSource;
+    const columns = ['uuid', 'title', 'authorUuid'].map((name) => driver.escape(name));
+    const values = columns.map((_, index) => driver.createParameter(`orphan${index}`, index));
+    await this.repository.db.execute(
+      `INSERT INTO ${driver.escape('bdd_posts')} (${columns.join(', ')}) VALUES (${values.join(', ')})`,
+      [randomUUID(), 'orphan', '00000000-0000-4000-8000-000000000000'],
+    );
   }
 
   @Atomic()
   async updateRank(uuid: string, rank: number): Promise<void> {
-    await this.repository.db.update(BddAccount, uuid, { rank });
+    await this.repository.db.update(this.repository.entities.Account, uuid, { rank });
   }
 
   @Atomic()
   async createWithPosts(email: string, titles: string[]): Promise<BddAccount> {
     const author = await this.repository.add(email);
-    await this.repository.db.bulkCreate(titles.map((title) => Object.assign(new BddPost(), { title, author })));
+    await this.repository.db.bulkCreate(titles.map((title) => Object.assign(new this.repository.entities.Post(), { title, author })));
     return author;
   }
 
   @Atomic()
   async createMixed(): Promise<void> {
     const author = await this.repository.add('mixed@bdd.test');
-    await this.repository.db.create(Object.assign(new BddPost(), { title: 'mixed post', author }));
+    await this.repository.db.create(Object.assign(new this.repository.entities.Post(), { title: 'mixed post', author }));
   }
 
   @Atomic()
@@ -484,8 +496,16 @@ export class TypeOrmUnitOfWork {
   }
 }
 
-@Module({ providers: [TypeOrmRepository, TypeOrmUnitOfWork], exports: [TypeOrmRepository, TypeOrmUnitOfWork] })
-class TypeOrmLogicModule {}
+@Module({})
+class TypeOrmLogicModule {
+  static register(entities: BddEntities): DynamicModule {
+    return {
+      module: TypeOrmLogicModule,
+      providers: [{ provide: BDD_ENTITIES, useValue: entities }, TypeOrmRepository, TypeOrmUnitOfWork],
+      exports: [TypeOrmRepository, TypeOrmUnitOfWork],
+    };
+  }
+}
 
 export class QueryRecorder implements Logger {
   readonly queries: string[] = [];
@@ -504,6 +524,10 @@ export class QueryRecorder implements Logger {
     return this.queries.filter((query) => /COUNT\(/i.test(query)).length;
   }
 
+  countExplains(): number {
+    return this.queries.filter((query) => query.startsWith('EXPLAIN')).length;
+  }
+
   reset(): void {
     this.queries.length = 0;
   }
@@ -520,9 +544,14 @@ export interface TypeOrmHarness {
   port: TypeOrmAdapterPort;
   recorder: QueryRecorder;
   config: TypeOrmConfigSection;
+  dialect: Dialect;
+  entities: BddEntities;
 }
 
+export type Dialect = 'postgres' | 'sqlite';
+
 export interface TypeOrmBootOptions {
+  dialect?: Dialect;
   style?: 'forRoot' | 'forRootAsync';
   countThreshold?: number;
   settings?: Partial<TypeOrmConfigSection>;
@@ -542,27 +571,47 @@ export async function typeOrmConfig(settings: Partial<TypeOrmConfigSection> = {}
   });
 }
 
-export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise<TypeOrmHarness> {
-  const config = await typeOrmConfig(boot.settings);
-  const recorder = new QueryRecorder();
-  const options: TypeOrmModuleOptions = {
-    config,
-    entities: [BddAccount, BddPost],
-    overrides: { logger: recorder, logging: ['query'] },
-    ...(boot.countThreshold === undefined ? {} : { countThreshold: boot.countThreshold }),
-  };
+interface DialectModule {
+  entities: BddEntities;
+  config: TypeOrmConfigSection;
+  module: DynamicModule;
+}
 
-  @Module({
-    imports: [
-      boot.style === 'forRootAsync' ? TypeOrmModule.forRootAsync({ useFactory: () => options }) : TypeOrmModule.forRoot(options),
-      TypeOrmLogicModule,
-    ],
-  })
+async function sqlModule(boot: TypeOrmBootOptions, recorder: QueryRecorder): Promise<DialectModule> {
+  const style = boot.style ?? 'forRoot';
+  const threshold = boot.countThreshold === undefined ? {} : { countThreshold: boot.countThreshold };
+  const overrides = { logger: recorder, logging: ['query' as const] };
+  if (boot.dialect === 'sqlite') {
+    const entities = portableEntities;
+    const options = {
+      config: Object.assign(new SQLiteConfigSection(), { SYNCHRONIZE: true, FOREIGN_KEYS: true }),
+      entities: [entities.Account, entities.Post],
+      overrides,
+      ...threshold,
+    };
+    const module =
+      style === 'forRoot' ? SQLiteModule.forRoot(options) : SQLiteModule.forRootAsync({ useFactory: () => options });
+    return { entities, config: new TypeOrmConfigSection(), module };
+  }
+  const entities = postgresEntities;
+  const config = await typeOrmConfig(boot.settings);
+  const options: TypeOrmModuleOptions = { config, entities: [entities.Account, entities.Post], overrides, ...threshold };
+  const module =
+    style === 'forRoot' ? TypeOrmModule.forRoot(options) : TypeOrmModule.forRootAsync({ useFactory: () => options });
+  return { entities, config, module };
+}
+
+export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise<TypeOrmHarness> {
+  const recorder = new QueryRecorder();
+  const dialect = boot.dialect ?? 'postgres';
+  const { entities, config, module } = await sqlModule(boot, recorder);
+
+  @Module({ imports: [module, TypeOrmLogicModule.register(entities)] })
   class TypeOrmTestModule {}
 
   const app = await NestFactory.createApplicationContext(TypeOrmTestModule, { logger: false, abortOnError: false });
   const dataSource = app.get(DataSource);
-  await dataSource.query('TRUNCATE TABLE "bdd_posts", "bdd_accounts" CASCADE');
+  if (dialect === 'postgres') await dataSource.query('TRUNCATE TABLE "bdd_posts", "bdd_accounts" CASCADE');
   recorder.reset();
   return {
     app,
@@ -575,6 +624,8 @@ export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise
     port: app.get(TypeOrmAdapterPort),
     recorder,
     config,
+    dialect,
+    entities,
   };
 }
 
@@ -600,8 +651,9 @@ export function prismaDriver(harness: PrismaHarness): PostgresDriver {
 }
 
 export function typeOrmDriver(harness: TypeOrmHarness): PostgresDriver {
-  const { dataSource, db } = harness;
-  const accounts = () => dataSource.getRepository(BddAccount);
+  const { dataSource, db, entities } = harness;
+  const accounts = () => dataSource.getRepository(entities.Account);
+  const posts = () => dataSource.getRepository(entities.Post);
   return {
     name: 'typeorm',
     unitOfWork: harness.unitOfWork,
@@ -611,10 +663,10 @@ export function typeOrmDriver(harness: TypeOrmHarness): PostgresDriver {
     addAccount: (email, rank) => harness.repository.add(email, rank),
     accountCount: () => accounts().count({ withDeleted: true }),
     accountEmails: async () => (await accounts().find()).map((row) => row.email),
-    findAccount: (uuid) => db.getByUuid(BddAccount, uuid),
-    postCount: (authorUuid) => dataSource.getRepository(BddPost).count({ where: { author: { uuid: authorUuid } } }),
-    totalPostCount: () => dataSource.getRepository(BddPost).count(),
-    extraEntityCount: () => dataSource.getRepository(BddPost).count(),
+    findAccount: (uuid) => db.getByUuid(entities.Account, uuid),
+    postCount: (authorUuid) => posts().count({ where: { author: { uuid: authorUuid } } }),
+    totalPostCount: () => posts().count(),
+    extraEntityCount: () => posts().count(),
     ping: async () => {
       await db.execute('SELECT 1');
     },
@@ -631,6 +683,7 @@ interface PrismaAccount {
 export function prismaSearchTarget(harness: PrismaHarness): SearchTarget {
   const { client } = harness;
   let counts = 0;
+  let countCache: CountCache | undefined;
   const delegate = {
     findMany: (args: object) => client.account.findMany(args),
     count: (args: object) => {
@@ -649,6 +702,8 @@ export function prismaSearchTarget(harness: PrismaHarness): SearchTarget {
       const result = await searchPrisma<PrismaAccount>(delegate, query, {
         ...(settings.maxItems === undefined ? {} : { maxItems: settings.maxItems }),
         ...(settings.where === undefined ? {} : { where: settings.where }),
+        ...(settings.countThreshold === undefined ? {} : { countThreshold: settings.countThreshold }),
+        ...(countCache === undefined ? {} : { countCache: { cache: countCache, model: 'account' } }),
       });
       return {
         ...result,
@@ -656,8 +711,12 @@ export function prismaSearchTarget(harness: PrismaHarness): SearchTarget {
       };
     },
     countQueries: () => counts,
+    countExplains: () => 0,
     resetCountQueries: () => {
       counts = 0;
+    },
+    enableCountCache: (ttlSeconds) => {
+      countCache = new CountCache({ ttlSeconds });
     },
     field: (logical) => (logical === 'description' ? 'nickname' : logical),
   };
@@ -668,12 +727,14 @@ export function typeOrmSearchTarget(harness: TypeOrmHarness): SearchTarget {
   return {
     name: 'typeorm',
     async seed(rows) {
-      await db.bulkCreate(rows.map((row) => account(`${uniqueName('seed')}@bdd.test`, row.rank, row.description)));
+      await db.bulkCreate(
+        rows.map((row) => account(`${uniqueName('seed')}@bdd.test`, row.rank, row.description, harness.entities)),
+      );
       recorder.reset();
     },
     async search(query, settings = {}) {
       const result = await db.search(
-        BddAccount,
+        harness.entities.Account,
         query,
         settings.countThreshold === undefined ? {} : { countThreshold: settings.countThreshold },
       );
@@ -683,7 +744,11 @@ export function typeOrmSearchTarget(harness: TypeOrmHarness): SearchTarget {
       };
     },
     countQueries: () => recorder.countQueries(),
+    countExplains: () => recorder.countExplains(),
     resetCountQueries: () => recorder.reset(),
+    enableCountCache: (ttlSeconds) => {
+      harness.service.settings.countCache = new CountCache({ ttlSeconds });
+    },
     field: (logical) => logical,
   };
 }

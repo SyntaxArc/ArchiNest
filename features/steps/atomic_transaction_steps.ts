@@ -10,6 +10,7 @@ import {
   DatabaseIntegrityError,
   FilterOperationType,
   PostgresConfigSection,
+  SQLiteConfigSection,
   SearchInputDto,
   SortOrderType,
   matchesFilter,
@@ -17,6 +18,7 @@ import {
 } from '@archinest/core';
 import type { Filter, SearchQuery, SearchResult, Sort } from '@archinest/core';
 import { buildPostgresUrl } from '@archinest/postgres-prisma';
+import { buildSQLiteDataSourceOptions } from '@archinest/sqlite';
 import {
   TypeOrmAdapter,
   TypeOrmAdapterPort,
@@ -30,7 +32,7 @@ import {
 import { DataSource } from 'typeorm';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 import { BddAccount, BddPost, account } from '../test_entity.js';
-import type { AccountView, PostgresDriver, SearchRow, SearchSettings, SearchTarget, SeedRow } from '../test_entity.js';
+import type { AccountView, BddEntities, PostgresDriver, SearchRow, SearchSettings, SearchTarget, SeedRow } from '../test_entity.js';
 import {
   bootPrismaHarness,
   bootTypeOrmHarness,
@@ -42,7 +44,7 @@ import {
   typeOrmSearchTarget,
 } from '../test_entity_factory.js';
 import type { PrismaHarness, PrismaModuleStyle, TypeOrmBootOptions, TypeOrmHarness } from '../test_entity_factory.js';
-import { captureError, uniqueName } from '../test_helpers.js';
+import { captureError, sleep, uniqueName } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 type Row = Record<string, unknown>;
@@ -87,6 +89,10 @@ async function startAdapter(world: ScenarioContext, adapterType: string, boot: T
     await startPrisma(world, boot.style ?? 'forRoot');
     return;
   }
+  if (adapterType === 'sqlite') {
+    await startTypeOrm(world, { ...boot, dialect: 'sqlite' });
+    return;
+  }
   assert.equal(adapterType, 'typeorm', `unknown adapter type ${adapterType}`);
   await startTypeOrm(world, boot);
 }
@@ -97,6 +103,10 @@ function prisma(world: ScenarioContext): PrismaHarness {
 
 function typeorm(world: ScenarioContext): TypeOrmHarness {
   return world.require<TypeOrmHarness>('typeorm');
+}
+
+function accountsOf(world: ScenarioContext): BddEntities['Account'] {
+  return typeorm(world).entities.Account;
 }
 
 function driver(world: ScenarioContext): PostgresDriver {
@@ -199,8 +209,8 @@ Given('the search count threshold config is {int}', function (this: ScenarioCont
 
 Given('an author with posts titled {string} exists', async function (this: ScenarioContext, titles: string) {
   const { db } = typeorm(this);
-  const author = await db.create(account(`${uniqueName('writer')}@bdd.test`));
-  await db.bulkCreate(titles.split(',').map((title) => Object.assign(new BddPost(), { title, author })));
+  const author = await db.create(account(`${uniqueName('writer')}@bdd.test`, 0, null, typeorm(this).entities));
+  await db.bulkCreate(titles.split(',').map((title) => Object.assign(new (typeorm(this).entities.Post)(), { title, author })));
   this.store('author', author);
 });
 
@@ -337,44 +347,44 @@ When('a duplicate entity is saved through the raw repository within an atomic tr
 });
 
 When('{int} entities are created through the adapter', async function (this: ScenarioContext, count: number) {
-  const rows = Array.from({ length: count }, (_, index) => account(`${uniqueName(`adapter-${index}`)}@bdd.test`));
+  const rows = Array.from({ length: count }, (_, index) => account(`${uniqueName(`adapter-${index}`)}@bdd.test`, 0, null, typeorm(this).entities));
   const stored = await typeorm(this).db.bulkCreate(rows);
   this.store('created', stored);
   this.store('account', stored[0]);
 });
 
 When('a random UUID is fetched through the adapter', async function (this: ScenarioContext) {
-  this.store('fetched', await typeorm(this).db.getByUuid(BddAccount, randomUUID()));
+  this.store('fetched', await typeorm(this).db.getByUuid(accountsOf(this), randomUUID()));
 });
 
 When('the malformed UUID {string} is fetched through the adapter', async function (this: ScenarioContext, uuid: string) {
-  this.store('error', await captureError(() => typeorm(this).db.getByUuid(BddAccount, uuid)));
+  this.store('error', await captureError(() => typeorm(this).db.getByUuid(accountsOf(this), uuid)));
 });
 
 When('the created entities are deleted through the adapter by {word}', async function (this: ScenarioContext, method: string) {
   const { db } = typeorm(this);
   const uuids = created(this).map((row) => row.uuid);
   if (method === 'bulk') {
-    assert.equal(await db.bulkDelete(BddAccount, uuids), uuids.length);
+    assert.equal(await db.bulkDelete(accountsOf(this), uuids), uuids.length);
     return;
   }
-  for (const uuid of uuids) assert.equal(await db.delete(BddAccount, uuid), true);
+  for (const uuid of uuids) assert.equal(await db.delete(accountsOf(this), uuid), true);
 });
 
 When('the created entity is soft deleted twice', async function (this: ScenarioContext) {
   const { db } = typeorm(this);
   const uuid = created(this)[0]?.uuid as string;
-  this.store('soft-deletes', [await db.softDelete(BddAccount, uuid), await db.softDelete(BddAccount, uuid)]);
+  this.store('soft-deletes', [await db.softDelete(accountsOf(this), uuid), await db.softDelete(accountsOf(this), uuid)]);
 });
 
 When('the created entity is restored', async function (this: ScenarioContext) {
-  assert.equal(await typeorm(this).db.restore(BddAccount, created(this)[0]?.uuid as string), true);
+  assert.equal(await typeorm(this).db.restore(accountsOf(this), created(this)[0]?.uuid as string), true);
 });
 
 When('the immutable field {string} of the entity is changed', async function (this: ScenarioContext, field: string) {
   const { db } = typeorm(this);
   const subject = this.require<BddAccount>('account');
-  this.store('error', await captureError(() => db.update(BddAccount, subject.uuid, { [field]: null } as never)));
+  this.store('error', await captureError(() => db.update(accountsOf(this), subject.uuid, { [field]: null } as never)));
 });
 
 When(
@@ -387,19 +397,21 @@ When(
 
 When('the entity is selected by its email with a parameterised statement', async function (this: ScenarioContext) {
   const subject = this.require<BddAccount>('account');
-  const rows = await typeorm(this).db.execute<{ rank: number }[]>('SELECT rank FROM "bdd_accounts" WHERE email = $1', [subject.email]);
+  const { driver } = typeorm(this).service.dataSource;
+  const sql = `SELECT ${driver.escape('rank')} AS ${driver.escape('rank')} FROM ${driver.escape('bdd_accounts')} WHERE ${driver.escape('email')} = ${driver.createParameter('email', 0)}`;
+  const rows = await typeorm(this).db.execute<{ rank: number }[]>(sql, [subject.email]);
   this.store('selected', rows);
 });
 
 When('the constraint failures of the adapter are provoked', async function (this: ScenarioContext) {
   const { db } = typeorm(this);
   const address = `${uniqueName('dup')}@bdd.test`;
-  await db.create(account(address));
-  const duplicate = await captureError(() => db.create(account(address)));
-  const author = await db.create(account(`${uniqueName('author')}@bdd.test`));
-  await db.create(Object.assign(new BddPost(), { title: 'kept', author }));
-  const restricted = await captureError(() => db.delete(BddAccount, author.uuid));
-  const missing = await captureError(() => db.create(Object.assign(new BddAccount(), { email: null })));
+  await db.create(account(address, 0, null, typeorm(this).entities));
+  const duplicate = await captureError(() => db.create(account(address, 0, null, typeorm(this).entities)));
+  const author = await db.create(account(`${uniqueName('author')}@bdd.test`, 0, null, typeorm(this).entities));
+  await db.create(Object.assign(new (typeorm(this).entities.Post)(), { title: 'kept', author }));
+  const restricted = await captureError(() => db.delete(accountsOf(this), author.uuid));
+  const missing = await captureError(() => db.create(Object.assign(new (typeorm(this).entities.Account)(), { email: null })));
   this.store('failures', { duplicate, restricted, missing });
 });
 
@@ -466,7 +478,7 @@ When('a module is built from raw data source options with a count threshold of {
   this.onCleanup(async () => {
     await raw.close();
   });
-  assert.equal((await raw.get(TypeOrmAdapter).search(BddAccount)).totalCount, 0);
+  assert.equal((await raw.get(TypeOrmAdapter).search(accountsOf(this))).totalCount, 0);
   this.store('raw-threshold', raw.get(TypeOrmService).settings.countThreshold);
 });
 
@@ -581,7 +593,7 @@ When('I search the posts of that author through a query builder with a page size
   const { db } = typeorm(this);
   const author = this.require<BddAccount>('author');
   const qb = db
-    .createQueryBuilder(BddPost, 'p')
+    .createQueryBuilder(typeorm(this).entities.Post, 'p')
     .innerJoinAndSelect('p.author', 'a')
     .where('a.uuid = :uuid', { uuid: author.uuid });
   this.store('posts', await db.executeSearchQuery(qb, { sort: [{ column: 'title' }], pagination: { page: 1, pageSize } }, { countThreshold: 100 }));
@@ -656,7 +668,7 @@ Then('the entity should have rank {int}', async function (this: ScenarioContext,
 
 Then('the entity update time should have moved', async function (this: ScenarioContext) {
   const before = this.require<BddAccount>('account');
-  const after = await typeorm(this).db.getByUuid(BddAccount, before.uuid);
+  const after = await typeorm(this).db.getByUuid(accountsOf(this), before.uuid);
   assert.ok((after?.updatedAt.getTime() ?? 0) >= before.updatedAt.getTime());
 });
 
@@ -736,8 +748,8 @@ Then(
 Then('every created entity should be fetched by UUID through the adapter', async function (this: ScenarioContext) {
   const { db } = typeorm(this);
   for (const row of created(this)) {
-    const found = await db.getByUuid(BddAccount, row.uuid);
-    assert.ok(found instanceof BddAccount);
+    const found = await db.getByUuid(accountsOf(this), row.uuid);
+    assert.ok(found instanceof typeorm(this).entities.Account);
     assert.equal(found.email, row.email);
   }
 });
@@ -747,7 +759,7 @@ Then('no entity should be returned', function (this: ScenarioContext) {
 });
 
 Then('no created entity should be fetched by UUID through the adapter', async function (this: ScenarioContext) {
-  for (const row of created(this)) assert.equal(await typeorm(this).db.getByUuid(BddAccount, row.uuid), null);
+  for (const row of created(this)) assert.equal(await typeorm(this).db.getByUuid(accountsOf(this), row.uuid), null);
 });
 
 Then('the first soft delete should report success and the second failure', function (this: ScenarioContext) {
@@ -757,14 +769,14 @@ Then('the first soft delete should report success and the second failure', funct
 Then('the entity should be hidden but available with deleted rows', async function (this: ScenarioContext) {
   const { db } = typeorm(this);
   const uuid = created(this)[0]?.uuid as string;
-  assert.equal(await db.getByUuid(BddAccount, uuid), null);
-  assert.equal((await db.getByUuid(BddAccount, uuid, { withDeleted: true }))?.isDeleted, true);
-  assert.equal((await db.search(BddAccount)).totalCount, 0);
-  assert.equal((await db.search(BddAccount, {}, { withDeleted: true })).totalCount, 1);
+  assert.equal(await db.getByUuid(accountsOf(this), uuid), null);
+  assert.equal((await db.getByUuid(accountsOf(this), uuid, { withDeleted: true }))?.isDeleted, true);
+  assert.equal((await db.search(accountsOf(this))).totalCount, 0);
+  assert.equal((await db.search(accountsOf(this), {}, { withDeleted: true })).totalCount, 1);
 });
 
 Then('the entity should be visible again', async function (this: ScenarioContext) {
-  const found = await typeorm(this).db.getByUuid(BddAccount, created(this)[0]?.uuid as string);
+  const found = await typeorm(this).db.getByUuid(accountsOf(this), created(this)[0]?.uuid as string);
   assert.equal(found?.isDeleted, false);
 });
 
@@ -997,3 +1009,30 @@ Then('the row matches', function (this: ScenarioContext) {
 Then('the row does not match', function (this: ScenarioContext) {
   assert.equal(this.require<boolean>('row-matches'), false);
 });
+
+Given('the search count cache is enabled with a TTL of {int} seconds', function (this: ScenarioContext, ttlSeconds: number) {
+  target(this).enableCountCache(ttlSeconds);
+});
+
+When('the cached search total expires', async function () {
+  await sleep(1100);
+});
+
+Then('{int} EXPLAIN estimates should have run', function (this: ScenarioContext, count: number) {
+  assert.equal(target(this).countExplains(), count);
+});
+
+When(
+  'I read busy_timeout from a {word} sqlite connection configured with TIMEOUT {float}',
+  async function (this: ScenarioContext, kind: string, seconds: number) {
+    assert.equal(kind, 'typeorm', `unknown driver ${kind}`);
+    const config = Object.assign(new SQLiteConfigSection(), { BUSY_TIMEOUT_MS: seconds * 1000 });
+    const source = new DataSource(buildSQLiteDataSourceOptions({ config }));
+    await source.initialize();
+    this.onCleanup(async () => {
+      await source.destroy();
+    });
+    const rows = (await source.query('PRAGMA busy_timeout')) as { timeout: number }[];
+    this.store('session-setting', String(rows[0]?.timeout));
+  },
+);
