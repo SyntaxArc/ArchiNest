@@ -24,6 +24,7 @@ export const TAG_TO_CONTAINER: Readonly<Record<string, string>> = {
   'needs-redis-cluster': 'redis-cluster',
   'needs-keycloak': 'keycloak',
   'needs-otel-collector': 'otel-collector',
+  'needs-pushgateway': 'pushgateway',
 };
 
 export interface TestContainer {
@@ -279,7 +280,46 @@ export class OtelCollectorTestContainer implements TestContainer {
   }
 }
 
+export interface PushgatewayGroup {
+  labels: Record<string, string>;
+  last_push_successful: boolean;
+  [metric: string]: unknown;
+}
+
+export class PushgatewayTestContainer implements TestContainer {
+  private started?: StartedTestContainer;
+
+  async start(): Promise<void> {
+    this.started = await new GenericContainer(testImage('PUSHGATEWAY'))
+      .withCommand(['--web.enable-admin-api'])
+      .withExposedPorts(9091)
+      .withWaitStrategy(Wait.forHttp('/-/ready', 9091).forStatusCode(200))
+      .withStartupTimeout(60_000)
+      .start();
+  }
+
+  async stop(): Promise<void> {
+    await this.started?.stop();
+    this.started = undefined;
+  }
+
+  get url(): string {
+    if (this.started === undefined) throw new Error('the pushgateway test container is not running');
+    return `http://${this.started.getHost()}:${this.started.getMappedPort(9091)}`;
+  }
+
+  async groups(): Promise<PushgatewayGroup[]> {
+    const response = await fetch(`${this.url}/api/v1/metrics`);
+    return ((await response.json()) as { data: PushgatewayGroup[] }).data;
+  }
+
+  async clear(): Promise<void> {
+    await fetch(`${this.url}/api/v1/admin/wipe`, { method: 'PUT' });
+  }
+}
+
 interface ContainerMap {
+  pushgateway: PushgatewayTestContainer;
   postgres: PostgresTestContainer;
   redis: RedisTestContainer;
   'redis-cluster': RedisClusterTestContainer;
@@ -295,6 +335,7 @@ const factories: { [K in ContainerName]: () => ContainerMap[K] } = {
   'redis-cluster': () => new RedisClusterTestContainer(),
   keycloak: () => new KeycloakTestContainer(),
   'otel-collector': () => new OtelCollectorTestContainer(),
+  pushgateway: () => new PushgatewayTestContainer(),
 };
 
 export class ContainerManager {
