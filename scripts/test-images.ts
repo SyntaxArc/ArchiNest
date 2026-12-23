@@ -32,7 +32,8 @@ export type TestImage =
   | 'VAULT'
   | 'MYSQL'
   | 'STARROCKS'
-  | 'APM_SERVER';
+  | 'APM_SERVER'
+  | 'TEMPORAL';
 
 export function testImage(name: TestImage): string {
   const key = `${name}__IMAGE`;

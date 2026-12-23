@@ -11,6 +11,7 @@ import {
   HttpConfigSection,
   KafkaConfigSection,
   KeycloakConfigSection,
+  TemporalConfigSection,
   VaultConfigSection,
   ParsianShaparakConfigSection,
   SamanShaparakConfigSection,
@@ -48,6 +49,7 @@ export abstract class BaseConfig {
   VAULT = new VaultConfigSection();
   PARSIAN_SHAPARAK = new ParsianShaparakConfigSection();
   SAMAN_SHAPARAK = new SamanShaparakConfigSection();
+  TEMPORAL = new TemporalConfigSection();
 
   customize(): void {}
 }
