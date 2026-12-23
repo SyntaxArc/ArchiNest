@@ -7,7 +7,7 @@ Feature: Redis Testing
   The cluster adapter type runs against a six node cluster (3 primaries, 3 replicas) started from the redis-cluster container on host networking, as ArchiPy does. Scenarios with a cluster row carry the needs-redis-cluster tag, so the cluster container only starts when one of them runs.
   Differences from ArchiPy: errors are CacheError subclasses on ioredis instead of redis-py errors, and there is no sentinel container. The mock has no RESP protocol switch, so the ZPOPMAX reply shaping scenario does not apply; its cluster mode replies come from a single-node mock and it stores no data per logical database.
   ArchiNest-only scenarios follow the mirrored ones: the mock-only behaviour (controllable clock, cluster mode replies, Nest testing module, command contract table), the distributed lock and the rate limiter. The cache-aside scenarios live in cache_decorator.feature.
-  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; every search, vector, hybrid, alias, aggregation and reducer scenario (RediSearch); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the OpenTelemetry span scenarios of redis_adapter_apm.feature, because the adapter emits no spans; and the sync and async twins, because ArchiNest has one asynchronous API.
+  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; every search, vector, hybrid, alias, aggregation and reducer scenario (RediSearch); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the RediSearch span scenarios; the Elastic APM scenarios of redis_adapter_apm.feature; and the sync and async twins, because ArchiNest has one asynchronous API.
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Store and retrieve a simple key-value pair
@@ -1287,3 +1287,10 @@ Feature: Redis Testing
       | adapter_type |
       | mock         |
       | container    |
+
+  @redis-observability @needs-otel-collector
+  Scenario: Redis adapter commands emit spans
+    Given adapter spans are exported to the collector
+    When I set and get a key through the Redis adapter
+    Then the collector should have a span with attribute "db.system.name" containing "redis"
+    And the collector should have a span with attribute "db.query.text" containing "span-probe"

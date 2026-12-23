@@ -330,6 +330,12 @@ Feature: OpenTelemetry decorators
     And the Nest log line and the exported log record should carry the server trace id
     And the Nest fixture should export HTTP server duration metrics
 
+  @needs-otel-collector @needs-keycloak
+  Scenario: Keycloak adapter calls emit HTTP client spans
+    Given adapter spans are exported to the collector
+    When I fetch the discovery document through the Keycloak adapter
+    Then the collector should have a span with attribute "url.full" containing "/.well-known/openid-configuration"
+
   Scenario: The logger writes one JSON line per call
     Given a structured logger with base fields service "orders" and version "1.4.0"
     When I log "order created" with the log method

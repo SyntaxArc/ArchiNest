@@ -749,6 +749,16 @@ Feature: Atomic Transactions on PostgreSQL
       | prisma       |
       | typeorm      |
 
+  @needs-otel-collector
+  Scenario Outline: SQLAlchemy queries emit database spans
+    Given adapter spans are exported to the collector
+    When I run a query through the <db_type> SQLAlchemy adapter
+    Then the collector should have a database span for "<system>" containing statement "span_probe"
+
+    Examples:
+      | db_type  | system     |
+      | postgres | postgresql |
+
   Rule: In-memory search
     There is no ArchiPy feature for this area; these scenarios follow the search scenarios above, run against searchInMemory, matchesFilter and sortRows from core, so that mocks and unit tests behave like the SQL adapters.
     The like operation matches as a case-sensitive substring in memory; it does not interpret SQL wildcards.
