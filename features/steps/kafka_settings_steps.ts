@@ -43,6 +43,10 @@ function builtOptions(world: ScenarioContext, role: string, config: KafkaConfigS
   return optionsOf(Reflect.get(Reflect.get(consumer, 'source') as object, 'consumer') as object);
 }
 
+function firstRetryDelay(delay: unknown): unknown {
+  return typeof delay === 'function' ? (delay as (client: unknown, operation: string, attempt: number) => number)(undefined, 'produce', 1) : delay;
+}
+
 function librdkafkaView(options: ClientOptions): Map<string, string> {
   const tls = options['tls'] as { ca?: unknown; cert?: unknown; key?: unknown; checkServerIdentity?: unknown } | undefined;
   const sasl = options['sasl'] as { mechanism?: string; username?: string; password?: string } | undefined;
@@ -62,7 +66,7 @@ function librdkafkaView(options: ClientOptions): Map<string, string> {
     ['client.id', options['clientId']],
     ['connections.max.idle.ms', options['connectionsMaxIdle']],
     ['socket.timeout.ms', options['requestTimeout']],
-    ['retry.backoff.ms', options['retryDelay']],
+    ['retry.backoff.ms', firstRetryDelay(options['retryDelay'])],
     ['group.instance.id', options['groupInstanceId']],
   ];
   return new Map(

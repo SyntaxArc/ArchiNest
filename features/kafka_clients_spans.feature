@@ -86,6 +86,7 @@ Feature: Kafka Clients and Spans Testing
     Then a read committed consumer on topic "test-topic-txn" with group "test-group-txn" should first receive "committed-message"
 
   Scenario: Transactions without a message end quietly
+    Given a test topic named "test-topic-txn-empty"
     When a transactional producer for topic "test-topic-txn-empty" aborts and commits empty transactions and then commits "only-message"
     Then a read committed consumer on topic "test-topic-txn-empty" with group "test-group-txn-empty" should first receive "only-message"
 
