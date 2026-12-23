@@ -178,14 +178,37 @@ describe.skipIf(!existsSync(registerEntry))('@archinest/observability/register',
 
     const spans = spansOf(receiver.json('/v1/traces'));
     const server = spans.find((span) => span.kind === 2 && spanAttribute(span, 'url.path') === '/orders/5');
-    const handler = spans.find((span) => span.name === 'OrdersController.show');
+    const handlers = spans.filter((span) => span.name === 'OrdersController.show' || span.name === 'show');
+    const [handler] = handlers;
     expect(server).toBeDefined();
-    expect(handler).toBeDefined();
+    expect(handlers).toHaveLength(1);
     expect(handler?.traceId).toBe(server?.traceId);
     expect(log?.['trace_id']).toBe(server?.traceId);
     expect(spanAttribute(server!, 'http.route')).toBe('/orders/:id');
     expect(spanAttribute(server!, 'request.id')).toBe(response?.['requestId']);
     expect(receiver.to('/v1/logs')[0]?.body.toString()).toContain('order requested');
     expect(receiver.to('/v1/metrics').length).toBeGreaterThan(0);
+  });
+
+  it('keeps the request attributes on the server span when the nestjs instrumentation is turned on', async () => {
+    await run(process.execPath, [nestFixture], {
+      env: {
+        PATH: process.env['PATH'] ?? '',
+        OTEL__IS_ENABLED: 'true',
+        OTEL__SERVICE_NAME: 'nest-instrumented-test',
+        OTEL__PROTOCOL: 'http/json',
+        OTEL__OTLP_ENDPOINT: receiver.origin,
+        OTEL__TRACES_SAMPLER: 'always_on',
+        OTEL__RESOURCE_DETECTORS: '',
+        OTEL__INSTRUMENTATIONS: 'http,nestjs,undici',
+      },
+      timeout: 60000,
+    });
+
+    const spans = spansOf(receiver.json('/v1/traces'));
+    const server = spans.find((span) => span.kind === 2);
+    expect(spans.some((span) => spanAttribute(span, 'nestjs.type') === 'request_context')).toBe(true);
+    expect(server && spanAttribute(server, 'http.route')).toBe('/orders/:id');
+    expect(server && spanAttribute(server, 'request.id')).toBeDefined();
   });
 });

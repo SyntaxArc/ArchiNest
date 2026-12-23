@@ -114,7 +114,7 @@ export class OtelConfigSection {
   LOGS_EXPORTER: LogsExporter = LogsExporter.Console;
   LOGS_LEVEL: LogLevel = LogLevel.Info;
 
-  INSTRUMENTATIONS: string[] = [...INSTRUMENTATION_NAMES];
+  INSTRUMENTATIONS: string[] = INSTRUMENTATION_NAMES.filter((name) => name !== 'nestjs');
   EXCLUDED_URLS: string[] = ['/health'];
 
   APM_SERVER_URL = '';

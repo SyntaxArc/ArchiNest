@@ -5,7 +5,7 @@
 | Component | Proposal | Installed | Note |
 | --- | --- | --- | --- |
 | Node | 22 LTS | 22.23.4 | |
-| NestJS | 12.1.0 | 12.7.2 | Newer 12.x than proposed |
+| NestJS | 12.1.0 | 12.7.6 | Newer 12.x than proposed |
 | TypeScript | 6.0.2 | 6.0.3 | Latest on npm is 7.0.2; held at 6 as the proposal requires |
 | Prisma and client | 7.10.x | 7.10.1 | `latest` CLI is `8.0.0-rc`; pinned |
 | `@prisma/adapter-pg` | | 7.10.1 | Driver adapter used by the spike and integration test |
@@ -14,7 +14,7 @@
 | `nestjs-cls` | | 7.1.0 | |
 | oxlint | pinned exactly | 1.98.0 | |
 | `eslint-plugin-boundaries` | 7.2.0 | 7.4.5 | Newer than proposed |
-| `eslint-plugin-import-x` | | 4.20.3 | Loaded as a JS plugin under the alias `import-order` |
+| `eslint-plugin-import-x` | | 4.20.4 | Loaded as a JS plugin under the alias `import-order` |
 | `eslint-import-resolver-typescript` | | 4.4.6 | Needed to resolve `.js` imports to `.ts` and the `@/` alias |
 | `oxlint-tsgolint` | | 7.1.2000 | Type-aware rules |
 | Vitest | | 5.1.2 | With `unplugin-swc` for decorator metadata |
@@ -57,7 +57,7 @@ The spike was removed once the same assertions existed as `packages/postgres-pri
 
 ## @archinest/keycloak
 
-Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.2.19, declared by both core and this package. No Keycloak SDK. The package follows the library layout standard in `ARCHITECTURE.md`: `ports/`, `adapters/`, `mocks/`, `protocols/oidc/`, `resources/{users,sessions,roles,role-mappings,groups,required-actions,clients,realms,attack-detection}/`, `nest/` and `internal/`. The old flat `KeycloakPort` methods are now `keycloak.<resource>.<method>`; the full rename table is in the package README under Migration.
+Built against Keycloak 26.8.2 (`quay.io/keycloak/keycloak:26.8.2`, `start-dev` with a realm import). Runtime dependency: `jose` 6.3.1, declared by both core and this package. No Keycloak SDK. The package follows the library layout standard in `ARCHITECTURE.md`: `ports/`, `adapters/`, `mocks/`, `protocols/oidc/`, `resources/{users,sessions,roles,role-mappings,groups,required-actions,clients,realms,attack-detection}/`, `nest/` and `internal/`. The old flat `KeycloakPort` methods are now `keycloak.<resource>.<method>`; the full rename table is in the package README under Migration.
 
 | Question | Result |
 | --- | --- |
@@ -167,7 +167,7 @@ Mirrors ArchiPy's Redis adapter and its cache helpers. Verified against Redis 7.
 
 | Component | Installed | Note |
 | --- | --- | --- |
-| `ioredis` | 6.1.0 | Latest stable. 5.11.1 is the last 5.x. Defaults to RESP3 with the legacy reply mapping, so replies keep their RESP2 shapes |
+| `ioredis` | 6.2.0 | Latest stable. 5.11.1 is the last 5.x. Defaults to RESP3 with the legacy reply mapping, so replies keep their RESP2 shapes |
 | Redis server for tests | 7.4-alpine | Lua scripting and `SET ... KEEPTTL` and `GETDEL` needed, so 6.2 or newer |
 
 Deviations from ArchiPy and from the brief:
@@ -189,11 +189,11 @@ Deviations from ArchiPy and from the brief:
 
 Needed in core: none outstanding. `RedisConfigSection`, `RedisMode`, `stableStringify` and `@TtlCache` now live in core, and `BaseConfig` carries `REDIS`, so an application config no longer declares it.
 | `@opentelemetry/api` | 1.10.0 | Peer dependency. Includes the logs API, so `@opentelemetry/api-logs` is not used |
-| `@opentelemetry/sdk-node` | 0.302.0 | `NodeSDK`, always given explicit span processors, metric readers and log processors so it never auto-configures from env |
-| `@opentelemetry/sdk-trace` | 3.1.2 | Replaces `sdk-trace-base` / `sdk-trace-node` in this release line |
-| `@opentelemetry/sdk-metrics`, `sdk-logs`, `resources`, `core`, `propagator-b3` | 3.1.2 | |
-| OTLP exporters (grpc, http, proto; traces, metrics, logs), `exporter-prometheus`, `instrumentation`, `instrumentation-http` | 0.302.0 | |
-| `instrumentation-pg` / `-ioredis` / `-redis` / `-undici` / `-nestjs-core` / `-typeorm` | 0.79.1 / 0.74.1 / 0.74.1 / 0.36.1 / 0.73.1 / 0.26.1 | `typeorm` and `@prisma/instrumentation` 7.10.1 are optional peers loaded with `require` when present |
+| `@opentelemetry/sdk-node` | 0.303.0 | `NodeSDK`, always given explicit span processors, metric readers and log processors so it never auto-configures from env |
+| `@opentelemetry/sdk-trace` | 3.2.0 | Replaces `sdk-trace-base` / `sdk-trace-node` in this release line |
+| `@opentelemetry/sdk-metrics`, `sdk-logs`, `resources`, `core`, `propagator-b3` | 3.2.0 | |
+| OTLP exporters (grpc, http, proto; traces, metrics, logs), `exporter-prometheus`, `instrumentation`, `instrumentation-http` | 0.303.0 | |
+| `instrumentation-pg` / `-ioredis` / `-redis` / `-undici` / `-nestjs-core` / `-typeorm` | 0.80.0 / 0.75.0 / 0.75.0 / 0.37.0 / 0.74.0 / 0.27.0 | `typeorm` and `@prisma/instrumentation` 7.10.1 are optional peers loaded with `require` when present |
 | `pino` / `pino-pretty` | 10.4.0 / 13.2.0 | `pino-pretty` optional |
 | `nestjs-cls` | 7.1.0 | Same version as `@archinest/postgres-prisma` |
 | `@grpc/grpc-js` | 1.14.7 | Needed to build gRPC metadata from configured headers |
@@ -201,7 +201,7 @@ Needed in core: none outstanding. `RedisConfigSection`, `RedisMode`, `stableStri
 ### Deviations and decisions
 
 1. **Individual instrumentations instead of `@opentelemetry/auto-instrumentations-node`.** The meta package pulls in dozens of instrumentations. The config lists what to enable (`OTEL__INSTRUMENTATIONS`), and typeorm and prisma are picked up only if installed.
-2. **`instrumentation-nestjs-core` does nothing on Nest 12.** Its declared range is `>=4 <12`. `TracingInterceptor` creates the handler span instead. Verified by running a Nest 12.5 app through `register` with debug logging: no patch is applied for `@nestjs/core`, while http, pg and undici are.
+2. **`instrumentation-nestjs-core` is off by default.** Since 0.74.0 it patches Nest 12, and with `TracingInterceptor` one HTTP request then gets three handler spans: two from the instrumentation and one from the interceptor. The interceptor stays the handler span, because it covers every transport, honours `EXCLUDED_URLS` and is what the features describe. It reads the server span from the HTTP instrumentation, not the active span, so `request.id`, `enduser.id` and `http.route` stay on it when `nestjs` is turned on.
 3. **Sentry, Elastic APM, Grafana and Jaeger are reached through OTLP only.** `SENTRY_DSN` is turned into Sentry's OTLP intake URL and `x-sentry-auth` header for traces and logs (the documented format, checked against docs.sentry.io). Sentry has no OTLP metrics intake, so metrics are not exported to it. No `@sentry/node` dependency; exception capture and releases remain a Sentry SDK concern.
 4. **Pushgateway metrics exporter, batch-size tuning, per-signal TLS files and attribute limits from ArchiPy's config are not ported.** `METRICS_EXPORTER` is `otlp` or `pull`. `StartObservabilityOptions` accepts custom processors and readers for anything else.
 5. **`LOGS_EXPORTER` keeps ArchiPy's meaning.** `console` is stdout only (pino always writes there), `otlp` additionally emits OpenTelemetry log records from the same call, so redaction and level handling are shared and nothing is exported twice.

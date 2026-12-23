@@ -35,7 +35,7 @@ async function run(world: ScenarioContext, propagator: string, headers: Record<s
   const { stdout } = await runFixture('grpcTrace', {
     OTEL__OTLP_ENDPOINT: receiver.origin,
     OTEL__PROPAGATORS: propagator,
-    OTEL__INSTRUMENTATIONS: 'http,grpc,nestjs',
+    OTEL__INSTRUMENTATIONS: 'http,grpc',
     INBOUND_HEADERS: JSON.stringify(headers),
   });
   const reply = JSON.parse(stdout.trim().split('\n').at(-1) as string) as { status: number; data: string; received: string[] };
