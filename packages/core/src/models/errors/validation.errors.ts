@@ -70,3 +70,9 @@ export class OutOfRangeError extends InvalidArgumentError {
   static override readonly code: string = 'OUT_OF_RANGE';
   static override readonly defaultMessage: string = 'Value is out of acceptable range';
 }
+
+export class RequestValidationError extends InvalidArgumentError {
+  static override readonly code: string = 'VALIDATION_ERROR';
+  static override readonly httpStatus: number = 422;
+  static override readonly defaultMessage: string = 'Request validation failed';
+}
