@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { SpanKind, context, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
+import { getRPCMetadata } from '@opentelemetry/core';
 import { Observable } from 'rxjs';
 import { RequestContext } from '../context/request-context.js';
 import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
@@ -44,7 +45,7 @@ export class TracingInterceptor implements NestInterceptor {
     const controller = executionContext.getClass().name;
     const handler = executionContext.getHandler().name;
     const functionName = `${controller}.${handler}`;
-    this.enrichParent(trace.getActiveSpan(), request);
+    this.enrichParent(getRPCMetadata(context.active())?.span ?? trace.getActiveSpan(), request);
     return new Observable((subscriber) => {
       const span = trace
         .getTracer(TRACER_NAME)
