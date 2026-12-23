@@ -43,7 +43,8 @@ function build(): Fakes {
   };
   const dataSource = { createQueryRunner: vi.fn() };
   const state = { active: false };
-  const host = { tx: manager, isTransactionActive: () => state.active } as unknown as TransactionHost;
+  const connection = { driver: { isReturningSqlSupported: () => true } };
+  const host = { tx: Object.assign(manager, { connection }), isTransactionActive: () => state.active } as unknown as TransactionHost;
   const service = new TypeOrmService(dataSource as unknown as DataSource, { countThreshold: 10 });
   return { adapter: new TypeOrmAdapter(host as never, service), repository, manager, dataSource, state };
 }

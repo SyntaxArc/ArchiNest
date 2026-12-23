@@ -15,6 +15,7 @@ import type {
   TypeOrmSearchOptions,
 } from '../ports/typeorm.types.js';
 import { executeSearch } from '../search/query-builder.js';
+import { insertAll } from './typeorm-bulk-insert.js';
 import { mapTypeOrmError } from './typeorm-error.mapper.js';
 import { TypeOrmService } from './typeorm.service.js';
 
@@ -94,7 +95,7 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     const first = entities[0];
     if (first === undefined) return [];
     return this.guard(async () => {
-      await this.manager.insert(first.constructor as EntityClass<T>, [...entities] as never);
+      await insertAll(this.manager, first.constructor as EntityClass<T>, entities);
       return [...entities];
     });
   }
