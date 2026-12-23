@@ -7,7 +7,7 @@ Feature: Redis Testing
   The cluster adapter type runs against a six node cluster (3 primaries, 3 replicas) started from the redis-cluster container on host networking, as ArchiPy does. Scenarios with a cluster row carry the needs-redis-cluster tag, so the cluster container only starts when one of them runs.
   Differences from ArchiPy: errors are CacheError subclasses on ioredis instead of redis-py errors, and there is no sentinel container. The mock has no RESP protocol switch, so the ZPOPMAX reply shaping scenario does not apply; its cluster mode replies come from a single-node mock and it stores no data per logical database.
   ArchiNest-only scenarios follow the mirrored ones: the mock-only behaviour (controllable clock, cluster mode replies, Nest testing module, command contract table), the distributed lock and the rate limiter. The cache-aside scenarios live in cache_decorator.feature.
-  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; every search, vector, hybrid, alias, aggregation and reducer scenario (RediSearch); stream reads; list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the OpenTelemetry span scenarios of redis_adapter_apm.feature, because the adapter emits no spans; and the sync and async twins, because ArchiNest has one asynchronous API.
+  Not applicable to ArchiNest, because the adapter lacks the functionality: array commands (store and retrieve, ring buffer); ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; every search, vector, hybrid, alias, aggregation and reducer scenario (RediSearch); list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; client side caching; node backup; sharded pub/sub; cluster slot migration notifications and custom topology refresh settings; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; the RediSearch span scenarios; the Elastic APM scenarios of redis_adapter_apm.feature; and the sync and async twins, because ArchiNest has one asynchronous API.
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Store and retrieve a simple key-value pair
@@ -1239,3 +1239,58 @@ Feature: Redis Testing
     Then requesting "/plain" 2 times should answer "200,429"
     And requesting "/plain/health" 3 times should always answer 200
     And the last response should carry no rate limit headers
+
+  @redis-streams @needs-redis-cluster
+  Scenario Outline: Read appended stream entries in order
+    Given a configured <adapter_type>
+    When I append the entries "kind=created" and "kind=updated" to the stream "{orders}:events" in <adapter_type>
+    Then reading the stream "{orders}:events" from the start in <adapter_type> should return the kinds "created,updated"
+    And the stream "{orders}:events" in <adapter_type> should have 2 entries
+    When I trim the stream "{orders}:events" to 1 entry in <adapter_type>
+    Then reading the stream "{orders}:events" from the start in <adapter_type> should return the kinds "updated"
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-streams @needs-redis-cluster
+  Scenario Outline: A consumer group delivers each entry to one consumer until it is acknowledged
+    Given a configured <adapter_type>
+    And a consumer group "workers" on the stream "{orders}:jobs" in <adapter_type>
+    When I append the entries "kind=first" and "kind=second" to the stream "{orders}:jobs" in <adapter_type>
+    And the consumer "alice" of "workers" reads 1 entry of "{orders}:jobs" from <adapter_type>
+    And the consumer "bob" of "workers" reads 1 entry of "{orders}:jobs" from <adapter_type>
+    Then the consumer "alice" should have received "first"
+    And the consumer "bob" should have received "second"
+    And the group "workers" of "{orders}:jobs" should have 2 pending entries in <adapter_type>
+    When the consumer "alice" acknowledges its entries of "{orders}:jobs" for "workers" in <adapter_type>
+    Then the group "workers" of "{orders}:jobs" should have 1 pending entries in <adapter_type>
+    When the consumer "carol" claims the pending entries of "workers" on "{orders}:jobs" in <adapter_type>
+    Then the consumer "carol" should have received "second"
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-streams
+  Scenario Outline: A blocking read returns the entry appended while it waits
+    Given a configured <adapter_type>
+    When a blocking read waits on the stream "live" of <adapter_type>
+    And I append the entries "kind=late" and "kind=later" to the stream "live" in <adapter_type>
+    Then the blocking read should return the kind "late"
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+
+  @redis-observability @needs-otel-collector
+  Scenario: Redis adapter commands emit spans
+    Given adapter spans are exported to the collector
+    When I set and get a key through the Redis adapter
+    Then the collector should have a span with attribute "db.system.name" containing "redis"
+    And the collector should have a span with attribute "db.query.text" containing "span-probe"

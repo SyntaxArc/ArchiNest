@@ -7,7 +7,10 @@ import {
   KeycloakConfigSection,
   LoggingConfigSection,
   OtelConfigSection,
+  MySQLConfigSection,
   PostgresConfigSection,
+  SQLiteConfigSection,
+  StarRocksConfigSection,
   RedisConfigSection,
 } from './sections/index.js';
 
@@ -15,6 +18,9 @@ export abstract class BaseConfig {
   APP = new AppConfigSection();
   HTTP = new HttpConfigSection();
   POSTGRES = new PostgresConfigSection();
+  SQLITE = new SQLiteConfigSection();
+  MYSQL = new MySQLConfigSection();
+  STARROCKS = new StarRocksConfigSection();
   LOGGING = new LoggingConfigSection();
   KEYCLOAK = new KeycloakConfigSection();
   AUTH = new AuthConfigSection();

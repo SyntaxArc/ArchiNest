@@ -9,3 +9,5 @@ export { BaseUtils } from './base.utils.js';
 export { FileUtils } from './file.utils.js';
 export { RateLimitUtils } from './rate-limit.utils.js';
 export type { RateLimitWindow, RateLimitWindowInput } from './rate-limit.utils.js';
+export { postgresTlsOptions, readPemFile } from './tls.utils.js';
+export type { PostgresTlsOptions, PostgresTlsSettings } from './tls.utils.js';
