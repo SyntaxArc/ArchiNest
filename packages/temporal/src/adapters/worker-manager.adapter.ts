@@ -1,6 +1,7 @@
 import type { OnModuleDestroy } from '@nestjs/common';
 import { NativeConnection, Worker, type WorkerOptions } from '@temporalio/worker';
-import { TemporalConfigSection, WorkerConnectionError, WorkerShutdownError } from '@archinest/core';
+import { BaseConfig, WorkerConnectionError, WorkerShutdownError } from '@archinest/core';
+import type { TemporalConfigSection } from '@archinest/core';
 import { errorTypeOf } from '../internal/error-mapping.js';
 import { uuid7 } from '../internal/uuid.js';
 import { activityMap, bundlerOptions, nativeConnectionOptions, workerTuning, workflowsIn } from '../internal/worker-options.js';
@@ -15,7 +16,7 @@ export class TemporalWorkerManager extends WorkerPort implements OnModuleDestroy
   private connecting: Promise<NativeConnection> | undefined;
 
   constructor(
-    readonly config: TemporalConfigSection = new TemporalConfigSection(),
+    readonly config: TemporalConfigSection = BaseConfig.globalConfig().TEMPORAL,
     private readonly options: TemporalAdapterOptions = {},
   ) {
     super();

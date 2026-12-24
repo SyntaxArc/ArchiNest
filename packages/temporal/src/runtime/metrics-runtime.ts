@@ -113,12 +113,7 @@ export function metricsSettings(config: TemporalConfigSection, otel: OtelConfigS
   const base = otel.METRICS_ENDPOINT || otel.OTLP_ENDPOINT;
   settings.useHttp = useHttp;
   settings.otlpEndpoint = useHttp && otel.METRICS_ENDPOINT === '' ? `${base.replace(/\/+$/, '')}/v1/metrics` : base;
-  settings.headers = Object.fromEntries(
-    otel.OTLP_HEADERS.map((pair) => {
-      const separator = pair.indexOf('=');
-      return [pair.slice(0, separator).trim(), pair.slice(separator + 1).trim()];
-    }),
-  );
+  settings.headers = { ...(Object.keys(otel.METRICS_HEADERS).length > 0 ? otel.METRICS_HEADERS : otel.OTLP_HEADERS) };
   return settings;
 }
 

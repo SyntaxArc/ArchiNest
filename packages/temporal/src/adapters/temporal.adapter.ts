@@ -3,7 +3,8 @@ import { Client } from '@temporalio/client';
 import type { ConnectionOptions, WorkflowExecutionDescription, WorkflowExecutionInfo, WorkflowHandle, WorkflowStartOptions } from '@temporalio/client';
 import type { RetryPolicy, Workflow } from '@temporalio/common';
 import type { OnModuleDestroy } from '@nestjs/common';
-import { AlreadyExistsError, TemporalConfigSection } from '@archinest/core';
+import { AlreadyExistsError, BaseConfig } from '@archinest/core';
+import type { TemporalConfigSection } from '@archinest/core';
 import { connectionOptions } from '../internal/connection-options.js';
 import { mapped } from '../internal/error-mapping.js';
 import { uuid7 } from '../internal/uuid.js';
@@ -22,7 +23,7 @@ export class TemporalAdapter extends TemporalScheduleOperations implements Tempo
   private readonly connection: TemporalConnection;
 
   constructor(
-    readonly config: TemporalConfigSection = new TemporalConfigSection(),
+    readonly config: TemporalConfigSection = BaseConfig.globalConfig().TEMPORAL,
     options: TemporalAdapterOptions = {},
   ) {
     super();
