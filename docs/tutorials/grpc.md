@@ -174,7 +174,7 @@ console.log(status.metadata?.get(ADDITIONAL_DATA_KEY));
 ```
 
 ```text title="Output"
-5 Requested resource not found
+5 Requested resource not found: order
 [ '{"resourceType":"order"}' ]
 ```
 
