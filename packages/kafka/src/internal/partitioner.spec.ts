@@ -27,7 +27,7 @@ describe('consistentRandomPartitioner', () => {
   it('spreads messages without a key at random', () => {
     for (const key of [undefined, Buffer.alloc(0)]) {
       const seen = new Set(Array.from({ length: 200 }, () => consistentRandomPartitioner(undefined, key) % 4));
-      expect([...seen].sort()).toEqual([0, 1, 2, 3]);
+      expect([...seen].sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
     }
   });
 
