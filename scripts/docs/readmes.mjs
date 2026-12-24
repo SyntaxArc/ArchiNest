@@ -20,7 +20,7 @@ const pages = {
   'parsian-ipg': { guide: 'tutorials/adapters/payment_gateways', api: 'api_reference/adapters/payment_gateways' },
   'postgres-prisma': { from: 'tutorials/adapters/postgres_prisma', api: 'api_reference/adapters/postgres_prisma' },
   'postgres-typeorm': { from: 'tutorials/adapters/postgres_typeorm', api: 'api_reference/adapters/postgres_typeorm' },
-  redis: { guide: 'tutorials/adapters/redis', api: 'api_reference/adapters/redis' },
+  redis: { from: 'tutorials/adapters/redis', api: 'api_reference/adapters/redis' },
   'saman-ipg': { guide: 'tutorials/adapters/payment_gateways', api: 'api_reference/adapters/payment_gateways' },
   scylladb: { from: 'tutorials/adapters/scylladb', api: 'api_reference/adapters/scylladb' },
   sqlite: { from: 'tutorials/adapters/sqlite', api: 'api_reference/adapters/sqlite' },

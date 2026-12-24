@@ -35,32 +35,51 @@ KAFKA__SASL__PASSWORD=change-me
 | `ENABLE_IDEMPOTENCE` | `false` | Needs `ACKS=all` |
 | `TRANSACTIONAL_ID` | empty | Needed for transactions, needs idempotence |
 | `DELIVERY_TIMEOUT_MS` | `120000` | Time limit of one delivery |
-| `AUTO_OFFSET_RESET` | `earliest` | Where a new group starts |
+| `TRANSACTION_TIMEOUT_MS` | unset | Time limit of a transaction, not below the delivery timeout |
+| `COMPRESSION_TYPE` | empty | `gzip`, `snappy`, `lz4` or `zstd` |
+| `AUTO_OFFSET_RESET` | `earliest` | Where a new group starts: `earliest`, `latest`, or `none` to raise an error |
+| `GROUP_INSTANCE_ID` | empty | Static group membership |
+| `MAX_POLL_INTERVAL_MS` | `300000` | A consumer that does not ask for messages for this long leaves the group |
 | `ENABLE_AUTO_COMMIT` | `false` | When `true`, commits every 5 seconds |
+| `ENABLE_AUTO_OFFSET_STORE` | unset | `false`: `commit()` and auto commit skip what you did not commit by message |
 | `ISOLATION_LEVEL` | `read_uncommitted` | Use `read_committed` to skip aborted transactions |
 
-See [`KafkaConfigSection`](https://syntaxarc.github.io/ArchiNest/api_reference/configs/#core.KafkaConfigSection) for the rest.
+`SSL__CA_FILE`, `SSL__CERT_FILE` and `SSL__KEY_FILE` are PEM file paths. See
+[`KafkaConfigSection`](https://syntaxarc.github.io/ArchiNest/api_reference/configs/#core.KafkaConfigSection) for the rest.
 
 ## Module wiring
 
-`forRoot` always provides the admin port. It provides the producer when you pass `producer`, and the consumer when
-you pass `consumer`. With `forRootAsync`, also set `producer: true` or `consumer: true` in the module options.
+The module reads `KAFKA` from the global configuration and is global. A plain `imports: [KafkaModule]` provides the admin
+port. Topics and groups belong to the application, so name them in `forRoot` to get the producer and the consumer:
 
-`src/kafka-setup.ts`
+`src/app.module.ts`
 
 ```ts
-import { KafkaConfigSection } from '@archinest/core';
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { KafkaModule } from '@archinest/kafka';
 
-export const kafkaModule = KafkaModule.forRoot({
-  config: new KafkaConfigSection(),
-  producer: { topicName: 'orders' },
-  consumer: { groupId: 'billing', topicList: ['orders'] },
-});
+export class AppConfig extends BaseConfig {}
+
+@Module({
+  imports: [
+    ConfigModule.forRoot(AppConfig),
+    KafkaModule.forRoot({
+      producer: { topicName: 'orders' },
+      consumer: { groupId: 'billing', topicList: ['orders'] },
+    }),
+  ],
+})
+export class AppModule {}
 ```
 
-In a service, pass `config.KAFKA`. A consumer takes exactly one of `topicList` (group subscription) or
-`partitionList` (fixed partitions).
+A consumer takes exactly one of `topicList` (group subscription) or `partitionList` (fixed partitions). With
+`forRootAsync`, also set `producer: true` or `consumer: true` in the module options. For a second cluster, pass another
+section as `config`.
+
+Outside NestJS, create the adapters yourself: `new KafkaProducerAdapter('orders')`,
+`new KafkaConsumerAdapter({ groupId, topicList })` and `new KafkaAdminAdapter()`.
 
 ## Manage topics
 
@@ -110,12 +129,14 @@ export class OrderLogic {
 }
 ```
 
-`flush` takes a timeout in seconds. Messages with the same key go to the same partition. `validateHealthiness` throws
+`flush` takes a timeout in seconds. Messages with the same key go to the same partition, and to the one that an ArchiPy
+producer picks. `validateHealthiness` throws
 `UnavailableError` when the cluster cannot be reached.
 
 ### Transactions
 
 Set `TRANSACTIONAL_ID` and `ENABLE_IDEMPOTENCE`. The transaction covers produced messages, not consumer offsets.
+`commitTransaction` fails when one of the messages was not delivered.
 
 ```ts
 import { KafkaProducerPort } from '@archinest/kafka';
@@ -160,8 +181,17 @@ in the consumer options. `value` and `key` are `Buffer | null`, and `offset` is 
 > With `ENABLE_AUTO_COMMIT`, offsets of received messages are committed on a timer, even if the handler has not
 > finished. A crash can then lose messages.
 
-Call `subscribe(topics, { onAssign, onRevoke })` to change the topics and follow rebalances, or `assign(partitions)`
-to read fixed partitions.
+Call `subscribe(topics, { onAssign, onRevoke })` to change the topics and follow rebalances. A name that starts with `^`
+is a pattern, such as `^orders\..*`; topics created later are found within 30 seconds. `assign(partitions)` reads fixed
+partitions, from the committed offset or from the `offset` you give:
+
+```ts
+import { KafkaConsumerPort } from '@archinest/kafka';
+
+export function replay(consumer: KafkaConsumerPort): Promise<void> {
+  return consumer.assign([{ topic: 'orders', partition: 0, offset: 0n }]);
+}
+```
 
 ## Error handling
 

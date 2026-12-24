@@ -5,8 +5,8 @@ description: Load configuration from HashiCorp Vault at startup, and read secret
 
 # Vault
 
-ArchiNest uses HashiCorp Vault in two ways. `withVaultSecrets` from `@archinest/core` loads settings before the
-application starts. `@archinest/vault` provides `VaultPort` for secrets, dynamic credentials and transit encryption
+ArchiNest uses HashiCorp Vault in two ways. The configuration of `@archinest/core` can take its settings from Vault when
+the application starts. `@archinest/vault` provides `VaultPort` for secrets, dynamic credentials and transit encryption
 while it runs.
 
 ## Installation
@@ -34,44 +34,52 @@ VAULT__APPROLE__SECRET_ID_FILE=/run/secrets/vault-secret-id
 | `MOUNT_POINT` | `secret` | KV version 2 mount |
 | `ENABLED`, `SECRET_PATHS` | `false`, empty | Settings loaded at startup |
 | `SECRET_CACHE_TTL` | `0` | Seconds the adapter caches a secret. `0` is off |
-| `TOKEN_RENEWAL.AUTO_RENEW_TOKEN` | `false` | Renew the token |
-| `TOKEN_RENEWAL.RENEW_THRESHOLD_SECONDS` | `60` | Renew when less time is left |
-| `HTTP.CONNECT_TIMEOUT`, `HTTP.READ_TIMEOUT` | `5`, `10` | Seconds |
-| `TLS.VERIFY_SSL`, `TLS.CA_CERT_PATH` | `true`, empty | Server certificate checks |
+| `USERNAME`, `PASSWORD`, `PASSWORD_FILE` | empty | For `userpass`, `ldap` and `okta` |
+| `TOKEN_RENEWAL__AUTO_RENEW_TOKEN` | `false` | Renew the token |
+| `TOKEN_RENEWAL__RENEW_THRESHOLD_SECONDS` | `60` | Renew when less time is left |
+| `HTTP__CONNECT_TIMEOUT`, `HTTP__READ_TIMEOUT` | `5`, `10` | Seconds |
+| `HTTP__RETRIES_MAX_ATTEMPTS` | `3` | Attempts for one request |
+| `TLS__VERIFY_SSL`, `TLS__CA_CERT_PATH` | `true`, empty | Server certificate checks |
+| `TLS__CLIENT_CERT_PATH`, `TLS__CLIENT_KEY_PATH` | empty | Mutual TLS, and the `cert` method |
 
 The authentication methods are `token`, `approle`, `kubernetes`, `userpass`, `ldap`, `okta`, `jwt`, `aws`, `azure`,
-`gcp`, `github` and `cert`. Each has its own block in
+`gcp`, `github` and `cert`. Each has its own block, such as `KUBERNETES__ROLE` or `JWT_AUTH__JWT_FILE`, in
 [`VaultConfigSection`](../../api_reference/configs.md#core.VaultConfigSection).
+
+Requests follow the redirects of a standby node, and go through the proxy of `HTTPS_PROXY`, `HTTP_PROXY` and
+`NO_PROXY`.
 
 ## Load settings at startup
 
-With `VAULT__ENABLED=true`, `withVaultSecrets` reads each path in `VAULT__SECRET_PATHS` and merges its keys into the
-environment. Name the keys in Vault like the variables, for example `REDIS__PASSWORD`. A value from Vault replaces
-the environment variable of the same name. A path that cannot be read stops the startup.
-
-```ts title="src/configs/app.config.ts"
-import { BaseConfig, buildConfig, withVaultSecrets } from '@archinest/core';
-
-export class AppConfig extends BaseConfig {}
-
-export const config = buildConfig(AppConfig, await withVaultSecrets(process.env));
-```
+This needs no code and no package other than `@archinest/core`:
 
 ```bash
 VAULT__ENABLED=true
 VAULT__SECRET_PATHS=orders/production
 ```
 
+`ConfigModule.forRoot(AppConfig)` then reads each path in `VAULT__SECRET_PATHS`. Name the keys in Vault like the
+variables, for example `REDIS__PASSWORD`, or nest them: `{"REDIS": {"PASSWORD": "..."}}`. A value from Vault replaces the
+environment variable of the same name. A path that cannot be read stops the startup. Outside Nest, use
+`await AppConfig.loadAsync()`, because reading Vault is asynchronous.
+
 ## Module wiring
 
-The adapter authenticates while the module starts, so a wrong credential fails the startup.
-
-```ts title="src/vault-setup.ts"
+```ts title="src/app.module.ts"
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { VaultModule } from '@archinest/vault';
-import { config } from './configs/app.config.js';
 
-export const vaultModule = VaultModule.forRoot({ config: config.VAULT });
+export class AppConfig extends BaseConfig {}
+
+@Module({ imports: [ConfigModule.forRoot(AppConfig), VaultModule] })
+export class AppModule {}
 ```
+
+The module reads `VAULT` from the global configuration and is global. Inject `VaultPort` or `VaultAdapter`. The adapter
+authenticates while the module starts, so a wrong credential fails the startup. For a second server, pass another
+section: `VaultModule.forRoot({ config })`.
 
 ## Secrets
 
@@ -120,7 +128,7 @@ by itself. `encrypt` and `decrypt` use the `transit` mount unless you pass anoth
 
 ## Tokens and outages
 
-With `AUTO_RENEW_TOKEN`, the token is checked before each call and renewed when it is close to its end. There is no
+With `TOKEN_RENEWAL__AUTO_RENEW_TOKEN`, the token is checked before each call and renewed when it is close to its end. There is no
 timer, so a service that makes no calls for longer than the token lifetime has to log in again. When a call is
 rejected with 401 or 403, the adapter logs in once and repeats the call. Token authentication cannot log in again.
 

@@ -33,6 +33,7 @@ ELASTIC__RETRY__MAX_RETRIES=3
 | --- | --- | --- |
 | `HOSTS` | `https://localhost:9200` | Node URLs |
 | `CLOUD_ID` | empty | Elastic Cloud ID, used instead of `HOSTS`; sniffing is then off |
+| `AUTH__USER_NAME`, `AUTH__PASSWORD`, `AUTH__BEARER` | empty | The other ways to authenticate |
 | `REQUEST_TIMEOUT` | `1` | Seconds per request |
 | `RETRY__MAX_RETRIES`, `RETRY__ON_TIMEOUT` | `1`, `true` | Retries and whether timeouts count |
 | `RETRY__ON_STATUS` | `429,502,503,504` | Status codes that are retried |
@@ -42,12 +43,13 @@ ELASTIC__RETRY__MAX_RETRIES=3
 | `CONNECTIONS_PER_NODE` | `10` | Connection pool size |
 | `NODE_SELECTOR_CLASS` | `round_robin` | Or `random` |
 | `DEAD_NODE_BACKOFF_FACTOR`, `MAX_DEAD_NODE_BACKOFF` | `1`, `300` | Seconds before a failed node is tried again |
-| `SNIFFING__ON_START`, `__BEFORE_REQUESTS`, `__ON_NODE_FAILURE` | `false`, `false`, `true` | Node discovery |
+| `SNIFFING__ON_START`, `SNIFFING__BEFORE_REQUESTS`, `SNIFFING__ON_NODE_FAILURE` | `false`, `false`, `true` | Node discovery |
 | `SNIFFING__MIN_DELAY` | `60` | Sniffing interval with `BEFORE_REQUESTS`, in seconds |
 | `TLS__VERIFY_CERTS` | `true` | Check the server certificate |
 | `TLS__CA_CERTS`, `TLS__CLIENT_CERT`, `TLS__CLIENT_KEY` | empty | PEM file paths |
 | `TLS__ASSERT_FINGERPRINT` | empty | Expected certificate fingerprint |
-| `TLS__VERSION` | empty | `TLSv1_2` or `TLSv1_3` |
+| `TLS__VERSION` | empty | Lowest version to accept: `TLSv1_2` or `TLSv1_3` |
+| `TLS__CONTEXT` | unset | Extra options of `node:tls`, set in code |
 | `OPAQUE_ID`, `HEADERS` | empty | Sent with every request |
 
 > **Production settings**
@@ -62,22 +64,19 @@ ELASTIC__RETRY__MAX_RETRIES=3
 ```ts
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { ElasticsearchModule } from '@archinest/elasticsearch';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
-@Module({
-  imports: [ElasticsearchModule.forRoot({ config: config.ELASTIC })],
-})
+@Module({ imports: [ConfigModule.forRoot(AppConfig), ElasticsearchModule] })
 export class AppModule {}
 ```
 
-The module is global and closes the client on shutdown. Inject `ElasticsearchPort`, or `ElasticsearchAdapter`, whose
-`client` is the underlying client. `forRootAsync` takes `inject` and `useFactory`. Creating the adapter does not
-contact the cluster; `ping()` returns `true` or `false`.
+The module reads `ELASTIC` from the global configuration, is global and closes the client on shutdown. Inject
+`ElasticsearchPort`, or `ElasticsearchAdapter`, whose `client` is the underlying client. Creating the adapter does not
+contact the cluster; `ping()` returns `true` or `false`. For a second cluster, pass another section:
+`ElasticsearchModule.forRoot({ config })`.
 
 ## Usage
 
@@ -149,8 +148,9 @@ export async function countView(elastic: ElasticsearchPort, id: string): Promise
 ### Bulk writes
 
 Each action has `_index`, an optional `_id`, `_source` and `_op_type` (`index` by default, `create`, `update` or
-`delete`). An update takes `doc` or `script`. `bulk` sends chunks of 500 and returns the number of successful
-actions.
+`delete`). An update takes `doc` or `script`. The actions may come from an array, a generator or an async generator.
+`bulk` sends chunks of at most 500 actions and 100 MB, and returns the number of successful actions with the failed
+items.
 
 `src/repositories/article/article.import.ts`
 
@@ -168,15 +168,19 @@ export async function importArticles(elastic: ElasticsearchPort, titles: readonl
 }
 ```
 
+The options are `chunkSize`, `maxChunkBytes`, `raiseOnError`, `statsOnly` (count the failures instead of listing them)
+and the request parameters `index`, `pipeline`, `routing`, `refresh` and `timeout`.
+
 > **Warning**
 >
-> The first failed item raises the error for its status, and `cause` holds the items of that chunk. A delete of a
-> missing document is a failure. A bulk request is not atomic, and earlier chunks stay written. A chunk is retried
+> The first failed item raises the error for its status, and `cause` holds the items of that chunk. With
+> `raiseOnError: false`, `bulk` goes on and returns the failures. A delete of a missing document is a failure. A bulk request is not atomic, and earlier chunks stay written. A chunk is retried
 > only when every action is safe to repeat, so give each one an `_id` and avoid scripts if you want retries.
 
 ### Scan
 
-`scan` iterates over all matches with the scroll API, 1000 hits per request by default.
+`scan` iterates over all matches with the scroll API, 1000 hits per request by default. When a shard does not answer,
+`scan` raises an error instead of leaving hits out.
 
 ```ts
 import type { ElasticsearchPort } from '@archinest/elasticsearch';

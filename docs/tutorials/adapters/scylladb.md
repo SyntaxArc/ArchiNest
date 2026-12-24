@@ -41,11 +41,14 @@ SCYLLADB__TLS__IS_ENABLED=true
 | `CONSISTENCY_LEVEL` | `ONE` | Default consistency |
 | `SERIAL_CONSISTENCY_LEVEL` | empty | `SERIAL` or `LOCAL_SERIAL` for conditional writes |
 | `ADDRESS_TRANSLATION_ENABLED` | `false` | Use the first contact point for every node address |
-| `PREPARED_CACHE__IS_ENABLED`, `__SIZE`, `__TTL_SECONDS` | `true`, `100`, `3600` | Prepared statement cache |
+| `PREPARED_CACHE__IS_ENABLED`, `PREPARED_CACHE__SIZE`, `PREPARED_CACHE__TTL_SECONDS` | `true`, `100`, `3600` | Prepared statement cache |
 | `RETRY__POLICY` | `EXPONENTIAL_BACKOFF` | Or `FALLTHROUGH` for no retries |
-| `RETRY__MAX_NUM_RETRIES`, `__MIN_INTERVAL`, `__MAX_INTERVAL` | `3`, `0.1`, `10` | Attempts and delay in seconds |
+| `RETRY__MAX_NUM_RETRIES`, `RETRY__MIN_INTERVAL`, `RETRY__MAX_INTERVAL` | `3`, `0.1`, `10` | Attempts and delay in seconds |
 | `RECONNECTION__POLICY` | empty | Driver default, `CONSTANT` or `EXPONENTIAL` |
+| `RECONNECTION__BASE_DELAY`, `RECONNECTION__MAX_DELAY` | `1`, `600` | Seconds between attempts |
+| `RECONNECTION__MAX_ATTEMPTS` | unset | Attempts for a node that is down. Needs a policy |
 | `SPECULATIVE_EXECUTION__DELAY` | unset | Seconds before the query also goes to another node |
+| `SPECULATIVE_EXECUTION__MAX_ATTEMPTS` | `2` | Most extra nodes for one query |
 | `HEARTBEAT__IDLE_INTERVAL` | unset | Seconds of idleness before a heartbeat |
 | `REPLICATION__STRATEGY` | `NetworkTopologyStrategy` | Or `SimpleStrategy` |
 | `REPLICATION__CONFIG` | `{"datacenter1":1}` | Replicas per datacenter |
@@ -53,30 +56,26 @@ SCYLLADB__TLS__IS_ENABLED=true
 
 !!! warning "Production settings"
     TLS is off by default, so the password travels unencrypted. Enable `TLS__IS_ENABLED`, and keep
-    `TLS__VERIFY_MODE` at `CERT_REQUIRED`. `TLS__CA_FILE`, `TLS__CERT_FILE`, `TLS__KEY_FILE` and `TLS__SERVER_NAME`
-    are optional. The default replication keeps one copy of the data.
+    `TLS__VERIFY_MODE` at `CERT_REQUIRED` and `TLS__CHECK_HOSTNAME` on. `TLS__CA_FILE`, `TLS__CERT_FILE`,
+    `TLS__KEY_FILE` and `TLS__SERVER_NAME` are optional. The default replication keeps one copy of the data.
 
 ## Module wiring
 
 ```ts title="src/app.module.ts"
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { ScyllaDBModule } from '@archinest/scylladb';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
-@Module({
-  imports: [ScyllaDBModule.forRoot({ config: config.SCYLLADB })],
-})
+@Module({ imports: [ConfigModule.forRoot(AppConfig), ScyllaDBModule] })
 export class AppModule {}
 ```
 
-The module is global, connects at startup and closes on shutdown. Inject `ScyllaDBPort`, or `ScyllaDBAdapter`.
-`forRootAsync` takes `inject` and `useFactory`. Outside NestJS, `await ScyllaDBAdapter.create(config)` returns a
-connected adapter, and `close()` releases it.
+The module reads `SCYLLADB` from the global configuration, is global, connects at startup and closes on shutdown. Inject
+`ScyllaDBPort`, or `ScyllaDBAdapter`. For a second cluster, pass another section: `ScyllaDBModule.forRoot({ config })`.
+Outside NestJS, `await ScyllaDBAdapter.create()` returns a connected adapter, and `close()` releases it.
 
 ## Usage
 
@@ -164,10 +163,11 @@ The batch type is `LOGGED` (default), `UNLOGGED` or `COUNTER`.
 
 ### Retries
 
-The adapter retries `execute` and the table helpers with a doubling delay when the cluster reports that it is
-unavailable or a read timed out. Write timeouts and overloaded nodes are retried only for operations that are safe to
-repeat: the helpers other than a conditional insert, and prepared statements marked `isIdempotent`. Raw `execute`,
-`createTable` and `batchExecute` are not treated as safe to repeat.
+The adapter retries with a doubling delay. Every call is retried when the cluster reports that it is unavailable, when a
+read timed out although enough replicas answered, and when a batch failed while writing its log. A lost connection, an
+overloaded node or a server error is retried only for operations that are safe to repeat: the helpers other than a
+conditional insert, and prepared statements marked `isIdempotent`. Raw `execute`, `createTable` and `batchExecute` do not
+count as safe to repeat. Other write timeouts are never retried, because the write may have been applied.
 
 ### Health and pool statistics
 

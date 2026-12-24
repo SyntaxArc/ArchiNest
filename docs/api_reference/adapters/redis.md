@@ -29,6 +29,15 @@ Import from `@archinest/redis`. The port is split by data type. `RedisAdapter` a
 
 --8<-- "redis/client-cache.md"
 
+--8<-- "redis/internal/command-routing.md"
+
+## Watched transactions
+
+`RedisPort.watch` raises this error when a watched key changed. See
+[Pipelines and transactions](../../tutorials/adapters/redis.md#pipelines-and-transactions).
+
+--8<-- "redis/pipeline.md"
+
 ## Mocks
 
 In-memory implementation with a controllable clock.

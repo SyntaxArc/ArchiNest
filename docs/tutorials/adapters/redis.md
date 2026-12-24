@@ -20,46 +20,61 @@ npm install @archinest/redis @archinest/core @nestjs/common @nestjs/core reflect
 The `REDIS` section of `BaseConfig` reads `REDIS__*` variables. All times are in seconds.
 
 ```bash
-REDIS__HOST=cache.example.com
+REDIS__MASTER_HOST=cache.example.com
 REDIS__PORT=6379
 REDIS__USERNAME=app
 REDIS__PASSWORD=change-me
-REDIS__SSL=true
+REDIS__TLS__IS_ENABLED=true
 ```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `MODE` | `STANDALONE` | `STANDALONE`, `SENTINEL` or `CLUSTER` |
-| `HOST`, `PORT`, `DATABASE` | `localhost`, `6379`, `0` | Server address |
-| `REPLICA_HOST` | empty | Standalone read replica. Reads go there |
+| `MASTER_HOST`, `PORT`, `DATABASE` | `localhost`, `6379`, `0` | Server address |
+| `SLAVE_HOST` | empty | Standalone read replica. Reads go there |
+| `UNIX_SOCKET_PATH` | empty | Connect through a socket instead of a port |
+| `USERNAME`, `PASSWORD` | empty | ACL user and password |
 | `PROTOCOL` | `3` | RESP version, `2` or `3` |
+| `CLIENT_NAME` | empty | Shown in `CLIENT LIST` |
 | `SOCKET_CONNECT_TIMEOUT`, `SOCKET_TIMEOUT` | `5`, `5` | Connect and per command timeout |
-| `RETRY_ATTEMPTS` | `0` | `0` keeps the `ioredis` retry behaviour |
+| `HEALTH_CHECK_INTERVAL` | `10` | Pings an idle connection. `0` is off |
 | `LAZY_CONNECT` | `false` | When `false`, startup fails if the server is unreachable |
+| `TLS__IS_ENABLED`, `TLS__CHECK_HOSTNAME` | `false`, `true` | TLS |
+| `TLS__CA_CERTS`, `TLS__CERTFILE`, `TLS__KEYFILE` | empty | PEM file paths. Set certificate and key together |
+| `RETRY__ATTEMPTS` | unset | Unset keeps the retry behaviour of `ioredis` |
+| `RETRY__BACKOFF_BASE`, `RETRY__BACKOFF_CAP` | `0.008`, `0.512` | Delay between retries |
+| `RETRY__ON_TIMEOUT` | `false` | Also retry a command that timed out. It may then run twice |
 
 The other fields are listed in [`RedisConfigSection`](../../api_reference/configs.md#core.RedisConfigSection).
 
 ## Module wiring
 
-`RedisModule` is global unless you pass `isGlobal: false`. It connects on startup and closes on shutdown.
-
-```ts title="src/redis-setup.ts"
-import { BaseConfig, buildConfig } from '@archinest/core';
+```ts title="src/app.module.ts"
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { RedisModule } from '@archinest/redis';
 
-class AppConfig extends BaseConfig {}
+export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
+@Module({ imports: [ConfigModule.forRoot(AppConfig), RedisModule] })
+export class AppModule {}
+```
+
+The module reads `REDIS` from the global configuration, is global, connects on startup and closes on shutdown. Key
+prefixes and the like go in `forRoot`:
+
+```ts
+import { RedisModule } from '@archinest/redis';
 
 export const redisModule = RedisModule.forRoot({
-  config: config.REDIS,
-  cache: { keyPrefix: 'orders:' },
+  cache: { keyPrefix: 'orders:', defaultTtlSeconds: 300 },
   lock: { keyPrefix: 'orders:lock:' },
+  rateLimit: { trustedProxies: ['10.0.0.1'] },
 });
 ```
 
-Use `forRootAsync({ inject, useFactory })` when the configuration is a provider. The module provides `RedisAdapter`,
-`RedisPort`, a port for each of `KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`,
+For a second server, pass another section as `config`. The module provides `RedisAdapter`, `RedisPort`, a port for each of `KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`,
 `PubsubPort` and `ClusterPort`, and the services `CacheService`, `DistributedLock`, `RateLimiter` and
 `RateLimitInterceptor`. Streams and arrays have no token of their own: use `redis.streams` and `redis.arrays`.
 
@@ -120,19 +135,49 @@ await moduleRef.close();
 | `arrays` | Array commands |
 | `cluster` | Slot and node information, `null` outside cluster mode |
 
-`getPipeline()` returns a transaction (`MULTI`). `getPipeline(false)` returns a plain pipeline. Queue the commands
-and call `exec()`.
+Values are strings, numbers or `Buffer`s. Replies are strings; `strings.getBuffer` and `hashes.hgetBuffer` return the
+bytes. Newer commands are there too, such as set members with an expiry (`sets.saddex`, `sets.sexpire`),
+`sortedSets.zmove` and `lists.lmovem`. The server has to know them.
+
+### Pipelines and transactions
+
+`getPipeline()` returns a transaction (`MULTI`), and `getPipeline(false)` a plain pipeline. Common commands can be
+chained, and every other one is under the property of its data type. `exec()` returns the replies in order.
 
 ```ts
 import { RedisMock } from '@archinest/redis';
 
 const redis = new RedisMock();
-await redis.getPipeline().set('a', '1').incrBy('a', 4).exec();
-console.log(await redis.strings.get('a'));
+const pipeline = redis.getPipeline().set('a', '1').incrBy('a', 4);
+void pipeline.sortedSets.zincrby('scores', 2, 'ada');
+await pipeline.exec();
+console.log(await redis.strings.get('a'), await redis.sortedSets.zscore('scores', 'ada'));
 ```
 
 ```text title="Output"
-5
+5 2
+```
+
+`watch` runs a transaction that depends on what it read. When another client changes a watched key first, `exec()`
+throws `RedisWatchError` and nothing is written, so you can read again and retry.
+
+```ts
+import { RedisMock } from '@archinest/redis';
+
+const stock = new RedisMock();
+await stock.strings.set('stock:42', '3');
+
+const reserved = await stock.watch('stock:42', async (watched) => {
+  const left = Number(await watched.strings.get('stock:42'));
+  if (left === 0) return false;
+  await watched.multi().set('stock:42', left - 1).exec();
+  return true;
+});
+console.log(reserved, await stock.strings.get('stock:42'));
+```
+
+```text title="Output"
+true 2
 ```
 
 ## Pub/Sub
@@ -215,7 +260,10 @@ export async function findProducts(redis: RedisPort): Promise<string[]> {
 ```
 
 The document id is the full key, so it has to start with the index prefix. `SearchQueryDto` also has `fromText`,
-which escapes the search terms, `fromRange` and `fromHybrid`.
+which escapes the search terms, `fromRange` and `fromHybrid`. `search` reports the query time as `durationMs`.
+`rawSearch` and `rawAggregate` return the reply of the server, and the `extraArguments` option adds arguments that the
+DTOs do not have. The options of `hybridSearch` group the hits, apply expressions, or read a large result through a
+cursor.
 
 ## Client-side caching
 
@@ -224,10 +272,9 @@ write to the key. It works in standalone and cluster mode with `PROTOCOL` 3. Sen
 `ConfigurationError` at startup.
 
 ```ts
-import { RedisConfigSection } from '@archinest/core';
 import { RedisModule } from '@archinest/redis';
 
-RedisModule.forRoot({ config: new RedisConfigSection(), clientCache: { maxSize: 5_000 } });
+export const redisModule = RedisModule.forRoot({ clientCache: { maxSize: 5_000 } });
 ```
 
 `maxSize` defaults to 10000 replies. `cachePredicate(command, keys)` limits which reads are cached.
@@ -295,30 +342,34 @@ false 0
 ```
 
 For HTTP, bind `RateLimitInterceptor` as an `APP_INTERCEPTOR` with `useExisting` and put
-`@RateLimit(perMinute(60))` on a controller or route. A rejected request gets status 429. When Redis is down, calls
-are allowed unless `rateLimit.failClosed` is set.
+`@RateLimit(perMinute(60))` on a controller or route; `@SkipRateLimit()` exempts a route. The caller is the user of the
+request, or else the IP address. `x-forwarded-for` counts only when the request comes from one of
+`rateLimit.trustedProxies`. A rejected request gets status 429 with `Retry-After`. When Redis is down, calls are allowed
+unless `rateLimit.failClosed` is set.
 
 ## Cluster and Sentinel
 
-=== "Cluster"
+A cluster needs its nodes:
 
-    ```bash
-    REDIS__MODE=CLUSTER
-    REDIS__CLUSTER_NODES='["redis-1.example.com:6379","redis-2.example.com:6379"]'
-    ```
+```bash
+REDIS__MODE=CLUSTER
+REDIS__CLUSTER__NODES=redis-1.example.com:6379,redis-2.example.com:6379
+```
 
-=== "Sentinel"
+Sentinel needs the sentinels and the name of the service:
 
-    ```bash
-    REDIS__MODE=SENTINEL
-    REDIS__SENTINEL_NODES='["sentinel-1.example.com:26379"]'
-    REDIS__SENTINEL_SERVICE_NAME=mymaster
-    ```
+```bash
+REDIS__MODE=SENTINEL
+REDIS__SENTINEL__NODES=sentinel-1.example.com:26379
+REDIS__SENTINEL__SERVICE_NAME=mymaster
+```
 
 In cluster mode, `DATABASE` is ignored. `keys.delete`, `keys.unlink`, `keys.exists`, `strings.mget` and
 `strings.mset` group their keys by slot, `keys.scanIter` visits every master and `keys.scan` is rejected. A
 transaction cannot span slots, so give related keys a common hash tag such as `{user:7}:cart`. `keySlot(key)`
-returns the slot of a key. Reads use replicas unless `CLUSTER_READ_FROM_REPLICAS` is `false`.
+returns the slot of a key. Reads use replicas unless `CLUSTER__READ_FROM_REPLICAS` is `false`. A command of a server
+module is sent to a master, unless `forRoot({ commandRouting: { 'MY.GET': { readOnly: true } } })` marks it as a read.
+`SENTINEL__USERNAME`, `SENTINEL__PASSWORD` and `SENTINEL__SOCKET_TIMEOUT` apply to the sentinels.
 
 ## Error handling
 

@@ -28,15 +28,19 @@ MINIO__SECRET_KEY=change-me
 | --- | --- | --- |
 | `ENDPOINT` | empty | Required. A URL, or `host:port` |
 | `SECURE`, `USE_SSL` | `false`, unset | Use TLS for an endpoint without a scheme. `USE_SSL` wins |
-| `REGION` | empty | `us-east-1` is used when empty |
-| `ADDRESSING_STYLE` | `auto` | Path style unless `virtual` |
+| `ACCESS_KEY`, `SECRET_KEY`, `SESSION_TOKEN` | empty | Set both keys or neither. Without them the AWS credential chain is used |
+| `REGION` | empty | Falls back to `AWS_REGION`, the AWS profile and `us-east-1` |
+| `ADDRESSING_STYLE` | `auto` | `path`, `virtual`, or `auto`: virtual hosts for AWS and path style elsewhere |
 | `CONNECT_TIMEOUT`, `READ_TIMEOUT` | `60`, `60` | Seconds |
 | `RETRIES_MAX_ATTEMPTS`, `RETRIES_MODE` | `3`, `standard` | Retries after the first attempt |
 | `MAX_POOL_CONNECTIONS` | `10` | HTTP connections |
-| `VERIFY_SSL`, `CA_BUNDLE` | `true`, empty | Server certificate checks |
+| `TCP_KEEPALIVE` | unset | `true` turns on keep-alive probes |
+| `VERIFY_SSL`, `CA_BUNDLE` | `true`, empty | Server certificate checks. `AWS_CA_BUNDLE` is used when `CA_BUNDLE` is empty |
 | `CLIENT_CERT`, `CLIENT_KEY` | empty | Mutual TLS |
 
-`PROXIES` and `PROFILE_NAME` configure a proxy and an AWS credential profile. See
+`PROFILE_NAME` picks an AWS credential profile. `PROXIES` and `PROXIES_CONFIG` configure a proxy; without them the
+adapter follows `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. `REQUEST_CHECKSUM_CALCULATION`,
+`RESPONSE_CHECKSUM_VALIDATION`, `SIGNATURE_VERSION` and `USER_AGENT_EXTRA` are described in
 [`MinioConfigSection`](../../api_reference/configs.md#core.MinioConfigSection).
 
 !!! warning
@@ -44,17 +48,20 @@ MINIO__SECRET_KEY=change-me
 
 ## Module wiring
 
-```ts title="src/minio-setup.ts"
-import { MinioConfigSection } from '@archinest/core';
+```ts title="src/app.module.ts"
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { MinioModule } from '@archinest/minio';
 
-const config = new MinioConfigSection();
-config.ENDPOINT = 'localhost:9000';
+export class AppConfig extends BaseConfig {}
 
-export const minioModule = MinioModule.forRoot({ config });
+@Module({ imports: [ConfigModule.forRoot(AppConfig), MinioModule] })
+export class AppModule {}
 ```
 
-In a service, pass `config.MINIO`.
+The module reads `MINIO` from the global configuration and is global. Inject `MinioPort` or `MinioAdapter`. For a second
+server, pass another section: `MinioModule.forRoot({ config })`.
 
 ## Buckets and objects
 
