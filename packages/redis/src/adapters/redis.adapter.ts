@@ -7,6 +7,12 @@ import type { RedisConfigSection } from '@archinest/core';
 import { RedisConnection, createRedisClients } from '../internal/connection.js';
 import type { RedisClients } from '../internal/connection.js';
 import { describeError, guarded, toCacheError } from '../internal/error-mapping.js';
+import {
+  failFastOnMissingSocket,
+  insecureSettings,
+  retryTimedOutCommands,
+  startHealthChecks,
+} from '../internal/resilience.js';
 import { defineScripts } from '../internal/scripts.js';
 import { RedisPort } from '../ports/redis.port.js';
 import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
@@ -48,6 +54,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   private readonly connection: RedisConnection;
   private lastClientError: Error | undefined;
   private caches: ClientCacheHandle[] = [];
+  private readonly stopHealthChecks: () => void;
 
   constructor(
     readonly config: RedisConfigSection = BaseConfig.globalConfig().REDIS,
@@ -58,11 +65,14 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.connection = new RedisConnection(clients);
     for (const client of this.connection.uniqueClients()) {
       defineScripts(client);
+      this.harden(client);
       client.on('error', (error: Error) => {
         this.lastClientError = error;
         this.logger.warn(`Redis client error: ${describeError(error)}`);
       });
     }
+    this.stopHealthChecks = startHealthChecks(this.connection.uniqueClients(), config.HEALTH_CHECK_INTERVAL);
+    for (const warning of insecureSettings(config)) this.logger.warn(warning);
     if (options.clientCache !== undefined) this.caches = this.enableClientCache(options.clientCache);
     this.keys = new KeysAdapter(this.connection);
     this.strings = new StringsAdapter(this.connection);
@@ -74,6 +84,11 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.pubsub = new PubsubAdapter(this.connection, this.logger);
     this.cluster = new ClusterAdapter(this.connection);
     this.arrays = new ArraysAdapter(this.connection);
+  }
+
+  private harden(client: Redis | Cluster): void {
+    if (this.config.RETRY.ON_TIMEOUT) retryTimedOutCommands(client, this.config);
+    if (this.config.RETRY.FAIL_FAST_MISSING_SOCKET) failFastOnMissingSocket(client as Redis, this.config.UNIX_SOCKET_PATH);
   }
 
   private enableClientCache(options: RedisClientCacheOptions): ClientCacheHandle[] {
@@ -124,6 +139,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   }
 
   async close(): Promise<void> {
+    this.stopHealthChecks();
     for (const cache of this.caches) cache.close();
     const targets = [...this.connection.uniqueClients(), ...this.connection.subscribers];
     this.connection.subscribers.clear();

@@ -59,10 +59,15 @@ export function buildRedisOptions(config: RedisConfigSection): RedisOptions {
     options.maxRetriesPerRequest = config.RETRY.ATTEMPTS;
     options.retryStrategy = buildRetryStrategy(config);
   }
+  if (config.SOCKET_KEEPALIVE === false) Object.assign(options, { keepAlive: null });
   return options;
 }
 
 function createStandalone(config: RedisConfigSection): RedisClients {
+  if (config.UNIX_SOCKET_PATH !== '') {
+    const client = new Redis({ ...buildRedisOptions(config), db: config.DATABASE, path: config.UNIX_SOCKET_PATH });
+    return { writer: client, reader: client };
+  }
   const common = { ...buildRedisOptions(config), db: config.DATABASE, port: config.PORT };
   const writer = new Redis({ ...common, host: config.MASTER_HOST });
   const reader = config.SLAVE_HOST === '' ? writer : new Redis({ ...common, host: config.SLAVE_HOST });
