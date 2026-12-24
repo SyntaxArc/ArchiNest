@@ -16,13 +16,13 @@ Search for a class such as `RedisAdapter` or a method such as `getOrSet`.
 
 | Symbol | Related |
 | --- | --- |
-| [`BaseConfig`](configs.md#core.BaseConfig) | [`buildConfig`](configs.md#core.buildConfig) and [all sections](configs.md#sections) |
-| [`Transactional`](adapters/base.md#core.Atomic) | [`TransactionRunner`](adapters/base.md#core.TransactionRunner) and [propagation](adapters/base.md#core.TransactionPropagation) |
+| [`BaseConfig`](configs.md#core.BaseConfig) | [`ConfigModule`](configs.md#core.ConfigModule) and [all sections](configs.md#sections) |
+| [`Transactional`](adapters/base.md#core.Transactional) | [`TransactionRunner`](adapters/base.md#core.TransactionRunner) and [propagation](adapters/base.md#core.TransactionPropagation) |
 | [`RedisPort`](adapters/redis.md#redis.RedisPort) | [Resources](adapters/redis.md#resources) and [`RedisMock`](adapters/redis.md#redis.RedisMock) |
 | [`TypeOrmAdapterPort`](adapters/postgres_typeorm.md#postgres-typeorm.TypeOrmAdapterPort) | [Entities](adapters/postgres_typeorm.md#entities) and [`SearchQuery`](adapters/base.md#core.SearchQuery) |
 | [`AppUtils`](helpers/utils.md#core.AppUtils) | [`HttpConfigSection`](configs.md#core.HttpConfigSection) |
 | [`BaseError`](models/errors.md#core.BaseError) | [`ApplicationExceptionFilter`](helpers/errors.md#core.ApplicationExceptionFilter) and [gRPC errors](grpc.md#errors) |
-| [`Traced`](observability.md#observability.Traced) | [Metrics](observability.md#metrics) and [logging](observability.md#logging) |
+| [`TraceSpan`](observability.md#observability.TraceSpan) | [Metrics](observability.md#metrics) and [logging](observability.md#logging) |
 
 ## Packages
 

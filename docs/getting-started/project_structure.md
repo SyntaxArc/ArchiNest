@@ -108,7 +108,7 @@ A DTO file holds a family of classes, not one class. Adapters are named after th
 5. Only adapters and `configs/` import database and Redis clients as values. Type imports are allowed anywhere.
 6. Logics import no HTTP exceptions or transport decorators. They throw domain errors.
 7. Helpers are pure.
-8. `process.env` is read through `buildConfig`.
+8. `process.env` is read only through `AppConfig`.
 9. `@Transactional()` belongs on logic methods, on every method that writes.
 10. There are no circular imports.
 11. There are no string or symbol injection tokens and no `ModuleRef` outside adapters.

@@ -76,12 +76,14 @@ All packages share one version number. Keep them on the same version.
 ## Check the installation
 
 ```ts title="check.ts"
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig } from '@archinest/core';
 
-class AppConfig extends BaseConfig {}
+class AppConfig extends BaseConfig {
+  override APP_NAME = 'my-service';
+}
 
-const config = buildConfig(AppConfig, { APP__NAME: 'my-service' });
-console.log(config.APP.NAME, config.REDIS.PORT);
+const config = AppConfig.load();
+console.log(config.HTTP.PROJECT_NAME, config.REDIS.PORT);
 ```
 
 ```text title="Output"

@@ -52,7 +52,7 @@ integration.
 └────────────────────────────────────────┘
 ```
 
-- **Settings** come from a section of `BaseConfig`, for example `REDIS__HOST` for `REDIS.HOST`.
+- **Settings** come from a section of `BaseConfig`, for example `REDIS__MASTER_HOST` for `REDIS.MASTER_HOST`.
 - **`forRoot({ config })`** registers the adapter with settings you already have.
 - **`forRootAsync({ inject, useFactory })`** builds the settings from other providers, usually from `AppConfig`.
 - **`forTesting()`** provides a mock, or the port implementation you pass to it.

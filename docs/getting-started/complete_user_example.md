@@ -73,25 +73,22 @@ sequenceDiagram
 
 ## Configuration
 
-`BaseConfig` already has a `REDIS` section. `POSTGRES` is replaced with `TypeOrmConfigSection`, which adds the TypeORM
-settings. Every field can be overridden with a `SECTION__FIELD` environment variable.
+`BaseConfig` already has the `POSTGRES` and `REDIS` sections. Your class sets the defaults of this service, and every field
+can be overridden with a `SECTION__FIELD` environment variable.
 
 ```ts title="src/configs/app.config.ts"
-import { BaseConfig, LanguageType, TypeOrmConfigSection, buildConfig } from '@archinest/core';
+import { BaseConfig, LanguageType } from '@archinest/core';
 
 export class AppConfig extends BaseConfig {
-  override POSTGRES = new TypeOrmConfigSection();
+  override APP_NAME = 'user-service';
+  override LANGUAGE = LanguageType.En;
 
   constructor() {
     super();
-    this.APP.LANGUAGE = LanguageType.En;
-    this.HTTP.PROJECT_NAME = 'user-service';
     this.POSTGRES.DATABASE = 'users';
     this.POSTGRES.SYNCHRONIZE = true;
   }
 }
-
-export const config = buildConfig(AppConfig);
 ```
 
 !!! warning
@@ -405,28 +402,20 @@ expose them.
 ## Module wiring
 
 Infrastructure modules live in `configs/containers/`, the only place outside adapters where the lint preset allows
-their value imports.
+their value imports. They read the connection settings from the global configuration, so each one names only its options.
 
 ```ts title="src/configs/containers/database.module.ts"
 import { EntitySchema } from 'typeorm';
 import { TypeOrmModule } from '@archinest/postgres-typeorm';
 import { userSchema } from '../../models/entities/user/user.entity.js';
-import { config } from '../app.config.js';
 
-export const databaseModule = TypeOrmModule.forRoot({
-  config: config.POSTGRES,
-  entities: [new EntitySchema(userSchema)],
-});
+export const databaseModule = TypeOrmModule.forRoot({ entities: [new EntitySchema(userSchema)] });
 ```
 
 ```ts title="src/configs/containers/caching.module.ts"
 import { RedisModule } from '@archinest/redis';
-import { config } from '../app.config.js';
 
-export const cachingModule = RedisModule.forRoot({
-  config: config.REDIS,
-  cache: { keyPrefix: 'user-service:', defaultTtlSeconds: 60 },
-});
+export const cachingModule = RedisModule.forRoot({ cache: { keyPrefix: 'user-service:', defaultTtlSeconds: 60 } });
 ```
 
 The domain module exports only its logic, so another domain cannot reach the repository.
@@ -449,11 +438,13 @@ export class UserModule {}
 
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@archinest/core';
+import { AppConfig } from './configs/app.config.js';
 import { cachingModule } from './configs/containers/caching.module.js';
 import { databaseModule } from './configs/containers/database.module.js';
 import { UserModule } from './configs/containers/user.module.js';
 
-@Module({ imports: [databaseModule, cachingModule, UserModule] })
+@Module({ imports: [ConfigModule.forRoot(AppConfig), databaseModule, cachingModule, UserModule] })
 export class AppModule {}
 ```
 
@@ -467,11 +458,10 @@ import 'reflect-metadata';
 import { VersioningType } from '@nestjs/common';
 import { AppUtils } from '@archinest/core';
 import { AppModule } from './app.module.js';
-import { config } from './configs/app.config.js';
 
-const app = await AppUtils.createHttpApp(AppModule, config);
+const app = await AppUtils.createHttpApp(AppModule);
 app.enableVersioning({ type: VersioningType.URI });
-await AppUtils.listen(app, config);
+await AppUtils.listen(app);
 ```
 
 ```bash
@@ -483,7 +473,7 @@ curl -X POST localhost:3000/v1/users -H 'content-type: application/json' \
 
 ## Test without infrastructure
 
-`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `TransactionRunner` that rolls back on failure.
+`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and a `TransactionRunner` that rolls back on failure.
 `RedisModule.forTesting()` provides an in-memory Redis. The adapters, repository and logic are the production classes.
 
 ```ts title="test/user-logic.ts"

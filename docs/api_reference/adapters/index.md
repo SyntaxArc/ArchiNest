@@ -14,9 +14,9 @@ Each package contains a module, a port and an adapter. Application code depends 
 
 | API | Package | Settings | Test double |
 | --- | --- | --- | --- |
-| [Base SQL](base.md) | `@archinest/core` | [`TypeOrmConfigSection`](../configs.md#core.TypeOrmConfigSection) | Not needed |
+| [Base SQL](base.md) | `@archinest/core` | [`PostgresConfigSection`](../configs.md#core.PostgresConfigSection) | Not needed |
 | [PostgreSQL with Prisma](postgres_prisma.md) | `@archinest/postgres-prisma` | [`PostgresConfigSection`](../configs.md#core.PostgresConfigSection) | None |
-| [PostgreSQL with TypeORM](postgres_typeorm.md) | `@archinest/postgres-typeorm` | [`TypeOrmConfigSection`](../configs.md#core.TypeOrmConfigSection) | `InMemoryTypeOrmModule` |
+| [PostgreSQL with TypeORM](postgres_typeorm.md) | `@archinest/postgres-typeorm` | [`PostgresConfigSection`](../configs.md#core.PostgresConfigSection) | `InMemoryTypeOrmModule` |
 | [MySQL](mysql.md) | `@archinest/mysql` | [`MySQLConfigSection`](../configs.md#core.MySQLConfigSection) | `InMemoryTypeOrmAdapter` |
 | [SQLite](sqlite.md) | `@archinest/sqlite` | [`SQLiteConfigSection`](../configs.md#core.SQLiteConfigSection) | `SQLiteModule.forTesting`, a real in-memory database |
 | [StarRocks](starrocks.md) | `@archinest/starrocks` | [`StarRocksConfigSection`](../configs.md#core.StarRocksConfigSection) | `InMemoryTypeOrmAdapter` |

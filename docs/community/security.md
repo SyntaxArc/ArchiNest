@@ -26,7 +26,7 @@ Only the latest release gets security fixes.
 
 - [ ] Keep secrets in the environment or in [Vault](../tutorials/adapters/vault.md), never in the code.
 - [ ] Add `.env` to `.gitignore`. Commit a template without values.
-- [ ] Register `buildConfig` at startup, so a wrong value stops the service before it takes traffic.
+- [ ] Import `ConfigModule.forRoot(AppConfig)` in the root module, so a wrong value stops the service before it takes traffic.
 
 ### HTTP
 

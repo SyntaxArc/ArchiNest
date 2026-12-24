@@ -51,15 +51,15 @@ npm install @archinest/core
 
 ## Why use ArchiNest?
 
+- Set one typed configuration. `imports: [RedisModule]` is enough: every module reads its own section from it.
 - Install one package for each integration. The core package needs no driver.
-- Validate every setting at startup from environment variables named `SECTION__FIELD`.
 - Depend on ports in business logic, and test it with in-memory implementations or real services in containers.
 - Open a transaction with `@Transactional()` on a logic method. Prisma and TypeORM work the same way.
+- Throw domain errors with a stable code. HTTP and gRPC clients get the right status and a message in their language.
 - Let the linter reject an import that crosses the layers.
 
-ArchiNest adds more structure than a plain NestJS application needs. It pays off with several domains, more than one
-developer, or teams that also work on [ArchiPy](https://github.com/SyntaxArc/ArchiPy) services. For a small service with
-one domain, the official NestJS recipes are simpler and correct.
+[Why ArchiNest](getting-started/why_archinest.md) compares it with plain NestJS, and says when plain NestJS is the better
+choice.
 
 ## What ArchiNest offers
 

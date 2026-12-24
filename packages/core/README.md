@@ -20,12 +20,14 @@ such as `tsx`, do not emit decorator metadata, so constructor injection fails un
 
 ## Configuration
 
-A configuration is one class that extends `BaseConfig`. It has a section for the application and one for each
-integration. Add sections of your own as fields. `buildConfig` applies the environment and validates the result. A wrong
-value stops the start with one `ConfigError` that lists every problem.
+A service has one configuration: a class that extends `BaseConfig`. It has a section for each integration, and you add
+sections of your own as fields. Import `ConfigModule.forRoot(AppConfig)` once in the root module. It reads the environment and
+`.env`, validates the result and makes it global. Every ArchiNest module then reads its own section, so
+`imports: [RedisModule]` is enough. A wrong value stops the start with one `ConfigError` that lists every problem.
 
 ```ts
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { Module } from '@nestjs/common';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 
 class CatalogConfigSection {
   PAGE_SIZE = 20;
@@ -36,10 +38,14 @@ class CatalogConfigSection {
 }
 
 class AppConfig extends BaseConfig {
+  override APP_NAME = 'catalog';
   CATALOG = new CatalogConfigSection();
 }
 
-const config = buildConfig(AppConfig, { HTTP__SERVE_PORT: '9000', CATALOG__PAGE_SIZE: '50' });
+@Module({ imports: [ConfigModule.forRoot(AppConfig)] })
+class AppModule {}
+
+const config = AppConfig.load({ env: { HTTP__SERVE_PORT: '9000', CATALOG__PAGE_SIZE: '50' } });
 console.log(config.HTTP.SERVE_PORT, config.CATALOG.PAGE_SIZE, config.REDIS.PORT);
 ```
 
@@ -49,8 +55,9 @@ Output:
 9000 50 6379
 ```
 
-The second argument replaces `process.env`, which suits tests. A variable is named `SECTION__FIELD`, and nested sections
-add one more part, as in `GRPC__TLS__CERT_FILE`. See [Configuration](https://syntaxarc.github.io/ArchiNest/tutorials/config_management/) for `.env` files,
+In a provider, inject `AppConfig`. Outside Nest, call `BaseConfig.setGlobal(new AppConfig())` and `BaseConfig.globalConfig()`.
+`load` with an `env` reads nothing from the machine, which suits tests. A variable is named `SECTION__FIELD`, and nested
+sections add one more part, as in `GRPC__TLS__CERT_FILE`. See [Configuration](https://syntaxarc.github.io/ArchiNest/tutorials/config_management/) for `.env` files,
 environments and secrets from Vault, and the [reference](https://syntaxarc.github.io/ArchiNest/api_reference/configs/) for every field.
 
 ## Errors
@@ -88,7 +95,7 @@ ORDER_NOT_FOUND 404 5 { orderId: '42' }
 | Database and cache | `DatabaseQueryError`, `DatabaseDeadlockError`, `CacheUnavailableError` | 409, 500, 503 |
 | System | `InternalError`, `ConfigurationError`, `DeadlineExceededError` | 408, 500, 503 |
 
-Messages exist in Persian and English. Persian is the default; set `APP.LANGUAGE` to change it.
+Messages exist in Persian and English. Persian is the default; set `LANGUAGE` to change it.
 
 ## HTTP application and DTOs
 
@@ -123,10 +130,11 @@ class OrderController {
 @Module({ controllers: [OrderController] })
 class OrderModule {}
 
-class OrderConfig extends BaseConfig {}
+class OrderConfig extends BaseConfig {
+  override LANGUAGE = LanguageType.En;
+}
 
-const settings = new OrderConfig();
-settings.APP.LANGUAGE = LanguageType.En;
+const settings = OrderConfig.load();
 
 const app = await AppUtils.createHttpApp(OrderModule, settings, { nest: { logger: false } });
 await app.listen(0, '127.0.0.1');
@@ -172,7 +180,9 @@ export class TransferLogic {
 }
 ```
 
-`@Transactional({ propagation: 'requires-new' })` opens a transaction of its own. The database packages also share the search
+`@Transactional({ propagation: 'requires-new' })` opens a transaction of its own, and `@Transactional({ savepoint: true })`
+rolls back only itself when it fails. `@PostgresTransactional`, `@MySQLTransactional`, `@SQLiteTransactional` and
+`@StarRocksTransactional` name the database. The database packages also share the search
 types `SearchQuery`, `FilterOperationType` and `SortOrderType`, and the entity bases `BaseEntity`, `UpdatableEntity` and
 `DeletableEntity`.
 
@@ -186,6 +196,8 @@ types `SearchQuery`, `FilterOperationType` and `SortOrderType`, and the entity b
 | `@Timing()` | Logs how long a method took |
 | `@Singleton()` | Returns one instance for every `new` |
 | `@MethodDeprecationWarning`, `@ClassDeprecationWarning` | Warn about old code. The `...Error` variants throw |
+
+`retry`, `timeout`, `timing` and `ttlCache` do the same for a plain function.
 
 | Class | Purpose |
 | --- | --- |

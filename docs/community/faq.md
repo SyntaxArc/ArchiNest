@@ -15,7 +15,7 @@ several domains, several developers, or teams that also work on ArchiPy services
 
 ### Do I have to use the whole structure?
 
-No. The packages work in any NestJS application. You can start with `buildConfig` and the exception filter, add one
+No. The packages work in any NestJS application. You can start with the configuration and the exception filter, add one
 adapter, and move business rules into logics later. The structure is only enforced once you add the
 [lint preset](../tutorials/architecture_linting.md).
 
@@ -28,7 +28,7 @@ for transport and `logics/` for business rules.
 
 The port is an abstract class that says what can be done. The adapter does it with a real client. Your classes ask for the
 port in the constructor, and the module decides which implementation they get. See
-[Concepts](../getting-started/concepts.md#ports-and-adapters).
+[Concepts](../getting-started/concepts.md#ports-and-adapters-in-practice).
 
 ### Can I use Fastify?
 
@@ -69,11 +69,12 @@ the service matters.
 
 ### Which value wins?
 
-The defaults of the section, then the constructor of your class, then the environment, then `customize()`. Each step
-overrides the one before.
+The defaults of the section, then the defaults of your class, then the `.env` file, then the environment, then
+`customize()`. Each step overrides the one before. The
+[full list](../tutorials/config_management.md#priority-order) has Vault and secret files too.
 
 ```ts
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig } from '@archinest/core';
 
 class AppConfig extends BaseConfig {
   constructor() {
@@ -83,11 +84,11 @@ class AppConfig extends BaseConfig {
   }
 
   override customize(): void {
-    this.REDIS.CLIENT_NAME = `${this.APP.NAME}-cache`;
+    this.REDIS.CLIENT_NAME = `${this.APP_NAME}-cache`;
   }
 }
 
-const config = buildConfig(AppConfig, { APP__NAME: 'orders', HTTP__SERVE_PORT: '5000' });
+const config = AppConfig.load({ env: { APP_NAME: 'orders', HTTP__SERVE_PORT: '5000' } });
 console.log(config.HTTP.SERVE_PORT, config.REDIS.PORT, config.REDIS.CLIENT_NAME);
 ```
 
@@ -97,13 +98,17 @@ console.log(config.HTTP.SERVE_PORT, config.REDIS.PORT, config.REDIS.CLIENT_NAME)
 
 ### Does it read `.env` files?
 
-`buildConfig` reads the environment it is given. Load the file with Node itself: `node --env-file=.env dist/main.js`. See
-[Configuration](../tutorials/config_management.md).
+Yes, `.env` in the working directory. A class can name other files. See
+[Configuration](../tutorials/config_management.md#environment-specific-configurations).
+
+### Do I have to pass the configuration to every module?
+
+No. `ConfigModule.forRoot(AppConfig)` sets it once, and `imports: [RedisModule]` is enough. Pass a section to `forRoot` only
+to connect to a second server.
 
 ### Why are my error messages in Persian?
 
-`APP.LANGUAGE` is `FA` by default, as in ArchiPy. Set `APP__LANGUAGE=EN`, or change the default in the constructor of your
-configuration class. The error code is the same in both languages.
+`LANGUAGE` is `FA` by default, as in ArchiPy. Set `LANGUAGE=EN`, or change the default in your configuration class. The error code is the same in both languages.
 
 ## Tests
 

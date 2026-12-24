@@ -13,7 +13,7 @@ Start with the behaviour you want to add. Each row links to an example and to th
 | --- | --- | --- |
 | Retry a transient failure | [Retry](decorators.md) | [Decorators](../../api_reference/helpers/decorators.md) |
 | Cache a result in one process | [TTL cache](decorators.md) | [`TtlCache`](../../api_reference/helpers/decorators.md#core.TtlCache) |
-| Commit or roll back a transaction | [Atomic](decorators.md#atomic) | [Base SQL](../../api_reference/adapters/base.md) |
+| Commit or roll back a transaction | [Transactions](decorators.md#transactions) | [Base SQL](../../api_reference/adapters/base.md) |
 | Map errors to responses | [Error handling](../error_handling.md) | [Error helpers](../../api_reference/helpers/errors.md) |
 | Limit HTTP or gRPC calls | [Interceptors](interceptors.md) | [Interceptors](../../api_reference/helpers/interceptors.md) |
 | Reuse one instance | [Singleton](singleton.md) | [`Singleton`](../../api_reference/helpers/decorators.md#core.Singleton) |

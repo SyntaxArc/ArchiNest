@@ -148,7 +148,7 @@ import type { ScenarioContext } from '../scenario_context.js';
 Given('a Redis adapter', async function (this: ScenarioContext) {
   assert.ok(redisContainer);
   const config = new RedisConfigSection();
-  config.HOST = redisContainer.getHost();
+  config.MASTER_HOST = redisContainer.getHost();
   config.PORT = redisContainer.getMappedPort(6379);
   const redis = new RedisAdapter(config);
   await redis.connect();

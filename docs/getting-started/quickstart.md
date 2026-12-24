@@ -45,27 +45,25 @@ ArchiNest packages are ES modules, and this project is one too. Decorators and t
 
 ## Step 2: Define the configuration
 
-A configuration class extends `BaseConfig`, which has a section for every integration. Set the defaults of the service
-in the constructor. Environment variables named `SECTION__FIELD` are applied after it, so they win.
+A configuration class extends `BaseConfig`, which has a section for every integration. Your class sets the defaults of the
+service. Environment variables named `SECTION__FIELD` and a `.env` file are applied after them, so they win.
 
 ```ts title="src/configs/app.config.ts"
-import { BaseConfig, LanguageType, buildConfig } from '@archinest/core';
+import { BaseConfig, LanguageType } from '@archinest/core';
 
 export class AppConfig extends BaseConfig {
+  override APP_NAME = 'my-service';
+  override LANGUAGE = LanguageType.En;
+
   constructor() {
     super();
-    this.APP.LANGUAGE = LanguageType.En;
-    this.HTTP.PROJECT_NAME = 'my-service';
     this.SQLITE.DATABASE = 'my-service.db';
     this.SQLITE.SYNCHRONIZE = true;
   }
 }
-
-export const config = buildConfig(AppConfig);
 ```
 
-`buildConfig` reads the environment and validates every section. A bad value stops the service at startup with one
-error that lists all problems. `APP.LANGUAGE` is the language of error messages, which is Persian unless you change it.
+`LANGUAGE` is the language of error messages, which is Persian unless you change it.
 
 !!! warning
     `SYNCHRONIZE` creates the tables at startup. It suits a first run. Use migrations for data you want to keep.
@@ -115,7 +113,7 @@ import { AlreadyExistsError } from '@archinest/core';
 
 export class UserAlreadyExistsError extends AlreadyExistsError {
   constructor(email: string) {
-    super({ email }, { code: 'USER_ALREADY_EXISTS' });
+    super({ email }, { code: 'USER_ALREADY_EXISTS', message: 'User already exists' });
   }
 }
 ```
@@ -188,19 +186,22 @@ export class UserController {
 }
 ```
 
-The module wires the layers together.
+The module wires the layers together. `ConfigModule.forRoot(AppConfig)` reads and validates the configuration once and makes
+it global. A bad value stops the service at startup with one error that lists all problems. `SQLiteModule` takes its settings
+from there and needs only the entities.
 
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@archinest/core';
 import { SQLiteModule } from '@archinest/sqlite';
-import { config } from './configs/app.config.js';
+import { AppConfig } from './configs/app.config.js';
 import { UserController } from './controllers/user/user.controller.js';
 import { UserLogic } from './logics/user/user.logic.js';
 import { User } from './models/entities/user.entity.js';
 import { UserRepository } from './repositories/user/user.repository.js';
 
 @Module({
-  imports: [SQLiteModule.forRoot({ config: config.SQLITE, entities: [User] })],
+  imports: [ConfigModule.forRoot(AppConfig), SQLiteModule.forRoot({ entities: [User] })],
   controllers: [UserController],
   providers: [UserLogic, UserRepository],
 })
@@ -214,10 +215,9 @@ exception filter that turns domain errors into responses.
 import 'reflect-metadata';
 import { AppUtils } from '@archinest/core';
 import { AppModule } from './app.module.js';
-import { config } from './configs/app.config.js';
 
-const app = await AppUtils.createHttpApp(AppModule, config);
-await AppUtils.listen(app, config);
+const app = await AppUtils.createHttpApp(AppModule);
+await AppUtils.listen(app);
 ```
 
 ## Step 6: Run it
@@ -240,10 +240,10 @@ curl -X POST localhost:3000/users -H 'content-type: application/json' -d '{"emai
 Send the same request again. The rule in the logic answers with its own code and status 409:
 
 ```json title="409 Conflict"
-{"statusCode":409,"code":"USER_ALREADY_EXISTS","message":"Resource already exists","details":{"email":"ada@example.com"}}
+{"statusCode":409,"code":"USER_ALREADY_EXISTS","message":"User already exists","details":{"email":"ada@example.com"}}
 ```
 
-Start the service with `APP__LANGUAGE=FA` and the message is in Persian. The code stays the same. `HTTP__SERVE_PORT`
+Start the service with `LANGUAGE=FA` and the message is in Persian. The code stays the same. `HTTP__SERVE_PORT`
 changes the port in the same way.
 
 ## What's next

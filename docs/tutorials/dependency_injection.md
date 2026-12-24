@@ -103,7 +103,7 @@ Found Ada
 | --- | --- |
 | `UserLogic` | The class is its own token |
 | `{ provide: UserDirectory, useClass: MemoryUserDirectory }` | A port has one implementation chosen here |
-| `{ provide: AppConfig, useFactory: () => buildConfig(AppConfig) }` | The value is built by code |
+| `{ provide: Clock, useFactory: () => new Clock('Asia/Tehran') }` | The value is built by code |
 | `{ provide: UserDirectory, useExisting: MemoryUserDirectory }` | Two tokens must share one instance |
 | `{ provide: UserDirectory, useValue: fake }` | A test supplies an object |
 
@@ -163,11 +163,11 @@ export class RedisUserDirectory extends UserDirectory {
 }
 ```
 
-`forRootAsync` builds the module from another provider, here the configuration. The logic does not change.
+`RedisModule` needs no options: it reads the `REDIS` section of the global configuration. The logic does not change.
 
 ```ts title="src/configs/containers/redis-user.module.ts"
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { RedisModule } from '@archinest/redis';
 import { UserLogic } from '../../logics/user/user.logic.js';
 import { RedisUserDirectory } from '../../repositories/user/adapters/redis-user-directory.js';
@@ -175,25 +175,16 @@ import { UserDirectory } from '../../repositories/user/user-directory.port.js';
 
 export class AppConfig extends BaseConfig {}
 
-@Module({ providers: [{ provide: AppConfig, useFactory: () => buildConfig(AppConfig) }], exports: [AppConfig] })
-export class ConfigModule {}
-
 @Module({
-  imports: [
-    RedisModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [AppConfig],
-      useFactory: (config: AppConfig) => ({ config: config.REDIS }),
-    }),
-  ],
+  imports: [ConfigModule.forRoot(AppConfig), RedisModule],
   providers: [{ provide: UserDirectory, useClass: RedisUserDirectory }, UserLogic],
   exports: [UserLogic],
 })
 export class RedisUserModule {}
 ```
 
-The Redis module is global, so a real application imports it once at the root and not in each domain module. It closes
-its connection when the application shuts down.
+Both modules are global, so a real application imports them once at the root and not in each domain module. The Redis module
+closes its connection when the application shuts down.
 
 ## Wiring errors
 
@@ -201,10 +192,10 @@ its connection when the application shuts down.
 | --- | --- |
 | `Nest can't resolve dependencies of` | A provider is missing, or its module does not export it |
 | `?` or `Object` as the unresolved parameter | The class was imported with `import type`, or the port is an interface |
-| `@Transactional() on ... found no TransactionRunner` | No database module that provides an `TransactionRunner` is imported |
+| `@Transactional() on ... found no TransactionRunner` | No database module that provides a `TransactionRunner` is imported |
 
 A unit of work is injected the same way as everything else: a database module provides `TransactionRunner`, and
-`@Transactional()` asks for it. See [Decorators](helpers/decorators.md#atomic).
+`@Transactional()` asks for it. See [Decorators](helpers/decorators.md#transactions).
 
 ## See also
 

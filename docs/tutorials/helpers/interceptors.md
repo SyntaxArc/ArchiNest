@@ -52,10 +52,11 @@ class QuoteController {
 @Module({ imports: [RedisModule.forTesting()], controllers: [QuoteController] })
 class QuoteModule {}
 
-class AppConfig extends BaseConfig {}
+class AppConfig extends BaseConfig {
+  override LANGUAGE = LanguageType.En;
+}
 
-const config = new AppConfig();
-config.APP.LANGUAGE = LanguageType.En;
+const config = AppConfig.load();
 
 const app = await AppUtils.createHttpApp(QuoteModule, config, { nest: { logger: false } });
 await app.listen(0, '127.0.0.1');

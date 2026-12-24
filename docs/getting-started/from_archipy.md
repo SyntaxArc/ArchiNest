@@ -5,8 +5,8 @@ description: How the names and habits of ArchiPy map to ArchiNest, and what beha
 
 # Coming from ArchiPy
 
-ArchiNest keeps ArchiPy's layers, environment variable names and error codes. This page lists what changes when you move
-from a Python service to a NestJS one.
+ArchiNest keeps ArchiPy's layers, configuration, decorators and error codes. This page lists what changes when you move from
+a Python service to a NestJS one.
 
 ## Names
 
@@ -14,18 +14,49 @@ from a Python service to a NestJS one.
 | --- | --- |
 | `services/` | `controllers/` |
 | `configs/containers.py` | `configs/containers/`, one Nest module for each domain |
-| `BaseConfig()` and `set_global()` | `buildConfig(AppConfig)`, provided through dependency injection |
-| `config.POSTGRES_SQLALCHEMY` | `config.POSTGRES` |
-| `config.FASTAPI`, `config.UVICORN` | `config.HTTP` |
+| `BaseConfig.set_global(AppConfig())` | `ConfigModule.forRoot(AppConfig)`, or `BaseConfig.setGlobal(new AppConfig())` outside Nest |
+| `BaseConfig.global_config()` | `BaseConfig.globalConfig()`, or inject `AppConfig` |
 | `AppUtils.create_fastapi_app` | `AppUtils.createHttpApp` |
 | `AppUtils.create_async_grpc_app` | `createGrpcApp` from `@archinest/grpc` |
-| `@postgres_sqlalchemy_atomic` and its variants | `@Transactional()`, with a name for a further database |
-| `@ttl_cache`, `@retry`, `@timeout`, `@timing` | `@TtlCache()`, `@Retry()`, `@Timeout()`, `@Timing()` |
 | `SingletonMeta` | A Nest provider, or the `@Singleton()` decorator outside the container |
 | `ports.py`, `adapters.py`, `mocks.py` | `RedisPort`, `RedisAdapter`, `RedisMock` |
 | `BaseDTO`, `PaginationDTO` | `BaseDto`, `PaginationDto` |
 | `archipy[redis]` | `@archinest/redis` |
 | behave and testcontainers | Cucumber and testcontainers, with the same feature files |
+
+## Decorators
+
+| ArchiPy | ArchiNest |
+| --- | --- |
+| `@postgres_sqlalchemy_atomic` | `@PostgresTransactional()` |
+| `@mysql_sqlalchemy_atomic` | `@MySQLTransactional()` |
+| `@sqlite_sqlalchemy_atomic` | `@SQLiteTransactional()` |
+| `@starrocks_sqlalchemy_atomic` | `@StarRocksTransactional()` |
+| `@sqlalchemy_atomic(registry=...)` | `@Transactional()`, or `@Transactional('reports')` for a database with a name |
+| `@ttl_cache`, `@retry`, `@timeout`, `@timing` | `@TtlCache()`, `@Retry()`, `@Timeout()`, `@Timing()` |
+| `@method_deprecation_error`, `@class_deprecation_error` | `@MethodDeprecationError()`, `@ClassDeprecationError()` |
+| `@method_deprecation_warning`, `@class_deprecation_warning` | `@MethodDeprecationWarning()`, `@ClassDeprecationWarning()` |
+| `@singleton` | `@Singleton()` |
+| `@grpc_rate_limit` | `@GrpcRateLimit()` |
+| `@trace_span`, `@trace_root`, `@trace_class` | `@TraceSpan()`, `@TraceRoot()`, `@TraceClass()` |
+| `@measure_duration`, `@count_calls` | `@MeasureDuration()`, `@CountCalls()` |
+| `@activity.defn`, `@workflow.defn` of the Temporal SDK | `@Activity()`, `@Workflow()` |
+
+A Python decorator works on a function too. A TypeScript decorator works on classes and methods only, so ArchiNest has
+functions for the rest: `retry(fn)`, `timeout(fn, seconds)`, `timing(fn)`, `ttlCache(fn)`, `traceSpan(fn)`.
+
+## Configuration sections
+
+The structure and the variable names are ArchiPy's. `REDIS__MASTER_HOST` or `AUTH__JWT__ISSUER` means the same in both. A
+section is renamed only where its name is a Python library:
+
+| ArchiPy | ArchiNest |
+| --- | --- |
+| `POSTGRES_SQLALCHEMY`, `MYSQL_SQLALCHEMY` | `POSTGRES`, `MYSQL` |
+| `SQLITE_SQLALCHEMY`, `STARROCKS_SQLALCHEMY` | `SQLITE`, `STARROCKS` |
+| `FASTAPI`, `UVICORN` | `HTTP` |
+
+See [Configuration Management](../tutorials/config_management.md).
 
 ## One asynchronous API
 
@@ -53,8 +84,8 @@ Each area has its own port, for example `StringsPort`, so a class can ask for on
 
 ## Dependency injection
 
-There is no global configuration and no container object. A module registers the adapter, and Nest creates and closes
-it. A class receives what it needs through its constructor. See
+There is no container object. An adapter's module registers the adapter from the global configuration, and Nest creates and
+closes it. A class receives what it needs through its constructor. See
 [Dependency Injection](../tutorials/dependency_injection.md).
 
 ## What behaves differently

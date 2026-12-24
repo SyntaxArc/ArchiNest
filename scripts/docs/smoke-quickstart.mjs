@@ -69,7 +69,7 @@ try {
 } finally {
   await service.stop();
 }
-const persian = await start({ APP__LANGUAGE: 'FA' });
+const persian = await start({ LANGUAGE: 'FA' });
 try {
   const { code, message } = await (await persian.register()).json();
   if (code !== 'USER_ALREADY_EXISTS' || !/[\u0600-\u06FF]/.test(message)) throw new Error(`expected a Persian message, received ${message}`);

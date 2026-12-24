@@ -13,6 +13,7 @@ extra_javascript = ["assets/javascripts/outline.js"]
 nav = [
     { "Home" = "index.md" },
     { "Get Started" = [
+        { "Why ArchiNest" = "getting-started/why_archinest.md" },
         { "Installation" = "getting-started/installation.md" },
         { "Quickstart" = "getting-started/quickstart.md" },
         { "Concepts" = "getting-started/concepts.md" },

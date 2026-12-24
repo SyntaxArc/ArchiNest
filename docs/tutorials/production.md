@@ -10,12 +10,13 @@ own database and credentials.
 
 ## Budget connections
 
-Every replica has its own pool of at most `POSTGRES__POOL_SIZE` connections (10 by default). Suppose PostgreSQL has 60
-connections for this service. With four replicas and one extra replica during a rollout, a pool of 12 caps demand at
-5 x 12 = 60. Keep room for migrations and background jobs, for example by using a pool of 10.
+Every replica has its own pool of at most `POSTGRES__POOL__SIZE` plus `POSTGRES__POOL__MAX_OVERFLOW` connections, 20 and 1 by
+default. Suppose PostgreSQL has 60 connections for this service. With four replicas and one extra replica during a rollout,
+12 connections for each cap demand at 5 x 12 = 60. Keep room for migrations and background jobs, for example by using 10.
 
 ```bash
-export POSTGRES__POOL_SIZE=10
+export POSTGRES__POOL__SIZE=9
+export POSTGRES__POOL__MAX_OVERFLOW=1
 export POSTGRES__APPLICATION_NAME=user-service
 export POSTGRES__SYNCHRONIZE=false
 ```
@@ -28,10 +29,11 @@ A transaction holds a connection from its first statement until it commits. Do n
 
 ## Set timeouts
 
-The PostgreSQL timeouts are off by default, so a stuck query or a full pool can hold a request for a long time.
+The PostgreSQL statement and lock timeouts are off by default, so a stuck query can hold a request for a long time.
 
 ```bash
-export POSTGRES__CONNECT_TIMEOUT_MS=3000
+export POSTGRES__CONNECT_TIMEOUT=3
+export POSTGRES__POOL__TIMEOUT=5
 export POSTGRES__STATEMENT_TIMEOUT_MS=5000
 export POSTGRES__LOCK_TIMEOUT_MS=2000
 export REDIS__SOCKET_CONNECT_TIMEOUT=2
@@ -41,9 +43,10 @@ export HTTP__TIMEOUT_GRACEFUL_SHUTDOWN=25
 
 | Setting | Default | Limits |
 | --- | --- | --- |
-| `POSTGRES__CONNECT_TIMEOUT_MS` | `0` (driver default) | Opening a connection or waiting for a free one |
-| `POSTGRES__STATEMENT_TIMEOUT_MS` | `0` (off) | One statement |
-| `POSTGRES__LOCK_TIMEOUT_MS` | `0` (off) | Waiting for a lock |
+| `POSTGRES__CONNECT_TIMEOUT` | Not set | Opening a connection, in seconds |
+| `POSTGRES__POOL__TIMEOUT` | `30` seconds | Waiting for a free connection |
+| `POSTGRES__STATEMENT_TIMEOUT_MS` | Not set | One statement |
+| `POSTGRES__LOCK_TIMEOUT_MS` | Not set | Waiting for a lock |
 | `REDIS__SOCKET_CONNECT_TIMEOUT`, `REDIS__SOCKET_TIMEOUT` | `5`, `5` seconds | Connecting, and one command |
 
 The cache fails open: when Redis is unavailable, `CacheService` logs a warning and reads from PostgreSQL. Each read can
@@ -106,14 +109,14 @@ Keep `SYNCHRONIZE` off and run migrations as a separate step before the new vers
 | Startup fails with a `ConfigError` | The list of problems in the message | Correct the named `SECTION__FIELD` variables |
 | Startup fails with `DatabaseConnectionError` | Host, port, password and `SSL_MODE` | Use a host that resolves inside the container network |
 | `relation "users" does not exist` | Database name and schema | Run the migrations against that database |
-| Startup fails with `CacheUnavailableError` | `REDIS__HOST` and `REDIS__PORT` | Start Redis, or point at the right host |
+| Startup fails with `CacheUnavailableError` | `REDIS__MASTER_HOST` and `REDIS__PORT` | Start Redis, or point at the right host |
 | `Nest can't resolve dependencies of` | The provider named in the message | Provide it, export it, and import its class as a value |
 | `found no TransactionRunner` | Module imports | Import the database module |
 | 408 `DATABASE_TIMEOUT_ERROR` | Slow statements and locks | Shorten transactions and check indexes |
 | 503 `DATABASE_CONNECTION_ERROR` | Server limits, network and pool size | Shorten transactions before adding connections |
 | 409 `USER_ALREADY_EXISTS` | The email, including soft-deleted rows | Use another email |
 | 404 on `/users` | The version prefix | Call `/v1/users` |
-| Error messages are in Persian | `APP__LANGUAGE` | Set `APP__LANGUAGE=EN` |
+| Error messages are in Persian | `LANGUAGE` | Set `LANGUAGE=EN` |
 | No traces arrive | `OTEL__IS_ENABLED`, endpoint, protocol, sample ratio | Preload `@archinest/observability/register` and set `OTEL_LOG_LEVEL=debug` |
 
 The response body of a 5xx error hides its message and details. Find them in the logs.

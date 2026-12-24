@@ -33,11 +33,19 @@ Packages with more to explain than this table have their own `README.md`.
 
 ArchiNest does not cover all of ArchiPy. `docs/archipy-parity-checklist.md` says what is in the code and what is still open, with the ArchiPy module and feature each item follows.
 
-## Is this for you
+## Why ArchiNest
 
-ArchiNest buys enforceable architecture and consistency with ArchiPy services at the cost of meaningfully more structure than idiomatic NestJS. The official Nest and Prisma recipe, with Prisma types used directly in a service, is simpler and correct for a small application.
+NestJS leaves open how a service is configured, where a transaction starts, what an error looks like to a client and which folder may import which. ArchiNest answers these questions once, the way ArchiPy does for Python.
 
-This structure earns its place when there are several domains, more than one developer, or teams moving between ArchiPy and NestJS codebases. It is the wrong choice for a single-domain service.
+- **One configuration for everything.** A typed class, validated at startup. `imports: [RedisModule, KafkaModule]` is enough: every module reads its own section.
+- **One package for each integration.** Databases, caches, queues, Keycloak, Vault, Temporal, email and payment gateways, each behind a port. The core has no driver.
+- **`@Transactional()` on the logic.** Nested calls join the open transaction, and Prisma and TypeORM work the same way.
+- **Domain errors with stable codes.** The edge turns them into an HTTP or gRPC status and a message in English or Persian.
+- **Tests without a server.** `RedisMock`, `KeycloakMock` and in-memory databases stand behind the same ports.
+- **Layers the linter enforces.** An import that crosses them fails the build.
+- **Still NestJS.** Modules, providers, guards, pipes and filters stay as they are.
+
+ArchiNest costs more structure than idiomatic NestJS. It earns its place with several domains, more than one developer, or teams that move between ArchiPy and NestJS. It is the wrong choice for a small service with one domain, where the official Nest and Prisma recipe is simpler and correct. [Why ArchiNest](https://syntaxarc.github.io/ArchiNest/getting-started/why_archinest/) compares the two in detail.
 
 ## Requirements
 
@@ -46,24 +54,24 @@ Node 22 or newer. NestJS 12, TypeScript 6, Prisma 7.10.x. The exact versions are
 ## Quick tour
 
 ```ts
-import { Transactional, AlreadyExistsError, DeletableEntity, buildConfig, BaseConfig } from '@archinest/core';
+import { AlreadyExistsError, BaseConfig, ConfigModule, DeletableEntity, Transactional } from '@archinest/core';
 import { PostgresAdapter, PostgresModule } from '@archinest/postgres-prisma';
+import { RedisModule } from '@archinest/redis';
 ```
 
-Configuration is a class with sections. Environment variables use `SECTION__FIELD`.
+Configuration is one class with a section for each integration. `ConfigModule.forRoot` makes it global, and every module reads its own section from it. Environment variables use `SECTION__FIELD`.
 
 ```ts
 class AppConfig extends BaseConfig {
-  override customize(): void {
-    this.HTTP.PROJECT_NAME = 'orders';
-  }
+  override APP_NAME = 'orders';
 }
 
-const config = buildConfig(AppConfig);
+@Module({ imports: [ConfigModule.forRoot(AppConfig), RedisModule] })
+class AppModule {}
 ```
 
 ```
-APP__ENVIRONMENT=production
+ENVIRONMENT=PRODUCTION
 HTTP__SERVE_PORT=8080
 POSTGRES__HOST=db.internal
 ```
@@ -82,20 +90,16 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }]
 ```
 
-Messages are localised by the filter, not by the error class. The filter looks the error code up in a Persian catalogue when its `language` option is `LanguageType.Fa`, and keeps the English message otherwise. `AppUtils.createHttpApp` passes `APP.LANGUAGE`, which is Persian by default.
+Messages are localised by the filter, not by the error class. The filter looks the error code up in a Persian catalogue when its `language` option is `LanguageType.Fa`, and keeps the English message otherwise. `AppUtils.createHttpApp` passes `LANGUAGE`, which is Persian by default.
 
-`AppUtils.createHttpApp` builds the Nest application from the `HTTP` section: CORS, gzip, trusted hosts, HTTPS redirect, body and form limits, validation, and the catch-all `ApplicationExceptionFilter` answering in `APP.LANGUAGE`. One difference from ArchiPy is deliberate: CORS credentials are off by default, and the configuration is rejected when they are combined with an origin list or expression that matches any origin.
-
-```ts
-const app = await AppUtils.createHttpApp(AppModule, config);
-await AppUtils.listen(app, config);
-```
-
-Secrets kept in Vault are merged into the environment before the configuration is built.
+`AppUtils.createHttpApp` builds the Nest application from the `HTTP` section: CORS, gzip, trusted hosts, HTTPS redirect, body and form limits, validation, and the catch-all `ApplicationExceptionFilter` answering in `LANGUAGE`. One difference from ArchiPy is deliberate: CORS credentials are off by default, and the configuration is rejected when they are combined with an origin list or expression that matches any origin.
 
 ```ts
-const config = buildConfig(AppConfig, await withVaultSecrets(process.env));
+const app = await AppUtils.createHttpApp(AppModule);
+await AppUtils.listen(app);
 ```
+
+With `VAULT__ENABLED=true`, `ConfigModule.forRoot` also reads secrets from Vault before the first module starts.
 
 The unit of work lives on logics. Nested calls reuse the open transaction.
 

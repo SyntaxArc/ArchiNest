@@ -30,7 +30,7 @@ console.log(error.message, error.details);
 
 ```text title="Output"
 NotFoundError NOT_FOUND 404 5
-Requested resource not found { resourceType: 'user', id: '42' }
+Requested resource not found: user { resourceType: 'user', id: '42' }
 ```
 
 The ready-made errors are grouped by meaning:
@@ -112,10 +112,11 @@ class OrderController {
 @Module({ controllers: [OrderController], providers: [OrderLogic] })
 class OrderModule {}
 
-class AppConfig extends BaseConfig {}
+class AppConfig extends BaseConfig {
+  override LANGUAGE = LanguageType.En;
+}
 
-const config = new AppConfig();
-config.APP.LANGUAGE = LanguageType.En;
+const config = AppConfig.load();
 
 const app = await AppUtils.createHttpApp(OrderModule, config, { nest: { logger: false } });
 await app.listen(0, '127.0.0.1');
@@ -166,8 +167,9 @@ For gRPC the same errors become a status code, a message and an `additional_data
 
 ## Messages and languages
 
-Messages are Persian by default, because `APP.LANGUAGE` is `FA`. English uses the message of the error. Persian uses
-a template that is chosen by the code, then by the code of the class, and filled from `details`.
+Messages are Persian by default, because `LANGUAGE` is `FA`. English uses the message of the error. Persian uses
+a template that is chosen by the code, then by the code of the class. Both name what `details` holds, such as the
+`resourceType` above.
 
 ```ts
 import { LanguageType, toErrorBody } from '@archinest/core';
