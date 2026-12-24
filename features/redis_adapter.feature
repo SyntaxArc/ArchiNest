@@ -8,9 +8,9 @@ Feature: Redis Testing
   Differences from ArchiPy: errors are CacheError subclasses on ioredis instead of redis-py errors, and there is no sentinel container. The mock has no RESP protocol switch, so the ZPOPMAX reply shaping scenario does not apply; its cluster mode replies come from a single-node mock and it stores no data per logical database.
   RediSearch runs on the server only, as in ArchiPy. Spans come from the ioredis instrumentation, so the search span scenario runs in an instrumented child process and asserts the command text instead of ArchiPy's redis.search.index attribute.
   ioredis has no client-side cache, so the adapter keeps its own: tracking is redirected to a second connection, a write from another client is seen as soon as its invalidation arrives. Standalone and cluster mode are supported (one tracking connection per node in a cluster), sentinel mode is not.
-  Node backup commands are refused in cluster mode. Only the refresh interval of ArchiPy's custom metadata and topology refresh scenario is ported, because ioredis has no command metadata resolver; it is covered by a unit spec.
+  Node backup commands are refused in cluster mode.
   ArchiNest-only scenarios follow the mirrored ones: the mock-only behaviour (controllable clock, cluster mode replies, Nest testing module, command contract table), the distributed lock and the rate limiter. The cache-aside scenarios live in cache_decorator.feature.
-  Not applicable to ArchiNest, because the adapter lacks the functionality: ZUNION and ZINTER COUNT aggregators; hash subkey keyspace notifications; list batch moves and set combination counts; set member expiration; sorted set member moves; bit positions, key flags, client records and sketch widths; cluster slot migration (maintenance) notifications, which ioredis does not implement; custom command metadata; the RESP protocol switch of the mock; bytes keys, fields and members; TCP keepalive and health check interval settings; TLS warnings in the config; the sentinel discovery close; RESP2 negotiation without HELLO; and the sync and async twins, because ArchiNest has one asynchronous API.
+  Not applicable to ArchiNest: hash subkey keyspace notifications; cluster slot migration (maintenance) notifications, which ioredis does not implement (the slot table is refreshed on a MOVED reply); the RESP protocol switch of the mock; the sentinel discovery close; RESP2 negotiation without HELLO; and the sync and async twins, because ArchiNest has one asynchronous API. Custom command routing metadata is covered by a unit spec.
 
   @redis-keys @needs-redis-cluster
   Scenario Outline: Store and retrieve a simple key-value pair
@@ -1661,3 +1661,127 @@ Feature: Redis Testing
     Given a configured cluster with a client side cache
     When I read a key repeatedly and then write it from another client
     Then the second read is served from the cache and the write is seen
+
+  @redis-sorted-sets @needs-redis-cluster
+  Scenario Outline: ZUNION and ZINTER with the COUNT aggregator
+    Given a configured <adapter_type>
+    When I combine two sorted sets with the COUNT aggregator in <adapter_type>
+    Then each member scores the number of sets that hold it
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-sorted-sets @redis-strings @needs-redis-cluster
+  Scenario Outline: ZADD INCR and SET GET
+    Given a configured <adapter_type>
+    When I increment a score with ZADD INCR and replace a string with SET GET in <adapter_type>
+    Then the new score and the previous value are returned
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-sets @redis-member-expiration @needs-redis-cluster
+  Scenario Outline: Set and remove expiration on individual set members
+    Given a configured <adapter_type>
+    When I exercise the Redis set member expiration commands in <adapter_type>
+    Then Redis reports each member's expiration and preserves the persistent members
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-sorted-sets @needs-redis-cluster
+  Scenario Outline: Move sorted set members and preserve scores
+    Given a configured <adapter_type>
+    When I move sorted set members by rank, score and name in <adapter_type>
+    Then all members arrive in the destination with their original scores
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-lists @redis-sets @needs-redis-cluster
+  Scenario Outline: Move list batches and count set combinations
+    Given a configured <adapter_type>
+    When I move a list batch and count overlapping sets through the Redis adapter in <adapter_type>
+    Then the batch move and set counts match the stored values
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-bitmaps @redis-key-eviction @redis-sketches
+  Scenario Outline: Inspect bit positions, key flags, client records and sketch creation
+    Given a configured <adapter_type>
+    When I inspect bit positions, eviction flags, client records and sketch creation in <adapter_type>
+    Then Redis returns the expected positions, flags, client and sketch
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+
+  @redis-pipeline @needs-redis-cluster
+  Scenario Outline: Pipeline any resource command
+    Given a configured <adapter_type>
+    When I queue commands of several resources in one pipeline in <adapter_type>
+    Then the pipeline replies come back in order with their adapter types
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-pipeline @redis-watch @needs-redis-cluster
+  Scenario Outline: Run a transaction while the watched key is unchanged
+    Given a configured <adapter_type>
+    When I increment a watched counter in a transaction in <adapter_type>
+    Then the watched counter holds "2"
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-pipeline @redis-watch @needs-redis-cluster
+  Scenario Outline: Drop a transaction when the watched key changes
+    Given a configured <adapter_type>
+    When another client writes the watched key before the transaction in <adapter_type>
+    Then the transaction is dropped and the other write stays
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-binary @needs-redis-cluster
+  Scenario Outline: Keep binary values
+    Given a configured <adapter_type>
+    When I write bytes that are not text in <adapter_type>
+    Then the same bytes are read back
+
+    Examples: Adapter Types
+      | adapter_type |
+      | mock         |
+      | container    |
+      | cluster      |
+
+  @redis-connection @redis-retry
+  Scenario: Fail fast on a missing Unix socket
+    When I connect to a missing Redis Unix socket with fail fast enabled
+    Then the connection is refused without waiting for retries

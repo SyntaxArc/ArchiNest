@@ -104,3 +104,11 @@ describe('guarded', () => {
     ).rejects.toBeInstanceOf(CacheAuthenticationError);
   });
 });
+
+describe('a missing Unix socket', () => {
+  it('is reported as an unavailable cache', () => {
+    const failure = Object.assign(new Error('connect ENOENT /run/redis.sock'), { code: 'ENOENT' });
+
+    expect(toCacheError(failure)).toBeInstanceOf(CacheUnavailableError);
+  });
+});
