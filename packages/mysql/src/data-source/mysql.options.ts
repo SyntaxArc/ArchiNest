@@ -52,11 +52,20 @@ export function mysqlSessionStatements(config: MySQLConfigSection): string[] {
   const statements = ["SET SESSION time_zone = '+00:00'"];
   const isolation = mysqlIsolationStatement(config.ISOLATION_LEVEL);
   if (ISOLATION_LEVELS.has(isolation.slice(isolation.indexOf('LEVEL ') + 6))) statements.push(isolation);
-  if (config.STATEMENT_TIMEOUT_MS > 0) statements.push(`SET SESSION max_execution_time = ${config.STATEMENT_TIMEOUT_MS}`);
-  if (config.LOCK_WAIT_TIMEOUT_SECONDS > 0) {
+  if (config.STATEMENT_TIMEOUT_MS !== undefined && config.STATEMENT_TIMEOUT_MS > 0) {
+    statements.push(`SET SESSION max_execution_time = ${config.STATEMENT_TIMEOUT_MS}`);
+  }
+  if (config.LOCK_WAIT_TIMEOUT_SECONDS !== undefined) {
     statements.push(`SET SESSION innodb_lock_wait_timeout = ${config.LOCK_WAIT_TIMEOUT_SECONDS}`);
   }
   return statements;
+}
+
+function poolExtra({ POOL }: MySQLConfigSection): Record<string, number> {
+  return {
+    maxIdle: POOL.SIZE,
+    ...(POOL.RECYCLE_SECONDS > 0 ? { idleTimeout: POOL.RECYCLE_SECONDS * 1000 } : {}),
+  };
 }
 
 export function buildMySQLDataSourceOptions(
@@ -71,19 +80,20 @@ export function buildMySQLDataSourceOptions(
     username: config.USERNAME,
     password: config.PASSWORD,
     database: config.DATABASE,
-    poolSize: config.POOL_SIZE,
+    poolSize: config.POOL.SIZE + config.POOL.MAX_OVERFLOW,
     timezone: 'Z',
     synchronize: config.SYNCHRONIZE,
     migrationsRun: config.MIGRATIONS_RUN,
     migrationsTableName: config.MIGRATIONS_TABLE,
-    logging: config.LOGGING,
-    ...(config.CONNECT_TIMEOUT_MS > 0 ? { connectTimeout: config.CONNECT_TIMEOUT_MS } : {}),
+    logging: config.ECHO,
+    ...(config.CONNECT_TIMEOUT === undefined ? {} : { connectTimeout: config.CONNECT_TIMEOUT * 1000 }),
     ...(tls === undefined ? {} : { ssl: tls }),
     ...(input.entities === undefined ? {} : { entities: input.entities }),
     ...(input.migrations === undefined ? {} : { migrations: input.migrations }),
     ...(input.subscribers === undefined ? {} : { subscribers: input.subscribers }),
     ...input.overrides,
+    extra: { ...poolExtra(config), ...(input.overrides?.extra as Record<string, unknown> | undefined) },
     type: 'mysql',
-    driver: mysql2Driver(statements),
+    driver: mysql2Driver(statements, config.POOL.TIMEOUT * 1000),
   };
 }

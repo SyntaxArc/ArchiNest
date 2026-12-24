@@ -1,12 +1,14 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
-import type { CountCacheOptions } from '@archinest/core';
+import { GLOBAL_CONFIG, normalizeIsolationLevel, readyConfig } from '@archinest/core';
+import type { BaseConfig, CountCacheOptions, StarRocksConfigSection } from '@archinest/core';
 import { InMemoryTypeOrmModule, TypeOrmModule } from '@archinest/postgres-typeorm';
 import type { TypeOrmModuleOptions, TypeOrmRuntimeOptions } from '@archinest/postgres-typeorm';
-import type { MySQLSourceInput } from '@archinest/mysql';
 import { buildStarRocksDataSourceOptions } from './data-source/starrocks.options.js';
+import type { MySQLSourceInput } from '@archinest/mysql';
 
-export type StarRocksModuleOptions = MySQLSourceInput & TypeOrmRuntimeOptions;
+export type StarRocksModuleOptions = Omit<MySQLSourceInput, 'config'> &
+  TypeOrmRuntimeOptions & { config?: StarRocksConfigSection };
 
 export interface StarRocksModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
   name?: string;
@@ -14,25 +16,34 @@ export interface StarRocksModuleAsyncOptions extends Pick<ModuleMetadata, 'impor
   useFactory: (...args: any[]) => StarRocksModuleOptions | Promise<StarRocksModuleOptions>;
 }
 
-function countCacheOf({ config, countCache }: StarRocksModuleOptions): CountCacheOptions | undefined {
-  if (countCache !== undefined || !config.COUNT_CACHE_IS_ENABLED) return countCache;
-  return { maxSize: config.COUNT_CACHE_MAX_SIZE, ttlSeconds: config.COUNT_CACHE_TTL_SECONDS };
+type ResolvedOptions = StarRocksModuleOptions & { config: StarRocksConfigSection };
+
+function countCacheOf({ config, countCache }: ResolvedOptions): CountCacheOptions | undefined {
+  if (countCache !== undefined || !config.COUNT_CACHE.IS_ENABLED) return countCache;
+  return { maxSize: config.COUNT_CACHE.MAX_SIZE, ttlSeconds: config.COUNT_CACHE.TTL_SECONDS };
 }
 
-export function toTypeOrmOptions(options: StarRocksModuleOptions): TypeOrmModuleOptions {
+export function toTypeOrmOptions(options: ResolvedOptions): TypeOrmModuleOptions {
+  const countCache = countCacheOf(options);
+  const isolationLevel = options.isolationLevel ?? normalizeIsolationLevel(options.config.ISOLATION_LEVEL);
   return {
     dataSource: buildStarRocksDataSourceOptions(options),
     dialect: 'starrocks',
     countThreshold: options.countThreshold ?? options.config.COUNT_THRESHOLD,
-    ...(countCacheOf(options) === undefined ? {} : { countCache: countCacheOf(options) as CountCacheOptions }),
+    ...(countCache === undefined ? {} : { countCache }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
-    ...(options.isolationLevel === undefined ? {} : { isolationLevel: options.isolationLevel }),
+    ...(isolationLevel === undefined ? {} : { sessionIsolationLevel: isolationLevel }),
   };
 }
 
 @Module({})
+class StarRocksConnectionModule {}
+
+let plainImport: DynamicModule | undefined;
+
+@Module({ imports: [forwardRef(() => (plainImport ??= StarRocksModule.forRoot()))] })
 export class StarRocksModule {
-  static forRoot(options: StarRocksModuleOptions & { name?: string }): DynamicModule {
+  static forRoot(options: StarRocksModuleOptions & { name?: string } = {}): DynamicModule {
     return StarRocksModule.forRootAsync({
       ...(options.name === undefined ? {} : { name: options.name }),
       useFactory: () => options,
@@ -40,20 +51,24 @@ export class StarRocksModule {
   }
 
   static forRootAsync(options: StarRocksModuleAsyncOptions): DynamicModule {
-    const { useFactory, ...rest } = options;
+    const { useFactory, inject = [], ...rest } = options;
     return {
-      module: StarRocksModule,
+      module: StarRocksConnectionModule,
       imports: [
         TypeOrmModule.forRootAsync({
           ...rest,
-          useFactory: async (...args: unknown[]) => toTypeOrmOptions(await useFactory(...args)),
+          database: 'starrocks',
+          inject: [GLOBAL_CONFIG, ...inject],
+          useFactory: async (global?: BaseConfig, ...args: unknown[]) => {
+            const resolved = await useFactory(...args);
+            return toTypeOrmOptions({ ...resolved, config: resolved.config ?? (await readyConfig(global)).STARROCKS });
+          },
         }),
       ],
-      exports: [TypeOrmModule],
     };
   }
 
-  static forTesting(): DynamicModule {
-    return InMemoryTypeOrmModule.forRoot();
+  static forTesting(name?: string): DynamicModule {
+    return InMemoryTypeOrmModule.forRoot(name, 'starrocks');
   }
 }
