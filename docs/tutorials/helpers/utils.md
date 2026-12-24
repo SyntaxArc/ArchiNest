@@ -5,8 +5,8 @@ description: Work with dates and the Jalali calendar, tokens, passwords, one-tim
 
 # Utilities
 
-The utility classes of `@archinest/core` need no server. Classes that depend on settings take their configuration
-section in the constructor or as an argument, so there is no global state.
+The utility classes of `@archinest/core` need no server. Those that depend on settings read the
+[global configuration](../config_management.md). To use other settings, pass a section, as the examples on this page do.
 
 ## Installation
 
@@ -36,27 +36,30 @@ console.log([...DatetimeUtils.daterange(paid, due)].map((day) => day.toISOString
 [ '2026-03-20', '2026-03-21' ]
 ```
 
-`daterange` excludes the end date. `isHolidayInIran` asks the time.ir API, so it needs `DATETIME__TIME_IR_API_KEY`
-and network access. It caches the answers in memory.
+`daterange` excludes the end date. Formats use the directives of Python, such as `%Y-%m-%d %H:%M`. An unknown directive raises
+`InvalidFormatError`.
+
+`isHolidayInIran` asks the time.ir API, so it needs `DATETIME__TIME_IR_API_KEY` and network access. It caches the answers in
+memory.
 
 ```ts
-import { DatetimeConfigSection, DatetimeUtils } from '@archinest/core';
+import { DatetimeUtils } from '@archinest/core';
 
-export function isClosed(day: string, settings: DatetimeConfigSection): Promise<boolean> {
-  return DatetimeUtils.isHolidayInIran(day, settings);
+export function isClosed(day: string): Promise<boolean> {
+  return DatetimeUtils.isHolidayInIran(day);
 }
 ```
 
 ## JWT utils
 
 [`JwtUtils`](../../api_reference/helpers/utils.md#core.JwtUtils) issues and checks your own access and refresh
-tokens. It needs `AUTH__JWT_SECRET_KEY` of at least 32 bytes (48 for `HS384`, 64 for `HS512`). For tokens of
-Keycloak use the [Keycloak adapter](../adapters/keycloak.md).
+tokens with the settings of `AUTH.JWT`. `AUTH__SECRET_KEY` needs at least 32 bytes (48 for `HS384`, 64 for `HS512`), or a PEM
+key for the `RS`, `PS` and `ES` algorithms. For tokens of Keycloak use the [Keycloak adapter](../adapters/keycloak.md).
 
 ```ts
 import { AuthConfigSection, InvalidTokenError, JwtUtils } from '@archinest/core';
 
-const auth = Object.assign(new AuthConfigSection(), { JWT_SECRET_KEY: 'example-secret-that-is-32-bytes!' });
+const auth = Object.assign(new AuthConfigSection(), { SECRET_KEY: 'example-secret-that-is-32-bytes!' });
 const jwt = new JwtUtils(auth);
 
 const access = await jwt.createAccessToken('7b0b2f5e-0d8f-4c1a-9a57-0a3f6f0f9a11', { plan: 'pro' });
@@ -75,12 +78,13 @@ try {
 INVALID_TOKEN
 ```
 
-An expired token raises `TokenExpiredError`. Raising `AUTH.JWT_TOKEN_VERSION` rejects every token issued before.
+An expired token raises `TokenExpiredError`. Raising `AUTH.JWT.TOKEN_VERSION` rejects every token issued before.
 
 ## Password utils
 
-[`PasswordUtils`](../../api_reference/helpers/utils.md#core.PasswordUtils) hashes with scrypt and applies the password
-policy of the `AUTH` section.
+[`PasswordUtils`](../../api_reference/helpers/utils.md#core.PasswordUtils) hashes with PBKDF2 and applies the policy of
+`AUTH.PASSWORD_POLICY`. The hash format is ArchiPy's, so a hash made by one framework verifies in the other. The scrypt hashes
+of ArchiNest 0.1 still verify.
 
 ```ts
 import { AuthConfigSection, InvalidPasswordError, PasswordUtils } from '@archinest/core';
@@ -101,10 +105,10 @@ try {
 ```text title="Output"
 true false
 [
-  'at least 12 characters',
-  'an uppercase letter',
-  'a digit',
-  'a special character'
+  'Password must be at least 12 characters long.',
+  'Password must contain at least one digit.',
+  'Password must contain at least one uppercase letter.',
+  'Password must contain at least one special character: !@#$%^&*()-_+='
 ]
 INVALID_PASSWORD
 ```
@@ -114,27 +118,32 @@ INVALID_PASSWORD
 ## One-time codes
 
 [`TotpUtils`](../../api_reference/helpers/utils.md#core.TotpUtils) implements time-based codes for authenticator
-apps. `generateSecretKey` needs `AUTH__TOTP_SECRET_KEY`. A code stays valid for the whole window, so pass a replay
-guard to accept each time step once.
+apps, with the settings of `AUTH.TOTP`. `generateSecretKey` needs `AUTH__TOTP__SECRET_KEY`. `generateTotp` returns the code and
+the time it expires. A code stays valid for the whole window, so pass a replay guard to accept each time step once.
 
 ```ts
 import { AuthConfigSection, TotpUtils } from '@archinest/core';
 
-const otp = new TotpUtils(
-  Object.assign(new AuthConfigSection(), { TOTP_SECRET_KEY: 'example-master-key', TOTP_ISSUER: 'Shop' }),
-);
+const settings = new AuthConfigSection();
+settings.TOTP.SECRET_KEY = 'example-master-key';
+settings.TOTP.ISSUER = 'Shop';
+
+const otp = new TotpUtils(settings);
 const secret = otp.generateSecretKey();
 const oneTimeCode = otp.generateTotp(secret);
 
 const used = new Set<number>();
 const once = (step: number): boolean => !used.has(step) && used.add(step).size > 0;
 
-console.log(await otp.verifyTotpOnce(secret, oneTimeCode, once), await otp.verifyTotpOnce(secret, oneTimeCode, once));
+for (let attempt = 0; attempt < 2; attempt += 1) {
+  console.log(await otp.verifyTotpOnce(secret, oneTimeCode.code, once));
+}
 console.log(otp.provisioningUri(secret, 'ada@example.com').startsWith('otpauth://totp/Shop:'));
 ```
 
 ```text title="Output"
-true false
+true
+false
 true
 ```
 

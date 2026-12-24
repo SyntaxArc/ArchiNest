@@ -113,7 +113,6 @@ deadline and the call credentials of every outgoing call. `asInterceptor()` turn
 ```ts
 import { GrpcClientInterceptor, grpcClientOptions } from '@archinest/grpc';
 import type { ClientCallDetails } from '@archinest/grpc';
-import { GrpcConfigSection } from '@archinest/core';
 
 export class TenantInterceptor extends GrpcClientInterceptor {
   intercept(details: ClientCallDetails): ClientCallDetails {
@@ -123,12 +122,13 @@ export class TenantInterceptor extends GrpcClientInterceptor {
   }
 }
 
-export const ordersClient = grpcClientOptions(new GrpcConfigSection(), {
-  url: 'orders.example.com:8100',
-  package: 'orders.v1',
-  protoPath: 'proto/orders.proto',
-  interceptors: [new TenantInterceptor().asInterceptor()],
-});
+export const ordersClient = (): object =>
+  grpcClientOptions({
+    url: 'orders.example.com:8100',
+    package: 'orders.v1',
+    protoPath: 'proto/orders.proto',
+    interceptors: [new TenantInterceptor().asInterceptor()],
+  });
 ```
 
 ## gRPC rate limiting

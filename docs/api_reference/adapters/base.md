@@ -15,8 +15,10 @@ Shared by every relational adapter.
 
 --8<-- "core/adapters.md"
 
-## Unit of work
+## Transactions
 
-`@Transactional()` opens a transaction or joins the one already open. See [Transactions](../../tutorials/helpers/decorators.md#transactions).
+`@Transactional()` opens a transaction or joins the one already open. `PostgresTransactional`, `MySQLTransactional`,
+`SQLiteTransactional` and `StarRocksTransactional` are the same decorator, named after the database. See
+[Transactions](../../tutorials/helpers/decorators.md#transactions).
 
 --8<-- "core/transactions.md"

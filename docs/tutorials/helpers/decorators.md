@@ -5,8 +5,11 @@ description: Retry, time out, time, cache, deprecate and run methods in a transa
 
 # Decorator Tutorials
 
-Method decorators add one behaviour to a method of a class. They are written for classes, so put them on the methods
-of your providers. Stacked decorators wrap from the bottom up: the one written first runs outermost.
+Method decorators add one behaviour to a method of a class, so put them on the methods of your providers. Stacked
+decorators wrap from the bottom up: the one written first runs outermost.
+
+The names are ArchiPy's. A TypeScript decorator cannot stand on a function, so the first four have a
+[function form](#plain-functions) with the same name in lower case.
 
 ## Installation
 
@@ -132,8 +135,9 @@ console.log(new Pricing().total([1, 2, 3]));
 | `perInstance` | `false` | Give each instance its own cache |
 | `copyResults` | `false` | Return a `structuredClone` so that callers cannot change the cached value |
 
-The key is built from the arguments. Calls with a function, a symbol or a circular object are not cached. Errors are
-not cached. For an async method the resolved value is cached, and calls made while the first one is still pending run
+The key is built from the type and the content of the arguments: `1` and `'1'` are two entries, and two equal DTOs are one.
+An instance of any other class counts by identity. Calls with a function, a symbol or a circular object are not cached.
+Errors are not cached. For an async method the resolved value is cached, and calls made while the first one is still pending run
 the method again.
 
 ```ts
@@ -168,6 +172,35 @@ product 1 1 1
     is not part of the key.
 
 For a cache that several processes share, see [Caching](../cache.md).
+
+## Plain functions
+
+`retry`, `timeout`, `timing` and `ttlCache` wrap a function and return one with the same parameters. A cached function also
+has `clearCache()` and `cacheSize`.
+
+```ts
+import { retry, timeout, ttlCache } from '@archinest/core';
+
+let loads = 0;
+
+const loadRate = async (currency: string): Promise<string> => {
+  loads += 1;
+  return `${currency} 1.08`;
+};
+
+const rate = ttlCache(retry(timeout(loadRate, 2), { maxRetries: 3 }), { ttlSeconds: 60 });
+
+await rate('EUR');
+console.log(await rate('EUR'), loads, rate.cacheSize);
+rate.clearCache();
+await rate('EUR');
+console.log(loads);
+```
+
+```text title="Output"
+EUR 1.08 1 1
+2
+```
 
 ## Singleton
 
