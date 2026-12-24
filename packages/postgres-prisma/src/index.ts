@@ -5,6 +5,8 @@ export type { PostgresModuleAsyncOptions, PostgresModuleOptions } from './postgr
 export { PrismaClientRef } from './ports/prisma-client.port.js';
 export type { PrismaClientLike } from './ports/prisma-client.port.js';
 export { PrismaService } from './adapters/prisma.service.js';
+export type { PrismaSettings } from './adapters/prisma.service.js';
+export type { PrismaClientSource } from './adapters/prisma-client.factory.js';
 export { buildPostgresUrl } from './adapters/postgres-url.js';
 export { isPrismaError, mapPrismaError } from './adapters/prisma-error.mapper.js';
 export { searchPrisma } from './search/prisma-search.js';

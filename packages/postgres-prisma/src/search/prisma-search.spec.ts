@@ -53,17 +53,19 @@ describe('searchPrisma where', () => {
     [{ field: 'nickname', operation: Op.IsNotNull }, { nickname: { not: null } }],
     [{ field: 'email', operation: Op.Like, value: 'a' }, { email: { contains: 'a' } }],
     [{ field: 'email', operation: Op.ILike, value: 'a' }, { email: { contains: 'a', mode: 'insensitive' } }],
-    [{ field: 'email', operation: Op.Contains, value: 'a' }, { email: { contains: 'a', mode: 'insensitive' } }],
+    [{ field: 'email', operation: Op.Contains, value: 'a' }, { email: { contains: 'a' } }],
+    [{ field: 'rank', operation: Op.LessThan, value: undefined }, {}],
+    [{ field: 'email', operation: Op.Contains, value: 7 }, { email: { contains: '7' } }],
     [{ field: 'email', operation: Op.StartsWith, value: 'a' }, { email: { startsWith: 'a' } }],
     [{ field: 'email', operation: Op.EndsWith, value: 'a' }, { email: { endsWith: 'a' } }],
-    [{ field: 'nickname', operation: Op.Equal, value: null }, { nickname: null }],
+    [{ field: 'nickname', operation: Op.Equal, value: null }, {}],
   ])('translates %j', async (filter, expected) => {
     expect(await whereOf(filter)).toEqual(expected);
   });
 
   it('escapes LIKE wildcards in text operations', async () => {
     expect(await whereOf({ field: 'email', operation: Op.Contains, value: '50%_a\\' })).toEqual({
-      email: { contains: '50\\%\\_a\\\\', mode: 'insensitive' },
+      email: { contains: '50\\%\\_a\\\\' },
     });
     expect(await whereOf({ field: 'email', operation: Op.StartsWith, value: '%' })).toEqual({ email: { startsWith: '\\%' } });
   });
@@ -200,6 +202,19 @@ describe('searchPrisma sort and pagination', () => {
     await searchPrisma(delegate, {}, { fallbackSortColumn: 'id' });
 
     expect(finds[0]).not.toHaveProperty('orderBy');
+  });
+
+  it('sorts newest first when the model has createdAt and no sort is given', async () => {
+    const { delegate, finds } = fake();
+    const model = { ...delegate, fields: { uuid: {}, createdAt: {} } };
+
+    await searchPrisma(model);
+    await searchPrisma(model, { pagination: { page: 1, pageSize: 5 } });
+
+    expect(finds).toEqual([
+      { where: {}, orderBy: [{ createdAt: 'desc' }] },
+      { where: {}, orderBy: [{ createdAt: 'desc' }, { uuid: 'asc' }], skip: 0, take: 5 },
+    ]);
   });
 
   it('does not order an unpaginated query without a sort', async () => {

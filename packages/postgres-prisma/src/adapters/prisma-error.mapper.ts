@@ -2,13 +2,17 @@ import {
   BaseError,
   DatabaseConnectionError,
   DatabaseConstraintError,
+  DatabaseDeadlockError,
   DatabaseIntegrityError,
   DatabaseQueryError,
   DatabaseSerializationError,
   DatabaseTimeoutError,
+  DatabaseTransactionError,
   InvalidArgumentError,
   NotFoundError,
+  classifyByMessage,
   classifySqlState,
+  logDriverError,
 } from '@archinest/core';
 import type { DatabaseErrorClass, ErrorDetails } from '@archinest/core';
 
@@ -22,7 +26,8 @@ const REQUEST_CODES: Readonly<Record<string, DatabaseErrorClass>> = {
   P2011: DatabaseIntegrityError,
   P2025: NotFoundError,
   P2034: DatabaseSerializationError,
-  P2024: DatabaseConnectionError,
+  P2024: DatabaseTimeoutError,
+  P2028: DatabaseTransactionError,
   P1001: DatabaseConnectionError,
   P1002: DatabaseConnectionError,
   P1017: DatabaseConnectionError,
@@ -80,12 +85,40 @@ function describe(error: unknown): ErrorDetails | undefined {
   return Object.keys(details).length > 0 ? details : undefined;
 }
 
+function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function driverMessageOf(error: unknown): string | undefined {
+  const cause = adapterCauseOf(error);
+  return textOf(cause?.['originalMessage']) ?? textOf(cause?.['message']);
+}
+
 function requestClassOf(error: unknown): DatabaseErrorClass {
   const code = asRecord(error)?.['code'];
+  const state = sqlStateOf(error);
+  if (code === 'P2034' && state === '40P01') return DatabaseDeadlockError;
   const listed = typeof code === 'string' ? REQUEST_CODES[code] : undefined;
   if (listed !== undefined) return listed;
-  const state = sqlStateOf(error);
-  return (state === undefined ? undefined : classifySqlState(state)) ?? DatabaseQueryError;
+  return (
+    (state === undefined ? undefined : classifySqlState(state)) ??
+    classifyByMessage(driverMessageOf(error) ?? '') ??
+    DatabaseQueryError
+  );
+}
+
+function report(errorClass: DatabaseErrorClass, error: unknown, details: ErrorDetails | undefined): void {
+  const code = sqlStateOf(error) ?? textOf(asRecord(error)?.['code']);
+  const message = driverMessageOf(error) ?? textOf(asRecord(error)?.['message']);
+  const constraint = textOf((details as Record<string, unknown> | undefined)?.['constraint']);
+  const table = textOf((details as Record<string, unknown> | undefined)?.['table']);
+  logDriverError(errorClass as unknown as typeof BaseError, {
+    database: 'postgres',
+    ...(code === undefined ? {} : { code }),
+    ...(message === undefined ? {} : { message }),
+    ...(constraint === undefined ? {} : { constraint }),
+    ...(table === undefined ? {} : { table }),
+  });
 }
 
 export function isPrismaError(error: unknown): boolean {
@@ -98,7 +131,12 @@ export function mapPrismaError(error: unknown): BaseError {
   if (!isPrismaError(error)) return new DatabaseQueryError(undefined, { cause: error });
   const name = nameOf(error);
   if (name === VALIDATION_ERROR) return new InvalidArgumentError(undefined, { cause: error });
-  if (name === INITIALIZATION_ERROR) return new DatabaseConnectionError(describe(error), { cause: error });
+  const details = describe(error);
+  if (name === INITIALIZATION_ERROR) {
+    report(DatabaseConnectionError, error, details);
+    return new DatabaseConnectionError(details, { cause: error });
+  }
   const errorClass = name === REQUEST_ERROR ? requestClassOf(error) : DatabaseQueryError;
-  return new errorClass(describe(error), { cause: error });
+  if (errorClass !== NotFoundError) report(errorClass, error, details);
+  return new errorClass(details, { cause: error });
 }

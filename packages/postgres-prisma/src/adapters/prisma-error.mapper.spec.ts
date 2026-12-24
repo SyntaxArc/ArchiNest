@@ -8,6 +8,8 @@ import {
   DatabaseSerializationError,
   DatabaseTimeoutError,
   InvalidArgumentError,
+  DatabaseResourceExhaustedError,
+  DatabaseTransactionError,
   NotFoundError,
 } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
@@ -32,7 +34,8 @@ describe('mapPrismaError', () => {
     ['P2011', DatabaseIntegrityError, 'DATABASE_INTEGRITY_ERROR'],
     ['P2025', NotFoundError, 'NOT_FOUND'],
     ['P2034', DatabaseSerializationError, 'DATABASE_SERIALIZATION_ERROR'],
-    ['P2024', DatabaseConnectionError, 'DATABASE_CONNECTION_ERROR'],
+    ['P2024', DatabaseTimeoutError, 'DATABASE_TIMEOUT_ERROR'],
+    ['P2028', DatabaseTransactionError, 'DATABASE_TRANSACTION_ERROR'],
     ['P1001', DatabaseConnectionError, 'DATABASE_CONNECTION_ERROR'],
     ['P1002', DatabaseConnectionError, 'DATABASE_CONNECTION_ERROR'],
     ['P1017', DatabaseConnectionError, 'DATABASE_CONNECTION_ERROR'],
@@ -71,7 +74,8 @@ describe('mapPrismaError', () => {
   it.each([
     ['23505', DatabaseConstraintError],
     ['23502', DatabaseIntegrityError],
-    ['22P02', InvalidArgumentError],
+    ['22P02', DatabaseQueryError],
+    ['53200', DatabaseResourceExhaustedError],
     ['40001', DatabaseSerializationError],
     ['40P01', DatabaseDeadlockError],
     ['57014', DatabaseTimeoutError],
@@ -83,6 +87,10 @@ describe('mapPrismaError', () => {
 
   it('reads the SQLSTATE from cause.code when originalCode is absent', () => {
     expect(mapPrismaError(request('P2010', adapterState('57014', 'code')))).toBeInstanceOf(DatabaseTimeoutError);
+  });
+
+  it('tells a deadlock from a write conflict', () => {
+    expect(mapPrismaError(request('P2034', adapterState('40P01')))).toBeInstanceOf(DatabaseDeadlockError);
   });
 
   it('lets a listed code win over the SQLSTATE', () => {
