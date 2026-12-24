@@ -1,8 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Workflow } from '@temporalio/common';
-import type { NativeConnectionOptions, WorkerOptions } from '@temporalio/worker';
-import { InvalidArgumentError } from '@archinest/core';
+import type { NativeConnectionOptions, WorkerOptions, WorkflowBundleOption } from '@temporalio/worker';
+import { BaseConfig, InvalidArgumentError } from '@archinest/core';
 import type { TemporalConfigSection } from '@archinest/core';
 import type { ActivityFunction, ActivityRegistration, StartWorkerOptions } from '../ports/worker.port.js';
 import type { WorkflowDefaults } from '../workflow/index.js';
@@ -15,6 +16,15 @@ export function nativeConnectionOptions(config: TemporalConfigSection): NativeCo
   if (tls !== undefined && tls !== null) options.tls = tls;
   if (config.API_KEY !== '') options.apiKey = config.API_KEY;
   if (Object.keys(config.RPC_METADATA).length > 0) options.metadata = { ...config.RPC_METADATA };
+  options.keepAlive = { interval: config.KEEP_ALIVE.INTERVAL_MS, timeout: config.KEEP_ALIVE.TIMEOUT_MS };
+  if (config.GRPC_COMPRESSION !== '') options.grpcCompression = { codec: config.GRPC_COMPRESSION };
+  const { PAYLOADS_WARN_SIZE, MEMO_WARN_SIZE } = config;
+  if (PAYLOADS_WARN_SIZE !== undefined || MEMO_WARN_SIZE !== undefined) {
+    options.payloadLimits = {
+      ...(PAYLOADS_WARN_SIZE === undefined ? {} : { payloadsWarnSize: PAYLOADS_WARN_SIZE }),
+      ...(MEMO_WARN_SIZE === undefined ? {} : { memoWarnSize: MEMO_WARN_SIZE }),
+    };
+  }
   return options;
 }
 
@@ -63,11 +73,23 @@ export function defaultsFor(config: TemporalConfigSection): WorkflowDefaults {
   };
 }
 
+const UNBAKED_DEFAULTS = 'typeof ARCHINEST_TEMPORAL_DEFAULTS';
+
 interface Webpack {
   DefinePlugin: new (definitions: Record<string, string>) => unknown;
 }
 
-export function bundlerOptions(config: TemporalConfigSection): NonNullable<WorkerOptions['bundlerOptions']> {
+export async function assertBundledDefaults(bundle: WorkflowBundleOption | undefined): Promise<void> {
+  if (bundle === undefined) return;
+  const code = 'code' in bundle ? bundle.code : await readFile(bundle.codePath, 'utf8');
+  if (!code.includes(UNBAKED_DEFAULTS)) return;
+  const message = 'The workflow bundle lacks the TEMPORAL activity, retry and workflow settings: pass workflowBundlerOptions() to bundleWorkflowCode';
+  throw new InvalidArgumentError({ argument: 'workflowBundle' }, { message });
+}
+
+export function workflowBundlerOptions(
+  config: TemporalConfigSection = BaseConfig.globalConfig().TEMPORAL,
+): NonNullable<WorkerOptions['bundlerOptions']> {
   const workerRequire = createRequire(createRequire(import.meta.url).resolve('@temporalio/worker'));
   const webpack = workerRequire('webpack') as Webpack;
   const definition = new webpack.DefinePlugin({ ARCHINEST_TEMPORAL_DEFAULTS: JSON.stringify(defaultsFor(config)) });

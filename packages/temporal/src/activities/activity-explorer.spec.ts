@@ -44,9 +44,11 @@ class Settle extends AtomicActivity<number, number> {
   static opened = 0;
 
   constructor() {
-    super(async (operation) => {
-      Settle.opened += 1;
-      return operation();
+    super({
+      run: async (operation) => {
+        Settle.opened += 1;
+        return operation();
+      },
     });
   }
 

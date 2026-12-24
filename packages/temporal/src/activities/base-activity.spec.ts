@@ -2,6 +2,7 @@ import { ApplicationFailure } from '@temporalio/common';
 import { MockActivityEnvironment } from '@temporalio/testing';
 import { describe, expect, it } from 'vitest';
 import { ConnectionTimeoutError, NotFoundError } from '@archinest/core';
+import type { TransactionRunner } from '@archinest/core';
 import { AtomicActivity, BaseActivity } from './base-activity.js';
 import { stableJson } from './stable-json.js';
 
@@ -67,11 +68,13 @@ describe('BaseActivity', () => {
 
   it('runs an atomic activity inside the transaction', async () => {
     const steps: string[] = [];
-    const activity = new TransactionalActivity(async (operation) => {
-      steps.push('begin');
-      const result = await operation();
-      steps.push('commit');
-      return result;
+    const activity = new TransactionalActivity({
+      run: async (operation) => {
+        steps.push('begin');
+        const result = await operation();
+        steps.push('commit');
+        return result;
+      },
     });
 
     await expect(run(activity, 'done')).resolves.toBe('done');
@@ -82,5 +85,23 @@ describe('BaseActivity', () => {
 describe('stableJson', () => {
   it('does not depend on the order of the keys', () => {
     expect(stableJson({ b: 1, a: [null, new Date(0)] })).toBe('{"a": [null, "1970-01-01T00:00:00.000Z"], "b": 1}');
+  });
+
+  it('copies an atomic activity onto another transaction runner', async () => {
+    const used: string[] = [];
+    const runner = (name: string): TransactionRunner => ({
+      run: (operation) => {
+        used.push(name);
+        return operation();
+      },
+    });
+    const original = new TransactionalActivity(runner('default'));
+    const copy = original.withTransactionRunner(runner('reports'));
+
+    await run(copy, 'a');
+    await run(original, 'b');
+
+    expect(copy).toBeInstanceOf(TransactionalActivity);
+    expect(used).toEqual(['reports', 'default']);
   });
 });
