@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { AppConfigSection, BaseConfig, ConfigError, DEFAULT_REDACT_FIELDS, OtelConfigSection, buildConfig, isSentryDsn } from '@archinest/core';
+import { trace } from '@opentelemetry/api';
+import { BaseConfig, ConfigError, DEFAULT_REDACT_FIELDS, OtelConfigSection, isSentryDsn } from '@archinest/core';
 import { applyStandardEnv, createResource, loadObservabilityConfig, resolveOtlpTarget, resolveService } from '@archinest/observability';
 import type { OtlpTarget, Signal } from '@archinest/observability';
+import { startInMemoryTelemetry } from '@archinest/observability/testing';
 import { captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
-
-class FeatureConfig extends BaseConfig {}
 
 function config(world: ScenarioContext): OtelConfigSection {
   return world.require<OtelConfigSection>('otel-config');
@@ -46,14 +46,15 @@ When('the standard environment is applied', function (this: ScenarioContext) {
 When('the OpenTelemetry configuration is loaded from the environment', async function (this: ScenarioContext) {
   const env = this.require<Record<string, string>>('otel-env');
   const error = await captureError(() => {
-    this.store('otel-config', buildConfig(FeatureConfig, env).OTEL);
+    this.store('otel-config', BaseConfig.load({ env }).OTEL);
   });
   this.store('error', error);
   if (error instanceof ConfigError) this.store('config-issues', error.issues);
 });
 
-When('the observability configuration is loaded from the environment', function (this: ScenarioContext) {
-  this.store('otel-config', loadObservabilityConfig(this.require<Record<string, string>>('otel-env')).OTEL);
+When('the observability configuration is loaded from the environment', async function (this: ScenarioContext) {
+  const loaded = await loadObservabilityConfig({ env: this.require<Record<string, string>>('otel-env') });
+  this.store('otel-config', loaded.OTEL);
 });
 
 Then('the OpenTelemetry config is valid', function (this: ScenarioContext) {
@@ -76,7 +77,7 @@ Then('the OpenTelemetry configuration issues include {string}', function (this: 
 
 Then(/^the effective setting "([A-Z_]+)" is (.+)$/, function (this: ScenarioContext, name: string, literal: string) {
   const actual = (config(this) as unknown as Record<string, unknown>)[name];
-  assert.deepEqual(actual, JSON.parse(literal) as unknown);
+  assert.deepEqual(actual ?? null, JSON.parse(literal) as unknown);
 });
 
 Then('the Sentry DSN {string} is {word} for the DSN check', function (this: ScenarioContext, dsn: string, outcome: string) {
@@ -106,19 +107,8 @@ function target(world: ScenarioContext): OtlpTarget {
   return resolved;
 }
 
-Given(
-  'an app section named {string} at version {string} in {string}',
-  function (this: ScenarioContext, name: string, version: string, environment: string) {
-    const app = new AppConfigSection();
-    app.NAME = name;
-    app.VERSION = version;
-    Object.assign(app, { ENVIRONMENT: environment });
-    this.store('otel-app', app);
-  },
-);
-
 When('the resource is created from the config', async function (this: ScenarioContext) {
-  const resource = createResource(config(this), this.get<AppConfigSection>('otel-app')) as unknown as ResourceLike;
+  const resource = createResource(config(this)) as unknown as ResourceLike;
   await resource.waitForAsyncAttributes?.();
   this.store('otel-resource', resource);
 });
@@ -168,4 +158,31 @@ Then('the OTLP target header {string} is {string}', function (this: ScenarioCont
 
 Then('there is no OTLP target', function (this: ScenarioContext) {
   assert.equal(this.get('otlp-target'), undefined);
+});
+
+Then('building an OpenTelemetry config from the following fails with {string}:', function (this: ScenarioContext, fragment: string, source: string) {
+  const issues = Object.assign(new OtelConfigSection(), JSON.parse(source) as Partial<OtelConfigSection>).validate();
+  assert.ok(issues.some((issue) => issue.includes(fragment)), `no issue contains "${fragment}": ${issues.join(' | ')}`);
+});
+
+Then('the {word} signal is sent the headers {}', function (this: ScenarioContext, signal: string, headers: string) {
+  assert.deepEqual(resolveOtlpTarget(config(this), signal as Signal)?.headers, JSON.parse(headers) as unknown);
+});
+
+When('a span with {int} attributes holding {string} is recorded with the config', async function (this: ScenarioContext, count: number, value: string) {
+  const telemetry = startInMemoryTelemetry({
+    SPAN_ATTRIBUTE_COUNT_LIMIT: config(this).SPAN_ATTRIBUTE_COUNT_LIMIT,
+    SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT: config(this).SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT,
+  });
+  try {
+    const attributes = Object.fromEntries(Array.from({ length: count }, (_, index) => [`bdd.attribute.${index}`, value]));
+    trace.getTracer('bdd').startSpan('bdd.limited', { attributes }).end();
+    this.store('limited-attributes', Object.values(telemetry.spanNamed('bdd.limited')?.attributes ?? {}));
+  } finally {
+    await telemetry.stop();
+  }
+});
+
+Then('the recorded span keeps {int} attributes with the value {string}', function (this: ScenarioContext, count: number, value: string) {
+  assert.deepEqual(this.require<unknown[]>('limited-attributes'), Array.from({ length: count }, () => value));
 });

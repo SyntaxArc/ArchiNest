@@ -3,7 +3,8 @@ import 'reflect-metadata';
 
 const { Controller, Get, Module } = await import('@nestjs/common');
 const { NestFactory } = await import('@nestjs/core');
-const { ObservabilityModule, loadObservabilityConfig } = await import('@archinest/observability');
+const { ConfigModule } = await import('@archinest/core');
+const { ObservabilityModule } = await import('@archinest/observability');
 
 class OrdersController {
   show() {
@@ -15,9 +16,8 @@ const descriptor = Object.getOwnPropertyDescriptor(OrdersController.prototype, '
 Get(':id')(OrdersController.prototype, 'show', descriptor);
 
 class AppModule {}
-const loaded = loadObservabilityConfig(process.env);
 Module({
-  imports: [ObservabilityModule.forRoot({ config: loaded.OTEL, logging: { LEVEL: 'info', JSON: true }, app: loaded.APP })],
+  imports: [ConfigModule.forRoot(), ObservabilityModule],
   controllers: [OrdersController],
 })(AppModule);
 

@@ -3,14 +3,10 @@ Feature: OpenTelemetry configuration
   I want the OpenTelemetry settings to be validated and resolved
   So that sampling, endpoints, resources and propagation follow my configuration
 
-  Mirrors ArchiPy otel_configuration.feature. The FastAPI propagation scenarios are replaced by scenarios that send traceparent and B3 headers to a Nest route. The gRPC propagation scenarios run a separate Node process that starts the SDK through the register entry and exports over OTLP to a receiver in this process. Not applicable from ArchiPy: span batch settings and queue sizes (5 scenarios, ArchiNest sets no batch options), span and attribute limits (2), per-signal OTLP headers (2), the TLS options of the standard variables and the gRPC channel credentials (5), gzip and message size on the wire (3), the async variants of the gRPC propagation scenarios (ArchiNest has one asynchronous server and client), the b3 install hint (the propagator is a dependency), and swapped-in runtimes (3). The Pushgateway scenarios, including the grouping key, are in otel.feature.
-
-  Mirrors ArchiPy otel_configuration.feature for the OtelConfigSection in core and the pure configuration helpers in the observability package.
-  ArchiNest validates and resolves the settings without building a tracer provider, so the scenarios check the validated config, the OTLP target and the resource instead of sampler descriptions and batch processors.
-  ArchiNest has no batch queue, TLS file, per-signal header or span limit settings, so those ArchiPy scenarios are not ported.
-  Duration histogram buckets must be non-negative numbers; ArchiNest does not require them to be sorted or positive.
-  The standard OTEL environment variables are read only when USE_STANDARD_ENV is true, and an explicitly set field wins over the variable.
-  Resource and OTLP target resolution scenarios follow the mirrored ones in this file, and wire level behaviour against a collector is covered by otel.feature.
+  Mirrors ArchiPy otel_configuration.feature. The FastAPI propagation scenarios are replaced by scenarios that send traceparent and B3 headers to a Nest route. The gRPC propagation scenarios run a separate Node process that starts the SDK through the register entry and exports over OTLP to a receiver in this process.
+  ArchiNest validates and resolves the settings without building a tracer provider, so the scenarios check the validated config, the OTLP target and the resource instead of sampler descriptions and batch processors. The batch processor options, the TLS options of the exporters and the metric views are covered by unit tests.
+  Not applicable from ArchiPy: gzip and message size on the wire (3), the async variants of the gRPC propagation scenarios (ArchiNest has one asynchronous server and client), the b3 install hint (the propagator is a dependency) and swapped-in runtimes (3). The Pushgateway scenarios, including the grouping key, are in otel.feature.
+  The standard OTEL environment variables are read only when USE_STANDARD_ENV is true, and an explicitly set field wins over the variable. OTEL_EXPORTER_OTLP_TIMEOUT is in milliseconds, as the OpenTelemetry specification says.
 
   Scenario Outline: The configured sampler is accepted
     Given an OpenTelemetry config built from:
@@ -155,7 +151,7 @@ Feature: OpenTelemetry configuration
       | name                             | value      |
       | OTEL__METRICS_DURATION_BUCKETS_S | 0.1, 1, 10 |
     When the OpenTelemetry configuration is loaded from the environment
-    Then the effective setting "METRICS_DURATION_BUCKETS_S" is ["0.1", "1", "10"]
+    Then the effective setting "METRICS_DURATION_BUCKETS_S" is [0.1, 1, 10]
 
   Scenario Outline: Duration buckets <buckets> are <outcome>
     Given an OpenTelemetry config built from:
@@ -170,7 +166,8 @@ Feature: OpenTelemetry configuration
     Examples:
       | buckets      | outcome |
       | ["0.1", "1"] | valid   |
-      | ["0", "1"]   | valid   |
+      | ["1", "0.1"] | invalid |
+      | ["0", "1"]   | invalid |
       | ["abc"]      | invalid |
       | ["-1"]       | invalid |
 
@@ -189,7 +186,7 @@ Feature: OpenTelemetry configuration
     Then the effective setting "IS_ENABLED" is true
     And the effective setting "SERVICE_NAME" is "orders"
     And the effective setting "PROTOCOL" is "http/protobuf"
-    And the effective setting "OTLP_HEADERS" is ["x-team=core", "x-env=prod"]
+    And the effective setting "OTLP_HEADERS" is {"x-team": "core", "x-env": "prod"}
     And the effective setting "TRACES_SAMPLE_RATIO" is 0.5
     And the effective setting "METRICS_ENABLED" is false
     And the effective setting "INSTRUMENTATIONS" is ["http", "pg"]
@@ -228,26 +225,22 @@ Feature: OpenTelemetry configuration
     Then the OpenTelemetry config has the issue "OTEL__APM_SECRET_TOKEN and OTEL__APM_API_KEY are mutually exclusive"
     And the OpenTelemetry config has the issue "OTEL__APM_SERVER_URL is required when an APM credential is set"
 
-  Scenario: The Sentry DSN, header pairs, excluded URL patterns and numeric bounds are validated
+  Scenario: The Sentry DSN, excluded URL patterns and numeric bounds are validated
     Given an OpenTelemetry config built from:
       """
       {
         "SENTRY_DSN": "not-a-dsn",
-        "OTLP_HEADERS": ["broken"],
-        "RESOURCE_ATTRIBUTES": ["=x"],
         "EXCLUDED_URLS": ["("],
-        "OTLP_TIMEOUT_MS": 0,
+        "TIMEOUT": 0,
         "METRIC_EXPORT_INTERVAL_MS": 0,
         "METRICS_PULL_PORT": 70000
       }
       """
     When the OpenTelemetry config is validated
     Then the OpenTelemetry config has the issue "OTEL__SENTRY_DSN must look like https://<key>@<host>/<project>"
-    And the OpenTelemetry config has the issue "OTEL__OTLP_HEADERS entries must look like key=value"
-    And the OpenTelemetry config has the issue "OTEL__RESOURCE_ATTRIBUTES entries must look like key=value"
     And the OpenTelemetry config has the issue "OTEL__EXCLUDED_URLS entries must be valid regular expressions"
-    And the OpenTelemetry config has the issue "OTEL__OTLP_TIMEOUT_MS must be a positive integer"
-    And the OpenTelemetry config has the issue "OTEL__METRIC_EXPORT_INTERVAL_MS must be a positive integer"
+    And the OpenTelemetry config has the issue "OTEL__TIMEOUT must be at least 0.1 seconds"
+    And the OpenTelemetry config has the issue "OTEL__METRIC_EXPORT_INTERVAL_MS must be an integer of at least 1"
     And the OpenTelemetry config has the issue "OTEL__METRICS_PULL_PORT must be an integer between 0 and 65535"
 
   Scenario: An enabled config needs some endpoint
@@ -282,7 +275,7 @@ Feature: OpenTelemetry configuration
       {}
       """
     Then the effective setting "REDACT_CENSOR" is "***"
-    And the default redact fields include "password", "authorization", "api_key" and "private_key"
+    And the default redact fields include "password", "private_key", "session" and "csrf"
 
   Scenario: The standard environment variables fill in unset settings
     Given an OpenTelemetry config built from:
@@ -306,8 +299,8 @@ Feature: OpenTelemetry configuration
     When the standard environment is applied
     Then the effective setting "OTLP_ENDPOINT" is "http://collector:4318"
     And the effective setting "PROTOCOL" is "http/protobuf"
-    And the effective setting "OTLP_HEADERS" is ["a=b", "c=d"]
-    And the effective setting "OTLP_TIMEOUT_MS" is 3
+    And the effective setting "OTLP_HEADERS" is {"a": "b", "c": "d"}
+    And the effective setting "TIMEOUT" is 0.003
     And the effective setting "OTLP_COMPRESSION" is "gzip"
     And the effective setting "TRACES_SAMPLER" is "traceidratio"
     And the effective setting "TRACES_SAMPLE_RATIO" is 0.5
@@ -332,7 +325,7 @@ Feature: OpenTelemetry configuration
     Then the effective setting "TRACES_ENDPOINT" is "http://traces:4318"
     And the effective setting "METRICS_ENDPOINT" is "http://metrics:4318"
     And the effective setting "LOGS_ENDPOINT" is "http://logs:4318"
-    And the effective setting "RESOURCE_ATTRIBUTES" is ["team=core", "tier=backend"]
+    And the effective setting "RESOURCE_ATTRIBUTES" is {"team": "core", "tier": "backend"}
 
   Scenario: The standard variables are ignored unless the config asks for them
     Given the OpenTelemetry environment variables:
@@ -366,7 +359,7 @@ Feature: OpenTelemetry configuration
     When the standard environment is applied
     Then the effective setting "OTLP_COMPRESSION" is "none"
     And the effective setting "TRACES_SAMPLER" is "parentbased_traceidratio"
-    And the effective setting "OTLP_TIMEOUT_MS" is 10000
+    And the effective setting "TIMEOUT" is 10
     And the effective setting "TRACES_SAMPLE_RATIO" is 0.1
     And the effective setting "METRIC_EXPORT_INTERVAL_MS" is 750
 
@@ -496,8 +489,8 @@ Feature: OpenTelemetry configuration
       | OTEL_EXPORTER_OTLP_PROTOCOL         | carrier-pigeon   | PROTOCOL                  | grpc             |
       | OTEL_EXPORTER_OTLP_HEADERS          | a=1,b=2          | OTLP_HEADERS              | a=1,b=2          |
       | OTEL_EXPORTER_OTLP_COMPRESSION      | gzip             | OTLP_COMPRESSION          | gzip             |
-      | OTEL_EXPORTER_OTLP_TIMEOUT          | 2500             | OTLP_TIMEOUT_MS           | 2500             |
-      | OTEL_EXPORTER_OTLP_TIMEOUT          | soon             | OTLP_TIMEOUT_MS           | 10000            |
+      | OTEL_EXPORTER_OTLP_TIMEOUT          | 2500             | TIMEOUT                   | 2.5              |
+      | OTEL_EXPORTER_OTLP_TIMEOUT          | soon             | TIMEOUT                   | 10               |
       | OTEL_TRACES_SAMPLER                 | always_off       | TRACES_SAMPLER            | always_off       |
       | OTEL_TRACES_SAMPLER_ARG             | 0.5              | TRACES_SAMPLE_RATIO       | 0.5              |
       | OTEL_TRACES_SAMPLER_ARG             | 2                | TRACES_SAMPLE_RATIO       | 0.1              |
@@ -512,12 +505,12 @@ Feature: OpenTelemetry configuration
     Then the section field "SERVICE_NAME" should be "explicit"
 
   Scenario: Prefixed variables are loaded into typed sections
-    When I load the observability config from "OTEL__IS_ENABLED=true;OTEL__SERVICE_NAME=orders;OTEL__OTLP_HEADERS=a=1,b=2;OTEL__METRIC_EXPORT_INTERVAL_MS=2500;APP__NAME=shop"
+    When I load the observability config from "OTEL__IS_ENABLED=true;OTEL__SERVICE_NAME=orders;OTEL__OTLP_HEADERS=a=1,b=2;OTEL__METRIC_EXPORT_INTERVAL_MS=2500;APP_NAME=shop"
     Then the loaded config field "OTEL.IS_ENABLED" should be "true"
     And the loaded config field "OTEL.SERVICE_NAME" should be "orders"
     And the loaded config field "OTEL.OTLP_HEADERS" should be "a=1,b=2"
     And the loaded config field "OTEL.METRIC_EXPORT_INTERVAL_MS" should be "2500"
-    And the loaded config field "APP.NAME" should be "shop"
+    And the loaded config field "APP_NAME" should be "shop"
 
   Scenario: Standard variables fill unset fields when the opt-in flag is on
     When I load the observability config from "OTEL__USE_STANDARD_ENV=true;OTEL_SERVICE_NAME=std-service;OTEL_EXPORTER_OTLP_ENDPOINT=http://std:4317"
@@ -525,8 +518,8 @@ Feature: OpenTelemetry configuration
     And the loaded config field "OTEL.OTLP_ENDPOINT" should be "http://std:4317"
 
   Scenario: Standard variables are ignored without the opt-in flag
-    When I load the observability config from "OTEL_SERVICE_NAME=std-service"
-    Then the loaded config field "OTEL.SERVICE_NAME" should be ""
+    When I load the observability config from "APP_NAME=shop;OTEL_SERVICE_NAME=std-service"
+    Then the loaded config field "OTEL.SERVICE_NAME" should be "shop"
 
   Scenario: The resource carries service identity and parsed resource attributes
     Given an OpenTelemetry section with SERVICE_VERSION "2.0.1"
@@ -545,12 +538,8 @@ Feature: OpenTelemetry configuration
     And the resource should not include "broken"
     And the resource should not include "deployment.environment.name"
 
-  Scenario: The service name falls back to the application section
-    When I resolve the service with the application name "storefront"
-    Then the resolved service should be "storefront", version "0.0.0" and environment "local"
-
-  Scenario: The service name falls back to unknown_service without an application section
-    When I resolve the service without an application section
+  Scenario: The service name is unknown until something names it
+    When I resolve the service without a name
     Then the resolved service should be "unknown_service", version "none" and environment "none"
 
   Scenario: The resource carries the service identity and the detected attributes
@@ -560,7 +549,7 @@ Feature: OpenTelemetry configuration
         "SERVICE_NAME": "orders",
         "SERVICE_VERSION": "1.2.3",
         "ENVIRONMENT": "staging",
-        "RESOURCE_ATTRIBUTES": ["team=core"]
+        "RESOURCE_ATTRIBUTES": {"team": "core"}
       }
       """
     When the resource is created from the config
@@ -616,22 +605,22 @@ Feature: OpenTelemetry configuration
       """
       {
         "SERVICE_NAME": "orders",
-        "RESOURCE_ATTRIBUTES": ["host.name=override-host"]
+        "RESOURCE_ATTRIBUTES": {"host.name": "override-host"}
       }
       """
     When the resource is created from the config
     Then the resource attribute "host.name" is "override-host"
 
-  Scenario: The service identity falls back to the app section
-    Given an OpenTelemetry config built from:
-      """
-      {}
-      """
-    And an app section named "billing" at version "4.5.6" in "production"
-    When the resource is created from the config
+  Scenario: The service identity falls back to APP_NAME and ENVIRONMENT
+    Given the OpenTelemetry environment variables:
+      | name        | value      |
+      | APP_NAME    | billing    |
+      | ENVIRONMENT | PRODUCTION |
+    When the OpenTelemetry configuration is loaded from the environment
+    And the resource is created from the config
     Then the resource attribute "service.name" is "billing"
-    And the resource attribute "service.version" is "4.5.6"
-    And the resource attribute "deployment.environment.name" is "production"
+    And the resource attribute "deployment.environment.name" is "PRODUCTION"
+    And the resource does not have the attribute "service.version"
 
   Scenario: An unnamed service is reported as unknown
     Given an OpenTelemetry config built from:
@@ -675,7 +664,7 @@ Feature: OpenTelemetry configuration
       """
       {
         "SENTRY_DSN": "https://abc@o1.ingest.sentry.io/42",
-        "OTLP_HEADERS": ["x-team=core"]
+        "OTLP_HEADERS": {"x-team": "core"}
       }
       """
     When the OTLP target of the traces signal is resolved
@@ -707,3 +696,110 @@ Feature: OpenTelemetry configuration
       """
     When the OTLP target of the traces signal is resolved
     Then the operation should fail with TypeError
+
+  Scenario Outline: Per-signal OTLP headers replace the shared headers for their signal only
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "USE_STANDARD_ENV": true
+      }
+      """
+    And the standard OTEL environment:
+      | name                               | value                                   |
+      | OTEL_EXPORTER_OTLP_PROTOCOL        | http/protobuf                           |
+      | OTEL_EXPORTER_OTLP_HEADERS         | Authorization=Bearer shared             |
+      | OTEL_EXPORTER_OTLP_METRICS_HEADERS | Authorization=Basic abc,Tenant-ID=org   |
+    When the standard environment is applied
+    Then the <signal> signal is sent the headers <headers>
+
+    Examples:
+      | signal  | headers                                               |
+      | traces  | {"Authorization": "Bearer shared"}                    |
+      | logs    | {"Authorization": "Bearer shared"}                    |
+      | metrics | {"Authorization": "Basic abc", "Tenant-ID": "org"}    |
+
+  Scenario: Span and attribute limits come from the standard variables
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "USE_STANDARD_ENV": true
+      }
+      """
+    And the standard OTEL environment:
+      | name                                   | value |
+      | OTEL_ATTRIBUTE_COUNT_LIMIT             | 40    |
+      | OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT      | 200   |
+      | OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT        | 30    |
+      | OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT | 100   |
+      | OTEL_SPAN_EVENT_COUNT_LIMIT            | 10    |
+      | OTEL_SPAN_LINK_COUNT_LIMIT             | 5     |
+    When the standard environment is applied
+    Then the effective setting "ATTRIBUTE_COUNT_LIMIT" is 40
+    And the effective setting "SPAN_ATTRIBUTE_COUNT_LIMIT" is 30
+    And the effective setting "SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT" is 100
+    And the effective setting "SPAN_EVENT_COUNT_LIMIT" is 10
+    And the effective setting "SPAN_LINK_COUNT_LIMIT" is 5
+
+  Scenario: A span with more attributes and longer values than the limits is capped
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "SPAN_ATTRIBUTE_COUNT_LIMIT": 2,
+        "SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT": 4
+      }
+      """
+    When a span with 5 attributes holding "abcdefgh" is recorded with the config
+    Then the recorded span keeps 2 attributes with the value "abcd"
+
+  Scenario: The standard TLS variables map to shared and per-signal settings
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "USE_STANDARD_ENV": true
+      }
+      """
+    And the standard OTEL environment:
+      | name                                   | value         |
+      | OTEL_EXPORTER_OTLP_CERTIFICATE         | /tls/ca.pem   |
+      | OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE  | /tls/c.pem    |
+      | OTEL_EXPORTER_OTLP_CLIENT_KEY          | /tls/c.key    |
+      | OTEL_EXPORTER_OTLP_INSECURE            | false         |
+      | OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE | /tls/m-ca.pem |
+      | OTEL_EXPORTER_OTLP_LOGS_INSECURE       | TRUE          |
+    When the standard environment is applied
+    Then the effective setting "OTLP_CERTIFICATE" is "/tls/ca.pem"
+    And the effective setting "OTLP_CLIENT_KEY" is "/tls/c.key"
+    And the effective setting "OTLP_INSECURE" is false
+    And the effective setting "METRICS_CERTIFICATE" is "/tls/m-ca.pem"
+    And the effective setting "LOGS_INSECURE" is true
+    And the effective setting "TRACES_CERTIFICATE" is ""
+
+  Scenario Outline: A client certificate without a client key is rejected, shared or per signal
+    Then building an OpenTelemetry config from the following fails with "OTEL__<prefix>_CLIENT_KEY must be set together":
+      """
+      {
+        "<prefix>_CLIENT_CERTIFICATE": "/tls/c.pem"
+      }
+      """
+
+    Examples:
+      | prefix  |
+      | OTLP    |
+      | METRICS |
+
+  Scenario: A batch larger than its queue is rejected
+    Then building an OpenTelemetry config from the following fails with "OTEL__SPAN_BATCH_MAX_EXPORT_BATCH_SIZE must not exceed":
+      """
+      {
+        "SPAN_BATCH_MAX_QUEUE_SIZE": 10,
+        "SPAN_BATCH_MAX_EXPORT_BATCH_SIZE": 20
+      }
+      """
+
+  Scenario: A queue size from the environment shrinks the unset batch size too
+    Given the OpenTelemetry environment variables:
+      | name                            | value |
+      | OTEL__SPAN_BATCH_MAX_QUEUE_SIZE | 100   |
+    When the OpenTelemetry configuration is loaded from the environment
+    Then the effective setting "SPAN_BATCH_MAX_EXPORT_BATCH_SIZE" is 100
+    And the effective setting "LOG_BATCH_MAX_EXPORT_BATCH_SIZE" is 512

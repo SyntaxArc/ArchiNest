@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MetricsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
+import { MetricsExporter, OtelPushgatewayConfigSection, OtelConfigSection, OtlpProtocol } from '@archinest/core';
 import type { TemporalConfigSection } from '@archinest/core';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -41,7 +41,7 @@ Given('Temporal traces are exported to the collector while Temporal metrics are 
 });
 
 Given('Temporal metrics are exported over OTLP while the app exporter is the Pushgateway', function (this: ScenarioContext) {
-  exportMetrics(this, { METRICS_EXPORTER: MetricsExporter.Pushgateway, PUSHGATEWAY_URL: 'http://127.0.0.1:9091' });
+  exportMetrics(this, { METRICS_EXPORTER: MetricsExporter.Pushgateway, PUSHGATEWAY: Object.assign(new OtelPushgatewayConfigSection(), { URL: 'http://127.0.0.1:9091' }) });
 });
 
 Given('Temporal metrics are served on a scrape endpoint', async function (this: ScenarioContext) {
