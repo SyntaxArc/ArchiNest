@@ -4,6 +4,7 @@ import type { Interceptor, ServerInterceptor } from '@grpc/grpc-js';
 import type { Options as ProtoLoaderOptions } from '@grpc/proto-loader';
 import { Transport } from '@nestjs/microservices';
 import type { GrpcOptions } from '@nestjs/microservices';
+import { concurrencyLimit } from './concurrency-limit.js';
 import { grpcChannelCredentials, grpcServerCredentials } from './credentials.js';
 import { keepRepeatedAuthorization } from './repeated-authorization.js';
 
@@ -27,6 +28,10 @@ const COMPRESSION_ALGORITHMS = { none: 0, deflate: 1, gzip: 2 } as const;
 
 export function grpcServerOptions(setup: GrpcServerSetup, config: GrpcConfigSection = resolveConfig().GRPC): GrpcOptions {
   const graceMs = config.SHUTDOWN_GRACE_SECONDS * 1000;
+  const interceptors = [
+    ...(config.MAX_CONCURRENT_RPCS === undefined ? [] : [concurrencyLimit(config.MAX_CONCURRENT_RPCS)]),
+    ...(setup.serverInterceptors ?? []),
+  ];
   return {
     transport: Transport.GRPC,
     options: {
@@ -38,7 +43,7 @@ export function grpcServerOptions(setup: GrpcServerSetup, config: GrpcConfigSect
       onLoadPackageDefinition: (_definition, server) => keepRepeatedAuthorization(server),
       channelOptions: {
         ...config.SERVER_OPTIONS,
-        ...(setup.serverInterceptors === undefined ? {} : { interceptors: setup.serverInterceptors }),
+        ...(interceptors.length === 0 ? {} : { interceptors }),
       },
       ...(graceMs > 0 ? { gracefulShutdown: true, gracePeriod: graceMs } : {}),
     },

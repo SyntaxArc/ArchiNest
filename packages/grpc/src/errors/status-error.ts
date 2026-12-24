@@ -45,7 +45,7 @@ export function toGrpcStatusError(error: BaseError, language: LanguageType = con
   const fallback = (error.constructor as typeof BaseError).defaultMessage;
   const message = isInternal ? errorMessageFor(error.code, language, fallback) : localizeError(error, language);
   const result: GrpcStatusError = { code: grpcStatusCode(error.grpcStatus), message, details: message };
-  if (!isInternal && error.details !== undefined && Object.keys(error.details).length > 0) {
+  if (result.code !== status.INTERNAL && result.code !== status.UNKNOWN && error.details !== undefined && Object.keys(error.details).length > 0) {
     result.metadata = new Metadata();
     result.metadata.set(ADDITIONAL_DATA_KEY, encodeAdditionalData(error.details));
   }

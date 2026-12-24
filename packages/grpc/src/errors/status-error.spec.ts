@@ -1,4 +1,4 @@
-import { DatabaseQueryError, NotFoundError } from '@archinest/core';
+import { DatabaseQueryError, NotFoundError, UnavailableError } from '@archinest/core';
 import { status } from '@grpc/grpc-js';
 import { describe, expect, it } from 'vitest';
 import { encodeAdditionalData, grpcStatusCode, toGrpcStatusError } from './status-error.js';
@@ -14,6 +14,11 @@ describe('gRPC error mapping', () => {
     const failure = toGrpcStatusError(new DatabaseQueryError({ sql: 'select secret' }, { message: 'select secret' }));
     expect(failure.metadata).toBeUndefined();
     expect(failure.message).not.toContain('secret');
+  });
+
+  it('sends the details of server errors that are not internal', () => {
+    const failure = toGrpcStatusError(new UnavailableError({ service: 'billing' }));
+    expect(failure.metadata?.get('additional_data')).toEqual(['{"service":"billing"}']);
   });
 
   it('marks data that cannot be serialised or is too large', () => {
