@@ -23,26 +23,26 @@ describe('applyStandardEnv', () => {
     expect(section.SERVICE_NAME).toBe('billing');
     expect(section.OTLP_ENDPOINT).toBe('http://collector:4318');
     expect(section.PROTOCOL).toBe(OtlpProtocol.HttpProtobuf);
-    expect(section.OTLP_HEADERS).toEqual(['a=1', 'b=2']);
+    expect(section.OTLP_HEADERS).toEqual({ a: '1', b: '2' });
     expect(section.TRACES_ENDPOINT).toBe('http://t:4318/v1/traces');
     expect(section.OTLP_COMPRESSION).toBe('gzip');
-    expect(section.OTLP_TIMEOUT_MS).toBe(5000);
+    expect(section.TIMEOUT).toBe(5);
     expect(section.TRACES_SAMPLER).toBe(TracesSampler.TraceIdRatio);
     expect(section.TRACES_SAMPLE_RATIO).toBe(0.25);
     expect(section.PROPAGATORS).toEqual(['tracecontext', 'b3']);
-    expect(section.RESOURCE_ATTRIBUTES).toEqual(['team=core', 'tier=1']);
+    expect(section.RESOURCE_ATTRIBUTES).toEqual({ team: 'core', tier: '1' });
     expect(section.METRIC_EXPORT_INTERVAL_MS).toBe(15000);
   });
 
   it('never overrides a value set through the section itself', () => {
     const section = new OtelConfigSection();
     section.SERVICE_NAME = 'explicit';
-    section.OTLP_HEADERS = ['mine=1'];
+    section.OTLP_HEADERS = { mine: '1' };
 
     applyStandardEnv(section, { OTEL_SERVICE_NAME: 'from-env', OTEL_EXPORTER_OTLP_HEADERS: 'other=2' });
 
     expect(section.SERVICE_NAME).toBe('explicit');
-    expect(section.OTLP_HEADERS).toEqual(['mine=1']);
+    expect(section.OTLP_HEADERS).toEqual({ mine: '1' });
   });
 
   it('ignores invalid standard values', () => {
@@ -67,28 +67,31 @@ describe('applyStandardEnv', () => {
 });
 
 describe('loadObservabilityConfig', () => {
-  it('reads APP, LOGGING and OTEL sections from SECTION__FIELD variables', () => {
-    const config = loadObservabilityConfig({
-      APP__NAME: 'orders',
-      LOGGING__JSON: 'true',
-      OTEL__IS_ENABLED: 'true',
-      OTEL__SENTRY_DSN: 'https://k@o1.ingest.sentry.io/2',
+  it('loads a full config from the environment it is given', async () => {
+    const config = await loadObservabilityConfig({
+      env: {
+        APP_NAME: 'orders',
+        LOGGING__JSON: 'true',
+        OTEL__IS_ENABLED: 'true',
+        OTEL__SENTRY_DSN: 'https://k@o1.ingest.sentry.io/2',
+      },
     });
 
-    expect(config.APP.NAME).toBe('orders');
+    expect(config.OTEL.SERVICE_NAME).toBe('orders');
     expect(config.LOGGING.JSON).toBe(true);
     expect(config.OTEL.IS_ENABLED).toBe(true);
     expect(config.OTEL.SENTRY_DSN).toBe('https://k@o1.ingest.sentry.io/2');
   });
 
-  it('applies standard variables only when USE_STANDARD_ENV is on', () => {
-    const env = { OTEL_SERVICE_NAME: 'std' };
+  it('applies standard variables only when USE_STANDARD_ENV is on', async () => {
+    const env = { APP_NAME: 'orders', OTEL_SERVICE_NAME: 'std' };
 
-    expect(loadObservabilityConfig(env).OTEL.SERVICE_NAME).toBe('');
-    expect(loadObservabilityConfig({ ...env, OTEL__USE_STANDARD_ENV: 'true' }).OTEL.SERVICE_NAME).toBe('std');
+    expect((await loadObservabilityConfig({ env })).OTEL.SERVICE_NAME).toBe('orders');
+    const standard = await loadObservabilityConfig({ env: { ...env, OTEL__USE_STANDARD_ENV: 'true' } });
+    expect(standard.OTEL.SERVICE_NAME).toBe('std');
   });
 
-  it('fails on invalid configuration', () => {
-    expect(() => loadObservabilityConfig({ OTEL__PROTOCOL: 'nope' })).toThrow(/OTEL__PROTOCOL/);
+  it('fails on invalid configuration', async () => {
+    await expect(loadObservabilityConfig({ env: { OTEL__PROTOCOL: 'nope' } })).rejects.toThrow(/OTEL__PROTOCOL/);
   });
 });

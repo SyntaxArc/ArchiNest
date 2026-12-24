@@ -10,7 +10,7 @@ import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import type { Resource } from '@opentelemetry/resources';
 import { ConfigurationError, LogsExporter, MetricsExporter } from '@archinest/core';
-import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
+import type { OtelConfigSection } from '@archinest/core';
 import { PushgatewayMetricReader } from '../metrics/pushgateway.reader.js';
 import { DatabaseSystemSpanProcessor } from './building-blocks/database-system.processor.js';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './building-blocks/exporters.js';
@@ -19,12 +19,12 @@ import type { InstrumentationReport } from './building-blocks/instrumentations.j
 import { resolveOtlpTarget } from './building-blocks/otlp-targets.js';
 import type { OtlpTarget } from './building-blocks/otlp-targets.js';
 import { patchPreloadedBuiltins } from './building-blocks/preloaded.js';
+import { batchOptions, metricViews, spanLimits } from './building-blocks/limits.js';
 import { createPropagator } from './building-blocks/propagators.js';
 import { createResource } from './building-blocks/resource.js';
 import { createSampler } from './building-blocks/sampler.js';
 
 export interface StartObservabilityOptions {
-  app?: AppConfigSection;
   spanProcessors?: SpanProcessor[];
   metricReaders?: IMetricReader[];
   logRecordProcessors?: LogRecordProcessor[];
@@ -76,7 +76,7 @@ function buildSpanProcessors(
   const target = resolveOtlpTarget(config, 'traces');
   if (target === undefined) return [];
   targets.traces = target;
-  return [new BatchSpanProcessor({ exporter: createSpanExporter(target, config) })];
+  return [new BatchSpanProcessor({ exporter: createSpanExporter(target, config), ...batchOptions(config, 'SPAN') })];
 }
 
 function buildMetricReaders(
@@ -98,7 +98,7 @@ function buildMetricReaders(
     new PeriodicExportingMetricReader({
       exporter: createMetricExporter(target, config),
       exportIntervalMillis: config.METRIC_EXPORT_INTERVAL_MS,
-      exportTimeoutMillis: Math.min(config.OTLP_TIMEOUT_MS, config.METRIC_EXPORT_INTERVAL_MS),
+      exportTimeoutMillis: Math.min(Math.round(config.TIMEOUT * 1000), config.METRIC_EXPORT_INTERVAL_MS),
     }),
   ];
 }
@@ -111,7 +111,7 @@ function buildLogProcessors(
   const target = resolveOtlpTarget(config, 'logs');
   if (target === undefined) return [];
   targets.logs = target;
-  return [new BatchLogRecordProcessor({ exporter: createLogExporter(target, config) })];
+  return [new BatchLogRecordProcessor({ exporter: createLogExporter(target, config), ...batchOptions(config, 'LOG') })];
 }
 
 function disableGlobals(): void {
@@ -140,12 +140,14 @@ export function startObservability(
         : options.instrumentations !== undefined
           ? { instrumentations: options.instrumentations, report: { enabled: options.instrumentations.map((item) => item.instrumentationName), unavailable: [] } }
           : createInstrumentations(config);
-    const resource = options.resource ?? createResource(config, options.app);
+    const resource = options.resource ?? createResource(config);
     const sdk = new NodeSDK({
       resource,
       autoDetectResources: false,
       sampler: createSampler(config),
       textMapPropagator: createPropagator(config),
+      spanLimits: spanLimits(config),
+      views: metricViews(config),
       spanProcessors,
       metricReaders,
       logRecordProcessors,

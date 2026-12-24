@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OtelConfigSection, OtlpProtocol } from '@archinest/core';
-import { parsePairs, parseSentryDsn, resolveOtlpTarget, sentryAuthHeader, sentryOtlpUrl } from './otlp-targets.js';
+import { parseSentryDsn, resolveOtlpTarget, sentryAuthHeader, sentryOtlpUrl } from './otlp-targets.js';
 
 function config(overrides: Partial<OtelConfigSection> = {}): OtelConfigSection {
   return Object.assign(new OtelConfigSection(), overrides);
@@ -40,7 +40,7 @@ describe('resolveOtlpTarget', () => {
   });
 
   it('parses shared headers', () => {
-    const target = resolveOtlpTarget(config({ OTLP_HEADERS: ['x-team=core', 'authorization=Basic abc=='] }), 'logs');
+    const target = resolveOtlpTarget(config({ OTLP_HEADERS: { 'x-team': 'core', authorization: 'Basic abc==' } }), 'logs');
 
     expect(target?.headers).toEqual({ 'x-team': 'core', authorization: 'Basic abc==' });
   });
@@ -128,11 +128,5 @@ describe('Sentry DSN helpers', () => {
   it('rejects a DSN without a key or project', () => {
     expect(() => parseSentryDsn('https://sentry.internal/12')).toThrow(TypeError);
     expect(() => parseSentryDsn('https://key@sentry.internal')).toThrow(TypeError);
-  });
-});
-
-describe('parsePairs', () => {
-  it('ignores malformed entries and keeps values containing equals signs', () => {
-    expect(parsePairs(['a=1', 'bad', '=x', ' b = c=d '])).toEqual({ a: '1', b: 'c=d' });
   });
 });

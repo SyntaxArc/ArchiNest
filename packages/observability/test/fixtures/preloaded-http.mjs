@@ -4,7 +4,7 @@ import { httpExchange } from '@archinest/core';
 
 if (process.env.START_WITHOUT_REGISTER) {
   const { loadObservabilityConfig, startObservability } = await import('@archinest/observability');
-  startObservability(loadObservabilityConfig(process.env).OTEL);
+  startObservability((await loadObservabilityConfig()).OTEL);
 } else {
   await import('@archinest/observability/register');
 }

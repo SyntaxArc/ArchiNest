@@ -6,12 +6,7 @@ import { MetricReader } from '@opentelemetry/sdk-metrics';
 import type { OtelConfigSection } from '@archinest/core';
 
 function groupingLabels(config: OtelConfigSection): Map<string, string> {
-  const labels = new Map(
-    config.PUSHGATEWAY_GROUPING_KEY.map((pair) => {
-      const separator = pair.indexOf('=');
-      return [pair.slice(0, separator).trim(), pair.slice(separator + 1).trim()] as const;
-    }),
-  );
+  const labels = new Map(Object.entries(config.PUSHGATEWAY.GROUPING_KEY));
   if (!labels.has('instance')) {
     labels.set('instance', hostname());
   }
@@ -26,9 +21,9 @@ function segment(name: string, value: string): string {
 }
 
 export function pushgatewayGroupUrl(config: OtelConfigSection): string {
-  const job = (config.PUSHGATEWAY_JOB || config.SERVICE_NAME).trim() || 'archinest';
+  const job = (config.PUSHGATEWAY.JOB || config.SERVICE_NAME).trim() || 'archinest';
   const labels = [...groupingLabels(config)].map(([name, value]) => segment(name, value));
-  return `${config.PUSHGATEWAY_URL.replace(/\/+$/, '')}/metrics/${[segment('job', job), ...labels].join('/')}`;
+  return `${config.PUSHGATEWAY.URL.replace(/\/+$/, '')}/metrics/${[segment('job', job), ...labels].join('/')}`;
 }
 
 export class PushgatewayMetricReader extends MetricReader {
@@ -47,7 +42,7 @@ export class PushgatewayMetricReader extends MetricReader {
 
   protected override onInitialized(): void {
     this.first = setImmediate(() => void this.push());
-    this.timer = setInterval(() => void this.push(), this.config.PUSHGATEWAY_INTERVAL_MS);
+    this.timer = setInterval(() => void this.push(), this.config.PUSHGATEWAY.INTERVAL_SECONDS * 1000);
     this.timer.unref();
   }
 
@@ -59,7 +54,7 @@ export class PushgatewayMetricReader extends MetricReader {
     clearImmediate(this.first);
     clearInterval(this.timer);
     await this.inflight;
-    if (!this.config.PUSHGATEWAY_DELETE_ON_SHUTDOWN) {
+    if (!this.config.PUSHGATEWAY.DELETE_ON_SHUTDOWN) {
       await this.push();
       return;
     }
@@ -85,7 +80,7 @@ export class PushgatewayMetricReader extends MetricReader {
       const response = await fetch(this.url, {
         method,
         ...(body === undefined ? {} : { body, headers: { 'content-type': 'text/plain; version=0.0.4' } }),
-        signal: AbortSignal.timeout(this.config.PUSHGATEWAY_TIMEOUT_MS),
+        signal: AbortSignal.timeout(Math.round(this.config.PUSHGATEWAY.TIMEOUT_SECONDS * 1000)),
       });
       if (!response.ok) throw new Error(`Pushgateway answered ${response.status}: ${(await response.text()).slice(0, 200).trim()}`);
       this.failing = false;

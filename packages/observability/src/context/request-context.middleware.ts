@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import { CLS_ID, ClsService } from 'nestjs-cls';
 import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
-import type { ObservabilityModuleOptions } from '../nest/observability.options.js';
+import type { ResolvedObservabilityOptions } from '../nest/observability.options.js';
 
 export const DEFAULT_REQUEST_ID_HEADER = 'x-request-id';
 const VALID_REQUEST_ID = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -27,7 +27,7 @@ export class RequestContextMiddleware implements NestMiddleware {
 
   constructor(
     private readonly cls: ClsService,
-    @Inject(OBSERVABILITY_OPTIONS) options: ObservabilityModuleOptions,
+    @Inject(OBSERVABILITY_OPTIONS) options: ResolvedObservabilityOptions,
   ) {
     this.header = (options.requestIdHeader ?? DEFAULT_REQUEST_ID_HEADER).toLowerCase();
   }
