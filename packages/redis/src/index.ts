@@ -34,6 +34,7 @@ export { RedisSearchHandlePort } from './resources/search/search.port.js';
 export type * from './resources/search/search.types.js';
 export type { RedisClientCacheOptions } from './client-cache/client-cache.js';
 export type { RedisAdapterOptions } from './adapters/redis.adapter.js';
+export type { RedisCommandRouting } from './internal/command-routing.js';
 export { packVector, unpackVector } from './resources/search/vectors.js';
 export { StringsPort } from './resources/strings/strings.port.js';
 export type * from './resources/strings/strings.types.js';
