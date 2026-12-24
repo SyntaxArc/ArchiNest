@@ -17,6 +17,7 @@ const CONNECTION_CODES = new Set([
   'EHOSTUNREACH',
   'ENETUNREACH',
   'EPIPE',
+  'ENOENT',
 ]);
 const UNAVAILABLE_NAMES = new Set(['MaxRetriesPerRequestError', 'ClusterAllFailedError']);
 const CONNECTION_MESSAGES = [/connection is closed/i, /stream isn't writeable/i, /socket closed/i, /can't be connected/i];

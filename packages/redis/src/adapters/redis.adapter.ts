@@ -4,6 +4,8 @@ import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { BaseConfig, ConfigurationError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
+import { applyCommandRouting } from '../internal/command-routing.js';
+import type { RedisCommandRouting } from '../internal/command-routing.js';
 import { PinnedConnection, RedisConnection, createRedisClients } from '../internal/connection.js';
 import { asArray } from '../internal/arguments.js';
 import type { RedisClients } from '../internal/connection.js';
@@ -41,6 +43,7 @@ import { commandResources } from '../pipeline/command-resources.js';
 
 export interface RedisAdapterOptions {
   clientCache?: RedisClientCacheOptions;
+  commandRouting?: RedisCommandRouting;
 }
 
 export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicationShutdown {
@@ -75,6 +78,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
         this.logger.warn(`Redis client error: ${describeError(error)}`);
       });
     }
+    if (options.commandRouting !== undefined) this.routeCommands(options.commandRouting);
     this.stopHealthChecks = startHealthChecks(this.connection.uniqueClients(), config.HEALTH_CHECK_INTERVAL);
     for (const warning of insecureSettings(config)) this.logger.warn(warning);
     if (options.clientCache !== undefined) this.caches = this.enableClientCache(options.clientCache);
@@ -93,6 +97,13 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   private harden(client: Redis | Cluster): void {
     if (this.config.RETRY.ON_TIMEOUT) retryTimedOutCommands(client, this.config);
     if (this.config.RETRY.FAIL_FAST_MISSING_SOCKET) failFastOnMissingSocket(client as Redis, this.config.UNIX_SOCKET_PATH);
+  }
+
+  private routeCommands(routing: RedisCommandRouting): void {
+    if (this.config.MODE !== RedisMode.Cluster) {
+      throw new ConfigurationError({ reason: 'command routing needs cluster mode' });
+    }
+    applyCommandRouting(this.client as Cluster, routing);
   }
 
   private enableClientCache(options: RedisClientCacheOptions): ClientCacheHandle[] {

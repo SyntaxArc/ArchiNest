@@ -4,6 +4,7 @@ import { GLOBAL_CONFIG, resolveConfig } from '@archinest/core';
 import type { BaseConfig, RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from './adapters/redis.adapter.js';
 import type { RedisClientCacheOptions } from './client-cache/client-cache.js';
+import type { RedisCommandRouting } from './internal/command-routing.js';
 import { CACHE_OPTIONS, CacheService } from './cache/cache.service.js';
 import type { CacheServiceOptions } from './cache/cache.service.js';
 import { DistributedLock, LOCK_OPTIONS } from './lock/distributed-lock.js';
@@ -26,6 +27,7 @@ import type { RateLimiterOptions } from './rate-limit/rate-limiter.js';
 export interface RedisModuleOptions {
   config?: RedisConfigSection;
   clientCache?: RedisClientCacheOptions;
+  commandRouting?: RedisCommandRouting;
   cache?: CacheServiceOptions;
   lock?: DistributedLockOptions;
   rateLimit?: RateLimiterOptions & RateLimitInterceptorOptions;
@@ -96,6 +98,7 @@ const adapterProvider: Provider = {
   useFactory: (options: RedisModuleOptions, config?: BaseConfig) =>
     new RedisAdapter(options.config ?? resolveConfig(config).REDIS, undefined, {
       ...(options.clientCache && { clientCache: options.clientCache }),
+      ...(options.commandRouting && { commandRouting: options.commandRouting }),
     }),
   inject: [REDIS_OPTIONS, GLOBAL_CONFIG],
 };

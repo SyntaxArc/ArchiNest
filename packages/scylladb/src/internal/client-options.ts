@@ -45,11 +45,29 @@ function loadBalancing(config: ScyllaDBConfigSection): policies.loadBalancing.Lo
   return new TokenAwarePolicy(config.LOCAL_DC === '' ? new RoundRobinPolicy() : new DCAwareRoundRobinPolicy(config.LOCAL_DC));
 }
 
-function reconnection(config: ScyllaDBConfigSection): policies.reconnection.ReconnectionPolicy | undefined {
+const NEVER_MS = 2 ** 31 - 1;
+
+function limited(policy: policies.reconnection.ReconnectionPolicy, attempts: number): policies.reconnection.ReconnectionPolicy {
+  const unlimited = policy.newSchedule.bind(policy);
+  policy.newSchedule = () => {
+    const schedule = unlimited();
+    let made = 0;
+    return { next: () => ((made += 1) > attempts ? { value: NEVER_MS, done: false } : schedule.next()) };
+  };
+  return policy;
+}
+
+function schedule(config: ScyllaDBConfigSection): policies.reconnection.ReconnectionPolicy | undefined {
   const { ConstantReconnectionPolicy, ExponentialReconnectionPolicy } = driver.policies.reconnection;
   const { POLICY, BASE_DELAY, MAX_DELAY } = config.RECONNECTION;
   if (POLICY === 'CONSTANT') return new ConstantReconnectionPolicy(BASE_DELAY * 1000);
   return POLICY === 'EXPONENTIAL' ? new ExponentialReconnectionPolicy(BASE_DELAY * 1000, MAX_DELAY * 1000, false) : undefined;
+}
+
+function reconnection(config: ScyllaDBConfigSection): policies.reconnection.ReconnectionPolicy | undefined {
+  const policy = schedule(config);
+  const { MAX_ATTEMPTS } = config.RECONNECTION;
+  return policy === undefined || MAX_ATTEMPTS === undefined ? policy : limited(policy, MAX_ATTEMPTS);
 }
 
 async function tlsOptions(tls: ScyllaDBTlsConfigSection): Promise<ConnectionOptions> {

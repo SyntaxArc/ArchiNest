@@ -1,4 +1,4 @@
-import { atLeast, defineNormalized, defineOptionalNumber, hideFields } from './section-fields.js';
+import { atLeast, defineNormalized, defineOptionalBoolean, defineOptionalNumber, hideFields } from './section-fields.js';
 
 export type KafkaSecurityProtocol = 'PLAINTEXT' | 'SSL' | 'SASL_PLAINTEXT' | 'SASL_SSL';
 export type KafkaCompressionType = '' | 'none' | 'gzip' | 'snappy' | 'lz4' | 'zstd';
@@ -25,6 +25,7 @@ const MINIMUMS = {
   FETCH_MAX_BYTES: 1,
   MAX_PARTITION_FETCH_BYTES: 1,
   QUEUE_BUFFERING_MAX_MESSAGES: 0,
+  RECONNECT_BACKOFF_MAX_MS: 0,
 };
 const upper = (value: string): string => value.trim().toUpperCase();
 
@@ -78,14 +79,23 @@ export class KafkaConfigSection {
   FETCH_MAX_BYTES = 52_428_800;
   MAX_PARTITION_FETCH_BYTES = 1_048_576;
   QUEUE_BUFFERING_MAX_MESSAGES = 100_000;
+  RECONNECT_BACKOFF_MAX_MS: number | undefined = undefined;
+  ENABLE_AUTO_OFFSET_STORE: boolean | undefined = undefined;
   SASL = new KafkaSaslConfigSection();
   SSL = new KafkaSslConfigSection();
 
   constructor() {
     defineNormalized(this, 'SECURITY_PROTOCOL', upper);
-    for (const field of ['SOCKET_TIMEOUT_MS', 'RETRY_BACKOFF_MS', 'MESSAGE_TIMEOUT_MS', 'TRANSACTION_TIMEOUT_MS'] as const) {
+    for (const field of [
+      'SOCKET_TIMEOUT_MS',
+      'RETRY_BACKOFF_MS',
+      'MESSAGE_TIMEOUT_MS',
+      'TRANSACTION_TIMEOUT_MS',
+      'RECONNECT_BACKOFF_MAX_MS',
+    ] as const) {
       defineOptionalNumber(this, field);
     }
+    defineOptionalBoolean(this, 'ENABLE_AUTO_OFFSET_STORE');
   }
 
   validate(): string[] {

@@ -38,4 +38,12 @@ describe('client options', () => {
     config.SASL.MECHANISM = 'NTLM';
     expect(() => baseOptions(config)).toThrow(ConfigurationError);
   });
+
+  it('caps the retry delay at RECONNECT_BACKOFF_MAX_MS', () => {
+    const config = new KafkaConfigSection();
+    config.RECONNECT_BACKOFF_MAX_MS = 250;
+    const delayOf = baseOptions(config).retryDelay as (client: unknown, operation: string, attempt: number) => number;
+
+    expect([1, 2, 3].map((attempt) => delayOf(undefined, 'produce', attempt))).toEqual([100, 200, 250]);
+  });
 });

@@ -27,8 +27,8 @@ function warnInsecureTransport(config: ElasticsearchConfigSection): void {
 }
 
 function tlsOptions(config: ElasticsearchConfigSection): ConnectionOptions {
-  const { CA_CERTS, CLIENT_CERT, CLIENT_KEY, VERIFY_CERTS, VERSION } = config.TLS;
-  const options: ConnectionOptions = { rejectUnauthorized: VERIFY_CERTS };
+  const { CA_CERTS, CLIENT_CERT, CLIENT_KEY, VERIFY_CERTS, VERSION, CONTEXT } = config.TLS;
+  const options: ConnectionOptions = { ...CONTEXT, rejectUnauthorized: VERIFY_CERTS };
   try {
     if (CA_CERTS !== '') options.ca = readFileSync(CA_CERTS);
     if (CLIENT_CERT !== '') options.cert = readFileSync(CLIENT_CERT);
@@ -36,10 +36,7 @@ function tlsOptions(config: ElasticsearchConfigSection): ConnectionOptions {
   } catch (error) {
     throw new ConfigurationError({ operation: 'elasticsearch_tls', reason: 'unreadable_file' }, { cause: error });
   }
-  if (VERSION !== '') {
-    options.minVersion = TLS_VERSIONS[VERSION];
-    options.maxVersion = TLS_VERSIONS[VERSION];
-  }
+  if (VERSION !== '') options.minVersion = TLS_VERSIONS[VERSION];
   return options;
 }
 

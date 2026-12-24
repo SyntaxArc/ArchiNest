@@ -1,3 +1,4 @@
+import type { ConnectionOptions } from 'node:tls';
 import { defineNumberList, defineOptionalNumber, hideFields } from './section-fields.js';
 
 export type ElasticsearchNodeSelector = 'round_robin' | 'random';
@@ -24,6 +25,11 @@ export class ElasticsearchTlsConfigSection {
   CLIENT_CERT = '';
   CLIENT_KEY = '';
   VERSION: ElasticsearchTlsVersion = '';
+  CONTEXT: ConnectionOptions | undefined = undefined;
+
+  constructor() {
+    hideFields<ElasticsearchTlsConfigSection>(this, ['CONTEXT']);
+  }
 }
 
 export class ElasticsearchRetryConfigSection {
