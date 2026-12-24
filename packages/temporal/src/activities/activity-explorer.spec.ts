@@ -73,7 +73,7 @@ describe('ActivityExplorer', () => {
   it('registers a marked BaseActivity class under its name and keeps the transaction', async () => {
     const activities = await explore([Ship, Settle]);
 
-    expect(Object.keys(activities).sort()).toEqual(['execute_transactional', 'ship']);
+    expect(Object.keys(activities).sort()).toEqual(['execute_atomic', 'ship']);
   });
 
   it('rejects two activities with one name', async () => {

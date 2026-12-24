@@ -65,7 +65,7 @@ Feature: Keycloak Management Testing
   Scenario Outline: Clients by UUID with secrets and service accounts
     Given a configured <adapter_type> Keycloak adapter
     When I create the confidential client "<client>" with the secret "<secret>" and service accounts
-    Then creating the client "<client>" again should fail with KeycloakResourceExistsError
+    Then creating the client "<client>" again should fail with ClientAlreadyExistsError
     And the client "<client>" should be found by its uuid and by its client id
     And the client list filtered by "<client>" should contain it once
     And the secret of the client should be "<secret>"

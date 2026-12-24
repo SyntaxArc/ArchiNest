@@ -191,7 +191,7 @@ Feature: Keycloak Authentication Testing
     Then the realm role "<role>" should have description "<description>"
     And the user should have the realm role "<role>"
     And the token of the user should carry the realm role "<role>"
-    And creating the realm role "<role>" again should fail with KeycloakResourceExistsError
+    And creating the realm role "<role>" again should fail with RoleAlreadyExistsError
     When I unassign the realm role "<role>" from the user
     Then the user should not have the realm role "<role>"
     And deleting the realm role "<role>" should leave it not found
@@ -242,7 +242,7 @@ Feature: Keycloak Authentication Testing
     When I update the user first name to "<first_name>" and attribute team to "<team>"
     Then the user first name should be "<first_name>"
     And the user attribute team should be "<team>"
-    And creating another user with the username "<username>" should fail with KeycloakResourceExistsError
+    And creating another user with the username "<username>" should fail with UserAlreadyExistsError
 
     Examples:
       | adapter_type | username         | password  | first_name | team | via    |
@@ -347,7 +347,7 @@ Feature: Keycloak Authentication Testing
     When I enable the user
     And I set the password of the user to "Fresh-456b"
     Then logging in with the password "Fresh-456b" should succeed
-    And creating another user with the username "lockeduser" should fail with KeycloakResourceExistsError
+    And creating another user with the username "lockeduser" should fail with UserAlreadyExistsError
     And retrieving the username "nobody" should fail with KeycloakResourceNotFoundError
 
     Examples:
@@ -395,7 +395,7 @@ Feature: Keycloak Authentication Testing
 
     Examples:
       | operation   | status | message                              | error                                | code                              | exposure |
-      | create_user | 409    | User exists with same username       | KeycloakResourceExistsError          | KEYCLOAK_RESOURCE_EXISTS          | exposes  |
+      | create_user | 409    | User exists with same username       | UserAlreadyExistsError               | USER_ALREADY_EXISTS               | exposes  |
       | update_user | 409    | Conflict detected                    | KeycloakConflictError                | KEYCLOAK_CONFLICT                 | exposes  |
       | get_user    | 400    | invalid email                        | KeycloakBadRequestError              | KEYCLOAK_BAD_REQUEST              | exposes  |
       | get_user    | 403    | not allowed                          | KeycloakInsufficientPermissionsError | KEYCLOAK_INSUFFICIENT_PERMISSIONS | exposes  |

@@ -113,6 +113,6 @@ Then(
     const { realms } = realmAdministratorOf(this);
     assert.equal((await realms.create({ realm })).status, 'already_exists');
     const error = await captureError(() => realms.create({ realm }, false));
-    assert.equal((error as Error).constructor.name, 'KeycloakResourceExistsError');
+    assert.equal((error as Error).constructor.name, 'RealmAlreadyExistsError');
   },
 );

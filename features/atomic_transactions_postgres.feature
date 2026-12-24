@@ -912,48 +912,48 @@ Feature: Atomic Transactions on PostgreSQL
 
       Examples: Filter operations
         | field    | operation             | value  | names                 | count |
-        | rank     | equal                 | 2      | bob                   | 1     |
-        | rank     | not-equal             | 2      | alice,carol,dave,Erin | 4     |
-        | rank     | less-than             | 3      | alice,bob             | 2     |
-        | rank     | less-than-or-equal    | 3      | alice,bob,carol       | 3     |
-        | rank     | greater-than          | 3      | dave,Erin             | 2     |
-        | rank     | greater-than-or-equal | 3      | carol,dave,Erin       | 3     |
-        | rank     | in-list               | [1, 5] | alice,Erin            | 2     |
-        | rank     | not-in-list           | [1, 5] | bob,carol,dave        | 3     |
-        | name     | like                  | "a"    | alice,carol,dave      | 3     |
-        | name     | ilike                 | "E"    | alice,dave,Erin       | 3     |
-        | name     | starts-with           | "c"    | carol                 | 1     |
-        | name     | ends-with             | "e"    | alice,dave            | 2     |
-        | name     | contains              | "ar"   | carol                 | 1     |
-        | nickname | is-null               | null   | bob,dave              | 2     |
-        | nickname | is-not-null           | null   | alice,carol,Erin      | 3     |
-        | nickname | less-than             | "d"    | alice,carol,Erin      | 3     |
-        | nickname | equal                 | null   | alice,bob,carol,dave,Erin | 5 |
-        | rank     | less-than             | 0      |                       | 0     |
+        | rank     | EQUAL                 | 2      | bob                   | 1     |
+        | rank     | NOT_EQUAL             | 2      | alice,carol,dave,Erin | 4     |
+        | rank     | LESS_THAN             | 3      | alice,bob             | 2     |
+        | rank     | LESS_THAN_OR_EQUAL    | 3      | alice,bob,carol       | 3     |
+        | rank     | GREATER_THAN          | 3      | dave,Erin             | 2     |
+        | rank     | GREATER_THAN_OR_EQUAL | 3      | carol,dave,Erin       | 3     |
+        | rank     | IN_LIST               | [1, 5] | alice,Erin            | 2     |
+        | rank     | NOT_IN_LIST           | [1, 5] | bob,carol,dave        | 3     |
+        | name     | LIKE                  | "a"    | alice,carol,dave      | 3     |
+        | name     | ILIKE                 | "E"    | alice,dave,Erin       | 3     |
+        | name     | STARTS_WITH           | "c"    | carol                 | 1     |
+        | name     | ENDS_WITH             | "e"    | alice,dave            | 2     |
+        | name     | CONTAINS              | "ar"   | carol                 | 1     |
+        | nickname | IS_NULL               | null   | bob,dave              | 2     |
+        | nickname | IS_NOT_NULL           | null   | alice,carol,Erin      | 3     |
+        | nickname | LESS_THAN             | "d"    | alice,carol,Erin      | 3     |
+        | nickname | EQUAL                 | null   | alice,bob,carol,dave,Erin | 5 |
+        | rank     | LESS_THAN             | 0      |                       | 0     |
 
     Scenario: A date filter compares by instant
-      When the rows are searched with the date filter "joined" "greater-than" "2024-03-01"
+      When the rows are searched with the date filter "joined" "GREATER_THAN" "2024-03-01"
       Then the matching names are "dave,Erin"
 
     Scenario: A date equality filter compares by instant
-      When the rows are searched with the date filter "joined" "equal" "2024-02-01"
+      When the rows are searched with the date filter "joined" "EQUAL" "2024-02-01"
       Then the matching names are "bob"
 
     Scenario: Several filters must all match
       When the rows are searched with the filters:
         | field | operation    | value |
-        | rank  | greater-than | 1     |
-        | rank  | less-than    | 5     |
-        | name  | contains     | "o"   |
+        | rank  | GREATER_THAN | 1     |
+        | rank  | LESS_THAN    | 5     |
+        | name  | CONTAINS     | "o"   |
       Then the matching names are "bob,carol"
 
     Scenario: A text operation matches no row whose column is not text
-      When the rows are searched with the filter "rank" "starts-with" "1"
+      When the rows are searched with the filter "rank" "STARTS_WITH" "1"
       Then the matching names are ""
       And the total count is 0
 
     Scenario: A text operation on a number column matches nothing for a text filter
-      When the rows are searched through matchesFilter with the filter "rank" "contains" "1"
+      When the rows are searched through matchesFilter with the filter "rank" "CONTAINS" "1"
       Then the row does not match
 
     Scenario Outline: Sorting by <column> <order> orders the rows
@@ -993,7 +993,7 @@ Feature: Atomic Transactions on PostgreSQL
         | 1    | 10   | alice,bob,carol,dave,Erin |
 
     Scenario: The total count ignores pagination
-      When the rows are searched with the filter "rank" "greater-than" 1 on page 1 of size 2
+      When the rows are searched with the filter "rank" "GREATER_THAN" 1 on page 1 of size 2
       Then the matching names are "bob,carol"
       And the total count is 4
 
@@ -1011,10 +1011,10 @@ Feature: Atomic Transactions on PostgreSQL
 
       Examples: Invalid filters
         | problem                     | operation | value |
-        | with an unknown operation   | between   | 1     |
-        | list operation on a scalar  | in-list   | 1     |
-        | text operation on a boolean | contains  | true  |
+        | with an unknown operation   | BETWEEN   | 1     |
+        | list operation on a scalar  | IN_LIST   | 1     |
+        | text operation on a boolean | CONTAINS  | true  |
 
     Scenario: Matching a single row with matchesFilter
-      When the row at rank 3 is matched against the filter "name" "equal" "carol"
+      When the row at rank 3 is matched against the filter "name" "EQUAL" "carol"
       Then the row matches

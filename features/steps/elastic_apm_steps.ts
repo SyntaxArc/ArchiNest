@@ -5,7 +5,7 @@ import { LogsExporter, OtelConfigSection, OtlpProtocol, TracesSampler } from '@a
 import { createStructuredLogger, shutdownObservability, startObservability } from '@archinest/observability';
 import { trace } from '@opentelemetry/api';
 import type { ScenarioContext } from '../scenario_context.js';
-import { apmTarget, runAdapterSpans, storedEvent, storedLog, storedMetric } from '../test_apm.js';
+import { apmTarget, runAdapterSpans, settingsOf, storedEvent, storedLog, storedMetric } from '../test_apm.js';
 import { ContainerManager, MinioTestContainer } from '../test_containers.js';
 import { GrpcTestConfig, invoke, startGrpcServer } from '../test_grpc.js';
 import { keycloakConfig, viaOf } from './keycloak_adapter_steps.js';
@@ -65,7 +65,7 @@ When(
       },
       viaOf(this),
     );
-    await runAdapterSpans(this, 'keycloakRealm', { ...Object.fromEntries(Object.entries(config)), realm, displayName });
+    await runAdapterSpans(this, 'keycloakRealm', { ...settingsOf(config), realm, displayName });
   },
 );
 

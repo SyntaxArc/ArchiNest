@@ -34,9 +34,16 @@ export function apmTarget(world: ScenarioContext, route: string): ApmTarget {
   return target;
 }
 
+export function settingsOf(section: object): Record<string, unknown> {
+  const fields = Object.getOwnPropertyNames(section).map((name) => [name, (section as Record<string, unknown>)[name]] as const);
+  return Object.fromEntries(
+    fields.map(([name, value]) => [name, typeof value === 'object' && value !== null && !Array.isArray(value) ? settingsOf(value) : value]),
+  );
+}
+
 export async function runAdapterSpans(world: ScenarioContext, operation: string, settings: object): Promise<void> {
   const target = world.get<ApmTarget>('apm-target');
-  const environment: Record<string, string> = { ADAPTER_REQUEST: JSON.stringify({ operation, settings }) };
+  const environment: Record<string, string> = { ADAPTER_REQUEST: JSON.stringify({ operation, settings: settingsOf(settings) }) };
   if (target !== undefined) {
     environment['OTEL__PROTOCOL'] = 'grpc';
     environment['OTEL__OTLP_ENDPOINT'] = target.endpoint;

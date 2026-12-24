@@ -34,10 +34,10 @@ const operations = {
     await adapter.close();
   },
   async postgres(settings) {
-    const { TypeOrmConfigSection } = await import('@archinest/core');
+    const { PostgresConfigSection } = await import('@archinest/core');
     const { TypeOrmAdapter, TypeOrmModule } = await import('@archinest/postgres-typeorm');
     const { NestFactory } = await import('@nestjs/core');
-    const config = Object.assign(new TypeOrmConfigSection(), settings);
+    const config = Object.assign(new PostgresConfigSection(), settings);
     const app = await NestFactory.createApplicationContext(TypeOrmModule.forRoot({ config }), { logger: false, abortOnError: false });
     await app.get(TypeOrmAdapter).execute('SELECT 1 AS span_probe');
     await app.close();
