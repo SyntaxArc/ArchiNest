@@ -1,12 +1,14 @@
 @needs-temporal
 Feature: Temporal Adapter Operations
-  Mirrors ArchiPy features/temporal_adapter.feature. Differences: workflows are
-  functions loaded from a workflows module; failure types are a Temporal
+  Mirrors ArchiPy features/temporal_adapter.feature. Differences: most fixture
+  workflows are functions loaded from a workflows module, and the Workflow
+  decorators have their own scenarios below; failure types are a Temporal
   workflowFailureErrorTypes entry, so the ValueError scenario uses RangeError;
   payloads are JSON, so the Pydantic scenario sends a plain object. Not ported:
   the Python span-hook scenario, the environment-info outline, the
-  AtomicActivity.with_db_type outline (an AtomicActivity takes a transaction
-  runner), and the payload warning size rows of the client option outline.
+  AtomicActivity.with_db_type outline (withTransactionRunner takes the runner of
+  the other database), and the payload warning size rows of the client option
+  outline.
 
   Background:
     Given a Temporal test container is running
@@ -354,3 +356,23 @@ Feature: Temporal Adapter Operations
     When I execute workflow "GreetingWorkflow" with argument "first"
     And I execute workflow "GreetingWorkflow" with argument "second"
     Then listing completed "GreetingWorkflow" runs on the queue "page-queue" page by page should give 2 different runs
+
+  Scenario: A workflow class runs with an activity from a provider
+    Given a module with a ledger activity provider and a worker for the order workflows
+    When I run the OrderWorkflow for order "o-1" with items "tea, rice"
+    Then the workflow result should be "charged o-1 for 2 items"
+
+  Scenario: A child workflow is started by its custom name
+    Given a module with a ledger activity provider and a worker for the order workflows
+    When I execute workflow "order.parent" with argument "o-2"
+    Then the workflow result should be "child o-2"
+
+  Scenario: An atomic activity runs in the transaction of the runner it is given
+    When an atomic activity is run on the "reporting" database with withTransactionRunner
+    Then only the "reporting" runner should have been used
+
+  Scenario: A prebuilt bundle keeps the workflow settings it was built with
+    Given a worker is started for task queue "test-queue" with a bundle built with an execution timeout of 42 seconds
+    When I execute workflow "Defaults" on task queue "test-queue"
+    Then the workflow result should be the number 42
+
