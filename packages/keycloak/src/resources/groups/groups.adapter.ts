@@ -1,32 +1,48 @@
+import { KeycloakResourceExistsError } from '@archinest/core';
 import { adminGet, adminList } from '../../internal/admin-requests.js';
 import type { KeycloakConnection } from '../../internal/keycloak.connection.js';
 import { asArray, asRecord, createdId, segment } from '../../internal/payload.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
 import type { KeycloakUser } from '../users/users.types.js';
 import { GroupsPort } from './groups.port.js';
-import type { GroupSearchQuery, KeycloakGroup, UpdateGroupInput } from './groups.types.js';
+import type {
+  CreateGroupInput,
+  GroupSearchQuery,
+  KeycloakGroup,
+  UpdateGroupInput,
+  UserGroupsQuery,
+} from './groups.types.js';
+
+const CHILDREN_PAGE = 100;
 
 export class GroupsAdapter extends GroupsPort {
   constructor(private readonly connection: KeycloakConnection) {
     super();
   }
 
-  async list(query?: GroupSearchQuery): Promise<KeycloakGroup[]> {
+  async list(query?: GroupSearchQuery, fullHierarchy = false): Promise<KeycloakGroup[]> {
     const response = await this.connection.admin('GET', '/groups', {
       query: { search: query?.search, first: query?.first, max: query?.max, exact: query?.exact },
     });
-    return asArray<KeycloakGroup>(response.data);
+    return this.expanded(asArray<KeycloakGroup>(response.data), fullHierarchy);
   }
 
-  async get(groupId: string): Promise<KeycloakGroup> {
+  async get(groupId: string, fullHierarchy = false): Promise<KeycloakGroup> {
     const response = await this.connection.admin('GET', `/groups/${segment(groupId)}`);
-    return response.data as KeycloakGroup;
+    const group = response.data as KeycloakGroup;
+    return fullHierarchy ? this.withSubGroups(group) : group;
   }
 
-  async create(name: string, parentId?: string): Promise<string> {
+  async create(group: string | CreateGroupInput, parentId?: string, skipExists = false): Promise<string> {
+    const json = typeof group === 'string' ? { name: group } : group;
     const path = parentId === undefined ? '/groups' : `/groups/${segment(parentId)}/children`;
-    const response = await this.connection.admin('POST', path, { json: { name }, creating: true });
-    return createdId(response);
+    try {
+      return createdId(await this.connection.admin('POST', path, { json, creating: true }));
+    } catch (error) {
+      if (!skipExists || !(error instanceof KeycloakResourceExistsError)) throw error;
+      const parentPath = parentId === undefined ? '' : (await this.get(parentId)).path;
+      return (await this.getByPath(`${parentPath}/${json.name}`)).id;
+    }
   }
 
   async update(groupId: string, input: UpdateGroupInput): Promise<void> {
@@ -53,8 +69,15 @@ export class GroupsAdapter extends GroupsPort {
     await this.connection.admin('DELETE', `/users/${segment(userId)}/groups/${segment(groupId)}`);
   }
 
-  async listForUser(userId: string): Promise<KeycloakGroup[]> {
-    const response = await this.connection.admin('GET', `/users/${segment(userId)}/groups`);
+  async listForUser(userId: string, query?: UserGroupsQuery): Promise<KeycloakGroup[]> {
+    const response = await this.connection.admin('GET', `/users/${segment(userId)}/groups`, {
+      query: {
+        search: query?.search,
+        first: query?.first,
+        max: query?.max,
+        briefRepresentation: query?.briefRepresentation,
+      },
+    });
     return asArray<KeycloakGroup>(response.data);
   }
 
@@ -63,8 +86,9 @@ export class GroupsAdapter extends GroupsPort {
     return adminGet(this.connection, `/group-by-path/${encoded}`);
   }
 
-  listChildren(groupId: string, query?: GroupSearchQuery): Promise<KeycloakGroup[]> {
-    return adminList(this.connection, `/groups/${segment(groupId)}/children`, query);
+  async listChildren(groupId: string, query?: GroupSearchQuery, fullHierarchy = false): Promise<KeycloakGroup[]> {
+    const children = await adminList<KeycloakGroup>(this.connection, `/groups/${segment(groupId)}/children`, query);
+    return this.expanded(children, fullHierarchy);
   }
 
   async count(query?: GroupSearchQuery): Promise<number> {
@@ -81,5 +105,22 @@ export class GroupsAdapter extends GroupsPort {
       json: input,
     });
     return response.data as ManagementPermission;
+  }
+
+  private async expanded(groups: KeycloakGroup[], fullHierarchy: boolean): Promise<KeycloakGroup[]> {
+    if (!fullHierarchy) return groups;
+    const result: KeycloakGroup[] = [];
+    for (const group of groups) result.push(await this.withSubGroups(group));
+    return result;
+  }
+
+  private async withSubGroups(group: KeycloakGroup): Promise<KeycloakGroup> {
+    const children: KeycloakGroup[] = [];
+    let page: KeycloakGroup[];
+    do {
+      page = await this.listChildren(group.id, { first: children.length, max: CHILDREN_PAGE }, false);
+      children.push(...page);
+    } while (page.length === CHILDREN_PAGE);
+    return { ...group, subGroups: await this.expanded(children, true) };
   }
 }

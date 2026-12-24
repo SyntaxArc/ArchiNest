@@ -1,8 +1,10 @@
+import { resolveConfig } from '@archinest/core';
 import type { GrpcConfigSection } from '@archinest/core';
 import type { Interceptor, ServerInterceptor } from '@grpc/grpc-js';
 import type { Options as ProtoLoaderOptions } from '@grpc/proto-loader';
 import { Transport } from '@nestjs/microservices';
 import type { GrpcOptions } from '@nestjs/microservices';
+import { concurrencyLimit } from './concurrency-limit.js';
 import { grpcChannelCredentials, grpcServerCredentials } from './credentials.js';
 import { keepRepeatedAuthorization } from './repeated-authorization.js';
 
@@ -24,8 +26,12 @@ export interface GrpcClientSetup extends GrpcProtoOptions {
 
 const COMPRESSION_ALGORITHMS = { none: 0, deflate: 1, gzip: 2 } as const;
 
-export function grpcServerOptions(config: GrpcConfigSection, setup: GrpcServerSetup): GrpcOptions {
+export function grpcServerOptions(setup: GrpcServerSetup, config: GrpcConfigSection = resolveConfig().GRPC): GrpcOptions {
   const graceMs = config.SHUTDOWN_GRACE_SECONDS * 1000;
+  const interceptors = [
+    ...(config.MAX_CONCURRENT_RPCS === undefined ? [] : [concurrencyLimit(config.MAX_CONCURRENT_RPCS)]),
+    ...(setup.serverInterceptors ?? []),
+  ];
   return {
     transport: Transport.GRPC,
     options: {
@@ -37,14 +43,14 @@ export function grpcServerOptions(config: GrpcConfigSection, setup: GrpcServerSe
       onLoadPackageDefinition: (_definition, server) => keepRepeatedAuthorization(server),
       channelOptions: {
         ...config.SERVER_OPTIONS,
-        ...(setup.serverInterceptors === undefined ? {} : { interceptors: setup.serverInterceptors }),
+        ...(interceptors.length === 0 ? {} : { interceptors }),
       },
       ...(graceMs > 0 ? { gracefulShutdown: true, gracePeriod: graceMs } : {}),
     },
   };
 }
 
-export function grpcChannelOptions(config: GrpcConfigSection): Record<string, number | string> {
+export function grpcChannelOptions(config: GrpcConfigSection = resolveConfig().GRPC): Record<string, number | string> {
   const compression = config.STUB_COMPRESSION;
   return {
     ...config.STUB_OPTIONS,
@@ -52,7 +58,7 @@ export function grpcChannelOptions(config: GrpcConfigSection): Record<string, nu
   };
 }
 
-export function grpcClientOptions(config: GrpcConfigSection, setup: GrpcClientSetup): GrpcOptions {
+export function grpcClientOptions(setup: GrpcClientSetup, config: GrpcConfigSection = resolveConfig().GRPC): GrpcOptions {
   return {
     transport: Transport.GRPC,
     options: {

@@ -1,56 +1,53 @@
-import { Module } from '@nestjs/common';
+import { GLOBAL_CONFIG, resolveConfig } from '@archinest/core';
+import type { BaseConfig, EmailConfigSection } from '@archinest/core';
+import { Global, Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
-import type { EmailConfigSection } from '@archinest/core';
 import { EmailAdapter } from './adapters/email.adapter.js';
 import { EmailPort } from './ports/email.port.js';
 
 export interface EmailModuleOptions {
-  config: EmailConfigSection;
+  config?: EmailConfigSection;
 }
 
 export interface EmailModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   useFactory: (...args: any[]) => EmailModuleOptions | Promise<EmailModuleOptions>;
-  isGlobal?: boolean;
 }
 
 export interface EmailTestingOptions {
   port: EmailPort;
-  isGlobal?: boolean;
 }
 
 const EMAIL_OPTIONS = Symbol('ARCHINEST_EMAIL_OPTIONS');
 
-@Module({})
+@Global()
+@Module({
+  providers: [
+    { provide: EMAIL_OPTIONS, useValue: {} },
+    {
+      provide: EmailAdapter,
+      useFactory: (options: EmailModuleOptions, config?: BaseConfig) =>
+        new EmailAdapter(options.config ?? resolveConfig(config).EMAIL),
+      inject: [EMAIL_OPTIONS, GLOBAL_CONFIG],
+    },
+    { provide: EmailPort, useExisting: EmailAdapter },
+  ],
+  exports: [EmailAdapter, EmailPort],
+})
 export class EmailModule {
-  static forRoot(options: EmailModuleOptions & { isGlobal?: boolean }): DynamicModule {
-    return EmailModule.forRootAsync({ useFactory: () => options, isGlobal: options.isGlobal });
+  static forRoot(options: EmailModuleOptions = {}): DynamicModule {
+    return { module: EmailModule, providers: [{ provide: EMAIL_OPTIONS, useValue: options }] };
   }
 
-  static forRootAsync(options: EmailModuleAsyncOptions): DynamicModule {
+  static forRootAsync({ imports, inject, useFactory }: EmailModuleAsyncOptions): DynamicModule {
     return {
       module: EmailModule,
-      global: options.isGlobal ?? true,
-      imports: options.imports ?? [],
-      providers: [
-        { provide: EMAIL_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
-        {
-          provide: EmailAdapter,
-          useFactory: (resolved: EmailModuleOptions) => new EmailAdapter(resolved.config),
-          inject: [EMAIL_OPTIONS],
-        },
-        { provide: EmailPort, useExisting: EmailAdapter },
-      ],
-      exports: [EmailAdapter, EmailPort],
+      imports: imports ?? [],
+      providers: [{ provide: EMAIL_OPTIONS, useFactory, inject: inject ?? [] }],
     };
   }
 
-  static forTesting(options: EmailTestingOptions): DynamicModule {
-    return {
-      module: EmailModule,
-      global: options.isGlobal ?? true,
-      providers: [{ provide: EmailPort, useValue: options.port }],
-      exports: [EmailPort],
-    };
+  static forTesting({ port }: EmailTestingOptions): DynamicModule {
+    return { module: EmailModule, providers: [{ provide: EmailAdapter, useValue: port }] };
   }
 }

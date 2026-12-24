@@ -1,13 +1,11 @@
-import { readFileSync } from 'node:fs';
-import http from 'node:http';
-import https from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
-import { KeycloakInternalError, KeycloakInvalidCredentialsError } from '@archinest/core';
+import { ConfigurationError, KeycloakInternalError, KeycloakInvalidCredentialsError } from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
 import type { TokenSet } from '../protocols/oidc/oidc.types.js';
 import { KeycloakHttpFailure, KeycloakNetworkFailure, mapKeycloakFailure } from './error-mapping.js';
 import type { KeycloakRequestKind } from './error-mapping.js';
 import { segment, toTokenSet } from './payload.js';
+import { KeycloakTransport } from './transport.js';
 
 const ADMIN_TOKEN_SKEW_MS = 10_000;
 
@@ -60,39 +58,39 @@ function parseBody(text: string): unknown {
   }
 }
 
+function lowerCaseKeys(headers: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+}
+
 export class KeycloakConnection {
   readonly clientUuids = new Map<string, string>();
-  private readonly httpAgent: http.Agent;
-  private readonly httpsAgent: https.Agent;
+  private readonly transport: KeycloakTransport;
   private adminState: { token: string; expiresAt: number } | undefined;
   private adminInflight: Promise<string> | undefined;
 
   constructor(readonly config: KeycloakConfigSection) {
-    this.httpAgent = new http.Agent({ keepAlive: true });
-    const tls: https.AgentOptions = { keepAlive: true, rejectUnauthorized: config.VERIFY_SSL };
-    if (config.CA_FILE !== '') tls.ca = readFileSync(config.CA_FILE);
-    if (config.CLIENT_CERT_FILE !== '') {
-      tls.cert = readFileSync(config.CLIENT_CERT_FILE);
-      tls.key = readFileSync(config.CLIENT_KEY_FILE);
-    }
-    this.httpsAgent = new https.Agent(tls);
+    this.transport = new KeycloakTransport(config);
   }
 
   get realmPath(): string {
-    return `/realms/${segment(this.config.REALM)}`;
+    return `/realms/${segment(this.config.REALM_NAME)}`;
   }
 
   get openIdPath(): string {
     return `${this.realmPath}/protocol/openid-connect`;
   }
 
-  private adminPath(realm: string = this.config.REALM): string {
+  private adminPath(realm: string = this.config.REALM_NAME): string {
     return realm === '' ? '/admin/realms' : `/admin/realms/${segment(realm)}`;
   }
 
   close(): void {
-    this.httpAgent.destroy();
-    this.httpsAgent.destroy();
+    this.transport.close();
+  }
+
+  clearCaches(): void {
+    this.clientUuids.clear();
+    this.adminState = undefined;
   }
 
   async request(request: KeycloakRequest): Promise<KeycloakResponse> {
@@ -107,12 +105,12 @@ export class KeycloakConnection {
   }
 
   openIdForm(endpoint: string, form: Record<string, string | undefined>): Promise<KeycloakResponse> {
-    const { CLIENT_ID, CLIENT_SECRET } = this.config;
+    const { CLIENT_ID, CLIENT_SECRET_KEY } = this.config;
     return this.request({
       method: 'POST',
       path: `${this.openIdPath}/${endpoint}`,
       kind: 'token',
-      form: { client_id: CLIENT_ID, client_secret: CLIENT_SECRET === '' ? undefined : CLIENT_SECRET, ...form },
+      form: { client_id: CLIENT_ID, client_secret: CLIENT_SECRET_KEY === '' ? undefined : CLIENT_SECRET_KEY, ...form },
     });
   }
 
@@ -121,6 +119,7 @@ export class KeycloakConnection {
   }
 
   async admin(method: KeycloakRequest['method'], path: string, extra: AdminRequest = {}): Promise<KeycloakResponse> {
+    this.assertAdminEnabled();
     for (let attempt = 0; ; attempt += 1) {
       const bearer = await this.adminToken();
       const { realm, ...options } = extra;
@@ -137,34 +136,36 @@ export class KeycloakConnection {
     }
   }
 
+  private assertAdminEnabled(): void {
+    if (this.config.ADMIN.IS_ENABLED) return;
+    throw new ConfigurationError(
+      { operation: 'keycloak_admin', reason: 'admin_disabled' },
+      { message: 'Keycloak admin calls are off: set KEYCLOAK__ADMIN__IS_ENABLED to true' },
+    );
+  }
+
   private adminCredentials(): { realm: string; form: Record<string, string> } {
-    const { config } = this;
-    if (config.ADMIN_USERNAME !== '') {
+    const { ADMIN, CLIENT_ID, CLIENT_SECRET_KEY, REALM_NAME } = this.config;
+    const secret: Record<string, string> = ADMIN.CLIENT_SECRET_KEY === '' ? {} : { client_secret: ADMIN.CLIENT_SECRET_KEY };
+    if (ADMIN.USERNAME !== '') {
       return {
-        realm: config.ADMIN_REALM,
+        realm: ADMIN.REALM_NAME,
         form: {
           grant_type: 'password',
-          client_id: config.ADMIN_CLIENT_ID,
-          ...(config.ADMIN_CLIENT_SECRET === '' ? {} : { client_secret: config.ADMIN_CLIENT_SECRET }),
-          username: config.ADMIN_USERNAME,
-          password: config.ADMIN_PASSWORD,
+          client_id: ADMIN.CLIENT_ID,
+          ...secret,
+          username: ADMIN.USERNAME,
+          password: ADMIN.PASSWORD,
         },
       };
     }
-    if (config.ADMIN_CLIENT_SECRET !== '') {
-      return {
-        realm: config.ADMIN_REALM,
-        form: {
-          grant_type: 'client_credentials',
-          client_id: config.ADMIN_CLIENT_ID,
-          client_secret: config.ADMIN_CLIENT_SECRET,
-        },
-      };
+    if (ADMIN.CLIENT_SECRET_KEY !== '') {
+      return { realm: ADMIN.REALM_NAME, form: { grant_type: 'client_credentials', client_id: ADMIN.CLIENT_ID, ...secret } };
     }
-    if (config.CLIENT_ID !== '' && config.CLIENT_SECRET !== '') {
+    if (CLIENT_ID !== '' && CLIENT_SECRET_KEY !== '') {
       return {
-        realm: config.REALM,
-        form: { grant_type: 'client_credentials', client_id: config.CLIENT_ID, client_secret: config.CLIENT_SECRET },
+        realm: REALM_NAME,
+        form: { grant_type: 'client_credentials', client_id: CLIENT_ID, client_secret: CLIENT_SECRET_KEY },
       };
     }
     throw new KeycloakInternalError({ reason: 'admin credentials are not configured' });
@@ -237,9 +238,9 @@ export class KeycloakConnection {
 
   private send(request: KeycloakRequest): Promise<KeycloakResponse> {
     const url = new URL(`${this.config.baseUrl}${request.path}${buildQuery(request.query)}`);
-    const secure = url.protocol === 'https:';
     const headers: Record<string, string> = {
       accept: request.binary === true ? 'application/octet-stream' : 'application/json, */*;q=0.5',
+      ...lowerCaseKeys(this.config.CUSTOM_HEADERS),
     };
     let payload: string | undefined;
     if (request.form !== undefined) {
@@ -251,25 +252,20 @@ export class KeycloakConnection {
     }
     if (payload !== undefined) headers['content-length'] = String(Buffer.byteLength(payload));
     if (request.bearer !== undefined) headers['authorization'] = `Bearer ${request.bearer}`;
-    const timeoutMs = this.config.TIMEOUT_SECONDS * 1000;
+    const timeoutMs = this.config.TIMEOUT * 1000;
 
     return new Promise<KeycloakResponse>((resolve, reject) => {
-      const transport = secure ? https : http;
-      const outgoing = transport.request(
-        url,
-        { method: request.method, headers, agent: secure ? this.httpsAgent : this.httpAgent },
-        (incoming) => {
-          const chunks: Buffer[] = [];
-          incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
-          incoming.on('error', (error) => reject(new KeycloakNetworkFailure(request.method, request.path, false, error)));
-          incoming.on('end', () => {
-            const status = incoming.statusCode ?? 0;
-            const body = Buffer.concat(chunks);
-            const data = request.binary === true && status < 300 ? body : parseBody(body.toString('utf8'));
-            resolve({ status, headers: incoming.headers, data });
-          });
-        },
-      );
+      const outgoing = this.transport.request(url, request.method, headers, (incoming) => {
+        const chunks: Buffer[] = [];
+        incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+        incoming.on('error', (error) => reject(new KeycloakNetworkFailure(request.method, request.path, false, error)));
+        incoming.on('end', () => {
+          const status = incoming.statusCode ?? 0;
+          const body = Buffer.concat(chunks);
+          const data = request.binary === true && status < 300 ? body : parseBody(body.toString('utf8'));
+          resolve({ status, headers: incoming.headers, data });
+        });
+      });
       const timer = setTimeout(() => {
         outgoing.destroy(new Error('request timed out'));
         reject(new KeycloakNetworkFailure(request.method, request.path, true, new Error('request timed out')));

@@ -1,11 +1,12 @@
 import {
   InvalidArgumentError,
+  isOrganizationScope,
   KeycloakConfigSection,
   KeycloakInsufficientPermissionsError,
   KeycloakInvalidTokenError,
   KeycloakMissingTokenError,
 } from '@archinest/core';
-import { assertResourceOwner, OidcPort, withOrganizationContext } from '@archinest/keycloak';
+import { assertResourceOwner, OidcPort, rememberCaller, withOrganizationContext } from '@archinest/keycloak';
 import type { AuthenticatedUser, KeycloakUserInfo, PermissionPair } from '@archinest/keycloak';
 import { Injectable, Optional } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
@@ -13,7 +14,6 @@ import { Reflector } from '@nestjs/core';
 import { grpcCallOf } from '../common/call.js';
 import { GrpcAuthMetadata } from './auth.metadata.js';
 import type { GrpcAuthOptions } from './auth.metadata.js';
-import { rememberAuthenticatedUser } from './caller.js';
 import { extractGrpcToken } from './token.js';
 import { TokenLookupCache } from './userinfo-cache.js';
 
@@ -38,12 +38,12 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
     if (token === undefined) throw new KeycloakMissingTokenError();
     const resource = this.resourceOf(call.data, options.resourceAttributeName);
     const verified = (await this.oidc.verifyToken(token)).withSession({ token });
-    const info = await GrpcKeycloakAuthGuard.userInfo.lookup(token, this.cacheTtl, () => this.oidc.getUserInfo(token));
-    if (!UUID.test(info.sub)) throw new KeycloakInvalidTokenError({ reason: 'invalid user UUID' });
+    const info = await this.userInfoOf(verified, token);
+    if (!UUID.test(info?.sub ?? verified.sub)) throw new KeycloakInvalidTokenError({ reason: 'invalid user UUID' });
     this.authorize(verified, resource, options);
     await this.assertPermissions(token, options.requiredPermissions ?? []);
-    const required = options.requireOrganization ?? this.config?.REQUIRE_ORGANIZATION ?? false;
-    rememberAuthenticatedUser(call.call, withOrganizationContext(verified, { userInfo: info, required }));
+    const required = options.requireOrganization ?? this.config?.TOKEN_VALIDATION.REQUIRE_ORGANIZATION ?? false;
+    rememberCaller(call.call, withOrganizationContext(verified, { userInfo: info, required }));
     return true;
   }
 
@@ -54,6 +54,12 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
       throw new InvalidArgumentError({ argumentName: attribute });
     }
     return value;
+  }
+
+  private async userInfoOf(user: AuthenticatedUser, token: string): Promise<KeycloakUserInfo | undefined> {
+    const remote = this.config?.TOKEN_VALIDATION.IS_REMOTE_ENABLED ?? true;
+    if (!remote && !user.scopes.some(isOrganizationScope)) return undefined;
+    return GrpcKeycloakAuthGuard.userInfo.lookup(token, this.cacheTtl, () => this.oidc.getUserInfo(token));
   }
 
   private get cacheTtl(): number {

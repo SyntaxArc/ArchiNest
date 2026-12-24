@@ -12,7 +12,7 @@
   },
   "overrides": [
     {
-      "files": ["**/configs/config-sources.ts", "**/observability/src/register.ts"],
+      "files": ["**/configs/config-sources.ts", "**/observability/src/register.ts", "**/internal/proxy-env.ts"],
       "rules": { "node/no-process-env": "off" }
     },
     {

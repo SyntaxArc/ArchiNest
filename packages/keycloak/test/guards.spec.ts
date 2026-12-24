@@ -37,6 +37,8 @@ import {
 } from '../src/index.js';
 import type { KeycloakRequestLike } from '../src/index.js';
 
+const USER_ID = '00000000-0000-4000-8000-000000000042';
+
 @Controller('demo')
 class DemoController {
   @Get('me')
@@ -164,10 +166,10 @@ describe('KeycloakAuthGuard registered globally', () => {
 
   it('lets a valid token through and exposes the typed user and actor id', async () => {
     const { url, mock } = await start();
-    const token = await mock.issueToken({ sub: 'user-42', username: 'alice' });
+    const token = await mock.issueToken({ sub: USER_ID, username: 'alice' });
 
-    expect((await get(url, '/demo/me', token)).body).toEqual({ sub: 'user-42', username: 'alice' });
-    expect((await get(url, '/demo/actor', token)).body).toEqual({ actorId: 'user-42' });
+    expect((await get(url, '/demo/me', token)).body).toEqual({ sub: USER_ID, username: 'alice' });
+    expect((await get(url, '/demo/actor', token)).body).toEqual({ actorId: USER_ID });
   });
 
   it('skips authentication for @Public handlers and classes', async () => {
@@ -181,6 +183,38 @@ describe('KeycloakAuthGuard registered globally', () => {
     const { url } = await start();
 
     expect((await get(url, '/demo/public-user')).status).toBe(401);
+  });
+});
+
+describe('subject', () => {
+  it('refuses a token whose subject is not a UUID', async () => {
+    const { url, mock } = await start();
+
+    expect((await get(url, '/demo/me', await mock.issueToken({ sub: 'user-42' }))).status).toBe(401);
+  });
+});
+
+describe('remote token validation', () => {
+  const loggedOutStatus = async (isRemote: boolean): Promise<number> => {
+    const mock = new KeycloakMock();
+    const module = KeycloakModule.forTesting({ mock, registerGuards: true, config: { TOKEN_VALIDATION: validation(isRemote) } });
+    const { url } = await start(module, mock);
+    await mock.users.create({ username: 'ada', password: 'secret' });
+    const tokens = await mock.oidc.getToken('ada', 'secret');
+    const headers = { authorization: `Bearer ${tokens.accessToken}` };
+    expect((await fetch(`${url}/demo/me`, { headers })).status).toBe(200);
+    await mock.oidc.logout(tokens.refreshToken as string);
+    return (await fetch(`${url}/demo/me`, { headers })).status;
+  };
+  const validation = (isRemote: boolean): KeycloakConfigSection['TOKEN_VALIDATION'] =>
+    Object.assign(new KeycloakConfigSection().TOKEN_VALIDATION, { IS_REMOTE_ENABLED: isRemote });
+
+  it('refuses a logged-out token by default', async () => {
+    expect(await loggedOutStatus(true)).toBe(401);
+  });
+
+  it('keeps the local check only when remote validation is off', async () => {
+    expect(await loggedOutStatus(false)).toBe(200);
   });
 });
 
@@ -244,7 +278,7 @@ describe('RolesGuard and @Roles/@AllRoles/@Scopes', () => {
   it('leaves routes without requirements open to any authenticated user', async () => {
     const { url, mock } = await start();
 
-    expect((await get(url, '/demo/me', await mock.issueToken({ sub: 'x' }))).status).toBe(200);
+    expect((await get(url, '/demo/me', await mock.issueToken({ sub: USER_ID }))).status).toBe(200);
   });
 });
 
@@ -270,9 +304,9 @@ describe('KeycloakModule', () => {
     }
     const { url, mock } = await start(KeycloakModule.forTesting({ registerGuards: true, tokenExtractor: HeaderExtractor }));
 
-    const response = await fetch(`${url}/demo/actor`, { headers: { 'x-access-token': await mock.issueToken({ sub: 'custom' }) } });
+    const response = await fetch(`${url}/demo/actor`, { headers: { 'x-access-token': await mock.issueToken({ sub: USER_ID }) } });
 
-    expect(await response.json()).toEqual({ actorId: 'custom' });
+    expect(await response.json()).toEqual({ actorId: USER_ID });
   });
 
   it('wires the real adapter from configuration with forRoot and forRootAsync', async () => {
@@ -295,7 +329,7 @@ describe('KeycloakModule', () => {
   it('resolves async options through injected providers', async () => {
     @Injectable()
     class ConfigHolder {
-      readonly section = Object.assign(new KeycloakConfigSection(), { REALM: 'from-holder' });
+      readonly section = Object.assign(new KeycloakConfigSection(), { REALM_NAME: 'from-holder' });
     }
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -307,7 +341,7 @@ describe('KeycloakModule', () => {
       ],
     }).compile();
 
-    expect(moduleRef.get(KeycloakConfigSection).REALM).toBe('from-holder');
+    expect(moduleRef.get(KeycloakConfigSection).REALM_NAME).toBe('from-holder');
     await moduleRef.close();
   });
 

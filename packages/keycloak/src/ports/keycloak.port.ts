@@ -75,5 +75,6 @@ export abstract class KeycloakPort {
   abstract readonly clientCertificates: ClientCertificatesPort;
   abstract readonly clientInitialAccess: ClientInitialAccessPort;
   abstract readonly clientRegistrationPolicy: ClientRegistrationPolicyPort;
+  abstract clearAllCaches(): void;
   abstract check(): Promise<KeycloakHealth>;
 }

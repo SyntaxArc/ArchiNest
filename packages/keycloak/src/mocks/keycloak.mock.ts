@@ -137,6 +137,8 @@ export class KeycloakMock extends KeycloakPort {
     return this.tokens.issueToken(options);
   }
 
+  clearAllCaches(): void {}
+
   async check(): Promise<KeycloakHealth> {
     return this.store.healthy
       ? { status: 'up', latencyMs: 0, issuer: this.issuer }

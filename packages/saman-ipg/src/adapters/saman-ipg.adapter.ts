@@ -1,4 +1,5 @@
 import {
+  BaseConfig,
   FailedPreconditionError,
   InternalError,
   InvalidArgumentError,
@@ -32,7 +33,7 @@ export class SamanShaparakPaymentAdapter extends SamanShaparakPaymentPort implem
   private readonly logger = new Logger('SamanShaparakPaymentAdapter');
   private readonly transport: GatewayTransport;
 
-  constructor(protected readonly config: SamanShaparakConfigSection) {
+  constructor(protected readonly config: SamanShaparakConfigSection = BaseConfig.globalConfig().SAMAN_SHAPARAK) {
     super();
     if (config.TERMINAL_ID === '') throw new InvalidArgumentError({ argumentName: 'TERMINAL_ID' });
     this.transport = new GatewayTransport(config.PROXIES, config.TIMEOUT);

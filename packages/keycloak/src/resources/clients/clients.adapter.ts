@@ -6,6 +6,7 @@ import { asArray, asRecord, createdId, secretValue, segment } from '../../intern
 import type { KeycloakSession } from '../sessions/sessions.types.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
 import type { KeycloakUser } from '../users/users.types.js';
+import { withClientDefaults } from './client-defaults.js';
 import { ClientsPort } from './clients.port.js';
 import type {
   ClientSearchQuery,
@@ -37,25 +38,27 @@ export class ClientsAdapter extends ClientsPort {
     return this.get(uuid);
   }
 
-  async create(input: CreateClientInput, skipExists = true): Promise<string> {
+  async create(input: CreateClientInput, skipExists = true, realm?: string): Promise<string> {
+    const scope = realm === undefined ? {} : { realm };
+    const json = withClientDefaults(input);
     try {
-      return createdId(await this.connection.admin('POST', '/clients', { json: input, creating: true }));
+      return createdId(await this.connection.admin('POST', '/clients', { json, creating: true, ...scope }));
     } catch (error) {
       if (!skipExists || !(error instanceof KeycloakResourceExistsError)) throw error;
-      return resolveClientUuid(this.connection, input.clientId);
+      return resolveClientUuid(this.connection, input.clientId, realm);
     }
   }
 
   async update(id: string, input: Partial<CreateClientInput>): Promise<void> {
     const current = await this.get(id);
     await this.connection.admin('PUT', `/clients/${segment(id)}`, { json: { ...current, ...input } });
-    this.connection.clientUuids.delete(current.clientId);
+    this.connection.clientUuids.delete(JSON.stringify([this.connection.config.REALM_NAME, current.clientId]));
   }
 
   async delete(id: string): Promise<void> {
     const current = await this.get(id);
     await this.connection.admin('DELETE', `/clients/${segment(id)}`);
-    this.connection.clientUuids.delete(current.clientId);
+    this.connection.clientUuids.delete(JSON.stringify([this.connection.config.REALM_NAME, current.clientId]));
   }
 
   async getSecret(id: string): Promise<string> {

@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
-import { BaseError, ConfigurationError, UnavailableError } from '@archinest/core';
+import { BaseConfig, BaseError, ConfigurationError, UnavailableError } from '@archinest/core';
 import type { EmailConfigSection } from '@archinest/core';
 import { addresses, buildMessage } from '../internal/message.js';
 import type { SmtpEnvelope } from '../internal/smtp-session.js';
@@ -19,7 +19,7 @@ export class EmailAdapter extends EmailPort implements OnModuleDestroy {
   private readonly logger = new Logger(EmailAdapter.name);
   private readonly attachments: AttachmentHandler;
 
-  constructor(private readonly config: EmailConfigSection) {
+  constructor(private readonly config: EmailConfigSection = BaseConfig.globalConfig().EMAIL) {
     super();
     const issues = config.validate();
     if (issues.length > 0) throw new ConfigurationError({ operation: 'email_config', issues });

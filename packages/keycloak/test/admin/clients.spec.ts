@@ -19,7 +19,13 @@ describe('clients', () => {
     expect((await adapter.clients.get('uuid-1')).clientId).toBe('app');
     expect((await adapter.clients.getByClientId('app')).id).toBe('uuid-1');
     expect(await adapter.clients.create({ clientId: 'new', publicClient: true })).toBe('uuid-9');
-    expect(lastAdminRequest().json).toEqual({ clientId: 'new', publicClient: true });
+    expect(lastAdminRequest().json).toEqual({
+      clientId: 'new',
+      name: 'new',
+      enabled: true,
+      protocol: 'openid-connect',
+      publicClient: true,
+    });
   });
 
   it('updates and deletes clients and forgets the cached uuid', async () => {

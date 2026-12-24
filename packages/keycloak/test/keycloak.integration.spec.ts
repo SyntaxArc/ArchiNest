@@ -25,12 +25,13 @@ afterAll(async () => {
 function baseConfig(url: string): KeycloakConfigSection {
   const config = new KeycloakConfigSection();
   config.SERVER_URL = url;
-  config.REALM = 'archinest';
+  config.REALM_NAME = 'archinest';
   config.CLIENT_ID = 'archinest-app';
-  config.CLIENT_SECRET = 'app-secret';
-  config.ADMIN_REALM = 'archinest';
-  config.ADMIN_CLIENT_ID = 'archinest-admin';
-  config.ADMIN_CLIENT_SECRET = 'admin-secret';
+  config.CLIENT_SECRET_KEY = 'app-secret';
+  config.ADMIN.IS_ENABLED = true;
+  config.ADMIN.REALM_NAME = 'archinest';
+  config.ADMIN.CLIENT_ID = 'archinest-admin';
+  config.ADMIN.CLIENT_SECRET_KEY = 'admin-secret';
   return config;
 }
 
@@ -60,7 +61,7 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
     it('reports down for an unreachable server', async () => {
       const config = baseConfig('http://127.0.0.1:9');
       config.MAX_RETRIES = 0;
-      config.TIMEOUT_SECONDS = 2;
+      config.TIMEOUT = 2;
       const offline = new KeycloakAdapter(config);
       expect((await offline.check()).status).toBe('down');
       offline.onModuleDestroy();
@@ -99,7 +100,7 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
 
     it('enforces the issuer', async () => {
       const config = baseConfig(serverUrl as string);
-      config.EXPECTED_ISSUER = 'http://elsewhere/realms/archinest';
+      config.TOKEN_VALIDATION.EXPECTED_ISSUER = 'http://elsewhere/realms/archinest';
       const strict = new KeycloakAdapter(config);
       const tokens = await keycloak.oidc.getToken('alice', 'alice-pass');
       await expect(strict.oidc.verifyToken(tokens.accessToken)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
@@ -370,11 +371,11 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
   describe('admin credentials', () => {
     it('works with the master admin user and password grant', async () => {
       const config = baseConfig(serverUrl as string);
-      config.ADMIN_REALM = 'master';
-      config.ADMIN_CLIENT_ID = 'admin-cli';
-      config.ADMIN_CLIENT_SECRET = '';
-      config.ADMIN_USERNAME = 'admin';
-      config.ADMIN_PASSWORD = 'admin';
+      config.ADMIN.REALM_NAME = 'master';
+      config.ADMIN.CLIENT_ID = 'admin-cli';
+      config.ADMIN.CLIENT_SECRET_KEY = '';
+      config.ADMIN.USERNAME = 'admin';
+      config.ADMIN.PASSWORD = 'admin';
       const viaMaster = new KeycloakAdapter(config);
       expect((await viaMaster.realms.get()).realm).toBe('archinest');
       viaMaster.onModuleDestroy();
@@ -382,7 +383,7 @@ describe.skipIf(serverUrl === undefined)('KeycloakAdapter against a real Keycloa
 
     it('reports rejected admin credentials as an internal failure', async () => {
       const config = baseConfig(serverUrl as string);
-      config.ADMIN_CLIENT_SECRET = 'wrong';
+      config.ADMIN.CLIENT_SECRET_KEY = 'wrong';
       const broken = new KeycloakAdapter(config);
       await expect(broken.realms.get()).rejects.toMatchObject({ code: 'KEYCLOAK_ERROR', httpStatus: 500 });
       broken.onModuleDestroy();
