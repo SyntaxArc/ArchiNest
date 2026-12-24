@@ -8,10 +8,12 @@ import { consumerOptions, retryBackoffMs } from './client-options.js';
 import { whenCoordinatorReady } from './coordinator-wait.js';
 import { protocolCodes, toKafkaError } from './error-mapping.js';
 import { MessageQueue } from './message-queue.js';
+import { TopicSubscription } from './topic-subscription.js';
 import type { CommitOffset, MessageSource } from './message-source.js';
 
 const HIGH_WATER_MARK = 1000;
 const MAX_FETCH_WAIT_MS = 500;
+const PATTERN_REFRESH_MS = 30_000;
 const FALLBACK = { earliest: 'earliest', latest: 'latest', none: 'fail' } as const;
 
 export type PartitionOwnership = (topic: string, partition: number) => boolean;
@@ -39,16 +41,20 @@ export class GroupSource implements MessageSource {
   private starting: Promise<void> | undefined;
   private leaving: Promise<void> | undefined;
   private pollDeadline: NodeJS.Timeout | undefined;
+  private patternRefresh: NodeJS.Timeout | undefined;
+  private subscribed = '';
   private closing = false;
+  private readonly subscription: TopicSubscription;
 
   constructor(
     private readonly config: KafkaConfigSection,
     groupId: string,
-    private readonly topics: readonly string[],
+    topics: readonly string[],
     callbacks: SubscribeCallbacks,
     private readonly revoke: (isOwned: PartitionOwnership) => void,
   ) {
     this.consumer = new Consumer(consumerOptions(config, groupId));
+    this.subscription = new TopicSubscription(config, topics);
     this.consumer.on('consumer:group:join', (payload) => {
       this.purge(payload.assignments ?? []);
       this.notify(callbacks.onAssign, payload.assignments);
@@ -104,9 +110,11 @@ export class GroupSource implements MessageSource {
     await this.starting?.catch(() => undefined);
     await this.leaving;
     clearTimeout(this.pollDeadline);
+    clearInterval(this.patternRefresh);
     const stream = this.stream;
     this.stream = undefined;
     await stream?.close();
+    await this.subscription.close();
     await this.consumer.close(true);
   }
 
@@ -121,8 +129,12 @@ export class GroupSource implements MessageSource {
   }
 
   private async open(): Promise<void> {
+    const topics = await this.subscription.topics();
+    this.subscribed = topics.join();
+    this.watchPatterns();
+    if (topics.length === 0) return;
     const stream = await this.consumer.consume({
-      topics: [...this.topics],
+      topics,
       mode: 'committed',
       fallbackMode: FALLBACK[this.config.AUTO_OFFSET_RESET],
       maxWaitTime: MAX_FETCH_WAIT_MS,
@@ -143,6 +155,35 @@ export class GroupSource implements MessageSource {
     this.awaitNextPoll();
   }
 
+  private watchPatterns(): void {
+    clearInterval(this.patternRefresh);
+    if (this.closing || !this.subscription.hasPatterns) return;
+    this.patternRefresh = setInterval(() => void this.refreshTopics(), PATTERN_REFRESH_MS);
+    this.patternRefresh.unref();
+  }
+
+  private async refreshTopics(): Promise<void> {
+    try {
+      const topics = await this.subscription.topics();
+      if (this.closing || this.starting === undefined || topics.join() === this.subscribed) return;
+      this.logger.log(`Topics matching the subscription changed: ${topics.join(', ')}`);
+      await this.resubscribe();
+    } catch (error) {
+      this.logger.warn(`Refreshing the subscribed topics failed: ${toKafkaError(error, 'subscribe').message}`);
+    }
+  }
+
+  private async resubscribe(): Promise<void> {
+    const stream = this.stream;
+    this.stream = undefined;
+    this.starting = undefined;
+    this.queue.clear();
+    this.leaving = Promise.resolve(stream?.close()).finally(() => {
+      this.leaving = undefined;
+    });
+    await this.start();
+  }
+
   private awaitNextPoll(): void {
     clearTimeout(this.pollDeadline);
     if (this.closing || this.stream === undefined) return;
@@ -152,6 +193,7 @@ export class GroupSource implements MessageSource {
 
   private leave(): void {
     this.logger.warn(`Leaving the consumer group: no poll within ${this.config.MAX_POLL_INTERVAL_MS} ms; the next poll rejoins`);
+    clearInterval(this.patternRefresh);
     this.stream = undefined;
     this.starting = undefined;
     this.queue.clear();

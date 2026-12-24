@@ -3,11 +3,12 @@ import { KafkaConfigSection } from '@archinest/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KafkaConsumerAdapter } from './kafka-consumer.adapter.js';
 
-const broker = vi.hoisted(() => ({ consumers: [] as unknown[] }));
+const broker = vi.hoisted(() => ({ consumers: [] as unknown[], topics: [] as string[] }));
 
 interface FakeConsumer extends EventEmitter {
   readonly stream: EventEmitter;
   readonly joins: number;
+  readonly consumedTopics: string[][];
   readonly leaves: number;
   readonly committed: { offsets: { topic: string; partition: number; offset: bigint }[] }[];
 }
@@ -31,7 +32,10 @@ vi.mock('@platformatic/kafka', async (original) => {
       broker.consumers.push(this);
     }
 
-    consume = () => {
+    readonly consumedTopics: string[][] = [];
+
+    consume = (options: { topics: string[] }) => {
+      this.consumedTopics.push(options.topics);
       this.joins += 1;
       return Promise.resolve(this.stream);
     };
@@ -42,7 +46,11 @@ vi.mock('@platformatic/kafka', async (original) => {
     commit = (request: unknown) => Promise.resolve(void this.committed.push(request));
     close = () => Promise.resolve();
   }
-  return { ...(await original<typeof import('@platformatic/kafka')>()), Consumer };
+  class Admin {
+    listTopics = () => Promise.resolve([...broker.topics]);
+    close = () => Promise.resolve();
+  }
+  return { ...(await original<typeof import('@platformatic/kafka')>()), Consumer, Admin };
 });
 
 function record(partition: number, offset: bigint): object {
@@ -105,5 +113,42 @@ describe('KafkaConsumerAdapter rebalance', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('KafkaConsumerAdapter topic patterns', () => {
+  beforeEach(() => {
+    broker.consumers.length = 0;
+    broker.topics = ['orders-eu', 'payments'];
+  });
+
+  it('subscribes to the matching topics and follows new ones', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = new KafkaConsumerAdapter({ groupId: 'billing', topicList: ['^orders-', 'audit'] }, new KafkaConfigSection());
+      await adapter.poll(0);
+      const fake = broker.consumers.at(-1) as FakeConsumer;
+
+      broker.topics = ['orders-eu', 'orders-us', 'payments'];
+      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(fake.consumedTopics).toEqual([
+        ['audit', 'orders-eu'],
+        ['audit', 'orders-eu', 'orders-us'],
+      ]);
+      await adapter.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits without joining while nothing matches', async () => {
+    broker.topics = [];
+    const adapter = new KafkaConsumerAdapter({ groupId: 'billing', topicList: ['^orders-'] }, new KafkaConfigSection());
+
+    expect(await adapter.poll(0)).toBeUndefined();
+    expect((broker.consumers.at(-1) as FakeConsumer).joins).toBe(0);
+    await adapter.close();
   });
 });

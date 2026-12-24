@@ -17,7 +17,7 @@ import { GroupSource } from '../internal/group-source.js';
 import type { PartitionOwnership } from '../internal/group-source.js';
 import type { CommitOffset, MessageSource } from '../internal/message-source.js';
 import { ProcessingChannel } from '../internal/processing-channel.js';
-import { requireTopicNames } from '../internal/topic-names.js';
+import { requireSubscription, requireTopicNames } from '../internal/topic-names.js';
 
 const AUTO_COMMIT_INTERVAL_MS = 5000;
 
@@ -143,7 +143,7 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   }
 
   private groupSource(topicList: readonly string[], callbacks: SubscribeCallbacks): GroupSource {
-    requireTopicNames(topicList, 'topicList');
+    requireSubscription(topicList, 'topicList');
     try {
       return new GroupSource(this.config, this.options.groupId, topicList, callbacks, (isOwned) => this.forgetRevoked(isOwned));
     } catch (error) {
