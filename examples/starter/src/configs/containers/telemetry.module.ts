@@ -5,6 +5,6 @@ import { ObservabilityModule } from '@archinest/observability';
 @Module({})
 export class TelemetryModule {
   static register(override?: DynamicModule): DynamicModule {
-    return { module: TelemetryModule, imports: [override ?? ObservabilityModule.forRoot({ registerCls: false })] };
+    return { module: TelemetryModule, imports: [override ?? ObservabilityModule] };
   }
 }
