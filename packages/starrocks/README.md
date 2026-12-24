@@ -23,7 +23,7 @@ npm install @archinest/core @archinest/starrocks typeorm mysql2 @nestjs/common @
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `9030` | Query port of the frontend |
-| `CONNECT_TIMEOUT_MS` | `10000` | Connection timeout |
+| `CONNECT_TIMEOUT` | `10` | Seconds to open a connection |
 | `ISOLATION_LEVEL` | `READ COMMITTED` | The only accepted value |
 | `CATALOG` | empty | Accepted but not used |
 
@@ -61,19 +61,20 @@ export class Event extends StarRocksBaseEntity {
 
 ```ts
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { StarRocksModule } from '@archinest/starrocks';
 import { Event } from './models/entities/event.entity.js';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
 @Module({
-  imports: [StarRocksModule.forRoot({ config: config.STARROCKS, entities: [Event] })],
+  imports: [ConfigModule.forRoot(AppConfig), StarRocksModule.forRoot({ entities: [Event] })],
 })
 export class AppModule {}
 ```
+
+A plain `imports: [StarRocksModule]` connects with the `STARROCKS` section and no entities. `config` overrides the
+global section, and `forRootAsync` takes `inject` and `useFactory`.
 
 ## Usage
 
@@ -110,8 +111,8 @@ export class EventRepository {
 
 ### Transactions
 
-`@Transactional()` works as on the other databases, with one exception: StarRocks has no savepoints, so `nested`
-propagation throws `InvalidArgumentError`.
+`@Transactional()` and `@StarRocksTransactional()` work as on the other databases, with one exception: StarRocks has no
+savepoints, so `nested` propagation and `savepoint: true` throw `InvalidArgumentError`.
 
 `src/logics/event.logic.ts`
 
@@ -193,6 +194,7 @@ repository against a StarRocks server, or make it depend on `TypeOrmAdapterPort`
 - [MySQL](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/mysql/)
 - [PostgreSQL with TypeORM](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/)
 - [Search Totals](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/search_totals/)
+- [Transactions](https://syntaxarc.github.io/ArchiNest/tutorials/helpers/decorators/#transactions)
 
 ## License
 

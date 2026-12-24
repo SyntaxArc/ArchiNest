@@ -34,6 +34,7 @@ EMAIL__FROM_ADDRESS=no-reply@example.com
 | `SMTP_SERVER`, `SMTP_PORT` | empty, `587` | Server |
 | `USERNAME`, `PASSWORD` | empty | Set both or neither |
 | `FROM_ADDRESS` | empty | Falls back to `USERNAME` |
+| `SOURCE_ADDRESS`, `SOURCE_PORT` | empty, `0` | Local address and port to connect from; `0` lets the system choose |
 | `TLS.MODE` | `starttls` | `starttls`, `implicit` or `none` |
 | `TLS.CA_FILE` | empty | Private certificate authority |
 | `MAX_RETRIES` | `3` | Attempts per message |
@@ -50,21 +51,17 @@ EMAIL__FROM_ADDRESS=no-reply@example.com
 
 ## Module wiring
 
-`src/email-setup.ts`
+`EmailModule` reads the global configuration:
 
 ```ts
-import { EmailConfigSection } from '@archinest/core';
+import { Module } from '@nestjs/common';
 import { EmailModule } from '@archinest/email';
 
-const config = new EmailConfigSection();
-config.SMTP_SERVER = 'localhost';
-config.SMTP_PORT = 1025;
-config.TLS.MODE = 'none';
-
-export const emailModule = EmailModule.forRoot({ config });
+@Module({ imports: [EmailModule] })
+export class MailModule {}
 ```
 
-In a service, pass `config.EMAIL`.
+`EmailModule.forRoot({ config })` takes a section that replaces the global one, and `forRootAsync` takes a factory.
 
 ## Send messages
 
@@ -127,6 +124,21 @@ export async function sendReport(email: EmailPort, address: string): Promise<voi
 
 The types are `File`, `Binary`, `Base64` and `Url`. A URL is downloaded over HTTP or HTTPS without following
 redirects. `new AttachmentHandler()` uses the default limits, so pass `config.EMAIL.ATTACHMENTS` to apply yours.
+
+The `content` of an `EmailAttachmentDto` may also be a stream or another async iterable. It is read when the message
+is sent, up to `maxSize`, so such an attachment can be sent only once.
+
+```ts
+import { createReadStream } from 'node:fs';
+import { EmailAttachmentDto, EmailAttachmentType } from '@archinest/core';
+
+export const archive = EmailAttachmentDto.of({
+  content: createReadStream('/var/data/archive.zip'),
+  filename: 'archive.zip',
+  attachmentType: EmailAttachmentType.Binary,
+  maxSize: 10 * 1024 * 1024,
+});
+```
 
 > **Warning**
 >

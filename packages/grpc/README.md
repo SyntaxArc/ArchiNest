@@ -3,7 +3,7 @@
 # @archinest/grpc
 
 `@archinest/grpc` builds on the gRPC transport of NestJS. `createGrpcApp` starts a microservice from the `GRPC`
-section and adds the error filter, and when configured, metrics and rate limiting.
+section of the global configuration and adds the error filter, and when configured, metrics and rate limiting.
 
 [Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/grpc/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/grpc/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
@@ -13,10 +13,11 @@ Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [A
 
 ```bash
 npm install @archinest/core @archinest/grpc @nestjs/common @nestjs/core @nestjs/microservices class-validator class-transformer reflect-metadata rxjs
-npm install @archinest/keycloak
+npm install @archinest/keycloak @archinest/redis
 ```
 
-`@archinest/keycloak` is needed only for the guards of `@archinest/grpc/keycloak`.
+`@archinest/keycloak` is needed only for the guards of `@archinest/grpc/keycloak`, and `@archinest/redis` only for
+rate limiting with counters in Redis.
 
 ## Configuration
 
@@ -27,6 +28,7 @@ npm install @archinest/keycloak
 | `GRPC__STUB_OPTIONS` | 128 MiB messages and a service config | Channel options of clients, as a JSON object |
 | `GRPC__STUB_COMPRESSION` | empty | `none`, `deflate` or `gzip` |
 | `GRPC__SHUTDOWN_GRACE_SECONDS` | `0` | Time given to running calls when the server stops |
+| `GRPC__MAX_CONCURRENT_RPCS` | unset | Calls above this number fail with `RESOURCE_EXHAUSTED` |
 | `GRPC__TLS__*`, `GRPC__STUB_TLS__*` | off | TLS of the server and of clients |
 
 A JSON value replaces the whole default object, so keep the options you still need.
@@ -109,7 +111,7 @@ with [`BaseProtobufDto`](https://syntaxarc.github.io/ArchiNest/tutorials/models/
 ```ts
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, LanguageType } from '@archinest/core';
 import { createGrpcApp } from '@archinest/grpc';
 import { OrderController } from './controllers/order.controller.js';
 import { OrderLogic } from './logics/order.logic.js';
@@ -117,44 +119,41 @@ import { OrderLogic } from './logics/order.logic.js';
 @Module({ controllers: [OrderController], providers: [OrderLogic] })
 class AppModule {}
 
-class AppConfig extends BaseConfig {}
+class AppConfig extends BaseConfig {
+  override LANGUAGE = LanguageType.En;
+}
 
-const config = buildConfig(AppConfig);
-const app = await createGrpcApp(AppModule, config, {
-  package: 'orders.v1',
-  protoPath: 'proto/orders.proto',
-  errors: { language: config.APP.LANGUAGE },
-});
+BaseConfig.setGlobal(new AppConfig());
+
+const app = await createGrpcApp(AppModule, undefined, { package: 'orders.v1', protoPath: 'proto/orders.proto' });
 app.enableShutdownHooks();
 await app.listen();
 ```
 
-[`createGrpcApp`](https://syntaxarc.github.io/ArchiNest/api_reference/grpc/#grpc.createGrpcApp) also accepts `url`, `loader` (options of
-`@grpc/proto-loader`), `serverInterceptors` (of `@grpc/grpc-js`), `interceptors` (of Nest), `rateLimit`, `metrics` and
-`logger: false`. If you create the microservice yourself, `grpcServerOptions(config.GRPC, setup)` returns the options
-of the transport.
+[`createGrpcApp`](https://syntaxarc.github.io/ArchiNest/api_reference/grpc/#grpc.createGrpcApp) takes the module, a configuration and the options. With
+`undefined` as the configuration it uses the global one. The options also accept `url`, `loader` (options of
+`@grpc/proto-loader`), `serverInterceptors` (of `@grpc/grpc-js`), `interceptors` (of Nest), `errors`, `rateLimit`,
+`metrics` and `logger: false`. If you create the microservice yourself, `grpcServerOptions(setup)` returns the options
+of the transport; its second argument replaces the `GRPC` section of the global configuration.
 
 ## Client setup
 
 [`grpcClientOptions`](https://syntaxarc.github.io/ArchiNest/api_reference/grpc/#grpc.grpcClientOptions) applies the channel options, compression and
-TLS of the `GRPC` section.
+TLS of the `GRPC` section. Call it in a factory, so it runs after the configuration is set. Its second argument
+replaces the section.
 
 ```ts
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
-import { GrpcConfigSection } from '@archinest/core';
 import { grpcClientOptions } from '@archinest/grpc';
 
 @Module({
   imports: [
-    ClientsModule.register([
+    ClientsModule.registerAsync([
       {
         name: 'ORDERS',
-        ...grpcClientOptions(new GrpcConfigSection(), {
-          url: 'orders.example.com:8100',
-          package: 'orders.v1',
-          protoPath: 'proto/orders.proto',
-        }),
+        useFactory: () =>
+          grpcClientOptions({ url: 'orders.example.com:8100', package: 'orders.v1', protoPath: 'proto/orders.proto' }),
       },
     ]),
   ],
@@ -171,8 +170,9 @@ export class OrdersClientModule {}
 ## Error mapping
 
 The filter turns every error into a gRPC status. The code is the `grpcStatus` of the
-[error class](https://syntaxarc.github.io/ArchiNest/tutorials/error_handling/), the message is localised, and `details` travel as JSON in the `additional_data`
-trailer. Errors with an HTTP status of 500 or more carry only their default message.
+[error class](https://syntaxarc.github.io/ArchiNest/tutorials/error_handling/), the message is in the language of `LANGUAGE` (`FA` by default), and `details` travel
+as JSON in the `additional_data` trailer. Errors with an HTTP status of 500 or more carry only their default message.
+The trailer is not sent with `INTERNAL` and `UNKNOWN`.
 
 ```ts
 import { LanguageType, NotFoundError } from '@archinest/core';
@@ -186,7 +186,7 @@ console.log(status.metadata?.get(ADDITIONAL_DATA_KEY));
 Output:
 
 ```text
-5 Requested resource not found
+5 Requested resource not found: order
 [ '{"resourceType":"order"}' ]
 ```
 
@@ -200,8 +200,8 @@ Output:
 
 > **Note**
 >
-> Messages are English unless you pass `errors.language`, as the server above does. It may also be a function of the
-> call metadata. A trailer longer than 4096 bytes is replaced by `{"truncated":true}`.
+> `errors.language` replaces `LANGUAGE` for one server. It may also be a function of the call metadata. A trailer
+> longer than 4096 bytes is replaced by `{"truncated":true}`.
 
 ## Metrics
 
@@ -230,26 +230,22 @@ export class SearchController {
 }
 ```
 
-Set `GRPC_RATE_LIMIT__IS_ENABLED=true` and give the server a counter store. Use Redis 6.0 or later when there is more
-than one instance, and `new InMemoryRateLimitStore()` for one process or for tests.
+Set `GRPC_RATE_LIMIT__IS_ENABLED=true`. The counters are kept in the Redis of the `REDIS` section, which needs
+`@archinest/redis` and Redis 6.0 or later, and the connection is closed with the application. For one process or for
+tests, pass another store:
 
 ```ts
-import { buildConfig, BaseConfig } from '@archinest/core';
-import { createGrpcApp, redisRateLimitStore } from '@archinest/grpc';
-import { RedisAdapter } from '@archinest/redis';
+import { createGrpcApp, InMemoryRateLimitStore } from '@archinest/grpc';
 import { Module } from '@nestjs/common';
 
 @Module({ controllers: [SearchController] })
 class SearchModule {}
 
-class SearchConfig extends BaseConfig {}
-
 export async function startSearch(): Promise<void> {
-  const config = buildConfig(SearchConfig);
-  const app = await createGrpcApp(SearchModule, config, {
+  const app = await createGrpcApp(SearchModule, undefined, {
     package: 'orders.v1',
     protoPath: 'proto/orders.proto',
-    rateLimit: { store: redisRateLimitStore(new RedisAdapter(config.REDIS)) },
+    rateLimit: { store: new InMemoryRateLimitStore() },
   });
   await app.listen();
 }
@@ -258,19 +254,19 @@ export async function startSearch(): Promise<void> {
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `GRPC_RATE_LIMIT__KEY_PREFIX` | empty | Prefix of the keys; empty means the serve host and `RateLimit` |
-| `GRPC_RATE_LIMIT__FAIL_CLOSED` | `true` | Reject calls when the store fails, and refuse to start without a store |
+| `GRPC_RATE_LIMIT__FAIL_CLOSED` | `true` | Reject calls when the store fails |
 | `GRPC_RATE_LIMIT__SKIP_METHODS` | the health check methods | Method paths that are never limited |
 | `GRPC_RATE_LIMIT__IDENTITY_FROM_ACCESS_TOKEN` | `true` | Count per subject of a valid access token |
 
 The caller is the value of `rateLimit.identifierFn` when you pass one. Otherwise it is the subject of an access token
-signed with `AUTH.JWT_SECRET_KEY` (not a Keycloak token), and otherwise the peer address. `x-forwarded-for` counts only
+signed with `AUTH.SECRET_KEY` (not a Keycloak token), and otherwise the peer address. `x-forwarded-for` counts only
 for peers in `rateLimit.trustedProxyHosts`. A call over the limit fails with `RESOURCE_EXHAUSTED` and
 `retryAfterSeconds` in the trailer.
 
 ## Keycloak guards
 
 [`@GrpcKeycloakAuth`](https://syntaxarc.github.io/ArchiNest/api_reference/grpc/#grpc.GrpcKeycloakAuth) protects a controller or a method. Import
-`KeycloakModule.forRoot({ config: config.KEYCLOAK })` in the application, without `registerGuards`.
+`KeycloakModule` in the application, without `registerGuards`.
 
 ```ts
 import { Controller } from '@nestjs/common';
@@ -292,11 +288,13 @@ export class AccountController {
 | `requiredRoles`, `allRolesRequired` | Realm roles or roles of `KEYCLOAK__CLIENT_ID`; any one unless all are required |
 | `resourceAttributeName`, `resourceType`, `adminRoles` | The named request field must equal the subject, or the caller has an admin role |
 | `requiredPermissions` | Every `[resource, scope]` pair must be granted by Keycloak |
-| `requireOrganization` | Requires one selected organization; defaults to `KEYCLOAK__REQUIRE_ORGANIZATION` |
+| `requireOrganization` | Requires one selected organization; defaults to `KEYCLOAK__TOKEN_VALIDATION__REQUIRE_ORGANIZATION` |
 
 The token is read from the `authorization`, `auth` or `token` metadata, with or without `Bearer`. The guard verifies
-it locally and then reads UserInfo on every call; set `KEYCLOAK__REMOTE_CACHE_TTL_SECONDS` to cache that. Parameters
-use `@GrpcCurrentUser`, `@GrpcCurrentActor` and `@GrpcCurrentOwner`; see
+it locally and then asks Keycloak for UserInfo, so a logged out token is refused; set
+`KEYCLOAK__REMOTE_CACHE_TTL_SECONDS` to cache the answer, or `KEYCLOAK__TOKEN_VALIDATION__IS_REMOTE_ENABLED=false` to
+keep the local check only. The subject must be a UUID. Parameters use `@GrpcCurrentUser`, `@GrpcCurrentActor` and
+`@GrpcCurrentOwner`, and the code that a handler calls can use `getAuthenticatedActor()`; see
 [Keycloak](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/keycloak/) for actors and owners.
 
 > **Warning**
@@ -351,6 +349,21 @@ export class HistoryController {
 
 The error filter also ends a stream with the mapped status.
 
+## Server reflection
+
+ArchiNest does not enable [server reflection](https://grpc.io/docs/guides/reflection/), and we recommend that you do
+not add `@grpc/reflection`. It publishes every service and message of the server to anyone who can reach the port.
+
+Share the `.proto` files instead, as a package or through a registry such as [Buf](https://buf.build). Tools take them
+directly, for example `grpcurl` with `-proto` or `-protoset`:
+
+```bash
+grpcurl -plaintext -import-path proto -proto orders.proto -d '{"order_id":"1"}' localhost:8100 orders.v1.OrderService/GetOrder
+```
+
+If a development environment needs reflection anyway, add it only when
+`isLocalEnvironment(config.ENVIRONMENT)` or `isDevEnvironment(config.ENVIRONMENT)` of `@archinest/core` is true.
+
 ## Testing
 
 Start the server on a local port and call it with a client. With `KeycloakModule.forTesting()` the guards verify real
@@ -365,7 +378,7 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import { Metadata } from '@grpc/grpc-js';
 import { firstValueFrom } from 'rxjs';
 import type { Observable } from 'rxjs';
-import { BaseConfig } from '@archinest/core';
+import { BaseConfig, LanguageType } from '@archinest/core';
 import { createGrpcApp, grpcClientOptions } from '@archinest/grpc';
 import { GrpcCurrentUser, GrpcKeycloakAuth } from '@archinest/grpc/keycloak';
 import { KeycloakMock, KeycloakModule } from '@archinest/keycloak';
@@ -391,15 +404,17 @@ interface Who {
   ask(request: object, metadata: Metadata): Observable<{ name: string }>;
 }
 
-class WhoConfig extends BaseConfig {}
+class WhoConfig extends BaseConfig {
+  override LANGUAGE = LanguageType.En;
+}
 
-const config = new WhoConfig();
+const config = BaseConfig.setGlobal(new WhoConfig());
 const url = `127.0.0.1:${20000 + (process.pid % 20000)}`;
 const setup = { package: 'demo', protoPath: 'whoami.proto', url };
-const app = await createGrpcApp(WhoModule, config, { ...setup, logger: false, errors: { capture: false } });
+const app = await createGrpcApp(WhoModule, undefined, { ...setup, logger: false, errors: { capture: false } });
 await app.listen();
 
-const client = ClientProxyFactory.create(grpcClientOptions(config.GRPC, setup)) as unknown as ClientGrpc;
+const client = ClientProxyFactory.create(grpcClientOptions(setup, config.GRPC)) as unknown as ClientGrpc;
 const who = client.getService<Who>('Who');
 const keycloak = app.get(KeycloakMock);
 
