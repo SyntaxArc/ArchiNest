@@ -22,26 +22,41 @@ export function viaOf(world: ScenarioContext): string {
   return world.has('kc.via') ? world.require<string>('kc.via') : 'direct';
 }
 
-export function configOf(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}): KeycloakConfigSection {
+type Settings<T> = Partial<Omit<T, 'validate' | 'resolve'>>;
+
+export type KeycloakOverrides = Partial<Omit<KeycloakConfigSection, 'ADMIN' | 'TOKEN_VALIDATION' | 'validate' | 'resolve'>> & {
+  ADMIN?: Settings<KeycloakConfigSection['ADMIN']>;
+  TOKEN_VALIDATION?: Settings<KeycloakConfigSection['TOKEN_VALIDATION']>;
+};
+
+export function configOf(world: ScenarioContext, overrides: KeycloakOverrides = {}): KeycloakConfigSection {
   return keycloakConfig(overrides, viaOf(world));
 }
 
-export function keycloakConfig(overrides: Partial<KeycloakConfigSection> = {}, via = 'direct'): KeycloakConfigSection {
+export function keycloakConfig(overrides: KeycloakOverrides = {}, via = 'direct'): KeycloakConfigSection {
+  const { ADMIN, TOKEN_VALIDATION, ...settings } = overrides;
   const config = new KeycloakConfigSection();
   config.SERVER_URL = keycloakUrl(via);
-  if (overrides.SERVER_URL === undefined) config.EXPECTED_ISSUER = KeycloakTestContainer.issuerOf(overrides.REALM ?? REALM);
-  config.REALM = REALM;
+  if (settings.SERVER_URL === undefined) {
+    config.TOKEN_VALIDATION.EXPECTED_ISSUER = KeycloakTestContainer.issuerOf(settings.REALM_NAME ?? REALM);
+  }
+  config.REALM_NAME = REALM;
   config.CLIENT_ID = 'archinest-app';
-  config.CLIENT_SECRET = 'app-secret';
-  config.ADMIN_REALM = REALM;
-  config.ADMIN_CLIENT_ID = 'archinest-admin';
-  config.ADMIN_CLIENT_SECRET = 'admin-secret';
+  config.CLIENT_SECRET_KEY = 'app-secret';
+  Object.assign(config.ADMIN, {
+    IS_ENABLED: true,
+    REALM_NAME: REALM,
+    CLIENT_ID: 'archinest-admin',
+    CLIENT_SECRET_KEY: 'admin-secret',
+    ...ADMIN,
+  });
+  Object.assign(config.TOKEN_VALIDATION, TOKEN_VALIDATION);
   config.MAX_RETRIES = 0;
-  config.TIMEOUT_SECONDS = 20;
-  return Object.assign(config, overrides);
+  config.TIMEOUT = 20;
+  return Object.assign(config, settings);
 }
 
-export function newAdapter(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}): KeycloakAdapter {
+export function newAdapter(world: ScenarioContext, overrides: KeycloakOverrides = {}): KeycloakAdapter {
   const adapter = new KeycloakAdapter(configOf(world, overrides));
   world.onCleanup(() => adapter.onModuleDestroy());
   return adapter;
@@ -84,7 +99,7 @@ export function currentUserId(world: ScenarioContext): string {
 }
 
 export function unreachableConfig(): KeycloakConfigSection {
-  return keycloakConfig({ SERVER_URL: 'http://localhost:9', TIMEOUT_SECONDS: 2, MAX_RETRIES: 0 });
+  return keycloakConfig({ SERVER_URL: 'http://localhost:9', TIMEOUT: 2, MAX_RETRIES: 0 });
 }
 
 export async function expectFailure(action: () => unknown, name: string): Promise<void> {
@@ -257,7 +272,7 @@ Then('reading a tampered token is mapped to {string}', async function (this: Sce
 Then(
   'an adapter expecting EXPECTED_ISSUER {string} rejects the access token',
   async function (this: ScenarioContext, issuer: string) {
-    const strict = newAdapter(this, { EXPECTED_ISSUER: issuer });
+    const strict = newAdapter(this, { TOKEN_VALIDATION: { EXPECTED_ISSUER: issuer } });
     await expectFailure(() => strict.oidc.verifyToken(currentTokens(this).accessToken), 'KeycloakInvalidTokenError');
   },
 );
@@ -265,21 +280,21 @@ Then(
 Then(
   'an adapter expecting EXPECTED_AUDIENCE {string} rejects the access token',
   async function (this: ScenarioContext, audience: string) {
-    const strict = newAdapter(this, { EXPECTED_AUDIENCE: audience });
+    const strict = newAdapter(this, { TOKEN_VALIDATION: { EXPECTED_AUDIENCE: audience } });
     await expectFailure(() => strict.oidc.verifyToken(currentTokens(this).accessToken), 'KeycloakInvalidTokenError');
   },
 );
 
 Then('an adapter expecting the issuer of the token accepts the access token', async function (this: ScenarioContext) {
   const issuer = keycloakConfig().issuer;
-  const strict = newAdapter(this, { EXPECTED_ISSUER: issuer });
+  const strict = newAdapter(this, { TOKEN_VALIDATION: { EXPECTED_ISSUER: issuer } });
   assert.ok((await strict.oidc.verifyToken(currentTokens(this).accessToken)) instanceof AuthenticatedUser);
 });
 
 Then(
   'an adapter expecting EXPECTED_AUDIENCE {string} accepts the access token',
   async function (this: ScenarioContext, audience: string) {
-    const strict = newAdapter(this, { EXPECTED_AUDIENCE: audience });
+    const strict = newAdapter(this, { TOKEN_VALIDATION: { EXPECTED_AUDIENCE: audience } });
     assert.ok((await strict.oidc.verifyToken(currentTokens(this).accessToken)) instanceof AuthenticatedUser);
   },
 );
@@ -345,11 +360,7 @@ Then('the discovery document and the JWKS should be published', async function (
 
 Then('an adapter using the master admin user and password can read the realm', async function (this: ScenarioContext) {
   const adapter = newAdapter(this, {
-    ADMIN_REALM: 'master',
-    ADMIN_CLIENT_ID: 'admin-cli',
-    ADMIN_CLIENT_SECRET: '',
-    ADMIN_USERNAME: 'admin',
-    ADMIN_PASSWORD: 'admin',
+    ADMIN: { REALM_NAME: 'master', CLIENT_ID: 'admin-cli', CLIENT_SECRET_KEY: '', USERNAME: 'admin', PASSWORD: 'admin' },
   });
   assert.equal((await adapter.realms.get()).realm, 'archinest');
 });
@@ -357,7 +368,7 @@ Then('an adapter using the master admin user and password can read the realm', a
 Then(
   'an adapter with a wrong admin secret fails with code {string} and status {int}',
   async function (this: ScenarioContext, code: string, status: number) {
-    const error = await captureError(() => newAdapter(this, { ADMIN_CLIENT_SECRET: 'wrong' }).realms.get());
+    const error = await captureError(() => newAdapter(this, { ADMIN: { CLIENT_SECRET_KEY: 'wrong' } }).realms.get());
     assert.ok(error instanceof BaseError);
     assert.equal(error.code, code);
     assert.equal(error.httpStatus, status);
@@ -670,7 +681,7 @@ function configFor(url: string): KeycloakConfigSection {
     ADMIN_CLIENT_ID: 'admin-client',
     ADMIN_CLIENT_SECRET: 'admin-secret',
     MAX_RETRIES: 0,
-    TIMEOUT_SECONDS: 2,
+    TIMEOUT: 2,
   });
 }
 

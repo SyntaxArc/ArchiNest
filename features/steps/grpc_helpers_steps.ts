@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BaseError, buildConfig, JwtUtils, NotFoundError } from '@archinest/core';
+import { BaseError, JwtUtils, NotFoundError } from '@archinest/core';
 import type { AuthConfigSection } from '@archinest/core';
 import {
   BaseProtobufDto,
@@ -40,7 +40,7 @@ function items(world: ScenarioContext): unknown[] {
 }
 
 function authConfig(secret = OWN_SECRET): AuthConfigSection {
-  return buildConfig(GrpcTestConfig, { AUTH__JWT_SECRET_KEY: secret }).AUTH;
+  return GrpcTestConfig.load({ env: { AUTH__SECRET_KEY: secret } }).AUTH;
 }
 
 function withAuthorization(world: ScenarioContext, token: string): void {

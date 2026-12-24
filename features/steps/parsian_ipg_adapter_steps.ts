@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   BaseConfig,
-  buildConfig,
   InternalError,
   InvalidArgumentError,
   ParsianConfirmRequestDto,
@@ -204,12 +203,12 @@ When('I create a Parsian adapter with no login account', async function (this: S
 
 When('I create a Parsian adapter from global config', async function (this: ScenarioContext) {
   const { url } = (await gatewayOf(this)).server;
-  const config = buildConfig(ParsianTestConfig, {
+  const config = ParsianTestConfig.load({ env: {
     PARSIAN_SHAPARAK__LOGIN_ACCOUNT: this.require<string>('parsian-account'),
     PARSIAN_SHAPARAK__PAYMENT_WSDL_URL: `${url}/sale?wsdl`,
     PARSIAN_SHAPARAK__CONFIRM_WSDL_URL: `${url}/confirm?wsdl`,
     PARSIAN_SHAPARAK__REVERSAL_WSDL_URL: `${url}/reversal?wsdl`,
-  });
+  } });
   await create(this, config.PARSIAN_SHAPARAK);
   assert.equal(this.get('parsian-error'), undefined);
 });

@@ -52,7 +52,7 @@ async function setAttributes(admin: KeycloakPort, id: string, attributes: Record
 }
 
 function clientAdapter(world: ScenarioContext, realm: string, client: string, secret: string): KeycloakAdapter {
-  const adapter = new KeycloakAdapter(configOf(world, { REALM: realm, CLIENT_ID: client, CLIENT_SECRET: secret }));
+  const adapter = new KeycloakAdapter(configOf(world, { REALM_NAME: realm, CLIENT_ID: client, CLIENT_SECRET_KEY: secret }));
   world.onCleanup(() => adapter.onModuleDestroy());
   return adapter;
 }

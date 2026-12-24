@@ -335,12 +335,12 @@ Feature: App Utilities
       | STUB_TLS.CERT_FILE                        | rejected |
       | STUB_TLS.CERT_FILE,STUB_TLS.KEY_FILE      | accepted |
 
-  Scenario Outline: A rate limiter without a store stops a fail-closed gRPC server
-    Given gRPC rate limiting is enabled with fail closed set to <fail_closed> and no counter store
+  Scenario Outline: A rate limiter without a given store counts in the configured Redis
+    Given gRPC rate limiting is enabled with fail closed set to <fail_closed> and an unreachable Redis
     When the gRPC app is set up
-    Then the gRPC rate limit setup should <outcome>
+    Then a rate limited call should be <outcome>
 
     Examples:
-      | fail_closed | outcome                          |
-      | true        | raise the initialization error   |
-      | false       | continue without the interceptor |
+      | fail_closed | outcome     |
+      | true        | unavailable |
+      | false       | served      |

@@ -3,12 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildConfig, ConfigError, ConfigurationError } from '@archinest/core';
+import { ConfigError } from '@archinest/core';
 import { GrpcRateLimit, GrpcServerInterceptor } from '@archinest/grpc';
 import type { GrpcCall } from '@archinest/grpc';
 import { Given, Then, When } from '@cucumber/cucumber';
+import { status } from '@grpc/grpc-js';
 import type { CallHandler } from '@nestjs/common';
 import type { Observable } from 'rxjs';
+import { freePort } from '../../test-support/free-port.js';
 import { captureError } from '../test_helpers.js';
 import { GrpcTestConfig, grpcServer, invoke, startGrpcServer } from '../test_grpc.js';
 import type { RpcOutcome } from '../test_grpc.js';
@@ -130,7 +132,7 @@ Then('a call to the stopped gRPC server should be rejected', async function (thi
 });
 
 function configIssues(env: Record<string, string>): Promise<unknown> {
-  return captureError(() => buildConfig(GrpcTestConfig, env));
+  return captureError(() => GrpcTestConfig.load({ env }));
 }
 
 When('the gRPC config field {word} is set to {word}', async function (this: ScenarioContext, field: string, value: string) {
@@ -152,30 +154,30 @@ Then(/^the gRPC (?:field setting|config) should be (accepted|rejected)$/, functi
 });
 
 Given(
-  'gRPC rate limiting is enabled with fail closed set to {word} and no counter store',
-  function (this: ScenarioContext, failClosed: string) {
+  'gRPC rate limiting is enabled with fail closed set to {word} and an unreachable Redis',
+  async function (this: ScenarioContext, failClosed: string) {
     this.store(
       'grpc.config',
-      buildConfig(GrpcTestConfig, { GRPC_RATE_LIMIT__IS_ENABLED: 'true', GRPC_RATE_LIMIT__FAIL_CLOSED: failClosed }),
+      GrpcTestConfig.load({
+        env: {
+          GRPC_RATE_LIMIT__IS_ENABLED: 'true',
+          GRPC_RATE_LIMIT__FAIL_CLOSED: failClosed,
+          REDIS__MASTER_HOST: '127.0.0.1',
+          REDIS__PORT: String(await freePort()),
+          REDIS__SOCKET_CONNECT_TIMEOUT: '1',
+          REDIS__RETRY__ATTEMPTS: '0',
+        },
+      }),
     );
   },
 );
 
 When('the gRPC app is set up', async function (this: ScenarioContext) {
   const config = this.require<GrpcTestConfig>('grpc.config');
-  const error = await captureError(() =>
-    startGrpcServer(this, { config, decorators: [GrpcRateLimit({ callsCount: 1, seconds: 60 })] }),
-  );
-  this.store('error', error);
+  await startGrpcServer(this, { config, decorators: [GrpcRateLimit({ callsCount: 1, seconds: 60 })] });
 });
 
-Then('the gRPC rate limit setup should raise the initialization error', function (this: ScenarioContext) {
-  assert.ok(this.get('error') instanceof ConfigurationError);
-});
-
-Then('the gRPC rate limit setup should continue without the interceptor', async function (this: ScenarioContext) {
-  assert.equal(this.get('error'), undefined);
-  for (let index = 0; index < 2; index += 1) {
-    assert.equal((await invoke(grpcServer(this).url, 'unary_unary')).error, undefined);
-  }
+Then('a rate limited call should be {word}', async function (this: ScenarioContext, outcome: string) {
+  const { error } = await invoke(grpcServer(this).url, 'unary_unary');
+  assert.equal(error === undefined ? 'served' : status[error.code].toLowerCase(), outcome, error?.details);
 });

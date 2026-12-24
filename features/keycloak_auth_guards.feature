@@ -605,9 +605,9 @@ Feature: Keycloak Auth Guards Testing
     And the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
 
   @guards
-  Scenario: Auth NestJS guard with remote introspection rejects a logged out session
+  Scenario: Auth NestJS guard with remote token validation rejects a logged out session
     Given a configured container Keycloak adapter
-    And a Nest application with remote introspection
+    And a Nest application protected by the Keycloak guards
     And I create a user with username "remoteguard" and password "Pass-123a"
     And I have a valid token for "remoteguard" with password "Pass-123a"
     When I call GET "/demo/me" with the access token
@@ -615,6 +615,16 @@ Feature: Keycloak Auth Guards Testing
     When I log out with the refresh token
     And I call GET "/demo/me" with the access token
     Then the response status should be 401
+
+  @guards
+  Scenario: Auth NestJS guard without remote token validation keeps a logged out token until it expires
+    Given a configured container Keycloak adapter
+    And a Nest application without remote token validation
+    And I create a user with username "localguard" and password "Pass-123a"
+    And I have a valid token for "localguard" with password "Pass-123a"
+    When I log out with the refresh token
+    And I call GET "/demo/me" with the access token
+    Then the response status should be 200
 
   @guards
   Scenario: Auth NestJS guards registered for the mock reject expired and malformed credentials

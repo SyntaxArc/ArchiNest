@@ -61,11 +61,7 @@ When(
   async function (this: ScenarioContext, realm: string, displayName: string) {
     const config = keycloakConfig(
       {
-        ADMIN_REALM: 'master',
-        ADMIN_CLIENT_ID: 'admin-cli',
-        ADMIN_CLIENT_SECRET: '',
-        ADMIN_USERNAME: 'admin',
-        ADMIN_PASSWORD: 'admin',
+        ADMIN: { REALM_NAME: 'master', CLIENT_ID: 'admin-cli', CLIENT_SECRET_KEY: '', USERNAME: 'admin', PASSWORD: 'admin' },
       },
       viaOf(this),
     );

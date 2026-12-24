@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import 'reflect-metadata';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { BaseConfig, ConfigError, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigError } from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
 import { AuthenticatedUser, KeycloakMock } from '@archinest/keycloak';
 import type { TokenClaims } from '@archinest/keycloak';
@@ -69,7 +69,7 @@ When('the authenticated user is built from the claims', async function (this: Sc
 When('the Keycloak configuration is loaded from the environment', async function (this: ScenarioContext) {
   const env = this.require<Record<string, string>>('keycloak-env');
   const error = await captureError(() => {
-    this.store('keycloak-config', buildConfig(FeatureConfig, env).KEYCLOAK);
+    this.store('keycloak-config', FeatureConfig.load({ env }).KEYCLOAK);
   });
   this.store('error', error);
   if (error instanceof ConfigError) this.store('config-issues', error.issues);

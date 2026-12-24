@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { BaseConfig } from '@archinest/core';
+import { BaseConfig, LanguageType } from '@archinest/core';
 import { createGrpcApp, grpcChannelCredentials, grpcChannelOptions, iterateStreamResult } from '@archinest/grpc';
 import type { CreateGrpcAppOptions } from '@archinest/grpc';
 import { loadPackageDefinition, Metadata } from '@grpc/grpc-js';
@@ -33,7 +33,9 @@ export interface TestBehaviour {
 
 export type RpcKind = 'unary_unary' | 'unary_stream' | 'stream_unary' | 'stream_stream';
 
-export class GrpcTestConfig extends BaseConfig {}
+export class GrpcTestConfig extends BaseConfig {
+  override LANGUAGE = LanguageType.En;
+}
 
 export interface TestServerOptions extends Partial<CreateGrpcAppOptions> {
   config?: BaseConfig;

@@ -7,7 +7,7 @@ const { Controller, Get, Module } = await import('@nestjs/common');
 const { NestFactory } = await import('@nestjs/core');
 const { ClientProxyFactory, GrpcMethod } = await import('@nestjs/microservices');
 const { firstValueFrom } = await import('rxjs');
-const { BaseConfig, buildConfig } = await import('@archinest/core');
+const { BaseConfig } = await import('@archinest/core');
 const { createGrpcApp, grpcClientOptions } = await import('@archinest/grpc');
 const { ObservabilityModule, flushObservability } = await import('@archinest/observability');
 
@@ -31,7 +31,7 @@ function decorate(type, name, decorator) {
 }
 
 class AppConfig extends BaseConfig {}
-const loaded = buildConfig(AppConfig);
+const loaded = AppConfig.load();
 const received = [];
 
 class TestController {
@@ -42,7 +42,7 @@ class TestController {
 }
 decorate(TestController, 'unary', GrpcMethod('TestService', 'Unary'));
 Controller()(TestController);
-const observability = ObservabilityModule.forRoot({ config: loaded.OTEL, app: loaded.APP });
+const observability = ObservabilityModule.forRoot({ config: loaded.OTEL });
 
 class GrpcModule {}
 Module({ imports: [observability], controllers: [TestController] })(GrpcModule);
@@ -51,7 +51,7 @@ const url = `127.0.0.1:${await freePort()}`;
 const grpcApp = await createGrpcApp(GrpcModule, loaded, { ...SETUP, url, logger: false });
 await grpcApp.listen();
 
-const client = ClientProxyFactory.create(grpcClientOptions(loaded.GRPC, { ...SETUP, url }));
+const client = ClientProxyFactory.create(grpcClientOptions({ ...SETUP, url }, loaded.GRPC));
 const service = client.getService('TestService');
 
 class CallController {

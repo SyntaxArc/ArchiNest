@@ -55,7 +55,7 @@ function keycloakModule(world: ScenarioContext): DynamicModule {
   Module({})(GrpcKeycloakTestModule);
   const config = new KeycloakConfigSection();
   config.CLIENT_ID = world.has('kc.clientId') ? world.require<string>('kc.clientId') : 'archinest-app';
-  config.REQUIRE_ORGANIZATION = guardOptions(world).defaultRequireOrganization ?? false;
+  config.TOKEN_VALIDATION.REQUIRE_ORGANIZATION = guardOptions(world).defaultRequireOrganization ?? false;
   config.REMOTE_CACHE_TTL_SECONDS = guarded(world).ttl;
   return {
     module: GrpcKeycloakTestModule,
