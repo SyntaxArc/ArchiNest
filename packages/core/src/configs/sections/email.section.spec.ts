@@ -26,3 +26,11 @@ describe('EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS', () => {
     expect(() => allowedHosts({ EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS: '["a.example"' })).toThrow(ConfigError);
   });
 });
+
+describe('EMAIL__SOURCE_PORT', () => {
+  it('is 0 by default and must be a port number', () => {
+    expect(AppConfig.load({ env: {} }).EMAIL.SOURCE_PORT).toBe(0);
+    expect(AppConfig.load({ env: { EMAIL__SOURCE_PORT: '2525' } }).EMAIL.SOURCE_PORT).toBe(2525);
+    expect(() => AppConfig.load({ env: { EMAIL__SOURCE_PORT: '70000' } })).toThrow(ConfigError);
+  });
+});

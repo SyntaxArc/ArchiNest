@@ -3,8 +3,10 @@ import { EmailAttachmentDispositionType } from '../types/email.type.js';
 import type { EmailAttachmentType } from '../types/email.type.js';
 import { BaseDto } from './base.dto.js';
 
+type EmailAttachmentContent = string | Uint8Array | AsyncIterable<Uint8Array | string>;
+
 export interface EmailAttachmentFields {
-  content: string | Uint8Array;
+  content: EmailAttachmentContent;
   filename: string;
   contentType?: string;
   contentDisposition?: EmailAttachmentDispositionType;
@@ -56,7 +58,7 @@ function contentTypeOf(filename: string): string {
 }
 
 export class EmailAttachmentDto extends BaseDto {
-  content: string | Uint8Array = '';
+  content: EmailAttachmentContent = '';
   filename = '';
   contentType = 'application/octet-stream';
   contentDisposition = EmailAttachmentDispositionType.Attachment;
@@ -67,7 +69,7 @@ export class EmailAttachmentDto extends BaseDto {
   static of(fields: EmailAttachmentFields): EmailAttachmentDto {
     const { content, contentId, maxSize } = fields;
     if (!Number.isInteger(maxSize) || maxSize < 1) throw invalidAttachment('maxSize must be a positive integer');
-    const size = typeof content === 'string' ? Buffer.byteLength(content) : content.byteLength;
+    const size = typeof content === 'string' ? Buffer.byteLength(content) : 'byteLength' in content ? content.byteLength : 0;
     if (size > maxSize) throw invalidAttachment(`Attachment size exceeds maximum allowed size of ${maxSize} bytes`);
     return Object.assign(new EmailAttachmentDto(), {
       ...fields,

@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { ConfigurationError, EmailAttachmentType, InvalidArgumentError } from '@archinest/core';
 import type { EmailAttachmentDto } from '@archinest/core';
+import { collect, exceedsMaxSize } from '../adapters/attachment-handler.js';
 import type { AttachmentHandler } from '../adapters/attachment-handler.js';
 import type { SendEmailOptions } from '../ports/email.types.js';
 
@@ -44,6 +45,20 @@ export interface MessageInput {
   body: string;
 }
 
+async function contentOf({ content, maxSize }: EmailAttachmentDto): Promise<Buffer> {
+  if (typeof content === 'string') return Buffer.from(content);
+  if (content instanceof Uint8Array) return Buffer.from(content);
+  if ('readableEnded' in content && content.readableEnded === true) {
+    throw new InvalidArgumentError({ argumentName: 'attachment', reason: 'stream_already_read' });
+  }
+  try {
+    return await collect(content, maxSize, () => exceedsMaxSize(maxSize));
+  } catch (error) {
+    if (error instanceof InvalidArgumentError) throw error;
+    throw new InvalidArgumentError({ argumentName: 'attachment', reason: 'create_failed' }, { cause: error });
+  }
+}
+
 export async function buildMessage(
   input: MessageInput,
   options: SendEmailOptions,
@@ -61,6 +76,7 @@ export async function buildMessage(
   }
   requireSingleLine([from, subject, ...to, ...cc, ...bcc]);
   requireSingleLine(attachments.flatMap((item) => [item.filename, item.contentType, item.contentId ?? '']));
+  const contents = await Promise.all(attachments.map(contentOf));
   return new MailComposer({
     from,
     to,
@@ -68,9 +84,9 @@ export async function buildMessage(
     bcc,
     subject,
     ...(options.html === true ? { html: body } : { text: body }),
-    attachments: attachments.map((item) => ({
+    attachments: attachments.map((item, index) => ({
       filename: item.filename,
-      content: Buffer.from(item.content),
+      content: contents[index] as Buffer,
       contentType: item.contentType,
       contentDisposition: item.contentDisposition.toLowerCase(),
       ...(item.contentId === undefined ? {} : { cid: item.contentId.slice(1, -1) }),
