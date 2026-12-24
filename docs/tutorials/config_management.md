@@ -275,7 +275,7 @@ console.log(lines.filter((line) => /^(ENVIRONMENT|LANGUAGE|CATALOG__|REDIS__MAST
 ```text title="Output"
 ENVIRONMENT=LOCAL
 LANGUAGE=FA
-REDIS__MASTER_HOST=
+REDIS__MASTER_HOST=localhost
 CATALOG__PAGE_SIZE=20
 ```
 
@@ -369,6 +369,8 @@ A secret stores keys with the same names as variables, such as `REDIS__PASSWORD`
 `{"REDIS": {"PASSWORD": "..."}}`. Reading Vault takes a network call, so a script uses `loadAsync` in place of `load`:
 
 ```ts
+import { BaseConfig } from '@archinest/core';
+
 const start = async (): Promise<AppConfig> => BaseConfig.setGlobal(await AppConfig.loadAsync());
 ```
 

@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { Given, Then, When } from '@cucumber/cucumber';
 import {
   BaseConfig,
@@ -254,7 +255,6 @@ Then('the template should contain the line {string}', function (this: ScenarioCo
 });
 
 Then('loading the template should give the default configuration', function (this: ScenarioContext) {
-  const lines = this.require<string>('template').trim().split('\n');
-  const env = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+  const env = parseEnv(this.require<string>('template'));
   assert.deepEqual(VaultTestConfig.load({ env }), VaultTestConfig.load({ env: {} }));
 });

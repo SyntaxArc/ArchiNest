@@ -200,7 +200,7 @@ Feature: Base Configuration System
 
   Scenario Outline: A <kind> value is converted to the type of the field
     Given a custom BaseConfig instance
-    When the configuration is built from the settings "<settings>"
+    When the configuration is built from the settings '<settings>'
     Then the setting "<setting>" should be "<value>"
 
     Examples: Conversions
@@ -226,7 +226,6 @@ Feature: Base Configuration System
     Examples: Environment problems
       | problem                     | settings                | issue                                                |
       | a non numeric port          | HTTP__SERVE_PORT=eighty | HTTP__SERVE_PORT must be a number                    |
-      | an empty number             | POSTGRES__PORT=         | POSTGRES__PORT must be a number                      |
       | an unrecognised boolean     | LOGGING__JSON=maybe     | LOGGING__JSON must be a boolean                      |
       | an unknown field            | POSTGRES__NOPE=1        | POSTGRES__NOPE does not match any config field       |
       | a nested path below a value | POSTGRES__HOST__DEEP=1  | POSTGRES__HOST__DEEP does not match any config field |
@@ -245,6 +244,19 @@ Feature: Base Configuration System
       | POSTGRES_HOST=elsewhere    |
       | __HOST=elsewhere           |
       | POSTGRES____HOST=elsewhere |
+
+  Scenario Outline: An empty value of <setting> counts as not set
+    Given a custom BaseConfig instance
+    When the configuration is built from the settings "<settings>"
+    Then the configuration is accepted
+    And the setting "<setting>" should be "<value>"
+
+    Examples: Empty values
+      | setting             | settings              | value     |
+      | POSTGRES.PORT       | POSTGRES__PORT=       | 5432      |
+      | POSTGRES.SCHEMA     | POSTGRES__SCHEMA=     | public    |
+      | REDIS.MASTER_HOST   | REDIS__MASTER_HOST=   | localhost |
+      | KEYCLOAK.REALM_NAME | KEYCLOAK__REALM_NAME= | master    |
 
   Scenario: Every problem is reported in one ConfigError
     Given a custom BaseConfig instance
@@ -282,7 +294,6 @@ Feature: Base Configuration System
       | Redis    | cluster mode with nodes               | REDIS__MODE=CLUSTER; REDIS__CLUSTER__NODES=a:7000,b:7001                                        | accepted |
       | Redis    | a cluster node with a bad port        | REDIS__MODE=CLUSTER; REDIS__CLUSTER__NODES=a:99999                                              | rejected |
       | Redis    | a cluster node without a host         | REDIS__MODE=CLUSTER; REDIS__CLUSTER__NODES=:7000                                                | rejected |
-      | Redis    | standalone mode without a host        | REDIS__MASTER_HOST=                                                                             | rejected |
       | Redis    | sentinel mode without a service name  | REDIS__MODE=SENTINEL; REDIS__SENTINEL__NODES=s:26379                                            | rejected |
       | Redis    | sentinel mode with a service name     | REDIS__MODE=SENTINEL; REDIS__SENTINEL__NODES=s:26379; REDIS__SENTINEL__SERVICE_NAME=main        | accepted |
       | Redis    | a sentinel node without a port        | REDIS__MODE=SENTINEL; REDIS__SENTINEL__NODES=s; REDIS__SENTINEL__SERVICE_NAME=main              | rejected |
@@ -295,11 +306,11 @@ Feature: Base Configuration System
       | Redis    | a port out of range                   | REDIS__PORT=70000                                                                               | rejected |
       | Keycloak | a server URL that is not a URL        | KEYCLOAK__SERVER_URL=not a url                                                                  | rejected |
       | Keycloak | a server URL that is not http         | KEYCLOAK__SERVER_URL=ftp://keycloak.local                                                       | rejected |
-      | Keycloak | an empty realm                        | KEYCLOAK__REALM_NAME=                                                                           | rejected |
       | Keycloak | a zero timeout                        | KEYCLOAK__TIMEOUT=0                                                                             | rejected |
       | Keycloak | negative retries                      | KEYCLOAK__MAX_RETRIES=-1                                                                        | rejected |
       | Keycloak | a negative token leeway               | KEYCLOAK__TOKEN_VALIDATION__LEEWAY_SECONDS=-1                                                   | rejected |
-      | Keycloak | a client certificate without a key    | KEYCLOAK__TLS__CLIENT_CERT_FILE=/tmp/client.crt                                                 | rejected |
+      | Keycloak | a client key without a certificate    | KEYCLOAK__TLS__CLIENT_KEY_FILE=/tmp/client.key                                                  | rejected |
+      | Keycloak | one file for certificate and key      | KEYCLOAK__TLS__CLIENT_CERT_FILE=/tmp/client.pem                                                 | accepted |
       | Keycloak | a client certificate with a key       | KEYCLOAK__TLS__CLIENT_CERT_FILE=/tmp/client.crt; KEYCLOAK__TLS__CLIENT_KEY_FILE=/tmp/client.key | accepted |
       | Keycloak | an https server URL                   | KEYCLOAK__SERVER_URL=https://sso.example.test                                                   | accepted |
       | Postgres | a port of zero                        | POSTGRES__PORT=0                                                                                | rejected |
@@ -323,7 +334,6 @@ Feature: Base Configuration System
       | the defaults                       | POSTGRES__SCHEMA=public                   | accepted |
       | an unknown SSL mode                | POSTGRES__SSL_MODE=sometimes              | rejected |
       | a client certificate without a key | POSTGRES__SSL_CERT=/tmp/client.crt        | rejected |
-      | an empty schema                    | POSTGRES__SCHEMA=                         | rejected |
       | a negative statement timeout       | POSTGRES__STATEMENT_TIMEOUT_MS=-1         | rejected |
       | a zero connect timeout             | POSTGRES__CONNECT_TIMEOUT=0               | rejected |
       | a negative count threshold         | POSTGRES__COUNT_THRESHOLD=-1              | rejected |
