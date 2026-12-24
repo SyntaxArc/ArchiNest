@@ -93,7 +93,10 @@ Then('the Keycloak configuration issues include {string}', function (this: Scena
 });
 
 Then(/^the Keycloak setting "([A-Z_]+)" is (.+)$/, function (this: ScenarioContext, name: string, literal: string) {
-  assert.deepEqual((this.require<KeycloakConfigSection>('keycloak-config') as unknown as Record<string, unknown>)[name], JSON.parse(literal));
+  const value = name
+    .split('__')
+    .reduce<unknown>((node, field) => (node as Record<string, unknown>)[field], this.require<KeycloakConfigSection>('keycloak-config'));
+  assert.deepEqual(value, JSON.parse(literal));
 });
 
 Then(/^the authenticated user attribute "(\w+)" is (.+)$/, function (this: ScenarioContext, name: string, literal: string) {
