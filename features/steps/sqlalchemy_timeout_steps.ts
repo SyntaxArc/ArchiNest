@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Then, When } from '@cucumber/cucumber';
-import type { TypeOrmConfigSection } from '@archinest/core';
+import type { PostgresConfigSection } from '@archinest/core';
 import { queryOnce } from '../test_entity_factory.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
@@ -15,7 +15,7 @@ When(
   async function (this: ScenarioContext, setting: string, kind: string, field: string, value: string) {
     const query = SETTING_QUERIES[setting];
     assert.ok(query, `unknown setting ${setting}`);
-    const settings = { [field]: JSON.parse(value) as unknown } as Partial<TypeOrmConfigSection>;
+    const settings = { [field]: JSON.parse(value) as unknown } as Partial<PostgresConfigSection>;
     this.store('session-setting', await queryOnce(kind, query, settings));
   },
 );

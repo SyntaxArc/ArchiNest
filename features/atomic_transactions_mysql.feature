@@ -1,7 +1,7 @@
 @needs-mysql
 Feature: SQLAlchemy Atomic Transactions on MySQL
   Mirrors ArchiPy atomic_transactions_mysql.feature for @archinest/mysql (TypeORM on mysql2), run against a real MySQL container. The steps are those of the other SQL features.
-  Not applicable: the async twins (one asynchronous API); the count over a search with its own limit and the distinct and grouped shapes, because the search returns whole entities and owns paging; the session manager inspection and asyncio import scenarios, which are about Python. The single TypeORM driver replaces the sync and async driver rows. A filter value of NULL is the literal text here, so the ArchiPy rows that expect an ignored filter are left out.
+  Not applicable: the async twins (one asynchronous API); the count over a search with its own limit and the distinct and grouped shapes, because the search returns whole entities and owns paging; the session manager inspection and asyncio import scenarios, which are about Python. The single TypeORM driver replaces the sync and async driver rows. A filter value of NULL is the literal text in the operator table; a null value is ignored, as in ArchiPy. Without a sort, results are newest first.
   The count above the threshold is exact, because only PostgreSQL gives a planner estimate. Scenarios beyond ArchiPy cover propagation, search, soft deletion, immutable fields, error mapping and module wiring.
 
   Scenario Outline: Create and retrieve entity in atomic transaction
@@ -309,6 +309,59 @@ Feature: SQLAlchemy Atomic Transactions on MySQL
       | typeorm | max_execution_time       | STATEMENT_TIMEOUT_MS      | 3000  | 3000     |
       | typeorm | innodb_lock_wait_timeout | LOCK_WAIT_TIMEOUT_SECONDS | 4     | 4        |
 
+  Scenario Outline: A caught nested failure still rolls back the whole transaction
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a nested atomic call fails and the outer call catches the error
+    Then the error of the nested call should be raised
+    And no entity should exist in the database
+
+    Examples:
+      | db_type |
+      | mysql   |
+
+  Scenario Outline: The savepoint option keeps the outer transaction after a caught nested failure
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a savepoint option call fails inside an atomic transaction and is caught
+    Then the savepoint transaction should commit the outer write and discard the failed inner one
+
+    Examples:
+      | db_type |
+      | mysql   |
+
+  Scenario Outline: Another isolation level inside an open transaction is rejected
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a serializable atomic call is made inside a transaction
+    Then the operation should fail with DatabaseTransactionError
+    And no entity should exist in the database
+
+    Examples:
+      | db_type |
+      | mysql   |
+
+  Scenario Outline: Concurrent transactions do not share their writes
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a failing and a succeeding atomic transaction run at the same time
+    Then only the succeeding entity should be stored
+
+    Examples:
+      | db_type |
+      | mysql   |
+
+  Scenario Outline: Results are newest first when no sort is given
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    And entities are created one after another with descriptions first,second,third
+    When I search the descriptions without a sort
+    Then the sorted descriptions should be "third,second,first"
+
+    Examples:
+      | db_type |
+      | mysql   |
+
   Scenario Outline: A nested atomic call commits together with its outer call
     Given the application database is initialized for <db_type>
     And test entities are defined
@@ -401,12 +454,12 @@ Feature: SQLAlchemy Atomic Transactions on MySQL
       | db_type |
       | mysql   |
 
-  Scenario Outline: A filter on a null value uses IS NULL semantics
+  Scenario Outline: A filter with a null value is ignored
     Given the application database is initialized for <db_type>
     And test entities are defined
     And entities exist with these descriptions: apple,banana,NULL
     When I filter the descriptions with EQUAL and a null value
-    Then the filter should match 1 entities
+    Then the filter should match 3 entities
 
     Examples:
       | db_type |
@@ -446,7 +499,7 @@ Feature: SQLAlchemy Atomic Transactions on MySQL
       | db_type |
       | mysql   |
 
-  Scenario Outline: Pages are stable by uuid when no sort is given
+  Scenario Outline: Pages are stable when no sort is given
     Given the application database is initialized for <db_type>
     And test entities are defined
     And 25 searchable entities exist with description prefix "stable"

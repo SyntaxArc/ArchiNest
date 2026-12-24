@@ -109,6 +109,9 @@ export interface UnitOfWorkLike {
   createAndFail(email: string): Promise<void>;
   addTwo(fail: boolean): Promise<boolean>;
   nestedFailure(): Promise<void>;
+  swallowedFailure(): Promise<void>;
+  outerWithSavepointOption(): Promise<void>;
+  serializableInside(): Promise<void>;
   outerWithIndependent(): Promise<void>;
   outerWithSavepoint(): Promise<void>;
   multilevel(): Promise<void>;

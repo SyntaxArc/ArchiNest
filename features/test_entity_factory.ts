@@ -7,7 +7,7 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { DynamicModule, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Transactional, TransactionRunner, CountCache, MySQLConfigSection, SQLiteConfigSection, StarRocksConfigSection, TypeOrmConfigSection } from '@archinest/core';
+import { Transactional, TransactionRunner, CountCache, MySQLConfigSection, SQLiteConfigSection, StarRocksConfigSection, PostgresConfigSection } from '@archinest/core';
 import { MySQLModule } from '@archinest/mysql';
 import { StarRocksModule } from '@archinest/starrocks';
 import { SQLiteModule } from '@archinest/sqlite';
@@ -112,6 +112,34 @@ export class PrismaUnitOfWork {
   async nestedFailure(): Promise<void> {
     await this.repository.addAccount('outer@bdd.test');
     await this.createAndFail('inner@bdd.test');
+  }
+
+  @Transactional()
+  async swallowedFailure(): Promise<void> {
+    await this.repository.addAccount('outer@bdd.test');
+    await this.createAndFail('inner@bdd.test').catch(() => undefined);
+  }
+
+  @Transactional({ savepoint: true })
+  async failInSavepoint(email: string): Promise<void> {
+    await this.repository.addAccount(email);
+    throw new Error('savepoint failed');
+  }
+
+  @Transactional()
+  async outerWithSavepointOption(): Promise<void> {
+    await this.repository.addAccount('kept@bdd.test');
+    await this.failInSavepoint('discarded@bdd.test').catch(() => undefined);
+  }
+
+  @Transactional({ isolationLevel: 'SERIALIZABLE' })
+  async serializable(): Promise<void> {
+    await this.repository.addAccount('serializable@bdd.test');
+  }
+
+  @Transactional()
+  async serializableInside(): Promise<void> {
+    await this.serializable();
   }
 
   @Transactional({ propagation: 'requires-new' })
@@ -351,6 +379,34 @@ export class TypeOrmUnitOfWork {
     await this.createAndFail('inner@bdd.test');
   }
 
+  @Transactional()
+  async swallowedFailure(): Promise<void> {
+    await this.repository.add('outer@bdd.test');
+    await this.createAndFail('inner@bdd.test').catch(() => undefined);
+  }
+
+  @Transactional({ savepoint: true })
+  async failInSavepoint(email: string): Promise<void> {
+    await this.repository.add(email);
+    throw new Error('savepoint failed');
+  }
+
+  @Transactional()
+  async outerWithSavepointOption(): Promise<void> {
+    await this.repository.add('kept@bdd.test');
+    await this.failInSavepoint('discarded@bdd.test').catch(() => undefined);
+  }
+
+  @Transactional({ isolationLevel: 'SERIALIZABLE' })
+  async serializable(): Promise<void> {
+    await this.repository.add('serializable@bdd.test');
+  }
+
+  @Transactional()
+  async serializableInside(): Promise<void> {
+    await this.serializable();
+  }
+
   @Transactional({ propagation: 'requires-new' })
   async addIndependent(email: string): Promise<void> {
     await this.repository.add(email);
@@ -545,7 +601,7 @@ export interface TypeOrmHarness {
   service: TypeOrmService;
   port: TypeOrmAdapterPort;
   recorder: QueryRecorder;
-  config: TypeOrmConfigSection;
+  config: PostgresConfigSection;
   dialect: Dialect;
   entities: BddEntities;
 }
@@ -556,18 +612,23 @@ export interface TypeOrmBootOptions {
   dialect?: Dialect;
   style?: 'forRoot' | 'forRootAsync';
   countThreshold?: number;
-  settings?: Partial<TypeOrmConfigSection>;
+  settings?: Partial<PostgresConfigSection>;
 }
 
-export async function typeOrmConfig(settings: Partial<TypeOrmConfigSection> = {}): Promise<TypeOrmConfigSection> {
+function withPoolSize<T extends PostgresConfigSection | MySQLConfigSection>(config: T, size: number): T {
+  config.POOL.SIZE = size;
+  config.POOL.MAX_OVERFLOW = 0;
+  return config;
+}
+
+export async function typeOrmConfig(settings: Partial<PostgresConfigSection> = {}): Promise<PostgresConfigSection> {
   const url = new URL(await ContainerManager.get('postgres').ensureDatabase('archinest_typeorm'));
-  return Object.assign(new TypeOrmConfigSection(), {
+  return Object.assign(withPoolSize(new PostgresConfigSection(), 5), {
     HOST: url.hostname,
     PORT: Number(url.port),
     USERNAME: decodeURIComponent(url.username),
     PASSWORD: decodeURIComponent(url.password),
     DATABASE: url.pathname.slice(1),
-    POOL_SIZE: 5,
     SYNCHRONIZE: true,
     ...settings,
   });
@@ -575,13 +636,12 @@ export async function typeOrmConfig(settings: Partial<TypeOrmConfigSection> = {}
 
 export function mysqlConfig(settings: Partial<MySQLConfigSection> = {}): MySQLConfigSection {
   const container = ContainerManager.get('mysql');
-  return Object.assign(new MySQLConfigSection(), {
+  return Object.assign(withPoolSize(new MySQLConfigSection(), 5), {
     HOST: container.host,
     PORT: container.port,
     USERNAME: MySQLTestContainer.username,
     PASSWORD: MySQLTestContainer.password,
     DATABASE: MySQLTestContainer.database,
-    POOL_SIZE: 5,
     SSL_MODE: 'verify_ca',
     SSL_CA: container.caFile,
     ...settings,
@@ -590,12 +650,11 @@ export function mysqlConfig(settings: Partial<MySQLConfigSection> = {}): MySQLCo
 
 export function starRocksConfig(settings: Partial<StarRocksConfigSection> = {}): StarRocksConfigSection {
   const container = ContainerManager.get('starrocks');
-  return Object.assign(new StarRocksConfigSection(), {
+  return Object.assign(withPoolSize(new StarRocksConfigSection(), 2), {
     HOST: container.host,
     PORT: container.port,
     USERNAME: StarRocksTestContainer.username,
     DATABASE: StarRocksTestContainer.database,
-    POOL_SIZE: 2,
     ...settings,
   });
 }
@@ -624,7 +683,7 @@ async function resetTables(dialect: Dialect, dataSource: DataSource): Promise<vo
 
 interface DialectModule {
   entities: BddEntities;
-  config: TypeOrmConfigSection;
+  config: PostgresConfigSection;
   module: DynamicModule;
 }
 
@@ -642,7 +701,7 @@ async function sqlModule(boot: TypeOrmBootOptions, recorder: QueryRecorder): Pro
     };
     const module =
       style === 'forRoot' ? SQLiteModule.forRoot(options) : SQLiteModule.forRootAsync({ useFactory: () => options });
-    return { entities, config: new TypeOrmConfigSection(), module };
+    return { entities, config: new PostgresConfigSection(), module };
   }
   if (boot.dialect === 'mysql' || boot.dialect === 'starrocks') {
     const entities = portableEntities;
@@ -654,12 +713,12 @@ async function sqlModule(boot: TypeOrmBootOptions, recorder: QueryRecorder): Pro
         overrides: { ...overrides, dropSchema: true },
       };
       const module = style === 'forRoot' ? MySQLModule.forRoot(options) : MySQLModule.forRootAsync({ useFactory: () => options });
-      return { entities, config: new TypeOrmConfigSection(), module };
+      return { entities, config: new PostgresConfigSection(), module };
     }
     const options = { config: starRocksConfig(), ...shared };
     const module =
       style === 'forRoot' ? StarRocksModule.forRoot(options) : StarRocksModule.forRootAsync({ useFactory: () => options });
-    return { entities, config: new TypeOrmConfigSection(), module };
+    return { entities, config: new PostgresConfigSection(), module };
   }
   const entities = postgresEntities;
   const config = await typeOrmConfig(boot.settings);
@@ -839,10 +898,11 @@ export function numberedRows(count: number, prefix: string): SeedRow[] {
   }));
 }
 
-export async function queryOnce(kind: string, sql: string, settings: Partial<TypeOrmConfigSection>): Promise<string> {
+export async function queryOnce(kind: string, sql: string, settings: Partial<PostgresConfigSection>): Promise<string> {
   const config = await typeOrmConfig({ ...settings, SYNCHRONIZE: false });
   if (kind === 'prisma') {
-    const connection = await new PrismaPg(buildPostgresPoolConfig(config)).connect();
+    const pool = buildPostgresPoolConfig(config) as ConstructorParameters<typeof PrismaPg>[0];
+    const connection = await new PrismaPg(pool).connect();
     try {
       const result = await connection.queryRaw({ sql, args: [], argTypes: [] });
       return String(result.rows[0]?.[0]);

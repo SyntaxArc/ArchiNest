@@ -2,7 +2,7 @@
 Feature: Atomic Transactions on PostgreSQL
   Mirrors ArchiPy atomic_transactions_postgres.feature for the two PostgreSQL drivers of ArchiNest, @archinest/postgres-prisma and @archinest/postgres-typeorm, run against a real PostgreSQL container. The adapter_type column of every Scenario Outline selects the driver; the same scenario runs once per driver in the way the ArchiPy Redis scenarios run once per mock and container adapter.
   The search scenarios of ArchiPy run through searchPrisma for the Prisma driver and TypeOrmAdapter.search for the TypeORM driver. The final Rule runs the same search semantics over plain rows through searchInMemory, matchesFilter and sortRows from core, with no database.
-  Differences from ArchiPy: there are no separate async scenarios because every ArchiNest operation is asynchronous, nothing is rolled back by a session manager but by the @Transactional() decorator and TransactionRunner, and the atomic marker is observed through the isInTransaction flag of the adapter. Filter operations carry ArchiNest names, text operations escape LIKE wildcards, and a missing sort falls back to ordering by uuid so pages stay stable.
+  Differences from ArchiPy: there are no separate async scenarios because every ArchiNest operation is asynchronous, nothing is rolled back by a session manager but by the @Transactional() decorator and TransactionRunner, and the atomic marker is observed through the isInTransaction flag of the adapter. Filter operations carry ArchiNest names, text operations escape LIKE wildcards, and a missing sort orders newest first with uuid as the tie breaker, and by uuid alone for a model without createdAt. A filter with a null value is ignored, CONTAINS is case-sensitive and ILIKE is not. A nested failure that is caught still rolls the whole transaction back unless the nested call uses a savepoint.
   ArchiPy fetches entities through adapter methods named by sync and async mode; ArchiNest has one adapter, so those scenarios run once. ArchiPy raises a database query error for a failing statement; ArchiNest maps driver failures through mapTypeOrmError and mapPrismaError to the DatabaseError family.
   ArchiPy sqlalchemy_multiple_databases.feature has its own feature file. The TLS mode prefer of ArchiPy has no counterpart because node-postgres has no fallback to an unencrypted connection, and there is no prepared statement threshold setting.
   The Prisma driver estimates above the count threshold only when the caller gives searchPrisma an estimate, because Prisma does not expose the SQL of a model query, so the estimate scenarios apply only to the TypeORM driver. The Prisma driver has no adapter that fetches or deletes entities by UUID, so those scenarios run only for the TypeORM driver; it takes its TLS mode and session settings from buildPostgresPoolConfig.
@@ -37,6 +37,64 @@ Feature: Atomic Transactions on PostgreSQL
     And test entities are defined
     When nested atomic transactions are executed
     Then the outer transaction should be rolled back
+
+    Examples:
+      | adapter_type |
+      | prisma       |
+      | typeorm      |
+
+  Scenario Outline: A caught nested failure still rolls back the whole transaction
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    When a nested atomic call fails and the outer call catches the error
+    Then the error of the nested call should be raised
+    And no entity should exist in the database
+
+    Examples:
+      | adapter_type |
+      | prisma       |
+      | typeorm      |
+
+  Scenario Outline: The savepoint option keeps the outer transaction after a caught nested failure
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    When a savepoint option call fails inside an atomic transaction and is caught
+    Then the savepoint transaction should commit the outer write and discard the failed inner one
+
+    Examples:
+      | adapter_type |
+      | prisma       |
+      | typeorm      |
+
+  Scenario Outline: Another isolation level inside an open transaction is rejected
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    When a serializable atomic call is made inside a transaction
+    Then the operation should fail with DatabaseTransactionError
+    And no entity should exist in the database
+
+    Examples:
+      | adapter_type |
+      | prisma       |
+      | typeorm      |
+
+  Scenario Outline: Concurrent transactions do not share their writes
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    When a failing and a succeeding atomic transaction run at the same time
+    Then only the succeeding entity should be stored
+
+    Examples:
+      | adapter_type |
+      | prisma       |
+      | typeorm      |
+
+  Scenario Outline: Results are newest first when no sort is given
+    Given the application database is initialized for <adapter_type>
+    And test entities are defined
+    And entities are created one after another with descriptions first,second,third
+    When I search the descriptions without a sort
+    Then the sorted descriptions should be "third,second,first"
 
     Examples:
       | adapter_type |
@@ -412,7 +470,7 @@ Feature: Atomic Transactions on PostgreSQL
       | prisma       | STARTS_WITH           | ch           | 1     |
       | prisma       | ENDS_WITH             | ana          | 1     |
       | prisma       | CONTAINS              | rr           | 1     |
-      | prisma       | CONTAINS              | RR           | 1     |
+      | prisma       | CONTAINS              | RR           | 0     |
       | prisma       | IS_NULL               | x            | 1     |
       | prisma       | IS_NULL               | NULL         | 1     |
       | prisma       | IS_NOT_NULL           | x            | 3     |
@@ -431,7 +489,7 @@ Feature: Atomic Transactions on PostgreSQL
       | typeorm      | STARTS_WITH           | ch           | 1     |
       | typeorm      | ENDS_WITH             | ana          | 1     |
       | typeorm      | CONTAINS              | rr           | 1     |
-      | typeorm      | CONTAINS              | RR           | 1     |
+      | typeorm      | CONTAINS              | RR           | 0     |
       | typeorm      | IS_NULL               | x            | 1     |
       | typeorm      | IS_NULL               | NULL         | 1     |
       | typeorm      | IS_NOT_NULL           | x            | 3     |
@@ -439,12 +497,12 @@ Feature: Atomic Transactions on PostgreSQL
       | typeorm      | NOT_IN_LIST           | apple        | 2     |
       | typeorm      | LIKE                  | %            | 0     |
 
-  Scenario Outline: A filter on a null value uses IS NULL semantics
+  Scenario Outline: A filter with a null value is ignored
     Given the application database is initialized for <adapter_type>
     And test entities are defined
     And entities exist with these descriptions: apple,banana,NULL
     When I filter the descriptions with EQUAL and a null value
-    Then the filter should match 1 entities
+    Then the filter should match 3 entities
 
     Examples:
       | adapter_type |
@@ -489,7 +547,7 @@ Feature: Atomic Transactions on PostgreSQL
       | prisma       |
       | typeorm      |
 
-  Scenario Outline: Pages are stable by uuid when no sort is given
+  Scenario Outline: Pages are stable when no sort is given
     Given the application database is initialized for <adapter_type>
     And test entities are defined
     And 25 searchable entities exist with description prefix "stable"
@@ -866,11 +924,11 @@ Feature: Atomic Transactions on PostgreSQL
         | name     | ilike                 | "E"    | alice,dave,Erin       | 3     |
         | name     | starts-with           | "c"    | carol                 | 1     |
         | name     | ends-with             | "e"    | alice,dave            | 2     |
-        | name     | contains              | "AR"   | carol                 | 1     |
+        | name     | contains              | "ar"   | carol                 | 1     |
         | nickname | is-null               | null   | bob,dave              | 2     |
         | nickname | is-not-null           | null   | alice,carol,Erin      | 3     |
         | nickname | less-than             | "d"    | alice,carol,Erin      | 3     |
-        | nickname | equal                 | null   | bob,dave              | 2     |
+        | nickname | equal                 | null   | alice,bob,carol,dave,Erin | 5 |
         | rank     | less-than             | 0      |                       | 0     |
 
     Scenario: A date filter compares by instant
@@ -952,10 +1010,10 @@ Feature: Atomic Transactions on PostgreSQL
       Then the operation should fail with InvalidArgumentError
 
       Examples: Invalid filters
-        | problem                    | operation | value |
-        | with an unknown operation  | between   | 1     |
-        | list operation on a scalar | in-list   | 1     |
-        | text operation on a number | contains  | 3     |
+        | problem                     | operation | value |
+        | with an unknown operation   | between   | 1     |
+        | list operation on a scalar  | in-list   | 1     |
+        | text operation on a boolean | contains  | true  |
 
     Scenario: Matching a single row with matchesFilter
       When the row at rank 3 is matched against the filter "name" "equal" "carol"
