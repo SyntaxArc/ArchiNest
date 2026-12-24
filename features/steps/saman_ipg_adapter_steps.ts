@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   BaseConfig,
-  buildConfig,
   InvalidArgumentError,
   SamanPaymentRequestDto,
   SamanReverseRequestDto,
@@ -217,12 +216,12 @@ When(/^I create a (classic|Neo-PG) Saman adapter with no terminal$/, async funct
 
 When(/^I create a (classic|Neo-PG) Saman adapter from global config$/, async function (this: ScenarioContext, kind: string) {
   const { url } = (await gatewayOf(this)).server;
-  const config = buildConfig(SamanTestConfig, {
+  const config = SamanTestConfig.load({ env: {
     SAMAN_SHAPARAK__TERMINAL_ID: this.require<string>('saman-terminal'),
     SAMAN_SHAPARAK__PAYMENT_URL: `${url}/token`,
     SAMAN_SHAPARAK__VERIFY_URL: `${url}/verify`,
     SAMAN_SHAPARAK__REVERSE_URL: `${url}/reverse`,
-  });
+  } });
   await create(this, kind, config.SAMAN_SHAPARAK);
   assert.equal(this.get('saman-error'), undefined);
 });

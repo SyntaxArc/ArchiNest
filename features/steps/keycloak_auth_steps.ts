@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { KeycloakModule } from '@archinest/keycloak';
 import type { TokenSet } from '@archinest/keycloak';
-import type { KeycloakConfigSection } from '@archinest/core';
 import { CookieTokenExtractor, httpGet, startGuardedApp } from '../test_servers.js';
 import type { HttpReply } from '../test_servers.js';
 import { adapterOf, configOf, currentTokens, mockOf, newAdapter } from './keycloak_adapter_steps.js';
+import type { KeycloakOverrides } from './keycloak_adapter_steps.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { captureError, sleep } from '../test_helpers.js';
 
@@ -13,7 +13,7 @@ Given('a Nest application protected by the Keycloak mock guards', async function
   await startGuardedApp(this, KeycloakModule.forTesting({ mock: mockOf(this), registerGuards: true }));
 });
 
-async function start(world: ScenarioContext, overrides: Partial<KeycloakConfigSection> = {}, global = true): Promise<void> {
+async function start(world: ScenarioContext, overrides: KeycloakOverrides = {}, global = true): Promise<void> {
   await startGuardedApp(world, KeycloakModule.forRoot({ config: configOf(world, overrides), registerGuards: global }));
 }
 
@@ -34,11 +34,11 @@ Given('a Nest application whose guards are not registered globally', async funct
 });
 
 Given('a Nest application expecting the audience {string}', async function (this: ScenarioContext, audience: string) {
-  await start(this, { EXPECTED_AUDIENCE: audience });
+  await start(this, { TOKEN_VALIDATION: { EXPECTED_AUDIENCE: audience } });
 });
 
-Given('a Nest application with remote introspection', async function (this: ScenarioContext) {
-  await start(this, { REMOTE_INTROSPECTION: true });
+Given('a Nest application without remote token validation', async function (this: ScenarioContext) {
+  await start(this, { TOKEN_VALIDATION: { IS_REMOTE_ENABLED: false } });
 });
 
 Given('a Nest application using a custom token extractor', async function (this: ScenarioContext) {

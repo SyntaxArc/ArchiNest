@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {
   BaseConfig,
-  buildConfig,
   InternalError,
   InvalidArgumentError,
   ParsianConfirmRequestDto,
@@ -28,6 +27,7 @@ interface ParsianGateway {
   server: FakeGateway;
   script: Script;
   wsdlHangs: boolean;
+  publishedPath?: string;
 }
 
 class ParsianTestConfig extends BaseConfig {}
@@ -41,7 +41,7 @@ const SERVICES: Record<string, string> = {
 
 const namespaceOf = (service: string): string => `https://gateway.test/parsian/${service}`;
 
-function wsdl(service: string): string {
+function wsdl(service: string, address?: string): string {
   const operations = Object.entries(SERVICES)
     .filter(([, owner]) => owner === service)
     .map(
@@ -49,10 +49,12 @@ function wsdl(service: string): string {
         `<wsdl:operation name="${name}"><soap:operation soapAction="${namespaceOf(service)}/${name}" style="document"/></wsdl:operation>`,
     )
     .join('');
+  const published =
+    address === undefined ? '' : `<wsdl:service name="s"><wsdl:port name="p"><soap:address location="${address}"/></wsdl:port></wsdl:service>`;
   return (
     '<?xml version="1.0" encoding="utf-8"?>' +
     '<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" ' +
-    `targetNamespace="${namespaceOf(service)}"><wsdl:binding name="b" type="t">${operations}</wsdl:binding></wsdl:definitions>`
+    `targetNamespace="${namespaceOf(service)}"><wsdl:binding name="b" type="t">${operations}</wsdl:binding>${published}</wsdl:definitions>`
   );
 }
 
@@ -68,7 +70,9 @@ async function gatewayOf(world: ScenarioContext): Promise<ParsianGateway> {
   const state = { script, wsdlHangs: false } as ParsianGateway;
   state.server = await fakeGateway(world, (request) => {
     if (request.method === 'GET') {
-      return state.wsdlHangs ? 'hang' : { status: 200, body: wsdl(request.path.split('/').at(-1) as string) };
+      const service = request.path.split('/').at(-1) as string;
+      const address = state.publishedPath === undefined ? undefined : `${state.server.url}/${state.publishedPath}/${service}`;
+      return state.wsdlHangs ? 'hang' : { status: 200, body: wsdl(service, address) };
     }
     return script.get(operationOf(request)) ?? { status: 404, body: '' };
   });
@@ -112,6 +116,16 @@ function resultOf(world: ScenarioContext): Record<string, unknown> {
   assert.equal(world.get('parsian-error'), undefined);
   return world.require<Record<string, unknown>>('parsian-result');
 }
+
+Given('the Parsian WSDL names the service path {string}', async function (this: ScenarioContext, path: string) {
+  (await gatewayOf(this)).publishedPath = path;
+});
+
+Then('the Parsian gateway received {string} at the path {string}', async function (this: ScenarioContext, operation: string, path: string) {
+  const { server } = await gatewayOf(this);
+  const request = server.requests.find((item) => item.method === 'POST' && operationOf(item) === operation);
+  assert.equal(request?.path, path);
+});
 
 Given('a Parsian adapter with login account {string}', async function (this: ScenarioContext, account: string) {
   const { server } = await gatewayOf(this);
@@ -204,12 +218,12 @@ When('I create a Parsian adapter with no login account', async function (this: S
 
 When('I create a Parsian adapter from global config', async function (this: ScenarioContext) {
   const { url } = (await gatewayOf(this)).server;
-  const config = buildConfig(ParsianTestConfig, {
+  const config = ParsianTestConfig.load({ env: {
     PARSIAN_SHAPARAK__LOGIN_ACCOUNT: this.require<string>('parsian-account'),
     PARSIAN_SHAPARAK__PAYMENT_WSDL_URL: `${url}/sale?wsdl`,
     PARSIAN_SHAPARAK__CONFIRM_WSDL_URL: `${url}/confirm?wsdl`,
     PARSIAN_SHAPARAK__REVERSAL_WSDL_URL: `${url}/reversal?wsdl`,
-  });
+  } });
   await create(this, config.PARSIAN_SHAPARAK);
   assert.equal(this.get('parsian-error'), undefined);
 });

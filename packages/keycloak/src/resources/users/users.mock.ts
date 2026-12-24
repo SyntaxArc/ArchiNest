@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { KeycloakResourceExistsError, KeycloakResourceNotFoundError } from '@archinest/core';
+import { KeycloakResourceExistsError, KeycloakResourceNotFoundError, UserAlreadyExistsError } from '@archinest/core';
 import { matches, page } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
 import { UsersPort } from './users.port.js';
@@ -25,10 +25,10 @@ export class UsersMock extends UsersPort {
   async create(input: CreateUserInput): Promise<string> {
     const { users, groups } = this.store;
     if ([...users.values()].some((user) => user.representation.username === input.username.toLowerCase())) {
-      throw new KeycloakResourceExistsError({ username: input.username });
+      throw new UserAlreadyExistsError({ username: input.username });
     }
     if (input.email !== undefined && [...users.values()].some((user) => user.representation.email === input.email)) {
-      throw new KeycloakResourceExistsError({ email: input.email });
+      throw new UserAlreadyExistsError({ email: input.email });
     }
     const { password, temporaryPassword, groups: groupPaths, ...rest } = input;
     const id = randomUUID();

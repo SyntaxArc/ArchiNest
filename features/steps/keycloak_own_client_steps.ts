@@ -30,7 +30,7 @@ async function configureOwnClient(world: ScenarioContext, adapterType: string, c
     idTokenClaim: false,
     accessTokenClaim: true,
   });
-  world.store('kc.adapter', newAdapter(world, { CLIENT_ID: clientId, CLIENT_SECRET: SECRET }));
+  world.store('kc.adapter', newAdapter(world, { CLIENT_ID: clientId, CLIENT_SECRET_KEY: SECRET }));
 }
 
 Given('a configured {word} Keycloak adapter for the new client {string}', async function (this: ScenarioContext, adapterType: string, clientId: string) {

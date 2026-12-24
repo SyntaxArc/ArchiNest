@@ -1,7 +1,7 @@
 Feature: Keycloak Auth Guards for gRPC
   Mirrors ArchiPy keycloak_auth_guards_grpc.feature. grpc_auth becomes the GrpcKeycloakAuth decorator of @archinest/grpc/keycloak, a Nest guard on the OidcPort of @archinest/keycloak; the caller is read with GrpcCurrentUser, and GrpcCurrentOwner and GrpcCurrentActor replace get_authenticated_owner and get_authenticated_actor. ArchiPy's sync and async rows become one, the via column is ArchiPy's, and each scenario runs against KeycloakMock and, tagged, against the Keycloak container. ArchiNest-only scenarios follow the mirrored ones.
   Differences: roles are read from the verified access token rather than from UserInfo; UserInfo is still read, so a revoked session is rejected.
-  Not applicable from ArchiPy: the auth context manager and plain-context scenarios (a Nest handler always runs on a gRPC call and receives its caller as a parameter) and the FastAPI scenarios (HTTP).
+  Not applicable from ArchiPy: the auth context manager and plain-context scenarios (a Nest handler always runs on a gRPC call) and the FastAPI scenarios (HTTP).
 
   @ownership-integration
   Scenario Outline: gRPC resolves resource ownership from real Keycloak authentication

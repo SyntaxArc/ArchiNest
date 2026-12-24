@@ -22,12 +22,8 @@ Then('the token should expire in at most {int} seconds', function (this: Scenari
 export function realmAdapter(world: ScenarioContext, adapterType: string, realm: string): KeycloakPort {
   if (adapterType === 'mock') return new KeycloakMock({ realm, clientId: 'archinest-app' });
   const config = configOf(world, {
-    REALM: realm,
-    ADMIN_REALM: 'master',
-    ADMIN_CLIENT_ID: 'admin-cli',
-    ADMIN_CLIENT_SECRET: '',
-    ADMIN_USERNAME: 'admin',
-    ADMIN_PASSWORD: 'admin',
+    REALM_NAME: realm,
+    ADMIN: { REALM_NAME: 'master', CLIENT_ID: 'admin-cli', CLIENT_SECRET_KEY: '', USERNAME: 'admin', PASSWORD: 'admin' },
   });
   const adapter = new KeycloakAdapter(config);
   world.onCleanup(() => adapter.onModuleDestroy());

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EmailAttachmentType, InvalidArgumentError } from '@archinest/core';
-import type { EmailAttachmentDto } from '@archinest/core';
+import { Readable } from 'node:stream';
+import { EmailAttachmentDto, EmailAttachmentType, InvalidArgumentError } from '@archinest/core';
 import type { EmailAdapter, SendEmailOptions } from '@archinest/email';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -94,6 +94,16 @@ Given('a BASE64 attachment {string} with content {string}', async function (this
 
 Given('a BINARY attachment {string} with content {string}', async function (this: ScenarioContext, filename: string, content: string) {
   await prepareAttachment(this, filename, Buffer.from(content), EmailAttachmentType.Binary);
+});
+
+Given('a BINARY attachment {string} streamed with content {string}', function (this: ScenarioContext, filename: string, content: string) {
+  const attachment = EmailAttachmentDto.of({
+    content: Readable.from([content]),
+    filename,
+    attachmentType: EmailAttachmentType.Binary,
+    maxSize: 1024,
+  });
+  this.store('email_attachment', attachment);
 });
 
 Given(

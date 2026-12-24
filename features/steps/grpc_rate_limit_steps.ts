@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildConfig, InvalidArgumentError, JwtUtils, RateLimitUtils, RedisConfigSection } from '@archinest/core';
+import { InvalidArgumentError, JwtUtils, RateLimitUtils, RedisConfigSection } from '@archinest/core';
 import type { RateLimitWindowInput } from '@archinest/core';
 import { GrpcRateLimit, GrpcServerInterceptor, InMemoryRateLimitStore, parsePeer, redisRateLimitStore } from '@archinest/grpc';
 import type { CreateGrpcAppOptions, GrpcCall, RateLimitStore } from '@archinest/grpc';
@@ -34,11 +34,11 @@ class PassThrough extends GrpcServerInterceptor {
 class BackendDown extends Error {}
 
 function createLimiter(world: ScenarioContext, windows: RateLimitWindowInput[]): Limiter {
-  const config = buildConfig(GrpcTestConfig, {
-    AUTH__JWT_SECRET_KEY: SECRET,
+  const config = GrpcTestConfig.load({ env: {
+    AUTH__SECRET_KEY: SECRET,
     GRPC_RATE_LIMIT__IS_ENABLED: 'true',
     GRPC_RATE_LIMIT__KEY_PREFIX: PREFIX,
-  });
+  } });
   const limiter: Limiter = { config, windows, store: new InMemoryRateLimitStore(), trusted: [], extra: {} };
   world.store('grpc.limiter', limiter);
   return limiter;

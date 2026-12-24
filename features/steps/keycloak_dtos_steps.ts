@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { inspect } from 'node:util';
 import 'reflect-metadata';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { BaseConfig, ConfigError, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigError } from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
-import { AuthenticatedUser, KeycloakMock } from '@archinest/keycloak';
+import { AuthenticatedUser, KeycloakAdapter, KeycloakMock } from '@archinest/keycloak';
 import type { TokenClaims } from '@archinest/keycloak';
 import { captureError, uniqueName } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -69,7 +70,7 @@ When('the authenticated user is built from the claims', async function (this: Sc
 When('the Keycloak configuration is loaded from the environment', async function (this: ScenarioContext) {
   const env = this.require<Record<string, string>>('keycloak-env');
   const error = await captureError(() => {
-    this.store('keycloak-config', buildConfig(FeatureConfig, env).KEYCLOAK);
+    this.store('keycloak-config', FeatureConfig.load({ env }).KEYCLOAK);
   });
   this.store('error', error);
   if (error instanceof ConfigError) this.store('config-issues', error.issues);
@@ -93,7 +94,10 @@ Then('the Keycloak configuration issues include {string}', function (this: Scena
 });
 
 Then(/^the Keycloak setting "([A-Z_]+)" is (.+)$/, function (this: ScenarioContext, name: string, literal: string) {
-  assert.deepEqual((this.require<KeycloakConfigSection>('keycloak-config') as unknown as Record<string, unknown>)[name], JSON.parse(literal));
+  const value = name
+    .split('__')
+    .reduce<unknown>((node, field) => (node as Record<string, unknown>)[field], this.require<KeycloakConfigSection>('keycloak-config'));
+  assert.deepEqual(value, JSON.parse(literal));
 });
 
 Then(/^the authenticated user attribute "(\w+)" is (.+)$/, function (this: ScenarioContext, name: string, literal: string) {
@@ -147,4 +151,30 @@ Then('the authenticated user outcome should be {string}', function (this: Scenar
   const user = this.require<AuthenticatedUser>('kc.user');
   const summary = ['user', user.username ?? '-', user.realmRoles.join(','), user.scopes.join(',')].join(':');
   assert.equal(summary, outcome);
+});
+
+Then('printing the Keycloak configuration shows neither {string} nor {string}', function (this: ScenarioContext, first: string, second: string) {
+  const config = this.require<KeycloakConfigSection>('keycloak-config');
+  const printed = `${inspect(config, { depth: null })} ${JSON.stringify(config)}`;
+  assert.ok(!printed.includes(first) && !printed.includes(second), printed);
+});
+
+Given('a Keycloak adapter with admin calls switched off', function (this: ScenarioContext) {
+  const config = FeatureConfig.load({ env: { KEYCLOAK__SERVER_URL: 'http://keycloak.invalid' } }).KEYCLOAK;
+  const adapter = new KeycloakAdapter(config);
+  this.onCleanup(() => adapter.onModuleDestroy());
+  this.store('keycloak-adapter', adapter);
+});
+
+When('the realm is read through that adapter', async function (this: ScenarioContext) {
+  this.store('error', await captureError(() => this.require<KeycloakAdapter>('keycloak-adapter').realms.get()));
+});
+
+When('the client {string} is created in the mock', async function (this: ScenarioContext, clientId: string) {
+  await mock(this).clients.create({ clientId });
+});
+
+Then('the client {string} is confidential with a service account', async function (this: ScenarioContext, clientId: string) {
+  const client = await mock(this).clients.getByClientId(clientId);
+  assert.deepEqual([client['publicClient'], client['serviceAccountsEnabled']], [false, true]);
 });

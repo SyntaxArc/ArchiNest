@@ -1,4 +1,4 @@
-import { KeycloakBadRequestError, KeycloakResourceExistsError, KeycloakResourceNotFoundError } from '@archinest/core';
+import { KeycloakBadRequestError, KeycloakResourceNotFoundError, RealmAlreadyExistsError, UserAlreadyExistsError } from '@archinest/core';
 import type { MockStore } from '../../mocks/mock-store.js';
 import { mockRealm } from '../../mocks/stores/realm-state.js';
 import type { MockRealm } from '../../mocks/stores/realm-state.js';
@@ -19,7 +19,7 @@ export class RealmsMock extends RealmsPort {
   async create(input: KeycloakRealm, skipExists = true): Promise<RealmCreation> {
     if (this.store.realmState.find(input.realm) !== undefined) {
       if (skipExists) return { realm: input.realm, status: 'already_exists' };
-      throw new KeycloakResourceExistsError({ realm: input.realm });
+      throw new RealmAlreadyExistsError({ realm: input.realm });
     }
     this.store.realmState.add(mockRealm({ enabled: true, displayName: input.realm, ...input }));
     return { realm: input.realm, status: 'created' };
@@ -120,7 +120,7 @@ export class RealmsMock extends RealmsPort {
     for (const user of input.users ?? []) {
       const username = typeof user['username'] === 'string' ? user['username'].toLowerCase() : '';
       const exists = [...this.store.users.values()].some((known) => known.representation.username === username);
-      if (exists && input.ifResourceExists !== 'SKIP') throw new KeycloakResourceExistsError({ username });
+      if (exists && input.ifResourceExists !== 'SKIP') throw new UserAlreadyExistsError({ username });
       if (exists) {
         skipped += 1;
         continue;

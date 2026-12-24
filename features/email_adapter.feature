@@ -3,7 +3,7 @@ Feature: Email adapter
 
   Mirrors ArchiPy features/email_adapter.feature. Spans are read from the in-memory exporter of the observability
   package instead of a collector, fetch stands in for httpx2 with its url.full attribute, templates are rendered by
-  nunjucks, and EMAIL__SOURCE_PORT does not exist.
+  nunjucks.
 
   Background:
     Given an empty Mailpit mailbox
@@ -191,6 +191,13 @@ Feature: Email adapter
     And a BINARY attachment "pixel.png" with content "binary body"
     When I send the email with the attachment
     Then the delivered email has attachment "pixel.png" of type "image/png" with content "binary body"
+
+  Scenario: Send an email with an attachment read from a stream
+    Given the Mailpit SMTP server is configured
+    And an email adapter
+    And a BINARY attachment "stream.txt" streamed with content "stream body"
+    When I send the email with the attachment
+    Then the delivered email has attachment "stream.txt" of type "text/plain" with content "stream body"
 
   Scenario: Send an email with a URL attachment
     Given the Mailpit SMTP server is configured

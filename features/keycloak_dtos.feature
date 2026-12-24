@@ -5,7 +5,7 @@ Feature: Keycloak DTOs
   The reduced surface that exists is checked here without Docker through KeycloakMock: response representations, verified token claims, AuthenticatedUser and the KeycloakConfigSection, whose unknown environment fields are rejected by the loader.
   The authenticated user claims outline maps raw token claims onto AuthenticatedUser and follows the scenarios mirrored from ArchiPy.
   ArchiPy request DTO and wire name scenarios are not ported because ArchiNest sends the input objects as they are.
-  Not applicable from ArchiPy keycloak_dtos.feature: the request DTO scenarios (reject unknown fields, wire names, field and wire name validation, plain dictionaries, 4), the explicit attribute and dictionary serialization of response DTOs, the mutation result DTO scenarios (typed result, one result per kind of mutation and the id of a create result, 3), the sync and async connection option scenario (ArchiNest builds one fetch based connection), and the VERIFY_SSL outline is replaced by separate VERIFY_SSL and CA_FILE settings.
+  Not applicable from ArchiPy keycloak_dtos.feature: the request DTO scenarios (reject unknown fields, wire names, field and wire name validation, plain dictionaries, 4), the explicit attribute and dictionary serialization of response DTOs, the mutation result DTO scenarios (typed result, one result per kind of mutation and the id of a create result, 3), the sync and async connection option scenario (ArchiNest builds one fetch based connection).
 
   Scenario Outline: Response DTOs keep fields Keycloak adds later
     Given a Keycloak <dto> response with an unknown field "futureField"
@@ -29,10 +29,10 @@ Feature: Keycloak DTOs
   Scenario: A client key without a client certificate is rejected
     Given the Keycloak environment variables:
       | name                      | value        |
-      | KEYCLOAK__CLIENT_KEY_FILE | /etc/key.pem |
+      | KEYCLOAK__TLS__CLIENT_KEY_FILE | /etc/key.pem |
     When the Keycloak configuration is loaded from the environment
     Then the operation should fail with ConfigError
-    And the Keycloak configuration issues include "KEYCLOAK__CLIENT_CERT_FILE and KEYCLOAK__CLIENT_KEY_FILE must be set together"
+    And the Keycloak configuration issues include "KEYCLOAK__TLS__CLIENT_KEY_FILE requires KEYCLOAK__TLS__CLIENT_CERT_FILE"
 
   Scenario Outline: Configuration serializes the <field> setting from the environment
     Given the Keycloak environment variables:
@@ -42,17 +42,17 @@ Feature: Keycloak DTOs
     Then the Keycloak setting "<field>" is <expected>
 
     Examples: Settings
-      | field                  | value                   | expected                  |
-      | CLIENT_ID              | portal                  | "portal"                  |
-      | VERIFY_SSL             | false                   | false                     |
-      | VERIFY_SSL             | False                   | false                     |
-      | VERIFY_SSL             | 0                       | false                     |
-      | VERIFY_SSL             | true                    | true                      |
-      | VERIFY_SSL             | 1                       | true                      |
-      | CA_FILE                | /etc/ssl/private-ca.pem | "/etc/ssl/private-ca.pem" |
-      | TIMEOUT_SECONDS        | 4                       | 4                         |
-      | REMOTE_INTROSPECTION   | true                    | true                      |
-      | JWKS_CACHE_TTL_SECONDS | 60                      | 60                        |
+      | field                                | value                   | expected                  |
+      | CLIENT_ID                            | portal                  | "portal"                  |
+      | TLS__VERIFY_SSL                      | false                   | false                     |
+      | TLS__VERIFY_SSL                      | False                   | false                     |
+      | TLS__VERIFY_SSL                      | 0                       | false                     |
+      | TLS__VERIFY_SSL                      | true                    | true                      |
+      | TLS__VERIFY_SSL                      | 1                       | true                      |
+      | TLS__VERIFY_SSL                      | /etc/ssl/private-ca.pem | "/etc/ssl/private-ca.pem" |
+      | TIMEOUT                              | 4                       | 4                         |
+      | TOKEN_VALIDATION__IS_REMOTE_ENABLED  | false                   | false                     |
+      | JWKS_CACHE_TTL_SECONDS               | 60                      | 60                        |
 
   Scenario: Claims are mapped onto the attributes of the authenticated user
     Given token claims:
@@ -151,8 +151,21 @@ Feature: Keycloak DTOs
     Given a Keycloak mock
     And a Keycloak user "dup" exists in the mock
     When the Keycloak user "dup" is created again in the mock
-    Then the operation should fail with KeycloakResourceExistsError
+    Then the operation should fail with UserAlreadyExistsError
     And the error status should be 409
+
+  Scenario: Secrets are left out when the Keycloak configuration is printed
+    Given the Keycloak environment variables:
+      | name                           | value      |
+      | KEYCLOAK__CLIENT_SECRET_KEY    | top-secret |
+      | KEYCLOAK__ADMIN__PASSWORD      | admin-pass |
+    When the Keycloak configuration is loaded from the environment
+    Then printing the Keycloak configuration shows neither "top-secret" nor "admin-pass"
+
+  Scenario: Admin calls are refused until they are switched on
+    Given a Keycloak adapter with admin calls switched off
+    When the realm is read through that adapter
+    Then the operation should fail with ConfigurationError
 
   @claims
   Scenario Outline: Authenticated user claims
@@ -169,3 +182,8 @@ Feature: Keycloak DTOs
       | {"sub":"u2","realm_access":"nope","resource_access":{"a":"nope","b":{"roles":[1,"ok"]}}}             | user:-::                      |
       | {"preferred_username":"x"}                                                                           | TypeError                     |
       | {"sub":""}                                                                                           | TypeError                     |
+
+  Scenario: A new client gets ArchiPy's defaults
+    Given a Keycloak mock
+    When the client "billing" is created in the mock
+    Then the client "billing" is confidential with a service account

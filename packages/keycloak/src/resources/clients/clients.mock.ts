@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { KeycloakResourceExistsError, KeycloakResourceNotFoundError } from '@archinest/core';
+import { ClientAlreadyExistsError, KeycloakResourceNotFoundError } from '@archinest/core';
 import { matches, page } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
 import type { KeycloakSession } from '../sessions/sessions.types.js';
@@ -45,7 +45,7 @@ export class ClientsMock extends ClientsPort {
     const existing = [...this.store.clients].find(([, client]) => client.representation.clientId === input.clientId);
     if (existing !== undefined) {
       if (skipExists) return existing[0];
-      throw new KeycloakResourceExistsError({ clientId: input.clientId });
+      throw new ClientAlreadyExistsError({ clientId: input.clientId });
     }
     const { secret, ...representation } = withClientDefaults(input);
     return this.store.registerClient(representation, typeof secret === 'string' ? secret : undefined);
