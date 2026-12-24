@@ -31,12 +31,20 @@ POSTGRES__SSL_MODE=verify-full
 | --- | --- | --- |
 | `HOST`, `PORT` | `localhost`, `5432` | Server |
 | `USERNAME`, `PASSWORD`, `DATABASE` | `postgres`, empty, `app` | Credentials and database |
-| `POOL_SIZE` | `10` | Connections in the pool |
+| `POSTGRES_DSN` | empty | A connection URL that fills the fields above that are not set |
+| `POOL__SIZE`, `POOL__MAX_OVERFLOW` | `20`, `1` | Their sum is the most connections the pool opens |
+| `POOL__TIMEOUT` | `30` | Seconds to wait for a connection |
+| `POOL__RECYCLE_SECONDS` | `600` | Longest life of a connection in seconds, `0` for no limit |
+| `ISOLATION_LEVEL` | `REPEATABLE READ` | Isolation level of transactions |
+| `SCHEMA` | `public` | PostgreSQL schema |
 | `SSL_MODE` | `disable` | `disable`, `require`, `verify-ca` or `verify-full` |
 | `SSL_ROOT_CERT`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Certificate and key go together |
 | `APPLICATION_NAME` | empty | Shown in `pg_stat_activity` |
-| `CONNECT_TIMEOUT_MS`, `IDLE_TIMEOUT_MS` | `0` | Pool timeouts, `0` keeps the driver default |
-| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | `0` | Server side limits, off at `0` |
+| `CONNECT_TIMEOUT` | unset | Seconds to open a connection |
+| `IDLE_TIMEOUT_MS` | unset | Close a connection that is idle this long |
+| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | unset | Server side limits |
+| `ECHO` | `false` | Query logging |
+| `COUNT_THRESHOLD`, `COUNT_CACHE__*` | | See [Search Totals](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/search_totals/) |
 
 `buildPostgresPoolConfig` turns the section into the options of the `pg` pool, including every field above. `buildPostgresUrl` builds only a connection string from host, port, user, password and database, so TLS and timeouts are not part of it.
 
@@ -94,32 +102,25 @@ The other options are `updatable`, `archivable`, `admin` and `manager`.
 
 ## Module wiring
 
-Create the client with the `pg` driver adapter and pass it to `PostgresModule`. Change the client import to where your generator writes it.
+Pass the generated client class to `PostgresModule`. The module builds the client with the `pg` driver adapter and a pool from the `POSTGRES` section. Change the client import to where your generator writes it.
 
 `src/app.module.ts`
 
 ```ts
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
-import { PostgresModule, buildPostgresPoolConfig } from '@archinest/postgres-prisma';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { BaseConfig, ConfigModule } from '@archinest/core';
+import { PostgresModule } from '@archinest/postgres-prisma';
 import { PrismaClient } from './generated/prisma/client.js';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
 @Module({
-  imports: [
-    PostgresModule.forRoot({
-      client: new PrismaClient({ adapter: new PrismaPg(buildPostgresPoolConfig(config.POSTGRES)) }),
-    }),
-  ],
+  imports: [ConfigModule.forRoot(AppConfig), PostgresModule.forRoot({ client: PrismaClient })],
 })
 export class AppModule {}
 ```
 
-`forRootAsync` takes `inject` and a `useFactory` that returns `{ client }`.
+`client` also accepts a factory, `(adapter) => new PrismaClient({ adapter, log: ['warn'] })`, or a client you built yourself, which keeps its own pool settings. `config` overrides the global section, and `isolationLevel`, `countThreshold`, `countCache` and `maxItems` override what comes from it. `forRootAsync` takes `inject` and a `useFactory`.
 
 The module is global and registers `ClsModule` with the transactional plugin. It exports `PostgresAdapter`, `TransactionRunner`, `PrismaService` and the `PrismaClientRef` token. It calls `$connect()` on the client at startup and `$disconnect()` on shutdown, which needs `app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
 
@@ -187,7 +188,7 @@ Prisma has no soft delete of its own, so the repository filters deleted rows.
 
 ### Transactions
 
-Put `@Transactional()` on the logic method.
+Put `@Transactional()` or `@PostgresTransactional()` on the logic method.
 
 `src/logics/user/user.logic.ts`
 
@@ -207,7 +208,7 @@ export class UserLogic {
 }
 ```
 
-Nested `@Transactional()` calls join the open transaction, and only the outermost one commits. All seven propagation modes of `@Transactional()` map onto `@nestjs-cls/transactional`; for example `requires-new` opens an independent transaction and `nested` uses a savepoint. Prisma errors that leave the method are mapped. Other errors pass through unchanged.
+Nested calls join the open transaction, and only the outermost one commits. When a nested call fails and the outer method catches the error, the transaction still rolls back and the outer call throws that error; use `savepoint: true` on the nested call to undo only its own writes. Transactions run at `POSTGRES__ISOLATION_LEVEL` (`REPEATABLE READ`). `requires-new` opens an independent transaction and `nested` uses a savepoint. Prisma errors that leave the method are mapped. Other errors pass through unchanged.
 
 ### Search
 
@@ -243,9 +244,9 @@ export class UserSearchRepository {
 | --- | --- |
 | `where` | A Prisma `where` that is ANDed with the filters, for example to hide soft-deleted rows |
 | `maxItems` | Replaces the default limit of `PAGINATION.MAX_ITEMS` (`10000`) |
-| `fallbackSortColumn` | Sort column of a paged query without a sort. Default `uuid` |
+| `fallbackSortColumn` | Sort column of a paged query without a sort, instead of the default below |
 | `countThreshold`, `estimate` | Bounded count, see below |
-| `countCache` | `{ cache, model }`: reuses totals between calls |
+| `countCache` | `{ cache, model }`: reuses totals between calls, `false` turns the cache off |
 
 | `FilterOperationType` | Prisma `where` |
 | --- | --- |
@@ -253,15 +254,16 @@ export class UserSearchRepository {
 | `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual` | `lt`, `lte`, `gt`, `gte` |
 | `InList`, `NotInList` | `in`, `notIn` |
 | `IsNull`, `IsNotNull` | `{ f: null }`, `{ f: { not: null } }` |
-| `Like` | `contains`, case sensitive |
-| `ILike`, `Contains` | `contains` with `mode: 'insensitive'` |
+| `Like`, `Contains` | `contains`, case sensitive |
+| `ILike` | `contains` with `mode: 'insensitive'` |
 | `StartsWith`, `EndsWith` | `startsWith`, `endsWith`, case sensitive |
 
 - `%`, `_` and `\` in text values match literally.
 - A plain object as a filter value, and the field names `AND`, `OR` and `NOT`, raise `InvalidArgumentError`, so request data cannot become a Prisma operator.
 - An unknown field or sort column is rejected by Prisma and mapped to `InvalidArgumentError`.
 - Pages start at 1 and `page * pageSize` may not pass `maxItems`, otherwise `OutOfRangeError` is raised.
-- A sort you pass always wins. An unpaged query without a sort adds no `orderBy`.
+- A filter whose value is `null` or `undefined` is skipped, except for `IsNull` and `IsNotNull`.
+- A sort you pass always wins. Without one, a model with `createdAt` returns the newest rows first; a paged query on another model orders by `uuid`.
 
 With no pagination, or on page 1 when the page is short, the total is the number of rows returned and no count query runs. Otherwise `delegate.count` runs and the total is exact. With `countThreshold`, at most that many rows plus one are counted first. Above the threshold the total comes from the `estimate` function you pass and `totalCountEstimated` is `true`. Without `estimate`, a full count runs.
 
@@ -315,9 +317,10 @@ export class UserReportRepository {
 | `P2002` unique, `P2003` foreign key | `DatabaseConstraintError` |
 | `P2011` null constraint | `DatabaseIntegrityError` |
 | `P2025` record not found | `NotFoundError` |
-| `P2034` write conflict or deadlock | `DatabaseSerializationError` |
-| `P1008` operation timed out | `DatabaseTimeoutError` |
-| `P2024` pool timeout, `P1001`, `P1002`, `P1017`, `PrismaClientInitializationError` | `DatabaseConnectionError` |
+| `P2034` write conflict | `DatabaseSerializationError`, or `DatabaseDeadlockError` for a deadlock |
+| `P1008` operation timed out, `P2024` no free connection in time | `DatabaseTimeoutError` |
+| `P2028` transaction API failure | `DatabaseTransactionError` |
+| `P1001`, `P1002`, `P1017`, `PrismaClientInitializationError` | `DatabaseConnectionError` |
 | `PrismaClientValidationError`, such as an unknown field | `InvalidArgumentError` |
 | Other request errors that carry a SQLSTATE from the driver adapter, including raw query failures (`P2010`) | By SQLSTATE: `23xxx`, `40001`, `40P01`, `55P03`, `57014`, `08xxx`, `22xxx` and the others core knows |
 | Anything else from Prisma | `DatabaseQueryError` |
@@ -326,7 +329,7 @@ export class UserReportRepository {
 
 ## Testing
 
-Replace the repository to test a logic without a database. `@Transactional()` needs an `TransactionRunner`, and one that only calls the work is enough. Install `@nestjs/testing` as a development dependency.
+Replace the repository to test a logic without a database. `@Transactional()` needs a `TransactionRunner`, and one that only calls the work is enough. Install `@nestjs/testing` as a development dependency.
 
 ```ts
 import 'reflect-metadata';

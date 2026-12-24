@@ -212,14 +212,18 @@ DEPRECATED_FEATURE { deprecatedFeature: 'orders.export' }
 DeprecationWarning list() is replaced by search()
 ```
 
-## Atomic { #atomic }
+## Transactions { #transactions }
 
-`@Transactional()` runs a method in one unit of work: the transaction commits when the method returns and rolls back when it
+`@Transactional()` runs a method in one transaction: it commits when the method returns and rolls back when it
 throws. Every repository that uses the adapter inside the method joins that transaction without passing it around.
 Put it on logic methods, not on repositories or controllers.
 
 The runner comes from the database module, for example `PostgresModule`, `TypeOrmModule`, `SQLiteModule`,
-`MySQLModule` or `StarRocksModule`. Without one, the decorated method throws an `InternalError` that says so.
+`MySQLModule` or `StarRocksModule`. Without one, the decorated method throws an `InternalError` that names the module to
+import.
+
+`PostgresTransactional()`, `MySQLTransactional()`, `SQLiteTransactional()` and `StarRocksTransactional()` say which
+database a method uses. Each is `@Transactional` with the database name, so logic classes still import no ORM.
 
 The following application records audit entries in SQLite.
 
@@ -285,6 +289,33 @@ await app.close();
 The failed `record` left nothing behind. `tryNotify` ran in a savepoint, so its failure undid only its own writes
 and `ship` still committed.
 
+### Failures in nested calls
+
+A nested call joins the open transaction. When it throws, the whole transaction is marked rollback-only: even if the
+outer method catches the error and returns normally, the outer call rolls back and throws that first error. This is
+ArchiPy's behaviour.
+
+To keep the outer work after a failure, run the nested call in a savepoint with `savepoint: true`, or
+`propagation: 'nested'`.
+
+```ts
+import { Injectable } from '@nestjs/common';
+import { PostgresTransactional } from '@archinest/core';
+
+@Injectable()
+export class SignUpLogic {
+  @PostgresTransactional({ savepoint: true })
+  async sendWelcome(): Promise<void> {
+    throw new Error('mail server down');
+  }
+
+  @PostgresTransactional()
+  async register(): Promise<void> {
+    await this.sendWelcome().catch(() => undefined);
+  }
+}
+```
+
 ### Propagation
 
 The `propagation` option says what happens when a unit of work is, or is not, already open.
@@ -299,13 +330,16 @@ The `propagation` option says what happens when a unit of work is, or is not, al
 | `never` | Fails | Runs without a transaction |
 | `not-supported` | Runs outside it | Runs without a transaction |
 
-`requires-new` needs a second connection from the pool. StarRocks has no savepoints, so `nested` fails there. The
-in-memory adapter for tests does not isolate or roll back every mode as a database does.
+`requires-new` needs a second connection from the pool. SQLite has one connection, so there it runs in a savepoint of
+the open transaction. StarRocks has no savepoints, so `nested` and `savepoint: true` fail there. The in-memory adapter
+for tests does not isolate or roll back every mode as a database does.
 
 ### Named databases
 
-Register a second database with a `name`, and pass the same name to `@Transactional`. The adapter of a named database is
-injected by its token. Keep one default database as well.
+A module without a `name` is the default database. It serves `@Transactional()` and the decorator of its database, so
+with one database both work. Register a second database with a `name`, and pass the same name to `@Transactional`. The
+adapter of a named database is injected by its token. When the second database is of another kind, name it after the
+kind (`name: 'mysql'`) and `MySQLTransactional()` uses it.
 
 ```ts
 import { Inject, Injectable } from '@nestjs/common';
@@ -333,23 +367,26 @@ both together.
 
 ### Isolation
 
-`@Transactional` has no isolation option. Isolation is a setting of the connection:
+PostgreSQL transactions run at `POSTGRES__ISOLATION_LEVEL`, by default `REPEATABLE READ`. A transaction can ask for
+another level with the `isolationLevel` option. A joined call keeps the level of the outer transaction, and asking for a
+different level inside an open transaction raises `DatabaseTransactionError`.
 
-| Database | Where to set it | Default |
+| Database | Setting | Default |
 | --- | --- | --- |
-| PostgreSQL with TypeORM | `isolationLevel` of the module | The server's |
-| PostgreSQL with Prisma | `transactionOptions` of the Prisma client | The server's |
+| PostgreSQL | `POSTGRES__ISOLATION_LEVEL` | `REPEATABLE READ` |
 | MySQL | `MYSQL__ISOLATION_LEVEL` | `REPEATABLE READ` |
-| StarRocks | Fixed | `READ COMMITTED` |
+| StarRocks | `STARROCKS__ISOLATION_LEVEL` | `READ COMMITTED`, the only value |
+| SQLite | `SQLITE__ISOLATION_LEVEL` | The driver's |
 
 ```ts
-import { PostgresConfigSection } from '@archinest/core';
-import { TypeOrmModule } from '@archinest/postgres-typeorm';
+import { Injectable } from '@nestjs/common';
+import { Transactional } from '@archinest/core';
 
-export const strict = TypeOrmModule.forRoot({
-  config: new PostgresConfigSection(),
-  isolationLevel: 'SERIALIZABLE',
-});
+@Injectable()
+export class TransferLogic {
+  @Transactional({ isolationLevel: 'SERIALIZABLE' })
+  async transfer(): Promise<void> {}
+}
 ```
 
 With `SERIALIZABLE`, retry serialization failures as shown in [Error handling](../error_handling.md).

@@ -83,6 +83,17 @@ describe('SQLite transactions', () => {
       if (fail) throw new Error(title);
     }
 
+    @SQLiteTransactional({ propagation: 'requires-new' })
+    async addSeparately(title: string): Promise<void> {
+      await this.db.create(note(title));
+    }
+
+    @SQLiteTransactional()
+    async addThenFail(): Promise<void> {
+      await this.addSeparately('inner');
+      throw new Error('outer');
+    }
+
     @SQLiteTransactional()
     async addBoth(first: string, second: string): Promise<number> {
       await this.add(first);
@@ -124,6 +135,14 @@ describe('SQLite transactions', () => {
 
     await expect(logic.addBoth('first', 'second')).resolves.toBe(2);
     expect(await titles()).toEqual(['first', 'second']);
+    await app.close();
+  });
+
+  it('runs requires-new in a savepoint of the open transaction without blocking', async () => {
+    const { app, logic, titles } = await notes();
+
+    await expect(logic.addThenFail()).rejects.toThrow('outer');
+    expect(await titles()).toEqual([]);
     await app.close();
   });
 
