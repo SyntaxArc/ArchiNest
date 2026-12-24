@@ -9,6 +9,7 @@ import { connectionOptions } from '../internal/connection-options.js';
 import { mapped } from '../internal/error-mapping.js';
 import { uuid7 } from '../internal/uuid.js';
 import { listWorkflowExecutions } from '../internal/workflow-listing.js';
+import { workflowTypeName } from '../internal/workflow-type.js';
 import type { TemporalPort } from '../ports/temporal.port.js';
 import type { ExecuteWorkflowOptions, ListWorkflowsOptions, StartWorkflowOptions, WorkflowListing, WorkflowType } from '../ports/temporal.types.js';
 import { TemporalConnection, type TemporalAdapterOptions } from './temporal-connection.js';
@@ -39,7 +40,7 @@ export class TemporalAdapter extends TemporalScheduleOperations implements Tempo
     try {
       return await mapped('startWorkflow', workflowId, async () => {
         const client = await this.getClient();
-        return client.workflow.start<Workflow>(workflow, this.startOptions(workflowId, arg, options));
+        return client.workflow.start<Workflow>(workflowTypeName(workflow), this.startOptions(workflowId, arg, options));
       });
     } catch (error) {
       throw await this.withRunIds(error, workflowId);

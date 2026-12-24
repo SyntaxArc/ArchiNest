@@ -5,6 +5,10 @@ import {
   workflowInfo,
   type ActivityOptions,
 } from '@temporalio/workflow';
+import type { WorkflowClass } from './decorators.js';
+
+export { Workflow, WorkflowQuery, WorkflowRun, WorkflowSignal, WorkflowUpdate } from './decorators.js';
+export type { MemberDecorator, WorkflowClass, WorkflowDecoratorOptions } from './decorators.js';
 
 export interface WorkflowDefaults {
   startToCloseTimeout: number;
@@ -63,7 +67,7 @@ export abstract class BaseWorkflow<T, R> {
   }
 
   protected executeChildWorkflow<Result = unknown>(
-    workflow: string,
+    workflow: string | WorkflowClass,
     arg: unknown,
     options: ChildWorkflowCallOptions = {},
   ): Promise<Result> {
@@ -74,7 +78,7 @@ export abstract class BaseWorkflow<T, R> {
       ...(options.taskQueue === undefined ? {} : { taskQueue: options.taskQueue }),
       ...(timeout === undefined ? {} : { workflowExecutionTimeout: timeout * 1000 }),
     };
-    return executeChild(workflow, childOptions) as Promise<Result>;
+    return executeChild(typeof workflow === 'string' ? workflow : workflow.name, childOptions) as Promise<Result>;
   }
 
   protected logWorkflowEvent(event: string, details: Record<string, unknown> = {}): void {

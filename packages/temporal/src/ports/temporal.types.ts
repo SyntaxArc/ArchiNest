@@ -1,7 +1,8 @@
 import type { SearchAttributes, Workflow } from '@temporalio/common';
+import type { WorkflowClass } from '../workflow/decorators.js';
 import type { ScheduleOverlapPolicy, ScheduleSpec, WorkflowExecutionInfo, WorkflowIdConflictPolicy, WorkflowIdReusePolicy } from '@temporalio/client';
 
-export type WorkflowType = string | Workflow;
+export type WorkflowType = string | Workflow | WorkflowClass;
 
 export interface ExecuteWorkflowOptions {
   workflowId?: string;

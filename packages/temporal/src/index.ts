@@ -17,6 +17,8 @@ export type {
 } from './ports/temporal.types.js';
 export { WorkerHandle, WorkerPort } from './ports/worker.port.js';
 export type { ActivityFunction, ActivityRegistration, NamedActivity, StartWorkerOptions, WorkerStats } from './ports/worker.port.js';
+export { Activity } from './activities/activity.decorator.js';
+export type { ActivityDecoratorOptions } from './activities/activity.decorator.js';
 export { AtomicActivity, BaseActivity, LogicIntegratedActivity } from './activities/base-activity.js';
 export type { TransactionRunner } from './activities/base-activity.js';
 export { TemporalRuntimeManager } from './runtime/metrics-runtime.js';

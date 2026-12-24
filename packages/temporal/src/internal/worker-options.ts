@@ -2,9 +2,11 @@ import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Workflow } from '@temporalio/common';
 import type { NativeConnectionOptions, WorkerOptions } from '@temporalio/worker';
+import { InvalidArgumentError } from '@archinest/core';
 import type { TemporalConfigSection } from '@archinest/core';
 import type { ActivityFunction, ActivityRegistration, StartWorkerOptions } from '../ports/worker.port.js';
 import type { WorkflowDefaults } from '../workflow/index.js';
+import { WORKFLOW_NAME } from '../workflow/decorators.js';
 import { tlsOption } from './connection-options.js';
 
 export function nativeConnectionOptions(config: TemporalConfigSection): NativeConnectionOptions {
@@ -29,7 +31,20 @@ export function activityMap(activities: ActivityRegistration | undefined): Recor
 export async function workflowsIn(path: string | undefined): Promise<Workflow[]> {
   if (path === undefined) return [];
   const module = (await import(pathToFileURL(path).href)) as Record<string, unknown>;
-  return Object.values(module).filter((value): value is Workflow => typeof value === 'function');
+  const exported = Object.entries(module).filter((entry): entry is [string, Workflow] => typeof entry[1] === 'function');
+  assertExportedByName(exported);
+  return exported.map(([, workflow]) => workflow);
+}
+
+function assertExportedByName(exported: readonly [string, Workflow][]): void {
+  const keys = new Set(exported.map(([key]) => key));
+  for (const [key, workflow] of exported) {
+    const name = Reflect.get(workflow, WORKFLOW_NAME) as string | undefined;
+    if (name !== undefined && !keys.has(name)) {
+      const message = `workflow "${name}" is exported as "${key}", export it as "${name}"`;
+      throw new InvalidArgumentError({ argument: 'workflowsPath' }, { message });
+    }
+  }
 }
 
 export function defaultsFor(config: TemporalConfigSection): WorkflowDefaults {

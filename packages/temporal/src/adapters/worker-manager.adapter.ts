@@ -5,7 +5,7 @@ import type { TemporalConfigSection } from '@archinest/core';
 import { errorTypeOf } from '../internal/error-mapping.js';
 import { uuid7 } from '../internal/uuid.js';
 import { activityMap, bundlerOptions, nativeConnectionOptions, workerTuning, workflowsIn } from '../internal/worker-options.js';
-import { WorkerPort, type StartWorkerOptions, type WorkerHandle, type WorkerStats } from '../ports/worker.port.js';
+import { WorkerPort, type ActivityFunction, type StartWorkerOptions, type WorkerHandle, type WorkerStats } from '../ports/worker.port.js';
 import { installMetricsRuntime } from '../runtime/metrics-runtime.js';
 import { tracingEnabled, workerTracingOptions } from '../tracing/temporal-tracing.js';
 import type { TemporalAdapterOptions } from './temporal-connection.js';
@@ -18,6 +18,7 @@ export class TemporalWorkerManager extends WorkerPort implements OnModuleDestroy
   constructor(
     readonly config: TemporalConfigSection = BaseConfig.globalConfig().TEMPORAL,
     private readonly options: TemporalAdapterOptions = {},
+    private readonly discovered: () => Record<string, ActivityFunction> = () => ({}),
   ) {
     super();
   }
@@ -121,7 +122,7 @@ export class TemporalWorkerManager extends WorkerPort implements OnModuleDestroy
       ...(this.options.dataConverter === undefined ? {} : { dataConverter: this.options.dataConverter }),
       connection: await this.connection(),
       namespace: this.config.NAMESPACE,
-      activities: activityMap(options.activities),
+      activities: { ...this.discovered(), ...activityMap(options.activities) },
       taskQueue,
       identity,
     };

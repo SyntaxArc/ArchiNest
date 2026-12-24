@@ -1,7 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency, Provider } from '@nestjs/common';
+import { DiscoveryModule, DiscoveryService } from '@nestjs/core';
 import { GLOBAL_CONFIG, resolveConfig } from '@archinest/core';
 import type { BaseConfig, TemporalConfigSection } from '@archinest/core';
+import { ActivityExplorer } from './activities/activity-explorer.js';
 import type { TemporalAdapterOptions } from './adapters/temporal-connection.js';
 import { TemporalAdapter } from './adapters/temporal.adapter.js';
 import { TemporalWorkerManager } from './adapters/worker-manager.adapter.js';
@@ -46,10 +48,12 @@ const providers: Provider[] = [
     useFactory: ({ section, options }: TemporalSettings) => new TemporalAdapter(section, options),
     inject: [TEMPORAL_SETTINGS],
   },
+  { provide: ActivityExplorer, useFactory: (discovery: DiscoveryService) => new ActivityExplorer(discovery), inject: [DiscoveryService] },
   {
     provide: TemporalWorkerManager,
-    useFactory: ({ section, options }: TemporalSettings) => new TemporalWorkerManager(section, options),
-    inject: [TEMPORAL_SETTINGS],
+    useFactory: ({ section, options }: TemporalSettings, explorer: ActivityExplorer) =>
+      new TemporalWorkerManager(section, options, () => explorer.activities()),
+    inject: [TEMPORAL_SETTINGS, ActivityExplorer],
   },
   { provide: TemporalPort, useExisting: TemporalAdapter },
   { provide: WorkerPort, useExisting: TemporalWorkerManager },
@@ -60,6 +64,7 @@ class TemporalTestingModule {}
 
 @Global()
 @Module({
+  imports: [DiscoveryModule],
   providers: [{ provide: TEMPORAL_OPTIONS, useValue: {} }, ...providers],
   exports: [TemporalAdapter, TemporalPort, TemporalWorkerManager, WorkerPort],
 })
