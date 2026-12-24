@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidArgumentError, OutOfRangeError } from '../../../models/errors/validation.errors.js';
 import { FilterOperationType as Op } from '../../../models/types/filter-operation.type.js';
-import { escapeLike, paginationOffset, validateFilter, validatePagination } from './search.validation.js';
+import { SortOrderType } from '../../../models/types/sort-order.type.js';
+import {
+  escapeLike,
+  isIgnoredFilter,
+  likeText,
+  paginationOffset,
+  sortDirection,
+  validateFilter,
+  validatePagination,
+} from './search.validation.js';
 
 describe('validateFilter', () => {
   it('requires a list for list operations', () => {
@@ -9,14 +18,26 @@ describe('validateFilter', () => {
     expect(() => validateFilter({ field: 'a', operation: Op.NotInList, value: [1] })).not.toThrow();
   });
 
-  it('requires a value except for null checks', () => {
-    expect(() => validateFilter({ field: 'a', operation: Op.Equal })).toThrow(/needs a value/);
-    expect(() => validateFilter({ field: 'a', operation: Op.IsNull })).not.toThrow();
-    expect(() => validateFilter({ field: 'a', operation: Op.IsNotNull })).not.toThrow();
+  it('accepts a missing value, because such a filter is skipped', () => {
+    expect(() => validateFilter({ field: 'a', operation: Op.Equal })).not.toThrow();
+    expect(() => validateFilter({ field: 'a', operation: Op.InList, value: null })).not.toThrow();
+    expect(isIgnoredFilter({ field: 'a', operation: Op.Contains, value: null })).toBe(true);
+    expect(isIgnoredFilter({ field: 'a', operation: Op.IsNull })).toBe(false);
+    expect(isIgnoredFilter({ field: 'a', operation: Op.Equal, value: 0 })).toBe(false);
   });
 
-  it('requires a string for text operations', () => {
-    expect(() => validateFilter({ field: 'a', operation: Op.Contains, value: 3 })).toThrow(/string/);
+  it('takes text, numbers and dates for text operations', () => {
+    expect(() => validateFilter({ field: 'a', operation: Op.Contains, value: 3 })).not.toThrow();
+    expect(() => validateFilter({ field: 'a', operation: Op.Like, value: new Date() })).not.toThrow();
+    expect(() => validateFilter({ field: 'a', operation: Op.Like, value: {} })).toThrow(InvalidArgumentError);
+    expect(likeText(new Date('2026-01-02T03:04:05.000Z'))).toBe('2026-01-02 03:04:05');
+    expect(likeText(42)).toBe('42');
+  });
+
+  it('refuses an unknown sort order', () => {
+    expect(sortDirection({ column: 'a' })).toBe('asc');
+    expect(sortDirection({ column: 'a', order: SortOrderType.Descending })).toBe('desc');
+    expect(() => sortDirection({ column: 'a', order: 'DOWN' as SortOrderType })).toThrow(InvalidArgumentError);
   });
 
   it('rejects unknown operations', () => {

@@ -19,7 +19,11 @@ describe('matchesFilter', () => {
     [{ field: 'name', operation: Op.Like, value: 'lic' }, true],
     [{ field: 'name', operation: Op.Like, value: 'LIC' }, false],
     [{ field: 'name', operation: Op.ILike, value: 'LIC' }, true],
-    [{ field: 'name', operation: Op.Contains, value: 'ALI' }, true],
+    [{ field: 'name', operation: Op.Contains, value: 'Ali' }, true],
+    [{ field: 'name', operation: Op.Contains, value: 'ALI' }, false],
+    [{ field: 'name', operation: Op.Equal, value: null }, true],
+    [{ field: 'age', operation: Op.LessThan, value: undefined }, true],
+    [{ field: 'name', operation: Op.InList, value: null }, true],
     [{ field: 'name', operation: Op.StartsWith, value: 'Al' }, true],
     [{ field: 'name', operation: Op.StartsWith, value: 'ce' }, false],
     [{ field: 'name', operation: Op.EndsWith, value: 'ce' }, true],
@@ -82,6 +86,18 @@ describe('searchInMemory', () => {
     expect(result).toMatchObject({ totalCount: 10, totalCountEstimated: false });
   });
 
+  it('lists the newest rows first when no sort is given', () => {
+    const dated = [1, 3, 2].map((day) => ({ day, createdAt: new Date(2026, 0, day) }));
+
+    expect(searchInMemory(dated).items.map((row) => row.day)).toEqual([3, 2, 1]);
+  });
+
+  it('sorts by a column of a related row', () => {
+    const nested = [{ author: { email: 'b' } }, { author: { email: 'a' } }];
+
+    expect(searchInMemory(nested, { sort: [{ column: 'author.email' }] }).items.map((row) => row.author.email)).toEqual(['a', 'b']);
+  });
+
   it('returns an empty page past the end', () => {
     const result = searchInMemory(rows, { pagination: { page: 5, pageSize: 10 } });
 
@@ -90,7 +106,7 @@ describe('searchInMemory', () => {
   });
 
   it('validates filters even when there are no rows', () => {
-    expect(() => searchInMemory([], { filters: [{ field: 'a', operation: Op.Equal }] })).toThrow(InvalidArgumentError);
+    expect(() => searchInMemory([], { filters: [{ field: 'a', operation: Op.InList, value: 1 }] })).toThrow(InvalidArgumentError);
   });
 
   it('rejects invalid pagination and honours maxItems', () => {
