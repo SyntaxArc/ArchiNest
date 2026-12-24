@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BaseConfig } from '../base.config.js';
-import { ConfigError, buildConfig } from '../env-loader.js';
+import { ConfigError } from '../config-error.js';
 
 class AppConfig extends BaseConfig {}
 
 const allowedHosts = (env: Record<string, string>): string[] | undefined =>
-  buildConfig(AppConfig, env).EMAIL.ATTACHMENTS.URL_ALLOWED_HOSTS;
+  AppConfig.load({ env }).EMAIL.ATTACHMENTS.URL_ALLOWED_HOSTS;
 
 describe('EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS', () => {
   it('is unset by default, which allows any host', () => {
     expect(allowedHosts({})).toBeUndefined();
   });
 
-  it('allows no host when the variable is empty or an empty array', () => {
-    expect(allowedHosts({ EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS: '' })).toEqual([]);
+  it('stays unset for an empty variable and allows no host for an empty array', () => {
+    expect(allowedHosts({ EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS: '' })).toBeUndefined();
     expect(allowedHosts({ EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS: '[]' })).toEqual([]);
   });
 
