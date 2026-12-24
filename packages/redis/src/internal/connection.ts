@@ -24,21 +24,20 @@ function parseNode(node: string, defaultPort: number): { host: string; port: num
 }
 
 export function buildTlsOptions(config: RedisConfigSection): ConnectionOptions | undefined {
-  if (!config.SSL) return undefined;
+  if (!config.TLS.IS_ENABLED) return undefined;
   const tls: ConnectionOptions = { rejectUnauthorized: true };
-  if (config.SSL_CA_CERTS !== '') tls.ca = readFileSync(config.SSL_CA_CERTS);
-  if (config.SSL_CERTFILE !== '' && config.SSL_KEYFILE !== '') {
-    tls.cert = readFileSync(config.SSL_CERTFILE);
-    tls.key = readFileSync(config.SSL_KEYFILE);
+  if (config.TLS.CA_CERTS !== '') tls.ca = readFileSync(config.TLS.CA_CERTS);
+  if (config.TLS.CERTFILE !== '' && config.TLS.KEYFILE !== '') {
+    tls.cert = readFileSync(config.TLS.CERTFILE);
+    tls.key = readFileSync(config.TLS.KEYFILE);
   }
-  if (!config.SSL_CHECK_HOSTNAME) tls.checkServerIdentity = () => undefined;
+  if (!config.TLS.CHECK_HOSTNAME) tls.checkServerIdentity = () => undefined;
   return tls;
 }
 
 export function buildRetryStrategy(config: RedisConfigSection): RedisOptions['retryStrategy'] {
-  if (config.RETRY_ATTEMPTS === 0) return undefined;
-  const base = config.RETRY_BACKOFF_BASE * SECONDS;
-  const cap = config.RETRY_BACKOFF_CAP * SECONDS;
+  const base = config.RETRY.BACKOFF_BASE * SECONDS;
+  const cap = config.RETRY.BACKOFF_CAP * SECONDS;
   return (times: number) => Math.min(cap, base * 2 ** (times - 1));
 }
 
@@ -56,16 +55,17 @@ export function buildRedisOptions(config: RedisConfigSection): RedisOptions {
   };
   const tls = buildTlsOptions(config);
   if (tls !== undefined) options.tls = tls;
-  if (config.RETRY_ATTEMPTS > 0) options.maxRetriesPerRequest = config.RETRY_ATTEMPTS;
-  const retryStrategy = buildRetryStrategy(config);
-  if (retryStrategy !== undefined) options.retryStrategy = retryStrategy;
+  if (config.RETRY.ATTEMPTS !== undefined) {
+    options.maxRetriesPerRequest = config.RETRY.ATTEMPTS;
+    options.retryStrategy = buildRetryStrategy(config);
+  }
   return options;
 }
 
 function createStandalone(config: RedisConfigSection): RedisClients {
   const common = { ...buildRedisOptions(config), db: config.DATABASE, port: config.PORT };
-  const writer = new Redis({ ...common, host: config.HOST });
-  const reader = config.REPLICA_HOST === '' ? writer : new Redis({ ...common, host: config.REPLICA_HOST });
+  const writer = new Redis({ ...common, host: config.MASTER_HOST });
+  const reader = config.SLAVE_HOST === '' ? writer : new Redis({ ...common, host: config.SLAVE_HOST });
   return { writer, reader };
 }
 
@@ -74,11 +74,11 @@ function createSentinel(config: RedisConfigSection): RedisClients {
   const common: RedisOptions = {
     ...buildRedisOptions(config),
     db: config.DATABASE,
-    sentinels: config.SENTINEL_NODES.map((node) => parseNode(node, 26379)),
-    name: config.SENTINEL_SERVICE_NAME,
-    sentinelUsername: optional(config.SENTINEL_USERNAME),
-    sentinelPassword: optional(config.SENTINEL_PASSWORD),
-    sentinelCommandTimeout: config.SENTINEL_SOCKET_TIMEOUT * SECONDS,
+    sentinels: config.SENTINEL.NODES.map((node) => parseNode(node, 26379)),
+    name: config.SENTINEL.SERVICE_NAME,
+    sentinelUsername: optional(config.SENTINEL.USERNAME),
+    sentinelPassword: optional(config.SENTINEL.PASSWORD),
+    sentinelCommandTimeout: config.SENTINEL.SOCKET_TIMEOUT * SECONDS,
   };
   if (tls !== undefined) common.sentinelTLS = tls;
   const writer = new Redis({ ...common, role: 'master' });
@@ -107,15 +107,15 @@ function createCluster(config: RedisConfigSection): RedisClients {
     lazyConnect,
     enableOfflineQueue,
     enableAutoPipelining,
-    scaleReads: config.CLUSTER_READ_FROM_REPLICAS ? 'all' : 'master',
+    scaleReads: config.CLUSTER.READ_FROM_REPLICAS ? 'all' : 'master',
     redisOptions,
   };
   if (retryStrategy !== undefined && retryStrategy !== null) {
     options.clusterRetryStrategy = retryStrategy;
   }
-  const nodes: ClusterNode[] = config.CLUSTER_NODES.map((node) => parseNode(node, config.PORT));
+  const nodes: ClusterNode[] = config.CLUSTER.NODES.map((node) => parseNode(node, config.PORT));
   const cluster = new Cluster(nodes, options);
-  paceTopologyRefresh(cluster, config.CLUSTER_TOPOLOGY_REFRESH_MIN_INTERVAL * SECONDS);
+  paceTopologyRefresh(cluster, (config.CLUSTER.TOPOLOGY_REFRESH_MIN_INTERVAL ?? 0) * SECONDS);
   return { writer: cluster, reader: cluster };
 }
 

@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Producer } from '@platformatic/kafka';
 import type { ProduceResult } from '@platformatic/kafka';
-import { FailedPreconditionError, InvalidArgumentError, ResourceExhaustedError, UnavailableError } from '@archinest/core';
+import { BaseConfig, FailedPreconditionError, InvalidArgumentError, ResourceExhaustedError, UnavailableError } from '@archinest/core';
 import type { BaseError, KafkaConfigSection } from '@archinest/core';
 import { KafkaProducerPort } from '../ports/kafka-producer.port.js';
 import type { KafkaClusterMetadata, KafkaProducedMessage, ListTopicsOptions, ProduceOptions } from '../ports/kafka.types.js';
@@ -27,7 +27,7 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
 
   constructor(
     private readonly topicName: string,
-    private readonly config: KafkaConfigSection,
+    private readonly config: KafkaConfigSection = BaseConfig.globalConfig().KAFKA,
   ) {
     super();
     try {

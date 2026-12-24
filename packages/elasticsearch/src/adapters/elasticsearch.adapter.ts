@@ -1,6 +1,6 @@
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Client } from '@elastic/elasticsearch';
-import { InvalidArgumentError } from '@archinest/core';
+import { BaseConfig, InvalidArgumentError } from '@archinest/core';
 import type { ElasticsearchConfigSection } from '@archinest/core';
 import { bulkOperations, isRepeatable } from '../internal/bulk-operations.js';
 import { clientOptions } from '../internal/client-options.js';
@@ -40,7 +40,7 @@ async function run<T>(operation: () => Promise<T>): Promise<T> {
 export class ElasticsearchAdapter extends ElasticsearchPort implements OnModuleDestroy {
   readonly client: Client;
 
-  constructor(config: ElasticsearchConfigSection) {
+  constructor(config: ElasticsearchConfigSection = BaseConfig.globalConfig().ELASTIC) {
     super();
     this.client = new Client(clientOptions(config));
   }

@@ -57,7 +57,7 @@ export function createConsumer(
   options: KafkaConsumerOptions,
   config = kafkaConfig(),
 ): KafkaConsumerAdapter {
-  const consumer = new KafkaConsumerAdapter(config, options);
+  const consumer = new KafkaConsumerAdapter(options, config);
   world.onCleanup(() => consumer.close());
   return consumer;
 }

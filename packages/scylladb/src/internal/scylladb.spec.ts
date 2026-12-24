@@ -52,7 +52,7 @@ describe('ScyllaDBConfigSection', () => {
     { SCYLLADB__CONSISTENCY_LEVEL: 'MOST' },
     { SCYLLADB__REPLICATION__CONFIG: '{}' },
     { SCYLLADB__REPLICATION__CONFIG: 'three' },
-    { SCYLLADB__CONTACT_POINTS: '' },
+    { SCYLLADB__CONTACT_POINTS: '[]' },
   ])('rejects %o', (env) => {
     expect(() => load(env)).toThrow(ConfigError);
   });

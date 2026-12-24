@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
-import { InvalidArgumentError } from '@archinest/core';
+import { BaseConfig, InvalidArgumentError } from '@archinest/core';
 import type { KafkaConfigSection } from '@archinest/core';
 import { KafkaConsumerPort } from '../ports/kafka-consumer.port.js';
 import type {
@@ -29,8 +29,8 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   private readonly processing: ProcessingChannel;
 
   constructor(
-    private readonly config: KafkaConfigSection,
     private readonly options: KafkaConsumerOptions,
+    private readonly config: KafkaConfigSection = BaseConfig.globalConfig().KAFKA,
   ) {
     super();
     const { topicList, partitionList } = options;

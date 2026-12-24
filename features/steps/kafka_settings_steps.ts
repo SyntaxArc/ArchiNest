@@ -99,7 +99,7 @@ When(/^I use a (producer|consumer) configured with an invalid setting$/, async f
   await record(this, () => {
     if (role === 'producer') return new KafkaProducerAdapter('invalid-topic', kafkaConfig({ ACKS: 'bogus' as never }));
     const config = kafkaConfig({ AUTO_OFFSET_RESET: 'bogus' as never });
-    return new KafkaConsumerAdapter(config, { groupId: 'invalid-group', topicList: ['invalid-topic'] });
+    return new KafkaConsumerAdapter({ groupId: 'invalid-group', topicList: ['invalid-topic'] }, config);
   });
 });
 
@@ -108,10 +108,13 @@ When(/^I create a consumer with (no topics or partitions|both topics and partiti
   await record(
     this,
     () =>
-      new KafkaConsumerAdapter(kafkaConfig(), {
-        groupId: 'argument-group',
-        ...(both ? { topicList: ['argument-topic'], partitionList: [{ topic: 'argument-topic', partition: 0 }] } : {}),
-      }),
+      new KafkaConsumerAdapter(
+        {
+          groupId: 'argument-group',
+          ...(both ? { topicList: ['argument-topic'], partitionList: [{ topic: 'argument-topic', partition: 0 }] } : {}),
+        },
+        kafkaConfig(),
+      ),
   );
 });
 

@@ -1,4 +1,4 @@
-import { ConfigurationError, encodeVaultPath, InvalidArgumentError, NotFoundError } from '@archinest/core';
+import { BaseConfig, ConfigurationError, encodeVaultPath, InvalidArgumentError, NotFoundError } from '@archinest/core';
 import type { VaultConfigSection, VaultLeaseDto } from '@archinest/core';
 import type { OnApplicationShutdown } from '@nestjs/common';
 import { mountPath, required, segment } from '../internal/arguments.js';
@@ -11,7 +11,7 @@ export class VaultAdapter extends VaultPort implements OnApplicationShutdown {
   private readonly session: VaultSession;
   private readonly cache: SecretCache;
 
-  constructor(private readonly config: VaultConfigSection) {
+  constructor(private readonly config: VaultConfigSection = BaseConfig.globalConfig().VAULT) {
     super();
     this.session = new VaultSession(config);
     this.cache = new SecretCache(config.SECRET_CACHE_TTL);

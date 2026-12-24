@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Admin } from '@platformatic/kafka';
-import { AlreadyExistsError, NotFoundError } from '@archinest/core';
+import { AlreadyExistsError, BaseConfig, NotFoundError } from '@archinest/core';
 import type { KafkaConfigSection } from '@archinest/core';
 import { KafkaAdminPort } from '../ports/kafka-admin.port.js';
 import type { CreateTopicOptions, KafkaClusterMetadata, ListTopicsOptions } from '../ports/kafka.types.js';
@@ -14,7 +14,7 @@ export class KafkaAdminAdapter extends KafkaAdminPort implements OnModuleDestroy
   private readonly admin: Admin;
   private closed = false;
 
-  constructor(private readonly config: KafkaConfigSection) {
+  constructor(private readonly config: KafkaConfigSection = BaseConfig.globalConfig().KAFKA) {
     super();
     try {
       this.admin = new Admin(baseOptions(config));

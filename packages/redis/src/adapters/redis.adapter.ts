@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
-import { ConfigurationError, RedisMode } from '@archinest/core';
+import { BaseConfig, ConfigurationError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
 import { RedisConnection, createRedisClients } from '../internal/connection.js';
 import type { RedisClients } from '../internal/connection.js';
@@ -50,7 +50,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   private caches: ClientCacheHandle[] = [];
 
   constructor(
-    readonly config: RedisConfigSection,
+    readonly config: RedisConfigSection = BaseConfig.globalConfig().REDIS,
     clients: RedisClients = createRedisClients(config),
     options: RedisAdapterOptions = {},
   ) {

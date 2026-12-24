@@ -29,7 +29,7 @@ afterAll(async () => {
 function configFor(url: string): RedisConfigSection {
   const parsed = new URL(url);
   const config = new RedisConfigSection();
-  config.HOST = parsed.hostname;
+  config.MASTER_HOST = parsed.hostname;
   config.PORT = Number(parsed.port || 6379);
   config.DATABASE = 1;
   return config;

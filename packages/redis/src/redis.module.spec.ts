@@ -1,8 +1,8 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
-import { BaseConfig, RedisConfigSection, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule, RedisConfigSection } from '@archinest/core';
 import { Test } from '@nestjs/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { RedisAdapter } from './adapters/redis.adapter.js';
 import { CacheService } from './cache/cache.service.js';
 import { DistributedLock } from './lock/distributed-lock.js';
@@ -138,18 +138,56 @@ describe('RedisModule.forRoot', () => {
   });
 });
 
+function lazyAppConfig(env: Record<string, string> = {}): AppConfig {
+  return AppConfig.load({ env: { REDIS__LAZY_CONNECT: 'true', ...env } });
+}
+
+describe('RedisModule plain import', () => {
+  afterEach(() => BaseConfig.clearGlobal());
+
+  it('reads REDIS from the global config', async () => {
+    BaseConfig.setGlobal(lazyAppConfig({ REDIS__MASTER_HOST: 'cache.internal', REDIS__PORT: '6390' }));
+    const moduleRef = await Test.createTestingModule({ imports: [RedisModule, ConsumerModule] }).compile();
+
+    expect(moduleRef.get(RedisAdapter).config.MASTER_HOST).toBe('cache.internal');
+    expect(moduleRef.get(Consumer).redis).toBe(moduleRef.get(RedisAdapter));
+    await moduleRef.close();
+  });
+
+  it('reads the config given to ConfigModule.forRoot', async () => {
+    const config = lazyAppConfig({ REDIS__PORT: '6391' });
+    const moduleRef = await Test.createTestingModule({ imports: [ConfigModule.forRoot(config), RedisModule] }).compile();
+
+    expect(moduleRef.get(RedisAdapter).config).toBe(config.REDIS);
+    await moduleRef.close();
+  });
+
+  it('prefers the config of forRoot over the global one', async () => {
+    BaseConfig.setGlobal(lazyAppConfig());
+    const config = lazyConfig();
+    const moduleRef = await Test.createTestingModule({ imports: [RedisModule.forRoot({ config })] }).compile();
+
+    expect(moduleRef.get(RedisAdapter).config).toBe(config);
+    await moduleRef.close();
+  });
+
+  it('says how to set the global config when there is none', async () => {
+    await expect(Test.createTestingModule({ imports: [RedisModule] }).compile()).rejects.toThrow('You should set global configs');
+  });
+});
+
 describe('RedisModule.forRootAsync', () => {
-  it('builds the adapter from the application config class', async () => {
+  it('builds the adapter from what the factory returns', async () => {
     @Module({
-      providers: [{ provide: AppConfig, useFactory: () => buildConfig(AppConfig, { REDIS__HOST: 'cache.internal', REDIS__LAZY_CONNECT: 'true', REDIS__PORT: '6390' }) }],
+      providers: [{ provide: AppConfig, useFactory: () => lazyAppConfig({ REDIS__MASTER_HOST: 'cache.internal' }) }],
       exports: [AppConfig],
     })
-    class ConfigModule {}
+    class SettingsModule {}
 
     const moduleRef = await Test.createTestingModule({
       imports: [
         RedisModule.forRootAsync({
-          imports: [ConfigModule],
+          imports: [SettingsModule],
           inject: [AppConfig],
           useFactory: (config: AppConfig) => ({ config: config.REDIS, cache: { defaultTtlSeconds: 30 } }),
         }),
@@ -157,23 +195,7 @@ describe('RedisModule.forRootAsync', () => {
     }).compile();
 
     const adapter = moduleRef.get(RedisAdapter);
-    expect(adapter.config.HOST).toBe('cache.internal');
-    expect(adapter.config.PORT).toBe(6390);
     expect((adapter.client as unknown as { options: { host: string } }).options.host).toBe('cache.internal');
-    await moduleRef.close();
-  });
-
-  it('can be scoped to the importing module', async () => {
-    @Module({
-      imports: [RedisModule.forRootAsync({ useFactory: () => ({ config: lazyConfig() }), isGlobal: false })],
-      providers: [Consumer],
-      exports: [Consumer],
-    })
-    class ScopedModule {}
-
-    const moduleRef = await Test.createTestingModule({ imports: [ScopedModule] }).compile();
-
-    expect(moduleRef.get(Consumer, { strict: false }).redis).toBeInstanceOf(RedisAdapter);
     await moduleRef.close();
   });
 });

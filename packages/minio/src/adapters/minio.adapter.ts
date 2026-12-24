@@ -1,7 +1,7 @@
 import { DeleteObjectCommand, GetObjectCommand, ListObjectVersionsCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import type { OnModuleDestroy } from '@nestjs/common';
-import { TtlCache } from '@archinest/core';
+import { BaseConfig, TtlCache } from '@archinest/core';
 import type { MinioConfigSection } from '@archinest/core';
 import type { MinioObjectVersion } from '../ports/minio.types.js';
 import { requireArguments, requireExpires } from '../internal/arguments.js';
@@ -15,7 +15,7 @@ const DEFAULT_EXPIRES = 3600;
 export class MinioAdapter extends MinioObjectOperations implements OnModuleDestroy {
   private readonly presigner: S3Client;
 
-  constructor(config: MinioConfigSection) {
+  constructor(config: MinioConfigSection = BaseConfig.globalConfig().MINIO) {
     super(config);
     this.presigner = new S3Client({
       ...this.resolved.options,

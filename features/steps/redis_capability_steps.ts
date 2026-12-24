@@ -176,8 +176,8 @@ function modeConfig(mode: string): RedisConfigSection {
   const config = new RedisConfigSection();
   if (mode === 'sentinel') {
     config.MODE = RedisMode.Sentinel;
-    config.SENTINEL_SERVICE_NAME = 'mymaster';
-    config.SENTINEL_NODES = ['sentinel-host:26379'];
+    config.SENTINEL.SERVICE_NAME = 'mymaster';
+    config.SENTINEL.NODES = ['sentinel-host:26379'];
   }
   return config;
 }
@@ -193,9 +193,9 @@ Given(
     const authority = join(directory, 'ca.pem');
     writeFileSync(authority, 'test-ca-bundle');
     const config = modeConfig(mode);
-    config.SSL = true;
-    config.SSL_CA_CERTS = authority;
-    config.SSL_CHECK_HOSTNAME = true;
+    config.TLS.IS_ENABLED = true;
+    config.TLS.CA_CERTS = authority;
+    config.TLS.CHECK_HOSTNAME = true;
     config.USERNAME = username;
     this.store('built-config', config);
     this.store('built-mode', mode);
@@ -206,9 +206,9 @@ Given(
   'a Redis config in {word} mode with {int} retries, the client name {string} and the sentinel username {string}',
   function (this: ScenarioContext, mode: string, retries: number, name: string, sentinelUsername: string) {
     const config = modeConfig(mode);
-    config.RETRY_ATTEMPTS = retries;
+    config.RETRY.ATTEMPTS = retries;
     config.CLIENT_NAME = name;
-    config.SENTINEL_USERNAME = sentinelUsername;
+    config.SENTINEL.USERNAME = sentinelUsername;
     this.store('built-config', config);
     this.store('built-mode', mode);
   },

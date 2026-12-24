@@ -31,7 +31,7 @@ export type AdapterKind = 'mock' | 'container' | 'cluster';
 export function containerConfig(database = 0): RedisConfigSection {
   const redis = ContainerManager.get('redis');
   const config = new RedisConfigSection();
-  config.HOST = redis.host;
+  config.MASTER_HOST = redis.host;
   config.PORT = redis.port;
   config.DATABASE = database;
   return config;
@@ -40,8 +40,8 @@ export function containerConfig(database = 0): RedisConfigSection {
 export function clusterConfig(): RedisConfigSection {
   const config = new RedisConfigSection();
   config.MODE = RedisMode.Cluster;
-  config.CLUSTER_NODES = ContainerManager.get('redis-cluster').nodes;
-  config.CLUSTER_READ_FROM_REPLICAS = false;
+  config.CLUSTER.NODES = ContainerManager.get('redis-cluster').nodes;
+  config.CLUSTER.READ_FROM_REPLICAS = false;
   return config;
 }
 
@@ -1036,7 +1036,7 @@ When(
     const config = containerConfig();
     config.PROTOCOL = protocol;
     config.CLIENT_NAME = name;
-    config.RETRY_ATTEMPTS = retries;
+    config.RETRY.ATTEMPTS = retries;
     const adapter = new RedisAdapter(config);
     await adapter.connect();
     this.store('second', adapter);
@@ -1071,25 +1071,25 @@ When('I create a Redis {word} config with the node {string}', function (this: Sc
   const config = new RedisConfigSection();
   if (mode === 'sentinel') {
     config.MODE = RedisMode.Sentinel;
-    config.SENTINEL_SERVICE_NAME = 'mymaster';
-    config.SENTINEL_NODES = [node];
+    config.SENTINEL.SERVICE_NAME = 'mymaster';
+    config.SENTINEL.NODES = [node];
   } else {
     config.MODE = RedisMode.Cluster;
-    config.CLUSTER_NODES = [node];
+    config.CLUSTER.NODES = [node];
   }
   this.store('config-issues', config.validate());
 });
 
 When('I create a Redis config with a client certificate but no key', function (this: ScenarioContext) {
   const config = new RedisConfigSection();
-  config.SSL = true;
-  config.SSL_CERTFILE = 'client.crt';
+  config.TLS.IS_ENABLED = true;
+  config.TLS.CERTFILE = 'client.crt';
   this.store('config-issues', config.validate());
 });
 
 When('I create a Redis config with a CA bundle while TLS is disabled', function (this: ScenarioContext) {
   const config = new RedisConfigSection();
-  config.SSL_CA_CERTS = 'ca.crt';
+  config.TLS.CA_CERTS = 'ca.crt';
   this.store('config-issues', config.validate());
 });
 
@@ -1114,7 +1114,7 @@ Then('the Redis config should still hold the password', function (this: Scenario
 Given('a configured mock in cluster mode', async function (this: ScenarioContext) {
   await connectAdapter(this, 'mock', (config) => {
     config.MODE = RedisMode.Cluster;
-    config.CLUSTER_NODES = ['localhost:7000'];
+    config.CLUSTER.NODES = ['localhost:7000'];
   });
 });
 

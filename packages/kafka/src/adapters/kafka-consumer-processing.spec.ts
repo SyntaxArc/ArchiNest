@@ -29,7 +29,7 @@ describe('KafkaConsumerAdapter processing events', () => {
 
   const consumer = (autoCommit = false): KafkaConsumerAdapter => {
     const config = Object.assign(new KafkaConfigSection(), { ENABLE_AUTO_COMMIT: autoCommit });
-    return new KafkaConsumerAdapter(config, { groupId: 'billing', topicList: ['orders'] });
+    return new KafkaConsumerAdapter({ groupId: 'billing', topicList: ['orders'] }, config);
   };
 
   it('ends at the commit', async () => {

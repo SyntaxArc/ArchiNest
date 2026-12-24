@@ -2,7 +2,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { Client, QueryOptions } from 'cassandra-driver';
-import { InvalidArgumentError, ScyllaDBConfigSection, ServiceUnavailableError } from '@archinest/core';
+import { BaseConfig, InvalidArgumentError, ServiceUnavailableError } from '@archinest/core';
+import type { ScyllaDBConfigSection } from '@archinest/core';
 import { buildClientOptions, consistencyOf } from '../internal/client-options.js';
 import type { ScyllaDBClientOptions } from '../internal/client-options.js';
 import { driver, prepareOnServer } from '../internal/driver.js';
@@ -25,7 +26,7 @@ export class ScyllaDBAdapter extends ScyllaDBPort implements OnModuleDestroy {
   private readonly prepared: PreparedCache<Scylla.ScyllaDBPreparedStatement>;
   private connection: Connection | undefined;
 
-  constructor(private readonly config: ScyllaDBConfigSection = new ScyllaDBConfigSection()) {
+  constructor(private readonly config: ScyllaDBConfigSection = BaseConfig.globalConfig().SCYLLADB) {
     super();
     const issues = config.validate();
     if (issues.length > 0) throw new InvalidArgumentError({ argumentName: 'config', reason: issues.join('; ') });

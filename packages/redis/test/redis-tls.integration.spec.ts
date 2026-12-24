@@ -15,9 +15,9 @@ afterAll(async () => {
 
 function secure(host: string): RedisConfigSection {
   const config = new RedisConfigSection();
-  config.HOST = host;
+  config.MASTER_HOST = host;
   config.PORT = Number(tlsPort);
-  config.SSL = true;
+  config.TLS.IS_ENABLED = true;
   config.SOCKET_CONNECT_TIMEOUT = 2;
   return config;
 }
@@ -33,7 +33,7 @@ describe.skipIf(tlsPort === undefined || tlsDirectory === undefined)('RedisAdapt
 
   it('connects when the server certificate chains to the configured CA', async () => {
     const config = secure('localhost');
-    config.SSL_CA_CERTS = certificate('ca.crt');
+    config.TLS.CA_CERTS = certificate('ca.crt');
     const adapter = await connected(config);
 
     expect(await adapter.ping()).toBe(true);
@@ -44,9 +44,9 @@ describe.skipIf(tlsPort === undefined || tlsDirectory === undefined)('RedisAdapt
 
   it('authenticates with a client certificate', async () => {
     const config = secure('localhost');
-    config.SSL_CA_CERTS = certificate('ca.crt');
-    config.SSL_CERTFILE = certificate('client.crt');
-    config.SSL_KEYFILE = certificate('client.key');
+    config.TLS.CA_CERTS = certificate('ca.crt');
+    config.TLS.CERTFILE = certificate('client.crt');
+    config.TLS.KEYFILE = certificate('client.key');
     const adapter = await connected(config);
 
     expect(await adapter.ping()).toBe(true);
@@ -62,14 +62,14 @@ describe.skipIf(tlsPort === undefined || tlsDirectory === undefined)('RedisAdapt
 
   it('verifies the host name unless told not to', async () => {
     const strict = secure('127.0.0.1');
-    strict.SSL_CA_CERTS = certificate('ca.crt');
+    strict.TLS.CA_CERTS = certificate('ca.crt');
     const rejected = new RedisAdapter(strict);
     await expect(rejected.connect()).rejects.toBeInstanceOf(CacheError);
     await rejected.close();
 
     const relaxed = secure('127.0.0.1');
-    relaxed.SSL_CA_CERTS = certificate('ca.crt');
-    relaxed.SSL_CHECK_HOSTNAME = false;
+    relaxed.TLS.CA_CERTS = certificate('ca.crt');
+    relaxed.TLS.CHECK_HOSTNAME = false;
     const adapter = await connected(relaxed);
     expect(await adapter.ping()).toBe(true);
     await adapter.close();
