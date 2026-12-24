@@ -41,78 +41,119 @@ connection settings.
 
 ## Module wiring
 
-`TemporalModule` provides `TemporalPort` and `WorkerPort`. The client connects on first use.
+Import `ConfigModule` once and `TemporalModule` reads the `TEMPORAL` section from it. The module is global and
+provides `TemporalPort` and `WorkerPort`. The client connects on first use.
 
-```ts title="src/temporal-setup.ts"
-import { TemporalConfigSection } from '@archinest/core';
+```ts title="src/app.module.ts"
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@archinest/core';
 import { TemporalModule } from '@archinest/temporal';
 
-export const temporalModule = TemporalModule.forRoot({ config: new TemporalConfigSection() });
+@Module({ imports: [ConfigModule.forRoot(), TemporalModule] })
+export class AppModule {}
 ```
 
-In a service, pass `config.TEMPORAL`. The options also take `dataConverter`, `interceptors`, `otel` and `tracing`,
-see [Observability](../observability.md).
+Use `forRoot` or `forRootAsync` for `dataConverter`, `interceptors`, `otel`, `tracing`, or a `config` section other
+than the global one. When `OTEL__IS_ENABLED=true`, the workflow and activity tracing of
+[Observability](../observability.md) is on without further options.
 
-## Activities
+## A worker from start to finish
 
-An activity extends `BaseActivity` or `LogicIntegratedActivity` and implements `doExecute`. Set `method` to give it
-a stable name. Without it, the name is `execute` for the first activity class registered and `ClassName.execute` for
-the others, so it depends on the registration order.
+This example charges an order after the customer confirms it: an activity that uses an injected service, a workflow
+with a signal, a query and an update, a worker, and the code that drives them.
 
-```ts title="src/activities/reserve-stock.activity.ts"
-import { LogicIntegratedActivity } from '@archinest/temporal';
+### Activities
 
-export interface StockLogic {
-  reserve(orderId: string): Promise<string>;
+Mark a method of any provider with `@Activity()`. The worker manager collects the marked methods from the Nest
+container and registers them bound to their instance, so constructor injection works. The activity name is the method
+name unless you pass `name`.
+
+```ts title="src/activities/payment.activities.ts"
+import { Injectable } from '@nestjs/common';
+import { Activity } from '@archinest/temporal';
+
+@Injectable()
+export class PaymentGateway {
+  charge(orderId: string, items: number): string {
+    return `charged ${orderId} for ${items} items`;
+  }
 }
 
-export class ReserveStockActivity extends LogicIntegratedActivity<string, string, StockLogic> {
-  protected override readonly method = 'reserveStock';
+@Injectable()
+export class PaymentActivities {
+  constructor(private readonly gateway: PaymentGateway) {}
 
-  protected doExecute(orderId: string): Promise<string> {
-    return this.executeWithLogic('reserve', orderId);
+  @Activity()
+  async chargeOrder({ orderId, items }: { orderId: string; items: number }): Promise<string> {
+    return this.gateway.charge(orderId, items);
   }
 }
 ```
 
-A domain error with a 4xx status is not retried, except for transient ones such as 429, timeouts and database
-deadlocks. Override `isNonRetryable` to change that. `AtomicActivity` also takes a transaction runner and runs the
-whole activity inside it.
+A provider must have the default scope; a request scoped one is rejected. Two activities with the same name are an
+error.
 
-## Workflows
+### Workflows
 
-A Temporal workflow is an exported function. `BaseWorkflow` holds helpers for calling activities and child workflows.
-Import it from `@archinest/temporal/workflow`, which is safe inside the workflow sandbox.
+A workflow is a class marked with `@Workflow()` in a module that the worker bundles. Export the class itself. It
+needs a `@WorkflowRun()` method, and may have `@WorkflowSignal`, `@WorkflowQuery` and `@WorkflowUpdate` methods. Each
+run gets a new instance, so keep its state in fields. Import everything from `@archinest/temporal/workflow` and
+`@temporalio/workflow`, which are safe inside the workflow sandbox.
 
 ```ts title="src/workflows/order.workflow.ts"
-import { BaseWorkflow } from '@archinest/temporal/workflow';
+import { BaseWorkflow, Workflow, WorkflowQuery, WorkflowRun, WorkflowSignal, WorkflowUpdate } from '@archinest/temporal/workflow';
+import { condition } from '@temporalio/workflow';
 
-class OrderWorkflow extends BaseWorkflow<string, string> {
-  run(orderId: string): Promise<string> {
-    return this.executeActivityWithRetry<string>('reserveStock', orderId, { startToCloseTimeout: 60 });
+@Workflow()
+export class OrderWorkflow extends BaseWorkflow<{ orderId: string }, string> {
+  private readonly items: string[] = [];
+  private confirmed = false;
+
+  @WorkflowRun()
+  async run({ orderId }: { orderId: string }): Promise<string> {
+    await condition(() => this.confirmed);
+    return this.executeActivityWithRetry<string>('chargeOrder', { orderId, items: this.items.length });
+  }
+
+  @WorkflowSignal()
+  addItem(item: string): void {
+    this.items.push(item);
+  }
+
+  @WorkflowSignal('confirm')
+  confirmOrder(): void {
+    this.confirmed = true;
+  }
+
+  @WorkflowQuery()
+  itemCount(): number {
+    return this.items.length;
+  }
+
+  @WorkflowUpdate()
+  replaceItems(items: string[]): number {
+    this.items.splice(0, this.items.length, ...items);
+    return this.items.length;
   }
 }
-
-export function orderWorkflow(orderId: string): Promise<string> {
-  return new OrderWorkflow().run(orderId);
-}
 ```
+
+The workflow type is the class name. With `@Workflow({ name: 'order.create' })` the class must also be exported under
+that name, `export { OrderWorkflow as 'order.create' }`, because Temporal finds workflows by export name. Update
+validators are not supported: define such an update with `setHandler` in a workflow function.
 
 !!! warning
     Workflow code has to be deterministic. Do input and output in activities.
 
-With `workflowsPath`, the worker builds the workflow bundle and takes the activity defaults from the configuration.
-
-## Run a worker
+### The worker
 
 ```ts title="src/workers/order.worker.ts"
 import { fileURLToPath } from 'node:url';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Module } from '@nestjs/common';
 import type { OnApplicationBootstrap } from '@nestjs/common';
-import { WorkerPort } from '@archinest/temporal';
-import { ReserveStockActivity, type StockLogic } from '../activities/reserve-stock.activity.js';
-
-const stock: StockLogic = { reserve: async (orderId) => `reserved ${orderId}` };
+import { ConfigModule } from '@archinest/core';
+import { TemporalModule, WorkerPort } from '@archinest/temporal';
+import { PaymentActivities, PaymentGateway } from '../activities/payment.activities.js';
 
 @Injectable()
 export class OrderWorker implements OnApplicationBootstrap {
@@ -121,34 +162,54 @@ export class OrderWorker implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     await this.workers.startWorker('orders', {
       workflowsPath: fileURLToPath(new URL('../workflows/order.workflow.js', import.meta.url)),
-      activities: [new ReserveStockActivity(stock)],
     });
   }
 }
+
+@Module({
+  imports: [ConfigModule.forRoot(), TemporalModule],
+  providers: [PaymentGateway, PaymentActivities, OrderWorker],
+})
+export class WorkerModule {}
 ```
 
-In a real service, inject your logic instead of the literal. Workers stop when the module is destroyed, so enable
-shutdown hooks.
+```ts title="src/worker.ts"
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { WorkerModule } from './workers/order.worker.js';
 
-## Start and control workflows
+export async function bootstrap(): Promise<void> {
+  const app = await NestFactory.createApplicationContext(WorkerModule);
+  app.enableShutdownHooks();
+}
+```
+
+Every worker registers all activities found in the container. `startWorker` also takes an `activities` option for
+activities that are not providers. Workers stop when the module is destroyed, so enable shutdown hooks.
+
+### Start and control the workflow
+
+The port takes the workflow class or its name.
 
 ```ts title="src/logics/order/order-workflow.logic.ts"
 import { Injectable } from '@nestjs/common';
 import { TemporalPort } from '@archinest/temporal';
+import { OrderWorkflow } from '../../workflows/order.workflow.js';
 
 @Injectable()
 export class OrderWorkflowLogic {
   constructor(private readonly temporal: TemporalPort) {}
 
-  async place(orderId: string): Promise<void> {
-    await this.temporal.startWorkflow('orderWorkflow', orderId, {
+  async place(orderId: string, items: string[]): Promise<string> {
+    const handle = await this.temporal.startWorkflow(OrderWorkflow, { orderId }, {
       workflowId: `order-${orderId}`,
       taskQueue: 'orders',
     });
-  }
-
-  result(orderId: string): Promise<string> {
-    return this.temporal.executeWorkflow<string>('orderWorkflow', orderId, { taskQueue: 'orders' });
+    for (const item of items) await this.temporal.signalWorkflow(handle.workflowId, 'addItem', item);
+    console.log(await this.temporal.queryWorkflow<number>(handle.workflowId, 'itemCount'));
+    await handle.executeUpdate<number, [string[]]>('replaceItems', { args: [items.slice(0, 1)] });
+    await this.temporal.signalWorkflow(handle.workflowId, 'confirm');
+    return (await handle.result()) as string;
   }
 
   cancel(orderId: string): Promise<void> {
@@ -157,8 +218,89 @@ export class OrderWorkflowLogic {
 }
 ```
 
-`startWorkflow` generates an id when you give none. The port also has `signalWorkflow`, `queryWorkflow`,
-`terminateWorkflow`, `describeWorkflow` and `listWorkflows`.
+`startWorkflow` generates an id when you give none. `executeWorkflow` starts a workflow and waits for its result. The
+port also has `terminateWorkflow`, `describeWorkflow` and `listWorkflows`.
+
+## Activity classes
+
+An activity can also be a class that extends `BaseActivity` or `LogicIntegratedActivity` and implements `doExecute`.
+They add input hooks, caching and the rule for errors that are not retried. Set `method` to give the class a stable
+name. Without it, the name is `execute` for the first activity class registered and `ClassName.execute` for the
+others, so it depends on the registration order. Pass an instance in `activities`, or mark the class with
+`@Activity()` and list it in the module providers.
+
+```ts title="src/activities/reserve-stock.activity.ts"
+import { Injectable } from '@nestjs/common';
+import { Activity, LogicIntegratedActivity } from '@archinest/temporal';
+
+@Injectable()
+export class StockLogic {
+  async reserve(orderId: string): Promise<string> {
+    return `reserved ${orderId}`;
+  }
+}
+
+@Activity()
+@Injectable()
+export class ReserveStockActivity extends LogicIntegratedActivity<string, string, StockLogic> {
+  protected override readonly method = 'reserveStock';
+
+  constructor(logic: StockLogic) {
+    super(logic);
+  }
+
+  protected doExecute(orderId: string): Promise<string> {
+    return this.executeWithLogic('reserve', orderId);
+  }
+}
+```
+
+A domain error with a 4xx status is not retried, except for transient ones such as 429, timeouts and database
+deadlocks. Override `isNonRetryable` to change that.
+
+`AtomicActivity` also takes a `TransactionRunner` and runs the whole activity inside one transaction. Inject the
+runner of a database by name with `getTransactionRunnerToken('reporting')`. `withTransactionRunner` returns a copy of
+an activity that uses another runner.
+
+## Functions as workflows
+
+A plain exported function is a workflow too. This is the form of the TypeScript SDK, and `BaseWorkflow` works with
+it.
+
+```ts title="src/workflows/stock.workflow.ts"
+import { BaseWorkflow } from '@archinest/temporal/workflow';
+
+class StockWorkflow extends BaseWorkflow<string, string> {
+  run(orderId: string): Promise<string> {
+    return this.executeActivityWithRetry<string>('reserveStock', orderId, { startToCloseTimeout: 60 });
+  }
+}
+
+export function stockWorkflow(orderId: string): Promise<string> {
+  return new StockWorkflow().run(orderId);
+}
+```
+
+With `workflowsPath`, the worker builds the workflow bundle and takes the activity defaults from the configuration.
+A bundle built ahead of time needs them at build time:
+
+```ts title="scripts/bundle-workflows.ts"
+import { writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { BaseConfig } from '@archinest/core';
+import { workflowBundlerOptions } from '@archinest/temporal';
+import { bundleWorkflowCode } from '@temporalio/worker';
+
+export async function bundle(): Promise<void> {
+  const { code } = await bundleWorkflowCode({
+    workflowsPath: fileURLToPath(new URL('../src/workflows/order.workflow.js', import.meta.url)),
+    ...workflowBundlerOptions(BaseConfig.load().TEMPORAL),
+  });
+  await writeFile('dist/workflows.bundle.js', code);
+}
+```
+
+`startWorker` rejects a prebuilt bundle that was built without `workflowBundlerOptions`.
 
 ## Schedules
 
@@ -189,7 +331,8 @@ The classes are in `@archinest/core`.
 
 ## Testing
 
-Override `TemporalPort` with a fake, or pass one to `TemporalModule.forTesting({ port, workers })`. Keep the work of
+Override `TemporalPort` with a fake, or import `TemporalModule.forTesting({ port, workers })`, which provides only what
+you pass. Keep the work of
 an activity in logic classes and test those without Temporal.
 
 ```ts title="src/test-module.ts"

@@ -29,7 +29,7 @@ import '@archinest/observability/register';
 import 'reflect-metadata';
 ```
 
-`register` installs the ESM instrumentation hook, reads `APP__*`, `LOGGING__*` and `OTEL__*` from the environment, starts the SDK when `OTEL__IS_ENABLED=true` and flushes on `beforeExit`. It does nothing while OpenTelemetry is disabled. It does not see values that your configuration class sets in its constructor. If your application keeps the telemetry settings in a differently named field, call `startObservability(config.TELEMETRY, { app: config.APP })` yourself before the app is built.
+`register` installs the ESM instrumentation hook, loads a `BaseConfig` (environment variables, `.env`, secrets, `package.json`, Vault), starts the SDK when `OTEL__IS_ENABLED=true` and flushes on `beforeExit`. It does nothing while OpenTelemetry is disabled. It does not see values that your own configuration class sets. If your application keeps the telemetry settings somewhere else, call `startObservability(section)` yourself before the app is built.
 
 If the SDK was not started early, the module starts it and logs a warning, and libraries loaded before that are not instrumented.
 
@@ -47,23 +47,32 @@ export OTEL__TRACES_SAMPLE_RATIO=1
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `IS_ENABLED` | `false` | Master switch |
-| `SERVICE_NAME`, `SERVICE_VERSION`, `ENVIRONMENT` | empty | Fall back to `APP__NAME`, `APP__VERSION`, `APP__ENVIRONMENT`, then to `unknown_service` |
+| `SERVICE_NAME`, `ENVIRONMENT` | empty | Fall back to `APP_NAME` and `ENVIRONMENT`; a service without a name is `unknown_service` |
+| `SERVICE_VERSION` | empty | `service.version` |
 | `SERVICE_INSTANCE_ID` | empty | Explicit `service.instance.id` |
-| `RESOURCE_ATTRIBUTES` | `[]` | `key=value` pairs, comma separated |
+| `RESOURCE_ATTRIBUTES` | `{}` | `key=value` pairs, comma separated |
 | `RESOURCE_DETECTORS` | `service_instance,host,os` | Also `process`, `env` |
 | `OTLP_ENDPOINT` | `http://localhost:4317` | Shared endpoint |
 | `TRACES_ENDPOINT`, `METRICS_ENDPOINT`, `LOGS_ENDPOINT` | empty | Per-signal endpoint, used as given |
 | `PROTOCOL` | `grpc` | `grpc`, `http/protobuf` or `http/json` |
-| `OTLP_HEADERS` | `[]` | `key=value` pairs sent with every export |
-| `OTLP_COMPRESSION`, `OTLP_TIMEOUT_MS` | `none`, `10000` | Export options |
+| `OTLP_HEADERS` | `{}` | `key=value` pairs sent with every export |
+| `TRACES_HEADERS`, `METRICS_HEADERS`, `LOGS_HEADERS` | `{}` | Replace `OTLP_HEADERS` for one signal |
+| `OTLP_CERTIFICATE`, `OTLP_CLIENT_CERTIFICATE`, `OTLP_CLIENT_KEY` | empty | TLS files, also as `TRACES_*`, `METRICS_*`, `LOGS_*`; the client pair goes together |
+| `OTLP_INSECURE` | unset | Plaintext gRPC, also per signal |
+| `OTLP_COMPRESSION`, `TIMEOUT` | `none`, `10` | Compression and export timeout in seconds |
+| `SPAN_BATCH_SCHEDULE_DELAY_MS`, `SPAN_BATCH_EXPORT_TIMEOUT_MS`, `SPAN_BATCH_MAX_QUEUE_SIZE`, `SPAN_BATCH_MAX_EXPORT_BATCH_SIZE` | `5000`, `30000`, `4096`, `512` | Span batch processor |
+| `LOG_BATCH_*` | `1000`, `30000`, `4096`, `512` | The same for log records |
+| `ATTRIBUTE_COUNT_LIMIT`, `ATTRIBUTE_VALUE_LENGTH_LIMIT`, `SPAN_ATTRIBUTE_*`, `SPAN_EVENT_COUNT_LIMIT`, `SPAN_LINK_COUNT_LIMIT` | unset | Span limits |
+| `METRICS_CARDINALITY_LIMIT` | unset | Largest number of series for one instrument |
+| `SYSTEM_METRICS_ENABLED` | `true` | Process and host CPU and memory metrics |
 | `TRACES_ENABLED`, `METRICS_ENABLED`, `LOGS_ENABLED` | `true` | Per-signal switches |
 | `TRACES_SAMPLER`, `TRACES_SAMPLE_RATIO` | `parentbased_traceidratio`, `0.1` | `always_on`, `always_off`, `traceidratio` and the `parentbased_*` variants |
 | `PROPAGATORS` | `tracecontext,baggage` | Also `b3`, `b3multi`, `none` |
 | `METRICS_EXPORTER` | `otlp` | `otlp`, `pull` (Prometheus scrape server) or `pushgateway` |
-| `PUSHGATEWAY_URL`, `PUSHGATEWAY_JOB` | empty | Pushgateway address, required for `pushgateway`; the job defaults to the service name |
-| `PUSHGATEWAY_INTERVAL_MS`, `PUSHGATEWAY_TIMEOUT_MS` | `60000`, `10000` | Push interval and request timeout |
-| `PUSHGATEWAY_GROUPING_KEY` | `[]` | Extra `key=value` grouping labels; `instance` defaults to the host name |
-| `PUSHGATEWAY_DELETE_ON_SHUTDOWN` | `true` | Delete the group when the process shuts down |
+| `PUSHGATEWAY__URL`, `PUSHGATEWAY__JOB` | empty | Pushgateway address, required for `pushgateway`; the job defaults to the service name |
+| `PUSHGATEWAY__INTERVAL_SECONDS`, `PUSHGATEWAY__TIMEOUT_SECONDS` | `60`, `10` | Push interval and request timeout |
+| `PUSHGATEWAY__GROUPING_KEY` | `{}` | Extra `key=value` grouping labels; `instance` defaults to the host name |
+| `PUSHGATEWAY__DELETE_ON_SHUTDOWN` | `true` | Delete the group when the process shuts down |
 | `METRIC_EXPORT_INTERVAL_MS` | `60000` | Periodic OTLP export interval |
 | `METRICS_PULL_HOST`, `METRICS_PULL_PORT` | `0.0.0.0`, `8200` | Scrape server bind address, `/metrics` |
 | `METRICS_DURATION_BUCKETS_S` | 5 ms to 10 s | Boundaries for histograms whose unit is `s` |
@@ -87,55 +96,24 @@ Unreachable collectors never break the app: exporters log through the OpenTeleme
 
 ## Module wiring
 
-`src/configs/containers/telemetry.module.ts`
+Import `ConfigModule` once and `ObservabilityModule` reads `OTEL`, `LOGGING` and `APP_NAME` from it.
 
 ```ts
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@archinest/core';
 import { ObservabilityModule } from '@archinest/observability';
 
-export class AppConfig extends BaseConfig {}
-
-const config = buildConfig(AppConfig);
-
-export const telemetryModule = ObservabilityModule.forRoot({
-  config: config.OTEL,
-  logging: config.LOGGING,
-  app: config.APP,
-});
+@Module({ imports: [ConfigModule.forRoot(), ObservabilityModule] })
+export class AppModule {}
 ```
 
-If the configuration is a provider in your application, use `forRootAsync` instead:
-
-```ts
-import { Global, Module } from '@nestjs/common';
-import { buildConfig } from '@archinest/core';
-import { ObservabilityModule } from '@archinest/observability';
-
-@Global()
-@Module({
-  providers: [{ provide: AppConfig, useFactory: () => buildConfig(AppConfig) }],
-  exports: [AppConfig],
-})
-export class ConfigModule {}
-
-export const asyncTelemetryModule = ObservabilityModule.forRootAsync({
-  imports: [ConfigModule],
-  inject: [AppConfig],
-  useFactory: (appConfig: AppConfig) => ({ config: appConfig.OTEL, logging: appConfig.LOGGING, app: appConfig.APP }),
-});
-```
-
-The module is global. It provides `StructuredLogger`, `Metrics`, `RequestContext`, `ObservabilityService` and `ObservabilityHealthIndicator`, and registers interceptors that trace every handler and measure HTTP requests. It also registers `nestjs-cls`. Pass `registerCls: false` if the app already has a global `ClsModule`, for example through an ArchiNest database module. Pass `tracingInterceptor: false` or `httpMetricsInterceptor: false` to leave an interceptor out.
+The module is global. It provides `StructuredLogger`, `Metrics`, `RequestContext`, `ObservabilityService` and `ObservabilityHealthIndicator`, and registers interceptors that trace every handler and measure HTTP requests. It also registers `nestjs-cls`. `ObservabilityModule.forRoot` and `forRootAsync` take these options: `registerCls: false` if the app already has a global `ClsModule` (for example through an ArchiNest database module), `tracingInterceptor: false` or `httpMetricsInterceptor: false` to leave an interceptor out, and `config` or `logging` sections other than the global ones.
 
 Use the logger for Nest's own messages, and enable shutdown hooks so the last batch is flushed:
 
 ```ts
-import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { StructuredLogger } from '@archinest/observability';
-
-@Module({ imports: [telemetryModule] })
-class AppModule {}
 
 export async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -251,9 +229,10 @@ export class PricingLogic {
 }
 ```
 
-- `@TraceSpan` creates a span named `Class.method`. Its options are `name`, `kind`, `attributes`, `captureArgs` (parameter names or indexes, recorded as `code.function.arg.<name>` and redacted by key), `root` and `redact`. Place it directly above the method, so it can read the parameter names.
+- `@TraceSpan` creates a span named `Class.method`. Its options are `name`, `kind`, `attributes`, `captureArgs` (parameter names or indexes, recorded as `code.function.arg.<name>` and redacted by key) and `redact`. Place it directly above the method, so it can read the parameter names.
 - `@TraceRoot` starts a new trace with a link to the caller, for scheduled or background work.
-- `@TraceClass` traces every method of a class, except those whose name starts with `_`.
+- `@TraceClass` traces every method of a class, static ones included, except those whose name starts with `_` or is listed in `exclude`.
+- `traceSpan(fn, options)`, `measureDuration(fn, options)` and `countCalls(fn, options)` do the same for plain functions.
 
 Sync and promise-returning methods are supported, and Nest metadata on the method (routes, guards) is preserved. Without an SDK the decorators cost one no-op span.
 
@@ -285,7 +264,7 @@ export class OrderLogic {
 }
 ```
 
-The method decorators `@MeasureDuration` and `@CountCalls` name their instruments `class.method.duration` and `class.method.calls` in lower case. Each call carries `status` (`ok` or `error`) and `error.type` on failure; handled client errors count as `ok`.
+The method decorators `@MeasureDuration` and `@CountCalls` name their instruments `class.method.duration` and `class.method.calls` in lower case. Each call carries `status` (`ok`, `error`, or `cancelled` for an `AbortError`) and `error.type` on failure; handled client errors count as `ok`. `MeasureDuration` records seconds with the configured buckets unless `unit: 'ms'` or `buckets` say otherwise.
 
 `HttpMetricsInterceptor` is registered globally and records `app.http.server.request.duration` (seconds) and `app.http.server.active_requests` with `http.request.method`, and on the duration also `http.route` (the template, not the URL), `http.response.status_code` and `error.type`. The names differ from the http instrumentation's own metrics on purpose so the two do not collide in Prometheus. Change the prefix with `httpMetricsPrefix`.
 
@@ -295,11 +274,11 @@ A process that ends before a scrape or an export interval can push its metrics.
 
 ```bash
 export OTEL__METRICS_EXPORTER=pushgateway
-export OTEL__PUSHGATEWAY_URL=http://localhost:9091
-export OTEL__PUSHGATEWAY_JOB=nightly-report
+export OTEL__PUSHGATEWAY__URL=http://localhost:9091
+export OTEL__PUSHGATEWAY__JOB=nightly-report
 ```
 
-The `instance` label defaults to the host name, so replicas on different hosts do not overwrite each other. Set `OTEL__PUSHGATEWAY_GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless `OTEL__PUSHGATEWAY_DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
+The `instance` label defaults to the host name, so replicas on different hosts do not overwrite each other. Set `OTEL__PUSHGATEWAY__GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless `OTEL__PUSHGATEWAY__DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
 
 ## Health
 
@@ -345,7 +324,7 @@ The [health checks tutorial](https://syntaxarc.github.io/ArchiNest/tutorials/hea
 
 ## Redaction
 
-`redactSensitive(value, { fields, censor })` returns a copy in which any key that contains a configured substring, ignoring case, has its value replaced by the censor, at any depth. It is safe for cycles and bounded in depth. The logger, `@TraceSpan` argument capture and the OTLP log bridge use it with `REDACT_FIELDS` and `REDACT_CENSOR`. `redactHeaders` and `redactUrl` (query parameters) are exported for your own code.
+`redactSensitive(value, { fields, censor })` returns a copy in which any key that contains a configured substring has its value replaced by the censor, at any depth, in plain objects, class instances, maps and sets. Case, `_` and `-` are ignored. It is safe for cycles and bounded in depth. The logger, `@TraceSpan` argument capture and the OTLP log bridge use it with `REDACT_FIELDS` and `REDACT_CENSOR`. `redactHeaders` and `redactUrl` (query parameters) are exported for your own code.
 
 ```ts
 import { redactSensitive, redactUrl } from '@archinest/observability';
@@ -361,7 +340,7 @@ Substring matching is broad, so `token` also hides `tokens_used`; narrow `REDACT
 | Situation | What happens |
 | --- | --- |
 | Invalid `OTEL__*` value (ratio, protocol, URL) | The configuration fails to load at boot and lists every issue |
-| The SDK fails to start | `ConfigurationError` from `@archinest/core` (code `CONFIGURATION_ERROR`, message `OpenTelemetry SDK failed to start`, details `{ service }`, the original error as `cause`) |
+| The SDK fails to start | The error is logged, the application runs without telemetry and the start is tried again every 30 seconds |
 | `RequestContext.setActor` or `setAttribute` outside a request context | `Error`; wrap the call in `RequestContext.run` |
 | Collector unreachable | The application keeps running: the batch is dropped and reported on the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) |
 
@@ -394,7 +373,8 @@ OpenTelemetry's global providers are process wide, so stop the SDK between tests
 
 - `nestjs` (`@opentelemetry/instrumentation-nestjs-core`) is not in the default `INSTRUMENTATIONS`, because `TracingInterceptor` already starts the handler span. Turning it on adds its `Create Nest App` span and, for HTTP, two spans per request: `Controller.handler`, around guards, interceptors and pipes, and one named after the method. Pass `tracingInterceptor: false` as well to avoid the second `Controller.handler` span; you then lose the handler span for gRPC and other transports, and the `EXCLUDED_URLS` filter on handler spans.
 - Prisma and TypeORM instrumentations are loaded only if the optional packages are installed; `startObservability().instrumentations` lists what was enabled and what was unavailable.
-- Span and log batch processor sizes, per-signal certificates and attribute limits are not exposed as config. Use `StartObservabilityOptions` (custom `spanProcessors`, `metricReaders`, `logRecordProcessors`, `instrumentations`) when you need them.
+- The attribute, event and link limits apply to spans, not to log records.
+- `StartObservabilityOptions` takes your own `spanProcessors`, `metricReaders`, `logRecordProcessors` and `instrumentations`.
 - Only the Express adapter is covered by tests.
 
 ## License
