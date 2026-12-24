@@ -54,31 +54,31 @@ Given('OpenTelemetry is configured with the collector over {string}', async func
   await reconfigure(this, { PROTOCOL: protocol } as Partial<OtelConfigSection>);
 });
 
-Given('a/an {word} function decorated with Traced named {string}', function (this: ScenarioContext, flavour: Flavour, name: string) {
+Given('a/an {word} function decorated with TraceSpan named {string}', function (this: ScenarioContext, flavour: Flavour, name: string) {
   register(this, 'traced', flavour, 'returns', { name });
 });
 
-Given('a sync function decorated with Traced that captures arg {string}', function (this: ScenarioContext, argument: string) {
+Given('a sync function decorated with TraceSpan that captures arg {string}', function (this: ScenarioContext, argument: string) {
   register(this, 'traced', 'sync', 'returns', { captureArgs: [argument] }, argument as 'userId' | 'password');
 });
 
-Given('a sync function decorated with Traced that captures a payload with a circular reference', function (this: ScenarioContext) {
+Given('a sync function decorated with TraceSpan that captures a payload with a circular reference', function (this: ScenarioContext) {
   register(this, 'traced', 'sync', 'returns', { captureArgs: ['payload'] }, 'payload');
 });
 
-Given('a sync function decorated with Traced that raises an error', function (this: ScenarioContext) {
+Given('a sync function decorated with TraceSpan that raises an error', function (this: ScenarioContext) {
   register(this, 'traced', 'sync', 'throws-runtime', {});
 });
 
-Given('a sync function decorated with Traced that raises NotFoundError', function (this: ScenarioContext) {
+Given('a sync function decorated with TraceSpan that raises NotFoundError', function (this: ScenarioContext) {
   register(this, 'traced', 'sync', 'throws-not-found', {});
 });
 
-Given('a sync function decorated with Traced and static attribute password {string}', function (this: ScenarioContext, password: string) {
+Given('a sync function decorated with TraceSpan and static attribute password {string}', function (this: ScenarioContext, password: string) {
   register(this, 'traced', 'sync', 'returns', { attributes: { password } });
 });
 
-Given('a sync function decorated with TracedRoot named {string}', function (this: ScenarioContext, name: string) {
+Given('a sync function decorated with TraceRoot named {string}', function (this: ScenarioContext, name: string) {
   register(this, 'traced-root', 'sync', 'returns', { name });
 });
 
@@ -102,7 +102,7 @@ Given('an ambient parent span is active', function (this: ScenarioContext) {
   startAmbient(this);
 });
 
-Given('a class decorated with TracedClass', function (this: ScenarioContext) {
+Given('a class decorated with TraceClass', function (this: ScenarioContext) {
   this.store('traced-service', new TracedService());
 });
 
@@ -110,8 +110,8 @@ When('I apply {word} to an async function and call it', async function (this: Sc
   const kinds: Record<string, DecoratorKind> = {
     MeasureDuration: 'measure-duration',
     CountCalls: 'count-calls',
-    Traced: 'traced',
-    TracedRoot: 'traced-root',
+    TraceSpan: 'traced',
+    TraceRoot: 'traced-root',
   };
   const kind = kinds[decorator] as DecoratorKind;
   register(this, kind, 'async', 'returns', { name: `bdd.outline.${decorator}`.toLowerCase() });
@@ -1632,27 +1632,27 @@ function spanOf(world: ScenarioContext, name: string) {
   return span;
 }
 
-Given('Traced in-memory function {string} capturing {string} at index {int}', function (this: ScenarioContext, name: string, parameter: string, index: number) {
+Given('TraceSpan in-memory function {string} capturing {string} at index {int}', function (this: ScenarioContext, name: string, parameter: string, index: number) {
   startMemory(this);
   define(this, 'traced', 'sync', 'returns', { name, captureArgs: [index] }, parameter as 'userId');
 });
 
-Given('Traced in-memory function {string} capturing the payload', function (this: ScenarioContext, name: string) {
+Given('TraceSpan in-memory function {string} capturing the payload', function (this: ScenarioContext, name: string) {
   startMemory(this);
   define(this, 'traced', 'sync', 'returns', { name, captureArgs: ['payload'] }, 'payload');
 });
 
-Given('Traced in-memory function {string} with kind CLIENT and static attribute {string} set to {string}', function (this: ScenarioContext, name: string, key: string, value: string) {
+Given('TraceSpan in-memory function {string} with kind CLIENT and static attribute {string} set to {string}', function (this: ScenarioContext, name: string, key: string, value: string) {
   startMemory(this);
   define(this, 'traced', 'sync', 'returns', { name, kind: 2, attributes: { [key]: value } });
 });
 
-Given('an async function decorated with Traced that raises an error', function (this: ScenarioContext) {
+Given('an async function decorated with TraceSpan that raises an error', function (this: ScenarioContext) {
   startMemory(this);
   define(this, 'traced', 'async', 'throws-runtime', {});
 });
 
-Given('an in-memory sync function decorated with TracedRoot named {string}', function (this: ScenarioContext, name: string) {
+Given('an in-memory sync function decorated with TraceRoot named {string}', function (this: ScenarioContext, name: string) {
   startMemory(this);
   define(this, 'traced-root', 'sync', 'returns', { name });
 });

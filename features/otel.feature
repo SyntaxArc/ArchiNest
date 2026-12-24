@@ -3,34 +3,34 @@ Feature: OpenTelemetry decorators
   I want tracing and metrics decorators backed by OpenTelemetry
   So that spans and instruments are recorded for observability
 
-  Mirrors ArchiPy otel.feature. The mirrored scenarios come first; each is tagged @needs-otel-collector, starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. The ArchiNest-only scenarios after them (structured logger, redaction, request context, health indicators, span and metric helpers, SDK lifecycle, Nest module wiring and interceptors) run in memory and need no Docker. ArchiNest differences: decorators are Traced, TracedRoot, TracedClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TracedRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, Temporal, threads and the Python import machinery have no ArchiNest counterpart and are not ported, and its gRPC scenarios are ported in part, as described below.
+  Mirrors ArchiPy otel.feature. The mirrored scenarios come first; each is tagged @needs-otel-collector, starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. The ArchiNest-only scenarios after them (structured logger, redaction, request context, health indicators, span and metric helpers, SDK lifecycle, Nest module wiring and interceptors) run in memory and need no Docker. ArchiNest differences: decorators are TraceSpan, TraceRoot, TraceClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TraceRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, Temporal, threads and the Python import machinery have no ArchiNest counterpart and are not ported, and its gRPC scenarios are ported in part, as described below.
   Not applicable from ArchiPy otel.feature, by reason. gRPC: the active request, duration histogram and RPC span scenarios are the last scenarios of this file, with the span named grpc.<package.Service>/<Method> by the OpenTelemetry gRPC instrumentation; the RPC metric attributes are checked in grpc_helpers.feature; the interceptor list scenarios (2) do not apply because the instrumentation is enabled by name; the interceptor stack and streaming scenarios belong to grpc_helpers.feature and grpc_rate_limit.feature. Server-sent events over FastAPI (4) and FastAPI log records (3) and distributed FastAPI and gRPC traces (4): the Nest scenarios cover the HTTP server, and gRPC traces are in otel_configuration.feature. Temporal replay-safe providers and plugins (9): no Temporal. Python runtime machinery: the threading instrumentor, the logging handler instrumentation, post-fork state, a missing dependency being a no-op, the no-op meter, the init retry back-off (2), shut down provider tracking, the adopted global tracer (3), partial exporter failure, concurrent histogram creation and the instrumentor version range scenarios for httpx2, SQLAlchemy and the Redis search guard (6). Not present in ArchiNest: the metric cardinality limit outline, async cancellation (2), capture_args masking the function's own argument error and a failing metric instrument. The OTLP endpoints and resources are covered in otel_configuration.feature.
 
   @needs-otel-collector
-  Scenario: Traced creates a span with the expected name
+  Scenario: TraceSpan creates a span with the expected name
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced named "load_user"
+    And a sync function decorated with TraceSpan named "load_user"
     When I call the traced sync function
     Then a span named "load_user" should be recorded
 
   @needs-otel-collector
-  Scenario: Traced creates a span for an async function
+  Scenario: TraceSpan creates a span for an async function
     Given OpenTelemetry is configured with the collector
-    And an async function decorated with Traced named "load_user_async"
+    And an async function decorated with TraceSpan named "load_user_async"
     When I call the traced async function
     Then a span named "load_user_async" should be recorded
 
   @needs-otel-collector
   Scenario: captureArgs records named arguments as span attributes
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that captures arg "userId"
+    And a sync function decorated with TraceSpan that captures arg "userId"
     When I call the traced sync function with userId 42
     Then the recorded span should have attribute "code.function.arg.userId" equal to 42
 
   @needs-otel-collector
   Scenario: on exception the span status is ERROR
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that raises an error
+    And a sync function decorated with TraceSpan that raises an error
     When I call the traced sync function and it fails
     Then the operation should fail with RuntimeFailure
     And the recorded span status should be ERROR
@@ -39,7 +39,7 @@ Feature: OpenTelemetry decorators
   @needs-otel-collector
   Scenario: a span records the traced function and the error type of a failure
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that raises an error
+    And a sync function decorated with TraceSpan that raises an error
     When I call the traced sync function and it fails
     Then the recorded span attribute "code.function.name" should end with ".work"
     And the recorded span should have attribute "error.type" equal to "RuntimeFailure"
@@ -47,23 +47,23 @@ Feature: OpenTelemetry decorators
   @needs-otel-collector
   Scenario: a handled client error span carries the ArchiNest error code as error type
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that raises NotFoundError
+    And a sync function decorated with TraceSpan that raises NotFoundError
     When I call the traced sync function and it fails
     Then the operation should fail with NotFoundError
     And the recorded span should have attribute "error.type" equal to "NOT_FOUND"
 
   @needs-otel-collector
-  Scenario: TracedRoot starts a new root trace
+  Scenario: TraceRoot starts a new root trace
     Given OpenTelemetry is configured with the collector
     And an ambient parent span is active
-    And a sync function decorated with TracedRoot named "root_work"
+    And a sync function decorated with TraceRoot named "root_work"
     When I call the traced root function under the ambient parent
     Then the root span trace id should differ from the ambient parent trace id
 
   @needs-otel-collector
-  Scenario: TracedClass wraps public methods only
+  Scenario: TraceClass wraps public methods only
     Given OpenTelemetry is configured with the collector
-    And a class decorated with TracedClass
+    And a class decorated with TraceClass
     When I call the public method and the private method on the traced class
     Then a span named "TracedService.publicMethod" should be recorded
     And no span named "TracedService._privateMethod" should be recorded
@@ -71,7 +71,7 @@ Feature: OpenTelemetry decorators
   @needs-otel-collector
   Scenario: BaseError with client http status leaves span UNSET
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that raises NotFoundError
+    And a sync function decorated with TraceSpan that raises NotFoundError
     When I call the traced sync function and it fails
     Then the recorded span status should be UNSET
     And the recorded span should include an exception event
@@ -80,21 +80,21 @@ Feature: OpenTelemetry decorators
   @needs-otel-collector
   Scenario: failing span records exactly one exception event
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that raises an error
+    And a sync function decorated with TraceSpan that raises an error
     When I call the traced sync function and it fails
     Then the recorded span should have exactly 1 exception event
 
   @needs-otel-collector
   Scenario: captureArgs redacts password arguments
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that captures arg "password"
+    And a sync function decorated with TraceSpan that captures arg "password"
     When I call the traced sync function with password "s3cret"
     Then the recorded span should have attribute "code.function.arg.password" equal to "***"
 
   @needs-otel-collector
   Scenario: captureArgs survives a payload with a circular reference
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that captures a payload with a circular reference
+    And a sync function decorated with TraceSpan that captures a payload with a circular reference
     When I call the traced sync function with a circular payload
     Then the operation should succeed
     And the recorded span should have attribute "code.function.arg.payload" equal to "{\"name\":\"loop\",\"self\":\"[Circular]\"}"
@@ -102,7 +102,7 @@ Feature: OpenTelemetry decorators
   @needs-otel-collector
   Scenario: captureArgs survives a payload that cannot be serialized
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced that captures a payload with a circular reference
+    And a sync function decorated with TraceSpan that captures a payload with a circular reference
     When I call the traced sync function with an unserializable payload
     Then the operation should succeed
     And the recorded span should have attribute "code.function.arg.payload" equal to "{ toJSON: [Function: toJSON] }"
@@ -110,7 +110,7 @@ Feature: OpenTelemetry decorators
   @needs-otel-collector
   Scenario: static password attribute is redacted
     Given OpenTelemetry is configured with the collector
-    And a sync function decorated with Traced and static attribute password "s3cret"
+    And a sync function decorated with TraceSpan and static attribute password "s3cret"
     When I call the traced sync function
     Then the recorded span should have attribute "password" equal to "***"
 
@@ -164,8 +164,8 @@ Feature: OpenTelemetry decorators
       | decorator       |
       | MeasureDuration |
       | CountCalls      |
-      | Traced          |
-      | TracedRoot      |
+      | TraceSpan          |
+      | TraceRoot      |
 
   @needs-otel-collector
   Scenario Outline: traces, metrics and logs reach the collector over <protocol>
@@ -203,7 +203,7 @@ Feature: OpenTelemetry decorators
   Scenario: sample ratio zero drops all spans
     Given OpenTelemetry is configured with the collector
     And OpenTelemetry is reconfigured with sample ratio 0
-    And a sync function decorated with Traced named "unsampled_span"
+    And a sync function decorated with TraceSpan named "unsampled_span"
     When I call the traced sync function
     Then no span named "unsampled_span" should be recorded
 
@@ -211,16 +211,16 @@ Feature: OpenTelemetry decorators
   Scenario: traces disabled leaves the decorator as a no-op
     Given OpenTelemetry is configured with the collector
     And OpenTelemetry is reconfigured with traces disabled
-    And a sync function decorated with Traced named "metrics_only_span"
+    And a sync function decorated with TraceSpan named "metrics_only_span"
     When I call the traced sync function
     Then no span named "metrics_only_span" should be recorded
     And the decorated function should return its result
 
   @needs-otel-collector
-  Scenario: when OpenTelemetry is disabled Traced is a no-op
+  Scenario: when OpenTelemetry is disabled TraceSpan is a no-op
     Given OpenTelemetry is configured with the collector
     And OpenTelemetry is reconfigured as disabled
-    And a sync function decorated with Traced named "noop_span"
+    And a sync function decorated with TraceSpan named "noop_span"
     When I call the traced sync function
     Then no span named "noop_span" should be recorded
     And OpenTelemetry should report that it is not started
@@ -689,47 +689,47 @@ Feature: OpenTelemetry decorators
     Then the health response status should be 200
 
   Scenario: captureArgs accepts a positional index and labels it with the parameter name
-    Given Traced in-memory function "indexed" capturing "userId" at index 0
+    Given TraceSpan in-memory function "indexed" capturing "userId" at index 0
     When I call the in-memory function with userId 9
     Then the in-memory span "indexed" should have attribute "code.function.arg.userId" equal to "9"
 
   Scenario: Long string arguments are captured whole
-    Given Traced in-memory function "long_string" capturing the payload
+    Given TraceSpan in-memory function "long_string" capturing the payload
     When I call the in-memory function with a payload of 2000 characters
     Then the in-memory span "long_string" attribute "code.function.arg.payload" should be 2000 characters long
 
   Scenario: Long serialized object arguments are truncated
-    Given Traced in-memory function "long_object" capturing the payload
+    Given TraceSpan in-memory function "long_object" capturing the payload
     When I call the in-memory function with an object payload holding 2000 characters
     Then the in-memory span "long_object" attribute "code.function.arg.payload" should be 1027 characters long
     And the in-memory span "long_object" should have attribute "code.function.arg.payload" ending with "..."
 
   Scenario: Object arguments are captured as JSON
-    Given Traced in-memory function "object_arg" capturing the payload
+    Given TraceSpan in-memory function "object_arg" capturing the payload
     When I call the in-memory function with the object payload "id"
     Then the in-memory span "object_arg" should have attribute "code.function.arg.payload" equal to '{"id":1}'
 
   Scenario: An undefined argument is captured as text
-    Given Traced in-memory function "undefined_arg" capturing the payload
+    Given TraceSpan in-memory function "undefined_arg" capturing the payload
     When I call the in-memory function with an undefined payload
     Then the in-memory span "undefined_arg" should have attribute "code.function.arg.payload" equal to "undefined"
 
   Scenario: Span kind and static attributes are applied
-    Given Traced in-memory function "client_call" with kind CLIENT and static attribute "peer.service" set to "billing"
+    Given TraceSpan in-memory function "client_call" with kind CLIENT and static attribute "peer.service" set to "billing"
     When I call the in-memory function with userId 1
     Then the in-memory span "client_call" should have kind 2
     And the in-memory span "client_call" should have attribute "peer.service" equal to "billing"
 
   Scenario: An async rejection ends the span with the error
-    Given an async function decorated with Traced that raises an error
+    Given an async function decorated with TraceSpan that raises an error
     When I call the traced async function and it fails
     Then the operation should fail with RuntimeFailure
     And the in-memory span "Holder.work" should have status ERROR
     And the in-memory span "Holder.work" should have 1 exception event
     And the in-memory span "Holder.work" should have error type "RuntimeFailure"
 
-  Scenario: TracedRoot starts a new trace that links to the caller
-    Given an in-memory sync function decorated with TracedRoot named "fresh_root"
+  Scenario: TraceRoot starts a new trace that links to the caller
+    Given an in-memory sync function decorated with TraceRoot named "fresh_root"
     When I call the in-memory function inside the ambient span "caller"
     Then the in-memory span "fresh_root" should link to the ambient span and start a new trace
 

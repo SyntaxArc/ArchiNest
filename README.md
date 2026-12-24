@@ -24,7 +24,7 @@ This repository is the library. It is an npm workspaces monorepo.
 | `@archinest/keycloak` | Keycloak adapter and admin API, mock, JWT verification, auth guards, `@Roles()` and `@CurrentUser()`. |
 | `@archinest/grpc` | gRPC interceptors, error mapping, metrics, rate limiting, protobuf DTOs, TLS and streaming helpers; Keycloak guards in `@archinest/grpc/keycloak`. |
 | `@archinest/temporal` | Temporal client, workers, schedules, and base classes for workflows and activities. |
-| `@archinest/observability` | OpenTelemetry traces, metrics and logs, OTLP or Pushgateway export, a structured logger with trace correlation, `@Traced()` and health endpoints. |
+| `@archinest/observability` | OpenTelemetry traces, metrics and logs, OTLP or Pushgateway export, a structured logger with trace correlation, `@TraceSpan()` and health endpoints. |
 | `@archinest/parsian-ipg` | Parsian Shaparak payment gateway. |
 | `@archinest/saman-ipg` | Saman Shaparak payment gateway, classic and Neo-PG. |
 | `@archinest/lint-config` | oxlint preset carrying the architecture policies, plus fixtures that prove the rules still fire. |

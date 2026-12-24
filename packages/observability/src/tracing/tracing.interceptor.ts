@@ -9,7 +9,7 @@ import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
 import type { ResolvedObservabilityOptions } from '../nest/observability.options.js';
 import { compileExcludedUrls, isExcludedUrl } from '../sdk/building-blocks/instrumentations.js';
 import { recordSpanError } from './span-errors.js';
-import { TRACER_NAME } from './traced.decorator.js';
+import { TRACER_NAME } from './trace.decorators.js';
 
 interface RoutedRequest {
   url?: string;

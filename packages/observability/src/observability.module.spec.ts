@@ -18,7 +18,7 @@ import { ObservabilityModule } from './observability.module.js';
 import { ObservabilityHealthIndicator } from './nest/observability.health.js';
 import { ObservabilityService } from './nest/observability.service.js';
 import { InMemoryTelemetry } from './testing/index.js';
-import { Traced } from './tracing/traced.decorator.js';
+import { TraceSpan } from './tracing/trace.decorators.js';
 import { shutdownObservability } from './sdk/start.js';
 
 @Injectable()
@@ -28,7 +28,7 @@ class OrderLogic {
     private readonly metrics: Metrics,
   ) {}
 
-  @Traced({ captureArgs: ['id'] })
+  @TraceSpan({ captureArgs: ['id'] })
   @CountCalls()
   async find(id: string): Promise<{ id: string; requestId: string | undefined }> {
     await Promise.resolve();

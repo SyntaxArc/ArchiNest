@@ -114,26 +114,26 @@ Handlers are traced already. Use decorators for the work below them.
 
 ```ts title="src/logics/payment/payment.logic.ts"
 import { Injectable } from '@nestjs/common';
-import { CountCalls, MeasureDuration, Traced, TracedRoot } from '@archinest/observability';
+import { CountCalls, MeasureDuration, TraceSpan, TraceRoot } from '@archinest/observability';
 
 @Injectable()
 export class PaymentLogic {
   @CountCalls()
   @MeasureDuration({ attributes: { layer: 'logic' } })
-  @Traced({ captureArgs: ['orderId', 'cardToken'] })
+  @TraceSpan({ captureArgs: ['orderId', 'cardToken'] })
   async charge(orderId: string, cardToken: string): Promise<string> {
     return `${orderId}:${cardToken.length}`;
   }
 
-  @TracedRoot({ name: 'payments.reconcile' })
+  @TraceRoot({ name: 'payments.reconcile' })
   async reconcile(): Promise<void> {}
 }
 ```
 
-- `@Traced` creates a span named `Class.method`. `captureArgs` records parameters as `code.function.arg.<name>` and
+- `@TraceSpan` creates a span named `Class.method`. `captureArgs` records parameters as `code.function.arg.<name>` and
   redacts them by name. Place it directly above the method, so it can read the parameter names.
-- `@TracedRoot` starts a new trace with a link to the caller, for scheduled or background work.
-- `@TracedClass()` traces every method of a class.
+- `@TraceRoot` starts a new trace with a link to the caller, for scheduled or background work.
+- `@TraceClass()` traces every method of a class.
 
 A domain error or `HttpException` below status 500 is recorded on the span but does not mark it as failed. Other errors
 set the status to `ERROR`.

@@ -7,7 +7,7 @@ import { trace } from '@opentelemetry/api';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { LogsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
 import { otelCollector } from '../../../test-support/index.js';
-import { Metrics, Traced, createStructuredLogger, shutdownObservability, startObservability } from '../src/index.js';
+import { Metrics, TraceSpan, createStructuredLogger, shutdownObservability, startObservability } from '../src/index.js';
 
 const collector = await otelCollector();
 const grpcEndpoint = collector?.value.grpcEndpoint;
@@ -17,7 +17,7 @@ const enabled = collector !== undefined;
 const silent = new Writable({ write: (_chunk, _encoding, callback) => callback() });
 
 class Worker {
-  @Traced({ name: 'collector.work' })
+  @TraceSpan({ name: 'collector.work' })
   async work(): Promise<void> {
     await Promise.resolve();
     trace.getTracer('it').startSpan('collector.child').end();

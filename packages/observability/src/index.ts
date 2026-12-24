@@ -19,8 +19,8 @@ export { createResource, resolveService } from './sdk/building-blocks/resource.j
 export type { ResolvedService } from './sdk/building-blocks/resource.js';
 export { StructuredLogger, createStructuredLogger } from './logging/structured-logger.js';
 export type { StructuredLoggerOptions } from './logging/structured-logger.js';
-export { Traced, TracedClass, TracedRoot, TRACER_NAME } from './tracing/traced.decorator.js';
-export type { TracedOptions } from './tracing/traced.decorator.js';
+export { TraceSpan, TraceClass, TraceRoot, TRACER_NAME } from './tracing/trace.decorators.js';
+export type { TraceSpanOptions } from './tracing/trace.decorators.js';
 export { TracingInterceptor } from './tracing/tracing.interceptor.js';
 export { errorType, isHandledClientError, recordSpanError } from './tracing/span-errors.js';
 export {

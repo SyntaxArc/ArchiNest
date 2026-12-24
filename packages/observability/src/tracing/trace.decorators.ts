@@ -9,7 +9,7 @@ import { recordSpanError } from './span-errors.js';
 export const TRACER_NAME = '@archinest/observability';
 const MAX_ATTRIBUTE_LENGTH = 1024;
 
-export interface TracedOptions {
+export interface TraceSpanOptions {
   name?: string;
   kind?: SpanKind;
   attributes?: Attributes;
@@ -48,13 +48,13 @@ function captureArguments(
   return captured;
 }
 
-export function Traced(options: TracedOptions = {}): MethodDecorator {
+export function TraceSpan(options: TraceSpanOptions = {}): MethodDecorator {
   return (target, propertyKey, descriptor) => {
     const owner = typeof target === 'function' ? target.name : target.constructor.name;
     const functionName = `${owner}.${String(propertyKey)}`;
     const spanName = options.name ?? functionName;
     const original = descriptor.value as unknown as (...args: never[]) => unknown;
-    wrapMethod(descriptor, '@Traced()', (invoke, _self, args) => {
+    wrapMethod(descriptor, '@TraceSpan()', (invoke, _self, args) => {
       const tracer = trace.getTracer(TRACER_NAME);
       const parent = options.root === true ? ROOT_CONTEXT : context.active();
       const previous = trace.getSpanContext(context.active());
@@ -93,18 +93,18 @@ export function Traced(options: TracedOptions = {}): MethodDecorator {
   };
 }
 
-export function TracedRoot(options: Omit<TracedOptions, 'root'> = {}): MethodDecorator {
-  return Traced({ ...options, root: true });
+export function TraceRoot(options: Omit<TraceSpanOptions, 'root'> = {}): MethodDecorator {
+  return TraceSpan({ ...options, root: true });
 }
 
-export function TracedClass(options: Omit<TracedOptions, 'name' | 'root'> = {}): ClassDecorator {
+export function TraceClass(options: Omit<TraceSpanOptions, 'name' | 'root'> = {}): ClassDecorator {
   return (target) => {
     const prototype = target.prototype as Record<string, unknown>;
     for (const name of Object.getOwnPropertyNames(prototype)) {
       if (name === 'constructor' || name.startsWith('_')) continue;
       const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
       if (descriptor === undefined || typeof descriptor.value !== 'function') continue;
-      Traced(options)(prototype, name, descriptor);
+      TraceSpan(options)(prototype, name, descriptor);
       Object.defineProperty(prototype, name, descriptor);
     }
   };

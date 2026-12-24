@@ -22,7 +22,7 @@ Search for a class such as `RedisAdapter` or a method such as `getOrSet`.
 | [`TypeOrmAdapterPort`](adapters/postgres_typeorm.md#postgres-typeorm.TypeOrmAdapterPort) | [Entities](adapters/postgres_typeorm.md#entities) and [`SearchQuery`](adapters/base.md#core.SearchQuery) |
 | [`AppUtils`](helpers/utils.md#core.AppUtils) | [`HttpConfigSection`](configs.md#core.HttpConfigSection) |
 | [`BaseError`](models/errors.md#core.BaseError) | [`ApplicationExceptionFilter`](helpers/errors.md#core.ApplicationExceptionFilter) and [gRPC errors](grpc.md#errors) |
-| [`Traced`](observability.md#observability.Traced) | [Metrics](observability.md#metrics) and [logging](observability.md#logging) |
+| [`TraceSpan`](observability.md#observability.TraceSpan) | [Metrics](observability.md#metrics) and [logging](observability.md#logging) |
 
 ## Packages
 
