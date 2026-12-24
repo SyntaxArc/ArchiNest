@@ -45,6 +45,33 @@ describe('applyStandardEnv', () => {
     expect(section.OTLP_HEADERS).toEqual({ mine: '1' });
   });
 
+  it('fills per-signal headers, TLS files, batch sizes and limits', () => {
+    const section = applyStandardEnv(new OtelConfigSection(), {
+      OTEL_EXPORTER_OTLP_METRICS_HEADERS: 'tenant=org',
+      OTEL_EXPORTER_OTLP_CERTIFICATE: '/tls/ca.pem',
+      OTEL_EXPORTER_OTLP_METRICS_CLIENT_KEY: '/tls/m.key',
+      OTEL_EXPORTER_OTLP_METRICS_CLIENT_CERTIFICATE: '/tls/m.pem',
+      OTEL_EXPORTER_OTLP_LOGS_INSECURE: 'TRUE',
+      OTEL_BSP_MAX_QUEUE_SIZE: '100',
+      OTEL_BLRP_SCHEDULE_DELAY: '250',
+      OTEL_SPAN_ATTRIBUTE_COUNT_LIMIT: '30',
+      OTEL_SPAN_LINK_COUNT_LIMIT: '0',
+    });
+
+    expect(section.METRICS_HEADERS).toEqual({ tenant: 'org' });
+    expect(section.TRACES_HEADERS).toEqual({});
+    expect(section.OTLP_CERTIFICATE).toBe('/tls/ca.pem');
+    expect(section.METRICS_CLIENT_KEY).toBe('/tls/m.key');
+    expect(section.METRICS_CLIENT_CERTIFICATE).toBe('/tls/m.pem');
+    expect(section.LOGS_INSECURE).toBe(true);
+    expect(section.OTLP_INSECURE).toBeUndefined();
+    expect(section.SPAN_BATCH_MAX_QUEUE_SIZE).toBe(100);
+    expect(section.SPAN_BATCH_MAX_EXPORT_BATCH_SIZE).toBe(100);
+    expect(section.LOG_BATCH_SCHEDULE_DELAY_MS).toBe(250);
+    expect(section.SPAN_ATTRIBUTE_COUNT_LIMIT).toBe(30);
+    expect(section.SPAN_LINK_COUNT_LIMIT).toBe(0);
+  });
+
   it('ignores invalid standard values', () => {
     const section = applyStandardEnv(new OtelConfigSection(), {
       OTEL_EXPORTER_OTLP_PROTOCOL: 'smoke-signals',

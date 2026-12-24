@@ -516,9 +516,9 @@ Feature: OpenTelemetry decorators
     When I redact an Error with cause "inner" and a token property "abc"
     Then the redacted error should keep its type, message and cause and censor the token
 
-  Scenario: Dates and class instances are left alone
+  Scenario: Class instances are redacted and dates are left alone
     When I redact an object holding a Date and a class instance
-    Then the Date and the class instance should be returned unchanged
+    Then the Date should be returned unchanged and the class instance should be redacted
 
   Scenario: Headers are redacted by name
     When I redact the headers authorization "Bearer abc", cookie "sid=1" and accept "json"
@@ -550,7 +550,11 @@ Feature: OpenTelemetry decorators
       | password      | true      |
       | Authorization | true      |
       | userToken     | true      |
-      | x-api-key     | false     |
+      | x-api-key     | true      |
+      | privateKey    | true      |
+      | PRIVATE_KEY   | true      |
+      | sessionId     | true      |
+      | csrfToken     | true      |
       | name          | false     |
 
   Scenario Outline: A request id header value of <header> is turned into <picked>
@@ -969,3 +973,38 @@ Feature: OpenTelemetry decorators
   Scenario: HTTP and gRPC duration histograms share unit and buckets
     When an instrumented application calls its gRPC method with the propagators "tracecontext"
     Then the "app.http.server.request.duration" and "rpc.server.call.duration" histograms have the same unit and buckets
+
+  Scenario: traceSpan wraps a plain function
+    Given OpenTelemetry is running in memory
+    When I call a plain function wrapped with traceSpan as "price_order"
+    Then the span "price_order" should be exported once
+
+  Scenario: measureDuration and countCalls wrap plain functions
+    Given OpenTelemetry is running in memory
+    When I call a plain function wrapped with countCalls "bdd.plain.calls" and measureDuration "bdd.plain.duration"
+    Then the metric "bdd.plain.calls" should have a point with status "ok"
+    And the metric "bdd.plain.duration" should have a point with status "ok"
+
+  Scenario: A call that is aborted is counted as cancelled
+    Given OpenTelemetry is running in memory
+    When a plain function wrapped with countCalls "bdd.cancelled.calls" is aborted
+    Then the metric "bdd.cancelled.calls" should have a point with status "cancelled"
+
+  Scenario: MeasureDuration can record milliseconds
+    Given OpenTelemetry is running in memory
+    When I call a plain function wrapped with measureDuration "bdd.millis" in milliseconds
+    Then the metric "bdd.millis" should have the unit "ms"
+
+  Scenario: TraceClass traces static methods and leaves excluded methods alone
+    Given OpenTelemetry is running in memory
+    When I call a static, a kept and an excluded method of a class decorated with TraceClass
+    Then the exported span names should be "Report.build, Report.render"
+
+  Scenario: A telemetry start that fails does not stop the application
+    When I start OpenTelemetry with an endpoint that cannot be used
+    Then the handle should report that it is not started
+
+  Scenario: Process metrics are exported when system metrics are enabled
+    Given OpenTelemetry is running in memory with system metrics
+    Then the metric "process.cpu.time" should be collected
+    And the metric "process.memory.usage" should be collected

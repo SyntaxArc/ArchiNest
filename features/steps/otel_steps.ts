@@ -5,8 +5,8 @@ import type { AddressInfo, Server } from 'node:net';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { context, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
-import { AppConfigSection, InternalError, LogLevel, MetricsExporter, NotFoundError, OtelConfigSection, OtlpProtocol, TracesSampler } from '@archinest/core';
-import { DEFAULT_REQUEST_ID_HEADER, HealthModule, HealthService, MemoryHealthIndicator, Metrics, ObservabilityHealthIndicator, ObservabilityModule, ObservabilityService, RequestContext, StructuredLogger, TcpHealthIndicator, applyStandardEnv, createResource, createStructuredLogger, currentRequestContext, errorType, flushObservability, getObservability, healthIndicator, isHandledClientError, isObservabilityStarted, isSensitiveKey, loadObservabilityConfig, parseSentryDsn, pickRequestId, recordSpanError, redactHeaders, redactSensitive, redactUrl, resolveOtlpTarget, resolveService, sentryAuthHeader, sentryOtlpUrl, shutdownObservability, startObservability } from '@archinest/observability';
+import { InternalError, LogLevel, MetricsExporter, NotFoundError, OtelConfigSection, OtlpProtocol, TracesSampler } from '@archinest/core';
+import { DEFAULT_REQUEST_ID_HEADER, HealthModule, HealthService, MemoryHealthIndicator, Metrics, ObservabilityHealthIndicator, ObservabilityModule, ObservabilityService, RequestContext, StructuredLogger, TcpHealthIndicator, TraceClass, applyStandardEnv, countCalls, measureDuration, traceSpan, createResource, createStructuredLogger, currentRequestContext, errorType, flushObservability, getObservability, healthIndicator, isHandledClientError, isObservabilityStarted, isSensitiveKey, loadObservabilityConfig, parseSentryDsn, pickRequestId, recordSpanError, redactHeaders, redactSensitive, redactUrl, resolveOtlpTarget, resolveService, sentryAuthHeader, sentryOtlpUrl, shutdownObservability, startObservability } from '@archinest/observability';
 import type { HealthIndicator, HealthReport, ObservabilityHandle, ObservabilityStatus, OtlpTarget, Signal, StructuredLoggerOptions } from '@archinest/observability';
 import { HttpException, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -449,7 +449,7 @@ Given('OpenTelemetry is reconfigured as disabled', async function (this: Scenari
 Given(
   'OpenTelemetry is reconfigured with service version {string}, environment {string} and resource attribute {string}',
   async function (this: ScenarioContext, version: string, environment: string, attribute: string) {
-    await reconfigure(this, { SERVICE_VERSION: version, ENVIRONMENT: environment, RESOURCE_ATTRIBUTES: [attribute], SERVICE_INSTANCE_ID: 'bdd-instance' });
+    await reconfigure(this, { SERVICE_VERSION: version, ENVIRONMENT: environment, RESOURCE_ATTRIBUTES: parsePairs(attribute, ','), SERVICE_INSTANCE_ID: 'bdd-instance' });
   },
 );
 
@@ -1048,7 +1048,7 @@ function numeric(value: unknown): number {
 }
 
 Given('in-memory metrics with the duration buckets {string}', function (this: ScenarioContext, buckets: string) {
-  const telemetry = startMemory(this, { METRICS_DURATION_BUCKETS_S: buckets === '' ? [] : buckets.split(',') });
+  const telemetry = startMemory(this, { METRICS_DURATION_BUCKETS_S: buckets === '' ? [] : buckets.split(',').map(Number) });
   this.store('metrics-service', new Metrics({ config: telemetry.config }));
 });
 
@@ -1366,7 +1366,7 @@ When('I redact an Error with cause {string} and a token property {string}', func
 
 When('I redact an object holding a Date and a class instance', function (this: ScenarioContext) {
   const moment = new Date(0);
-  const instance = new (class Handle { secret = 'kept because the prototype is not plain'; })();
+  const instance = new (class Handle { secret = 'hidden'; })();
   this.store('redaction-input', { moment, instance });
   this.store('redaction-result', redactSensitive({ moment, instance }));
 });
@@ -1408,11 +1408,11 @@ Then('the redacted error should keep its type, message and cause and censor the 
   assert.equal(copy['token'], '***');
 });
 
-Then('the Date and the class instance should be returned unchanged', function (this: ScenarioContext) {
+Then('the Date should be returned unchanged and the class instance should be redacted', function (this: ScenarioContext) {
   const input = this.require<Record<string, unknown>>('redaction-input');
   const output = result<Record<string, unknown>>(this);
   assert.equal(output['moment'], input['moment']);
-  assert.equal(output['instance'], input['instance']);
+  assert.deepEqual(output['instance'], { secret: '***' });
 });
 
 Then('the redacted headers should be authorization {string}, cookie {string} and accept {string}', function (this: ScenarioContext, authorization: string, cookie: string, accept: string) {
@@ -1432,9 +1432,9 @@ function section(world: ScenarioContext): OtelConfigSection {
   return world.require<OtelConfigSection>('otel-section');
 }
 
-function parsePairs(text: string): Record<string, string> {
+function parsePairs(text: string, separator: string): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const pair of text.split(';').filter((item) => item !== '')) {
+  for (const pair of text.split(separator).filter((item) => item.includes('='))) {
     const index = pair.indexOf('=');
     env[pair.slice(0, index)] = pair.slice(index + 1);
   }
@@ -1442,12 +1442,15 @@ function parsePairs(text: string): Record<string, string> {
 }
 
 function show(value: unknown): string {
-  return Array.isArray(value) ? value.join(',') : String(value);
+  if (Array.isArray(value)) return value.join(',');
+  if (typeof value !== 'object' || value === null) return String(value);
+  return Object.entries(value).map((pair) => pair.join('=')).join(',');
 }
 
 Given('an OpenTelemetry section with {word} {string}', function (this: ScenarioContext, field: string, value: string) {
   const target = section(this) as unknown as Record<string, unknown>;
-  target[field] = Array.isArray(target[field]) ? value.split(',') : value;
+  if (Array.isArray(target[field])) target[field] = value.split(',');
+  else target[field] = typeof target[field] === 'object' ? parsePairs(value, ',') : value;
 });
 
 Given('an OTLP configuration with protocol {string} and endpoint {string}', function (this: ScenarioContext, protocol: string, endpoint: string) {
@@ -1470,8 +1473,8 @@ When('I apply the standard environment variable {string} with the value {string}
   applyStandardEnv(section(this), { [name]: value });
 });
 
-When('I load the observability config from {string}', function (this: ScenarioContext, pairs: string) {
-  this.store('loaded-config', loadObservabilityConfig(parsePairs(pairs)));
+When('I load the observability config from {string}', async function (this: ScenarioContext, pairs: string) {
+  this.store('loaded-config', await loadObservabilityConfig({ env: parsePairs(pairs, ';') }));
 });
 
 When('I start OpenTelemetry in memory', function (this: ScenarioContext) {
@@ -1500,16 +1503,10 @@ When('I build the resource for the service {string}', function (this: ScenarioCo
   const config = section(this);
   config.SERVICE_NAME = name;
   config.RESOURCE_DETECTORS = [];
-  this.store('resource', createResource(config, this.get<AppConfigSection>('app-section')));
+  this.store('resource', createResource(config));
 });
 
-When('I resolve the service with the application name {string}', function (this: ScenarioContext, name: string) {
-  const app = new AppConfigSection();
-  app.NAME = name;
-  this.store('resolved', resolveService(section(this), app));
-});
-
-When('I resolve the service without an application section', function (this: ScenarioContext) {
+When('I resolve the service without a name', function (this: ScenarioContext) {
   this.store('resolved', resolveService(section(this)));
 });
 
@@ -1568,9 +1565,8 @@ Then('the section field {string} should be {string}', function (this: ScenarioCo
 });
 
 Then('the loaded config field {string} should be {string}', function (this: ScenarioContext, path: string, expected: string) {
-  const loaded = this.require<Record<string, Record<string, unknown>>>('loaded-config');
-  const [group, field] = path.split('.') as [string, string];
-  assert.equal(show(loaded[group]?.[field]), expected);
+  const value = path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], this.require('loaded-config'));
+  assert.equal(show(value), expected);
 });
 
 Then('the resource should include {string} equal to {string}', function (this: ScenarioContext, key: string, expected: string) {
@@ -1743,4 +1739,82 @@ Then('the failure should be classified as error type {string} and handled {word}
 Then('the failure span should have status {word}', function (this: ScenarioContext, status: string) {
   const code = spanOf(this, 'failure_span').status.code;
   assert.equal(code === 2 ? 'ERROR' : 'UNSET', status);
+});
+
+Given('OpenTelemetry is running in memory', function (this: ScenarioContext) {
+  startMemory(this);
+});
+
+Given('OpenTelemetry is running in memory with system metrics', function (this: ScenarioContext) {
+  startMemory(this, { SYSTEM_METRICS_ENABLED: true });
+});
+
+When('I call a plain function wrapped with traceSpan as {string}', function (this: ScenarioContext, name: string) {
+  traceSpan(() => undefined, { name })();
+});
+
+When('I call a plain function wrapped with countCalls {string} and measureDuration {string}', function (this: ScenarioContext, calls: string, duration: string) {
+  measureDuration(countCalls(() => undefined, { name: calls }), { name: duration })();
+});
+
+When('a plain function wrapped with countCalls {string} is aborted', async function (this: ScenarioContext, name: string) {
+  const aborted = countCalls(() => Promise.reject(new DOMException('stopped', 'AbortError')), { name });
+  await assert.rejects(aborted);
+});
+
+When('I call a plain function wrapped with measureDuration {string} in milliseconds', function (this: ScenarioContext, name: string) {
+  measureDuration(() => undefined, { name, unit: 'ms' })();
+});
+
+When('I call a static, a kept and an excluded method of a class decorated with TraceClass', function (this: ScenarioContext) {
+  class Report {
+    static build(): Report {
+      return new Report();
+    }
+
+    render(): string {
+      return 'report';
+    }
+
+    format(): string {
+      return 'skipped';
+    }
+  }
+  TraceClass({ exclude: ['format'] })(Report);
+  const report = Report.build();
+  report.render();
+  report.format();
+});
+
+When('I start OpenTelemetry with an endpoint that cannot be used', function (this: ScenarioContext) {
+  const config = Object.assign(new OtelConfigSection(), {
+    IS_ENABLED: true,
+    OTLP_ENDPOINT: 'not a url',
+    PROTOCOL: OtlpProtocol.HttpJson,
+    INSTRUMENTATIONS: [],
+    RESOURCE_DETECTORS: [],
+  });
+  this.onCleanup(shutdownObservability);
+  this.store('handle', startObservability(config));
+});
+
+Then('the span {string} should be exported once', function (this: ScenarioContext, name: string) {
+  assert.equal(memory(this).spans.filter((span) => span.name === name).length, 1);
+});
+
+Then('the metric {string} should have a point with status {string}', async function (this: ScenarioContext, name: string, status: string) {
+  const found = await points(this, name);
+  assert.ok(found.some((point) => point.attributes['status'] === status), `no ${status} point in ${name}`);
+});
+
+Then('the metric {string} should have the unit {string}', async function (this: ScenarioContext, name: string, unit: string) {
+  assert.equal((await memory(this).metric(name))?.descriptor.unit, unit);
+});
+
+Then('the metric {string} should be collected', async function (this: ScenarioContext, name: string) {
+  assert.ok(await memory(this).metric(name), `no metric named ${name}`);
+});
+
+Then('the exported span names should be {string}', function (this: ScenarioContext, names: string) {
+  assert.deepEqual(memory(this).spans.map((span) => span.name).sort(), names.split(', '));
 });

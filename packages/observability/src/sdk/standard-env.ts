@@ -3,6 +3,18 @@ export type StandardEnv = Readonly<Record<string, string | undefined>>;
 
 type Writable = Record<string, unknown>;
 
+const SIGNALS = ['TRACES', 'METRICS', 'LOGS'] as const;
+const BATCH_VARIABLES = { SPAN: 'OTEL_BSP', LOG: 'OTEL_BLRP' } as const;
+const BATCH_SETTINGS = ['SCHEDULE_DELAY', 'EXPORT_TIMEOUT', 'MAX_QUEUE_SIZE', 'MAX_EXPORT_BATCH_SIZE'] as const;
+const LIMIT_FIELDS = [
+  'ATTRIBUTE_COUNT_LIMIT',
+  'ATTRIBUTE_VALUE_LENGTH_LIMIT',
+  'SPAN_ATTRIBUTE_COUNT_LIMIT',
+  'SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT',
+  'SPAN_EVENT_COUNT_LIMIT',
+  'SPAN_LINK_COUNT_LIMIT',
+] as const;
+
 function list(raw: string): string[] {
   return raw
     .split(',')
@@ -29,10 +41,17 @@ export function applyStandardEnv(
   };
   const oneOf = <T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined =>
     value !== undefined && (allowed as readonly string[]).includes(value) ? (value as T) : undefined;
-  const integer = (value: string | undefined): number | undefined => {
+  const integer = (value: string | undefined, minimum = 1): number | undefined => {
     if (value === undefined) return undefined;
     const parsed = Number(value);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined;
+    return Number.isInteger(parsed) && parsed >= minimum ? parsed : undefined;
+  };
+  const flag = (name: string): boolean | undefined => {
+    const value = oneOf(text(name)?.toLowerCase(), ['true', 'false']);
+    return value === undefined ? undefined : value === 'true';
+  };
+  const copy = (field: keyof OtelConfigSection, value: unknown): void => {
+    if (value !== undefined) fill(field, value);
   };
 
   const pairs = (name: string): Record<string, string> | undefined => {
@@ -73,6 +92,23 @@ export function applyStandardEnv(
   if (attributes !== undefined) fill('RESOURCE_ATTRIBUTES', attributes);
   const interval = integer(text('OTEL_METRIC_EXPORT_INTERVAL'));
   if (interval !== undefined) fill('METRIC_EXPORT_INTERVAL_MS', interval);
+  for (const signal of SIGNALS) copy(`${signal}_HEADERS`, pairs(`OTEL_EXPORTER_OTLP_${signal}_HEADERS`));
+  for (const prefix of ['OTLP', ...SIGNALS] as const) {
+    const variable = prefix === 'OTLP' ? 'OTEL_EXPORTER_OTLP' : `OTEL_EXPORTER_OTLP_${prefix}`;
+    for (const setting of ['CERTIFICATE', 'CLIENT_CERTIFICATE', 'CLIENT_KEY'] as const) {
+      copy(`${prefix}_${setting}`, text(`${variable}_${setting}`));
+    }
+    copy(`${prefix}_INSECURE`, flag(`${variable}_INSECURE`));
+  }
+  for (const [kind, variable] of Object.entries(BATCH_VARIABLES) as [keyof typeof BATCH_VARIABLES, string][]) {
+    for (const setting of BATCH_SETTINGS) {
+      const unit = setting === 'SCHEDULE_DELAY' || setting === 'EXPORT_TIMEOUT' ? '_MS' : '';
+      copy(`${kind}_BATCH_${setting}${unit}` as keyof OtelConfigSection, integer(text(`${variable}_${setting}`)));
+    }
+    const batch = `${kind}_BATCH_MAX_EXPORT_BATCH_SIZE` as const;
+    if (section[batch] === defaults[batch]) section[batch] = Math.min(section[batch], section[`${kind}_BATCH_MAX_QUEUE_SIZE`]);
+  }
+  for (const field of LIMIT_FIELDS) copy(field, integer(text(`OTEL_${field}`), 0));
   if (text('OTEL_SDK_DISABLED')?.toLowerCase() === 'true') section.IS_ENABLED = false;
   return section;
 }

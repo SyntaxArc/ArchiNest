@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { MetricsExporter, OtelConfigSection } from '@archinest/core';
+import { MetricsExporter, OtelConfigSection, OtelPushgatewayConfigSection } from '@archinest/core';
 import {
   getObservability,
   shutdownObservability,
@@ -33,11 +33,13 @@ async function configure(world: ScenarioContext, url: string, deleteOnShutdown =
     SERVICE_NAME: JOB,
     METRICS_EXPORTER: MetricsExporter.Pushgateway,
     INSTRUMENTATIONS: [],
-    PUSHGATEWAY_URL: url,
-    PUSHGATEWAY_INTERVAL_MS: 1000,
-    PUSHGATEWAY_TIMEOUT_MS: 1000,
-    PUSHGATEWAY_GROUPING_KEY: ['instance=bdd'],
-    PUSHGATEWAY_DELETE_ON_SHUTDOWN: deleteOnShutdown,
+    PUSHGATEWAY: Object.assign(new OtelPushgatewayConfigSection(), {
+      URL: url,
+      INTERVAL_SECONDS: 1,
+      TIMEOUT_SECONDS: 1,
+      GROUPING_KEY: { instance: 'bdd' },
+      DELETE_ON_SHUTDOWN: deleteOnShutdown,
+    }),
   });
   world.store('pushgateway-config', config);
   world.onCleanup(shutdownObservability);
