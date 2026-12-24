@@ -31,7 +31,7 @@ export abstract class ElasticsearchPort {
   ): Promise<ElasticsearchResponse>;
   abstract delete(index: string, docId: string, options?: ElasticsearchRequestOptions): Promise<ElasticsearchResponse>;
   abstract bulk(
-    actions: Iterable<ElasticsearchBulkAction>,
+    actions: Iterable<ElasticsearchBulkAction> | AsyncIterable<ElasticsearchBulkAction>,
     options?: ElasticsearchBulkOptions,
   ): Promise<ElasticsearchBulkResult>;
   abstract scan(
