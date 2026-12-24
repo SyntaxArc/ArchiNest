@@ -9,6 +9,10 @@ Two packages connect to Iranian Shaparak gateways. `@archinest/parsian-ipg` talk
 `@archinest/saman-ipg` talks JSON to Saman (SEP), with a second adapter for Neo-PG. A payment has three steps: start
 it and receive a token, send the customer to the gateway, then confirm or verify it when the customer returns.
 
+!!! warning "Not verified against the real gateways"
+    These packages have only been tested against stand-ins. Try them with your own terminal in a test setup before you
+    take payments.
+
 ## Installation
 
 === "Parsian"

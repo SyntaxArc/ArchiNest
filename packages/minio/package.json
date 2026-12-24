@@ -1,7 +1,18 @@
 {
   "name": "@archinest/minio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MinIO extra for ArchiNest: MinioModule, MinioAdapter on the AWS S3 SDK and MinioPort for S3-compatible object storage.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "minio",
+    "s3",
+    "object-storage"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/minio/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +42,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@aws-sdk/client-s3": "3.1196.0",
     "@aws-sdk/lib-storage": "3.1196.0",
     "@aws-sdk/s3-request-presigner": "3.1196.0",

@@ -90,7 +90,7 @@ export class KafkaInstrumentation extends InstrumentationBase {
   private detach: (() => void) | undefined;
 
   constructor() {
-    super('@archinest/observability/kafka', '0.1.0', { enabled: false });
+    super('@archinest/observability/kafka', '0.1.1', { enabled: false });
   }
 
   protected override init(): [] {

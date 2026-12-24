@@ -1,7 +1,20 @@
 {
   "name": "@archinest/redis",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Redis extra for ArchiNest: RedisConfigSection, RedisModule, RedisAdapter on ioredis, RedisPort and RedisMock, cache-aside helpers, decorators, distributed lock and rate limiting.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "redis",
+    "ioredis",
+    "cache",
+    "distributed-lock",
+    "rate-limiting"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/redis/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,7 +45,7 @@
     "test:integration": "vitest run --root ../.. --project integration --no-file-parallelism packages/redis/test"
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "ioredis": "6.2.0"
   },
   "peerDependencies": {

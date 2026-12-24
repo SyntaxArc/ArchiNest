@@ -1,7 +1,19 @@
 {
   "name": "@archinest/vault",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "HashiCorp Vault extra for ArchiNest: VaultModule, VaultAdapter and VaultPort for KV v2 secrets, dynamic leases and the transit engine.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "vault",
+    "hashicorp",
+    "secrets",
+    "encryption"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/vault/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +43,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0"
+    "@archinest/core": "0.1.1"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",

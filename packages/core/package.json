@@ -1,7 +1,21 @@
 {
   "name": "@archinest/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ArchiPy's architecture carried into NestJS: config, entities, errors, filter, unit of work contract. No ORM dependency.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "configuration",
+    "errors",
+    "ddd",
+    "clean-architecture",
+    "unit-of-work",
+    "dto"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -20,7 +34,9 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "engines": {
     "node": ">=22"
   },

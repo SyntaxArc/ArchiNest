@@ -1,7 +1,19 @@
 {
   "name": "@archinest/scylladb",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ScyllaDB extra for ArchiNest: ScyllaDBModule, ScyllaDBAdapter on cassandra-driver and ScyllaDBPort for ScyllaDB and Cassandra.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "scylladb",
+    "cassandra",
+    "cql",
+    "database"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/scylladb/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +43,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "cassandra-driver": "4.10.0"
   },
   "peerDependencies": {

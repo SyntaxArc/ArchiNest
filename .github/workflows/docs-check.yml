@@ -10,6 +10,7 @@ on:
       - 'scripts/docs/**'
       - 'packages/*/src/**'
       - 'packages/*/package.json'
+      - 'packages/*/README.md'
       - 'package.json'
       - 'package-lock.json'
       - 'tsconfig.base.json'
@@ -70,7 +71,7 @@ jobs:
       - name: Build the packages
         run: npm run build
 
-      # Type-checks every ts block, runs the ones with an Output block and starts the quickstart service.
+      # Compares the package READMEs with the tutorials, type-checks every ts block, runs the ones with an Output block and starts the quickstart service.
       - name: Check the examples
         run: npm run docs:examples
 

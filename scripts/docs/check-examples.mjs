@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { compile, readExamples, root, workspace } from './examples.mjs';
+import { compile, pageName, readExamples, root, workspace } from './examples.mjs';
 
 const run = promisify(execFile);
 const timeout = 30_000;
@@ -39,7 +39,7 @@ writeFileSync(join(workspace, 'package.json'), '{ "type": "module" }\n');
 if (!existsSync(client) || statSync(client).mtimeMs < statSync(schema).mtimeMs) {
   await run(join(root, 'node_modules/.bin/prisma'), ['generate', '--schema', schema], { cwd: root });
 }
-for (const page of new Set(examples.map((example) => relative(join(root, 'docs'), example.page).replace(/\.md$/, '')))) {
+for (const page of new Set(examples.map((example) => pageName(example.page)))) {
   rmSync(join(workspace, page), { recursive: true, force: true });
 }
 const problems = compile(examples, workspace);

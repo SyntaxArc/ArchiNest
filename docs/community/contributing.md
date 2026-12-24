@@ -62,11 +62,16 @@ npm run docs:serve
 npm run docs:check
 ```
 
+The README of a package is its page on npm. Most of them are generated from the tutorial of the package: edit the
+tutorial and run `npm run docs:readmes`. The others are written by hand and listed with `guide` instead of `from` in
+`scripts/docs/readmes.mjs`.
+
 `docs:serve` shows the site at `localhost:8000`. `docs:check` does what the pipeline does:
 
 - It generates the API reference and fails when a public export is on no page.
 - It builds the site and fails on a broken link or heading.
-- It checks the types of every `ts` code block against the packages.
+- It fails when the README of a package does not match its tutorial.
+- It checks the types of every `ts` code block against the packages, including those in the READMEs.
 - It runs each `ts` block that is followed by a `text` block titled `Output` and compares the result.
 - It starts the service of the quickstart and compares its answers with the page.
 

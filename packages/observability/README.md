@@ -1,58 +1,48 @@
 # @archinest/observability
 
-OpenTelemetry traces, metrics and logs for ArchiNest applications, structured pino logging with trace and request correlation, tracing and metric decorators, health probes and sensitive-field redaction. It ports the shape of ArchiPy's observability tutorial: providers are built from the config section (`OTEL__*`), not from the SDK's own environment auto-configuration.
+OpenTelemetry traces, metrics and logs for NestJS applications. It gives you structured pino logging with trace and request correlation, tracing and metric decorators, health probes and redaction of sensitive fields. Every backend is reached through OTLP, so there is no vendor SDK: the same code serves an OpenTelemetry Collector, Jaeger, Grafana, Elastic APM and Sentry.
 
-Every APM backend is reached through OTLP. There is no vendor SDK in this package. Elastic APM, Grafana (Tempo, Loki, Mimir), Jaeger and Sentry all accept OTLP, so the same code and the same environment variables serve all of them.
+[Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/observability/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/observability/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
+Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [ArchiPy](https://github.com/SyntaxArc/ArchiPy). Needs Node 22 or later and NestJS 12. The package is an ES module.
+
+## Installation
+
+```bash
+npm install @archinest/observability @opentelemetry/api @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
-npm install @archinest/observability @opentelemetry/api
-```
 
-`@opentelemetry/api` is a peer dependency so the application and the SDK share one copy. `pino-pretty`, `@opentelemetry/instrumentation-typeorm` and `@prisma/instrumentation` are optional peers.
+`@opentelemetry/api` is a peer dependency so the application and the SDK share one copy. Optional peers: `pino-pretty` for readable local logs, `@opentelemetry/instrumentation-typeorm` and `@prisma/instrumentation` for ORM spans.
 
-## Quick start
+## Start the SDK
 
-1. Load the SDK before anything else. With ESM the most reliable way is a preload flag.
+Instrumentation patches a library when it is loaded, so the SDK has to start first. Preload it:
 
-```
+```bash
 node --import @archinest/observability/register dist/main.js
 ```
 
-A first-import file also works for CJS libraries such as Nest, Express, `pg` and `ioredis`:
+or make it the first import of the entry file, which works for CommonJS libraries such as Express, `pg` and `ioredis`:
 
 ```ts
 import '@archinest/observability/register';
-import { NestFactory } from '@nestjs/core';
+import 'reflect-metadata';
 ```
 
-`register` installs the ESM instrumentation hook, reads `APP__*`, `LOGGING__*` and `OTEL__*` from the environment, starts the SDK when `OTEL__IS_ENABLED=true` and flushes on `beforeExit`. It does nothing while OpenTelemetry is disabled.
+`register` installs the ESM instrumentation hook, reads `APP__*`, `LOGGING__*` and `OTEL__*` from the environment, starts the SDK when `OTEL__IS_ENABLED=true` and flushes on `beforeExit`. It does nothing while OpenTelemetry is disabled. It does not see values that your configuration class sets in its constructor. If your application keeps the telemetry settings in a differently named field, call `startObservability(config.TELEMETRY, { app: config.APP })` yourself before the app is built.
 
-2. Add the module to your app. The `OTEL` section is already part of core's `BaseConfig` (`OtelConfigSection` from `@archinest/core`), so the application config declares nothing.
-
-```ts
-export class AppConfig extends BaseConfig {}
-```
-
-```ts
-ObservabilityModule.forRootAsync({
-  inject: [AppConfig],
-  useFactory: (config: AppConfig) => ({ config: config.OTEL, logging: config.LOGGING, app: config.APP }),
-})
-```
-
-3. Use the structured logger and flush on shutdown.
-
-```ts
-const app = await NestFactory.create(AppModule, { bufferLogs: true });
-app.useLogger(app.get(StructuredLogger));
-app.enableShutdownHooks();
-```
-
-`register` reads the same `OTEL__*` variables that fill `BaseConfig.OTEL`. If your application replaces the section with a differently named field, call `startObservability(config.TELEMETRY, { app: config.APP })` yourself before the app is built.
+If the SDK was not started early, the module starts it and logs a warning, and libraries loaded before that are not instrumented.
 
 ## Configuration
 
-`OtelConfigSection` (from `@archinest/core`, the `OTEL` field of `BaseConfig`) follows core's section style. Variables are `OTEL__FIELD`.
+`BaseConfig` from `@archinest/core` already has the `OTEL` section (`OtelConfigSection`), so the application config declares nothing. Variables are `OTEL__FIELD`. Telemetry is off until `OTEL__IS_ENABLED=true`.
+
+```bash
+export OTEL__IS_ENABLED=true
+export OTEL__SERVICE_NAME=orders
+export OTEL__OTLP_ENDPOINT=http://localhost:4317
+export OTEL__TRACES_SAMPLE_RATIO=1
+```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -78,12 +68,14 @@ app.enableShutdownHooks();
 | `METRICS_PULL_HOST`, `METRICS_PULL_PORT` | `0.0.0.0`, `8200` | Scrape server bind address, `/metrics` |
 | `METRICS_DURATION_BUCKETS_S` | 5 ms to 10 s | Boundaries for histograms whose unit is `s` |
 | `LOGS_EXPORTER`, `LOGS_LEVEL` | `console`, `info` | `console` keeps logs on stdout only, `otlp` also exports them |
-| `INSTRUMENTATIONS` | all but `nestjs` | `http`, `grpc`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `typeorm`, `prisma` |
+| `INSTRUMENTATIONS` | all but `nestjs` | `http`, `grpc`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `cassandra-driver`, `kafka`, `typeorm`, `prisma` |
 | `EXCLUDED_URLS` | `/health` | Regular expressions matched against the path, skipped by http instrumentation and by the interceptors |
 | `APM_SERVER_URL`, `APM_SECRET_TOKEN`, `APM_API_KEY` | empty | Elastic APM server over OTLP |
 | `SENTRY_DSN` | empty | Sentry OTLP intake derived from the DSN |
 | `REDACT_FIELDS`, `REDACT_CENSOR` | credential names, `***` | Redaction of logs and captured arguments |
 | `USE_STANDARD_ENV` | `false` | Let `OTEL_*` variables fill settings still at their defaults |
+
+With an HTTP protocol, `/v1/traces`, `/v1/metrics` and `/v1/logs` are appended to the shared endpoint. The `OTEL_*` variables of the OpenTelemetry specification are ignored unless `OTEL__USE_STANDARD_ENV=true`, and then they fill only the settings that are still at their defaults.
 
 The `grpc` instrumentation opens a client and a server span per call and carries the trace context in the call metadata with the configured propagators. The spans are named `grpc.<package.Service>/<Method>`. Start the process with `node --import @archinest/observability/register`, so that `@grpc/grpc-js` is instrumented before it is loaded.
 
@@ -93,32 +85,92 @@ Validation runs when the config loads, so a bad ratio, protocol or URL fails at 
 
 Unreachable collectors never break the app: exporters log through the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) and drop the batch.
 
+## Module wiring
+
+`src/configs/containers/telemetry.module.ts`
+
+```ts
+import { BaseConfig, buildConfig } from '@archinest/core';
+import { ObservabilityModule } from '@archinest/observability';
+
+export class AppConfig extends BaseConfig {}
+
+const config = buildConfig(AppConfig);
+
+export const telemetryModule = ObservabilityModule.forRoot({
+  config: config.OTEL,
+  logging: config.LOGGING,
+  app: config.APP,
+});
+```
+
+If the configuration is a provider in your application, use `forRootAsync` instead:
+
+```ts
+import { Global, Module } from '@nestjs/common';
+import { buildConfig } from '@archinest/core';
+import { ObservabilityModule } from '@archinest/observability';
+
+@Global()
+@Module({
+  providers: [{ provide: AppConfig, useFactory: () => buildConfig(AppConfig) }],
+  exports: [AppConfig],
+})
+export class ConfigModule {}
+
+export const asyncTelemetryModule = ObservabilityModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [AppConfig],
+  useFactory: (appConfig: AppConfig) => ({ config: appConfig.OTEL, logging: appConfig.LOGGING, app: appConfig.APP }),
+});
+```
+
+The module is global. It provides `StructuredLogger`, `Metrics`, `RequestContext`, `ObservabilityService` and `ObservabilityHealthIndicator`, and registers interceptors that trace every handler and measure HTTP requests. It also registers `nestjs-cls`. Pass `registerCls: false` if the app already has a global `ClsModule`, for example through an ArchiNest database module. Pass `tracingInterceptor: false` or `httpMetricsInterceptor: false` to leave an interceptor out.
+
+Use the logger for Nest's own messages, and enable shutdown hooks so the last batch is flushed:
+
+```ts
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { StructuredLogger } from '@archinest/observability';
+
+@Module({ imports: [telemetryModule] })
+class AppModule {}
+
+export async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(app.get(StructuredLogger));
+  app.enableShutdownHooks();
+  await app.listen(3000);
+}
+```
+
 ## Backends
 
 All of these are the same three settings: endpoint, protocol, headers.
 
 Generic collector, Jaeger, Grafana Tempo or Alloy:
 
-```
+```bash
 OTEL__IS_ENABLED=true
 OTEL__SERVICE_NAME=orders
 OTEL__OTLP_ENDPOINT=http://collector:4317
 ```
 
-Jaeger accepts OTLP natively on 4317 and 4318. Tempo, Loki and Mimir are fed by an Alloy or Collector pipeline that receives OTLP, or directly through their OTLP endpoints, for example `OTEL__PROTOCOL=http/protobuf` with `OTEL__OTLP_ENDPOINT=https://otlp-gateway.example/otlp` and `OTEL__OTLP_HEADERS=Authorization=Basic <token>`. With an HTTP protocol the shared endpoint gets `/v1/traces`, `/v1/metrics` and `/v1/logs` appended.
+Jaeger accepts OTLP natively on 4317 and 4318. Tempo, Loki and Mimir are fed by an Alloy or Collector pipeline that receives OTLP, or directly through their OTLP endpoints, for example `OTEL__PROTOCOL=http/protobuf` with `OTEL__OTLP_ENDPOINT=https://otlp-gateway.example.com/otlp` and `OTEL__OTLP_HEADERS=Authorization=Basic <token>`. With an HTTP protocol the shared endpoint gets `/v1/traces`, `/v1/metrics` and `/v1/logs` appended.
 
 Elastic APM server (8.x, native OTLP intake):
 
-```
-OTEL__APM_SERVER_URL=https://apm.example:8200
-OTEL__APM_SECRET_TOKEN=...
+```bash
+OTEL__APM_SERVER_URL=https://apm.example.com:8200
+OTEL__APM_SECRET_TOKEN=change-me
 ```
 
 The token is sent as `Authorization: Bearer ...`. `OTEL__APM_API_KEY` sends `Authorization: ApiKey ...` instead. The protocol stays whatever `OTEL__PROTOCOL` says; the APM server speaks both gRPC and HTTP on the same port.
 
 Sentry:
 
-```
+```bash
 OTEL__SENTRY_DSN=https://<key>@o123.ingest.sentry.io/456
 ```
 
@@ -134,142 +186,217 @@ Endpoint precedence per signal: per-signal endpoint, then Sentry (traces, logs),
 - `request_id`, `actor_id`, `actor_type` and any `RequestContext.setAttribute` values
 - `err` for errors with `type`, `message`, `stack`, own properties and the `cause` chain
 
-`LOGGING__LEVEL` and `LOGGING__JSON` come from core's section. With `JSON=false` and `pino-pretty` installed the output is human readable; without it the logger stays on JSON.
+`LOGGING__LEVEL` and `LOGGING__JSON` come from core's section. With `LOGGING__JSON=false` and `pino-pretty` installed the output is human readable; without it the logger stays on JSON.
 
 ```ts
-logger.log('order created', 'OrderLogic');
-logger.log({ message: 'order created', orderId: 7, password: 'x' });
-logger.error('payment failed', new Error('card declined'), 'PaymentLogic');
-logger.child({ tenant: 'acme' }).warn('slow tenant');
+import type { StructuredLogger } from '@archinest/observability';
+
+export function logExamples(logger: StructuredLogger): void {
+  logger.log('order created', 'OrderLogic');
+  logger.log({ message: 'order created', orderId: 7, password: 'change-me' });
+  logger.error('payment failed', new Error('card declined'), 'PaymentLogic');
+  logger.child({ tenant: 'acme' }).warn('slow tenant');
+}
 ```
 
 With `LOGS_EXPORTER=otlp` each record is also emitted as an OpenTelemetry log record with severity, body, attributes and trace context, honouring `LOGS_LEVEL`. Redaction happens before both outputs.
 
 ### Request context
 
-`ObservabilityModule` registers `nestjs-cls` (`registerCls: false` if the app already has a global `ClsModule`, for example through `PostgresModule`) and a middleware that creates the context, takes `x-request-id` when it is well formed or generates a UUID, stores it as the CLS id and echoes it on the response.
+A middleware of the module creates the context, takes `x-request-id` when it is well formed or generates a UUID, stores it as the CLS id and echoes it on the response. The `requestIdHeader` option changes the header name. An authentication guard calls `setActor`. From then on logs, the server span (`enduser.id`) and the handler span carry the actor.
 
 ```ts
-constructor(private readonly context: RequestContext) {}
+import { Injectable } from '@nestjs/common';
+import { RequestContext } from '@archinest/observability';
 
-this.context.setActor({ id: user.id, type: 'user', roles: user.roles });
-this.context.requestId;
+@Injectable()
+export class ActorRecorder {
+  constructor(private readonly context: RequestContext) {}
+
+  record(userId: string, roles: string[]): string | undefined {
+    this.context.setActor({ id: userId, type: 'user', roles });
+    return this.context.requestId;
+  }
+}
 ```
-
-An auth guard calls `setActor`. From then on logs, the server span (`enduser.id`) and the handler span carry the actor.
 
 ## Tracing
 
-`TracingInterceptor` is registered globally. It starts a span named `Controller.handler` around every handler (any transport), records errors, and enriches the server span created by the http instrumentation with `request.id`, `enduser.id` and `http.route`, also when another instrumentation has opened a span in between.
+`TracingInterceptor` is registered globally. It starts a span named `Controller.handler` around every handler (any transport), records errors, and enriches the server span created by the http instrumentation with `request.id`, `enduser.id` and `http.route`, also when another instrumentation has opened a span in between. Use decorators for the work below the handlers.
 
-Status follows ArchiPy: a `BaseError` or `HttpException` below 500 is recorded on the span (exception event, `error.type`) but leaves the status unset; everything else sets `ERROR`. `error.type` is the `BaseError.code`, otherwise the error class name.
+`src/logics/payment/payment.logic.ts`
 
 ```ts
-@Traced({ captureArgs: ['orderId'] })
-async load(orderId: string): Promise<Order> { ... }
+import { Injectable } from '@nestjs/common';
+import { CountCalls, MeasureDuration, Traced, TracedClass, TracedRoot } from '@archinest/observability';
 
-@TracedRoot({ name: 'nightly.sync' })
-async sync(): Promise<void> { ... }
+@Injectable()
+export class PaymentLogic {
+  @CountCalls()
+  @MeasureDuration({ attributes: { layer: 'logic' } })
+  @Traced({ captureArgs: ['orderId', 'cardToken'] })
+  async charge(orderId: string, cardToken: string): Promise<string> {
+    return `${orderId}:${cardToken.length}`;
+  }
+
+  @TracedRoot({ name: 'payments.reconcile' })
+  async reconcile(): Promise<void> {}
+}
 
 @TracedClass()
-export class PricingLogic { ... }
+export class PricingLogic {
+  total(prices: number[]): number {
+    return prices.reduce((sum, price) => sum + price, 0);
+  }
+}
 ```
 
-`@Traced` options: `name`, `kind`, `attributes`, `captureArgs` (parameter names or indexes, recorded as `code.function.arg.<name>` and redacted by key), `root` (new trace with a link to the caller). Sync and promise-returning methods are supported; Nest metadata on the method (routes, guards) is preserved. Without an SDK the decorators cost one no-op span.
+- `@Traced` creates a span named `Class.method`. Its options are `name`, `kind`, `attributes`, `captureArgs` (parameter names or indexes, recorded as `code.function.arg.<name>` and redacted by key), `root` and `redact`. Place it directly above the method, so it can read the parameter names.
+- `@TracedRoot` starts a new trace with a link to the caller, for scheduled or background work.
+- `@TracedClass` traces every method of a class, except those whose name starts with `_`.
+
+Sync and promise-returning methods are supported, and Nest metadata on the method (routes, guards) is preserved. Without an SDK the decorators cost one no-op span.
+
+A `BaseError` or `HttpException` below status 500 is recorded on the span (exception event, `error.type`) but leaves the status unset. Everything else sets `ERROR`. `error.type` is the `BaseError.code`, otherwise the error class name.
 
 ## Metrics
 
-```ts
-constructor(private readonly metrics: Metrics) {}
-
-this.metrics.counter('orders.created').add(1, { channel: 'web' });
-this.metrics.upDownCounter('jobs.inflight').increment();
-this.metrics.gauge('queue.depth').set(depth);
-this.metrics.observableGauge('pool.size', () => pool.size);
-await this.metrics.histogram('db.query.duration', { unit: 's' }).measure(() => run(), { table: 'orders' });
-```
-
-Histograms with unit `s` use `METRICS_DURATION_BUCKETS_S`. Instruments are cached by name.
-
-Method decorators mirror ArchiPy's `measure_duration` and `count_calls`:
+Inject `Metrics` for your own instruments. Instruments are cached by name, and histograms with unit `s` use `METRICS_DURATION_BUCKETS_S`. Keep attribute values few: an identifier as an attribute creates one series for each value.
 
 ```ts
-@MeasureDuration({ attributes: { layer: 'logic' } })
-@CountCalls()
-async charge(): Promise<void> { ... }
+import { Injectable } from '@nestjs/common';
+import { Metrics } from '@archinest/observability';
+
+@Injectable()
+export class OrderLogic {
+  private readonly queue: string[] = [];
+
+  constructor(private readonly metrics: Metrics) {
+    this.metrics.observableGauge('orders.queue.size', () => this.queue.length);
+  }
+
+  async place(channel: string): Promise<void> {
+    this.metrics.counter('orders.created').add(1, { channel });
+    this.metrics.upDownCounter('orders.inflight').increment();
+    this.metrics.gauge('orders.queue.depth').set(this.queue.length);
+    await this.metrics.histogram('orders.pricing.duration', { unit: 's' }).measure(async () => {}, { channel });
+    this.metrics.upDownCounter('orders.inflight').decrement();
+  }
+}
 ```
 
-Names default to `class.method.duration` and `class.method.calls` in lower case. Each call carries `status` (`ok` or `error`) and `error.type` on failure; handled client errors count as `ok`.
+The method decorators `@MeasureDuration` and `@CountCalls` name their instruments `class.method.duration` and `class.method.calls` in lower case. Each call carries `status` (`ok` or `error`) and `error.type` on failure; handled client errors count as `ok`.
 
-`HttpMetricsInterceptor` is registered globally and records `app.http.server.request.duration` (seconds) and `app.http.server.active_requests` with `http.request.method`, `http.route` (the template, not the URL), `http.response.status_code` and `error.type`. The names differ from the http instrumentation's own metrics on purpose so the two do not collide in Prometheus. Change the prefix with `httpMetricsPrefix`.
+`HttpMetricsInterceptor` is registered globally and records `app.http.server.request.duration` (seconds) and `app.http.server.active_requests` with `http.request.method`, and on the duration also `http.route` (the template, not the URL), `http.response.status_code` and `error.type`. The names differ from the http instrumentation's own metrics on purpose so the two do not collide in Prometheus. Change the prefix with `httpMetricsPrefix`.
 
-Pass `tracingInterceptor: false` or `httpMetricsInterceptor: false` to `forRoot` to leave either out.
+### Pushgateway
+
+A process that ends before a scrape or an export interval can push its metrics.
+
+```bash
+export OTEL__METRICS_EXPORTER=pushgateway
+export OTEL__PUSHGATEWAY_URL=http://localhost:9091
+export OTEL__PUSHGATEWAY_JOB=nightly-report
+```
+
+The `instance` label defaults to the host name, so replicas on different hosts do not overwrite each other. Set `OTEL__PUSHGATEWAY_GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless `OTEL__PUSHGATEWAY_DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
 
 ## Health
 
-```ts
-HealthModule.register({
-  liveness: [],
-  readiness: [PostgresHealthIndicator, ObservabilityHealthIndicator, healthIndicator('cache', () => redis.ping())],
-  timeoutMs: 3000,
-})
-```
+`HealthModule` mounts `GET /health/live` and `GET /health/ready`. OpenTelemetry does not need to be enabled for the probes. Liveness answers whether the process is up and by default checks nothing. Readiness runs every indicator in parallel with a timeout (`timeoutMs`, 3000 by default) and answers 200 or 503 with the full report.
 
-This mounts `GET /health/live` and `GET /health/ready`. Liveness answers whether the process is up and by default checks nothing. Readiness runs every indicator in parallel with a timeout and answers 200 or 503 with the full report:
+An indicator extends `HealthIndicator`, with a `name` and a `check()` that returns `{ status, details? }`.
+
+```ts
+import { HealthIndicator, HealthModule, MemoryHealthIndicator, TcpHealthIndicator, healthIndicator } from '@archinest/observability';
+import type { HealthIndicatorResult } from '@archinest/observability';
+
+export class QueueHealthIndicator extends HealthIndicator {
+  readonly name = 'queue';
+
+  check(): HealthIndicatorResult {
+    return { status: 'up', details: { depth: 0 } };
+  }
+}
+
+export const probesModule = HealthModule.register({
+  readiness: [
+    QueueHealthIndicator,
+    healthIndicator('cache', () => true),
+    new MemoryHealthIndicator(512 * 1024 * 1024),
+    new TcpHealthIndicator('billing', 'billing.example.com', 443),
+  ],
+  timeoutMs: 2000,
+});
+```
 
 ```json
-{ "status": "down", "checks": { "db": { "status": "up", "latency_ms": 1.2 }, "cache": { "status": "down", "latency_ms": 3, "error": "TypeError" } } }
+{ "status": "down", "checks": { "queue": { "status": "up", "latency_ms": 1.2 }, "cache": { "status": "down", "latency_ms": 3, "error": "TypeError" } } }
 ```
 
-Indicators extend the abstract `HealthIndicator` (a `name` and a `check()` returning `{ status, details? }`). Pass classes (resolved by Nest with their dependencies, `imports` is available) or instances. A throwing or slow indicator is reported as `down`; the error is reduced to its class name unless `exposeErrors: true`. Built-ins: `healthIndicator(name, fn)`, `MemoryHealthIndicator`, `TcpHealthIndicator`, `ObservabilityHealthIndicator`. `createHealthController` builds the controller if you want to mount it yourself, with custom `path`, `livenessPath` and `readinessPath`.
+- Pass classes (resolved by Nest with their dependencies; the `imports` option is available) or instances.
+- A throwing or slow indicator is reported as `down`. The error is reduced to its class name unless `exposeErrors: true`.
+- Built-ins: `healthIndicator(name, fn)`, `MemoryHealthIndicator`, `TcpHealthIndicator`, `ObservabilityHealthIndicator`. The last one needs the providers of `ObservabilityModule`.
+- `HealthService` gives the same reports in code, through `liveness()` and `readiness()`.
+- The options `path`, `livenessPath` and `readinessPath` change the URLs. `createHealthController` builds the controller if you want to mount it yourself.
+- A global prefix and a global authentication guard also apply to these routes, so make them public for your orchestrator.
+
+The [health checks tutorial](https://syntaxarc.github.io/ArchiNest/tutorials/health_checks/) covers database and Redis indicators, orchestrator probes and graceful shutdown.
 
 ## Redaction
 
-`redactSensitive(value, { fields, censor })` returns a copy with any key containing a configured substring (case-insensitive) replaced by the censor, at any depth, safe for cycles and bounded in depth. The logger, `@Traced` argument capture and the OTLP log bridge use it with `REDACT_FIELDS` and `REDACT_CENSOR`. `redactHeaders` and `redactUrl` (query parameters) are exported for your own code. Substring matching is deliberately broad, so `token` also hides `tokens_used`; narrow `REDACT_FIELDS` when that matters.
+`redactSensitive(value, { fields, censor })` returns a copy in which any key that contains a configured substring, ignoring case, has its value replaced by the censor, at any depth. It is safe for cycles and bounded in depth. The logger, `@Traced` argument capture and the OTLP log bridge use it with `REDACT_FIELDS` and `REDACT_CENSOR`. `redactHeaders` and `redactUrl` (query parameters) are exported for your own code.
+
+```ts
+import { redactSensitive, redactUrl } from '@archinest/observability';
+
+export const safeUser = redactSensitive({ user: 'ada', password: 'change-me', nested: { api_key: 'change-me' } });
+export const safeUrl = redactUrl('https://example.com/callback?code=1&access_token=change-me');
+```
+
+Substring matching is broad, so `token` also hides `tokens_used`; narrow `REDACT_FIELDS` when that matters. Free text in a message is not inspected, so never build a message from a secret.
+
+## Errors
+
+| Situation | What happens |
+| --- | --- |
+| Invalid `OTEL__*` value (ratio, protocol, URL) | The configuration fails to load at boot and lists every issue |
+| The SDK fails to start | `ConfigurationError` from `@archinest/core` (code `CONFIGURATION_ERROR`, message `OpenTelemetry SDK failed to start`, details `{ service }`, the original error as `cause`) |
+| `RequestContext.setActor` or `setAttribute` outside a request context | `Error`; wrap the call in `RequestContext.run` |
+| Collector unreachable | The application keeps running: the batch is dropped and reported on the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) |
 
 ## Testing
 
 `@archinest/observability/testing` exports `InMemoryTelemetry`, which starts the real SDK with in-memory span, metric and log exporters and no auto-instrumentation.
 
 ```ts
-const telemetry = new InMemoryTelemetry({ SERVICE_NAME: 'test' });
-telemetry.start();
+import { InMemoryTelemetry } from '@archinest/observability/testing';
 
-await logic.createOrder(input);
+export async function chargeTelemetry(): Promise<void> {
+  const telemetry = new InMemoryTelemetry({ SERVICE_NAME: 'orders' });
+  telemetry.start();
 
-expect(telemetry.spanNamed('OrderLogic.createOrder')?.status.code).toBe(SpanStatusCode.UNSET);
-expect((await telemetry.metric('orders.created'))?.dataPoints[0]?.value).toBe(1);
-expect(telemetry.logRecords[0]?.body).toBe('order created');
-await telemetry.stop();
+  await new PaymentLogic().charge('order-7', 'change-me');
+
+  const span = telemetry.spanNamed('PaymentLogic.charge');
+  console.log(span?.attributes['code.function.arg.cardToken']);
+  console.log((await telemetry.metric('paymentlogic.charge.calls'))?.dataPoints[0]?.value);
+
+  await telemetry.stop();
+}
 ```
+
+The span attribute is `***` and the counter value is `1`. `telemetry.logRecords` holds the exported log records.
 
 OpenTelemetry's global providers are process wide, so stop the SDK between tests and do not run two telemetry fixtures in the same process at once.
 
-### Integration test
-
-`npm run test:integration -- packages/observability/test` starts an `otel/opentelemetry-collector-contrib` container with a file exporter, runs `test/collector.integration.spec.ts` against its gRPC and HTTP receivers for all three protocols, reads what the collector wrote, and stops the container. Set `ARCHINEST_TEST_OTLP_GRPC_ENDPOINT`, `ARCHINEST_TEST_OTLP_HTTP_ENDPOINT` and `ARCHINEST_TEST_COLLECTOR_OUTPUT` together to use another collector instead.
-
-`test/otlp-wire.spec.ts` needs no Docker. It runs a local OTLP receiver and checks the wire format, auth headers, signal paths, Sentry and Elastic APM routing, and starts real child processes through `@archinest/observability/register` (a plain http app and a Nest app) to prove the ESM hook and instrumentation work end to end. It uses `dist`, so run the build first.
-
-## Migration
-
-The config section moved to core and the package no longer exports it. Each symbol has one import path.
-
-| Before | After |
-| --- | --- |
-| `ObservabilityConfigSection` from `@archinest/observability` | `OtelConfigSection` from `@archinest/core` |
-| `OtlpProtocol`, `OtlpCompression`, `TracesSampler`, `MetricsExporter`, `LogsExporter` from `@archinest/observability` | the same names from `@archinest/core` |
-| `PROPAGATOR_NAMES`, `INSTRUMENTATION_NAMES`, `RESOURCE_DETECTOR_NAMES`, `DEFAULT_REDACT_FIELDS`, `isSentryDsn` from `@archinest/observability` | the same names from `@archinest/core` |
-| `OTEL = new ObservabilityConfigSection()` in the application config | delete it, `BaseConfig` already has `OTEL` |
-
-Errors: `ObservabilityError`, `ObservabilityStartError` and `toObservabilityError` are deleted. `startObservability` now throws core's `ConfigurationError` (code `CONFIGURATION_ERROR`, message `OpenTelemetry SDK failed to start`, details `{ service }`, the original error as `cause`). Catch `ConfigurationError` instead of `ObservabilityStartError`; the code `OBSERVABILITY_START_FAILED` no longer exists.
-
-File moves, relevant only to deep imports (the package exports `.`, `./register` and `./testing`, which are unchanged): `src/configs/*` is gone, `src/errors/*` is gone, `src/observability.{options,tokens,service,health}.ts` moved to `src/nest/`, and `src/sdk/{exporters,instrumentations,propagators,resource,sampler,otlp-targets}.ts` moved to `src/sdk/building-blocks/`.
-
 ## Known limits
 
-- `nestjs` (`@opentelemetry/instrumentation-nestjs-core`) is not in the default `INSTRUMENTATIONS`, because `TracingInterceptor` already starts the handler span. Turning it on adds its `Create Nest App` span and, for HTTP, two spans per request: `Controller.handler`, around guards, interceptors and pipes, and one named after the method. Pass `tracingInterceptor: false` as well to avoid the second `Controller.handler` span; you then lose the handler span for gRPC and other transports, the `EXCLUDED_URLS` filter on handler spans.
+- `nestjs` (`@opentelemetry/instrumentation-nestjs-core`) is not in the default `INSTRUMENTATIONS`, because `TracingInterceptor` already starts the handler span. Turning it on adds its `Create Nest App` span and, for HTTP, two spans per request: `Controller.handler`, around guards, interceptors and pipes, and one named after the method. Pass `tracingInterceptor: false` as well to avoid the second `Controller.handler` span; you then lose the handler span for gRPC and other transports, and the `EXCLUDED_URLS` filter on handler spans.
 - Prisma and TypeORM instrumentations are loaded only if the optional packages are installed; `startObservability().instrumentations` lists what was enabled and what was unavailable.
-- Metrics can be exported over OTLP, pulled by Prometheus or pushed to a Pushgateway (`OTEL__METRICS_EXPORTER`).
 - Span and log batch processor sizes, per-signal certificates and attribute limits are not exposed as config. Use `StartObservabilityOptions` (custom `spanProcessors`, `metricReaders`, `logRecordProcessors`, `instrumentations`) when you need them.
 - Only the Express adapter is covered by tests.
+
+## License
+
+[MIT](https://github.com/SyntaxArc/ArchiNest/blob/master/LICENSE)

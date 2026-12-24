@@ -1,7 +1,20 @@
 {
   "name": "@archinest/parsian-ipg",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Parsian Shaparak payment gateway extra for ArchiNest: ParsianIpgModule and a SOAP adapter for payment, confirmation and reversal.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "parsian",
+    "shaparak",
+    "payment-gateway",
+    "ipg",
+    "iran"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/payment_gateways/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +44,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "http-proxy-agent": "9.1.0",
     "https-proxy-agent": "9.1.0"
   },

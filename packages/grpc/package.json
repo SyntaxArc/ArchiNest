@@ -1,7 +1,19 @@
 {
   "name": "@archinest/grpc",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "gRPC extra for ArchiNest: server and client interceptors, error mapping, metrics, rate limiting, Keycloak guards, protobuf DTOs, TLS and streaming helpers for NestJS microservices.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "grpc",
+    "microservices",
+    "protobuf",
+    "interceptor"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/grpc/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -35,13 +47,13 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
     "@opentelemetry/api": "1.10.0"
   },
   "peerDependencies": {
-    "@archinest/keycloak": "0.1.0",
+    "@archinest/keycloak": "0.1.1",
     "@nestjs/common": "^12.0.0",
     "@nestjs/core": "^12.0.0",
     "@nestjs/microservices": "^12.0.0",
@@ -56,8 +68,8 @@
     }
   },
   "devDependencies": {
-    "@archinest/keycloak": "0.1.0",
-    "@archinest/redis": "0.1.0",
+    "@archinest/keycloak": "0.1.1",
+    "@archinest/redis": "0.1.1",
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/microservices": "12.7.6",

@@ -19,6 +19,7 @@ function* markdownFiles(directory) {
 function readFences(page) {
   const fences = [];
   let open;
+  let above = '';
   readFileSync(page, 'utf8').split('\n').forEach((text, index) => {
     if (open) {
       if (text.trim() === open.marker) {
@@ -28,9 +29,13 @@ function readFences(page) {
       return;
     }
     const match = /^(\s*)(`{3,})\s*([\w-]*)(.*)$/.exec(text);
-    if (!match) return;
+    if (!match) {
+      if (text.trim() !== '') above = text.trim();
+      return;
+    }
     const [, indent, marker, language, attributes] = match;
-    const title = /title="([^"]+)"/.exec(attributes)?.[1];
+    const title = /title="([^"]+)"/.exec(attributes)?.[1] ?? (above === 'Output:' ? 'Output' : undefined);
+    above = '';
     open = { page, indent, marker, language, title, line: index + 2, lines: [] };
   });
   if (open) throw new Error(`${relative(root, page)}:${open.line - 1}: the code block is never closed`);
@@ -102,10 +107,20 @@ function decoratedStart(node) {
   return end + node.getSourceFile().text.slice(end).search(/\S/);
 }
 
+export const pageName = (page) => relative(page.startsWith(docs) ? docs : root, page).replace(/\.md$/, '');
+
+function* sourcePages() {
+  yield* markdownFiles(docs);
+  for (const name of readdirSync(join(root, 'packages'))) {
+    const page = join(root, 'packages', name, 'README.md');
+    if (!readFileSync(page, 'utf8').startsWith('<!-- Generated from')) yield page;
+  }
+}
+
 export function readExamples(filter = '') {
   const examples = [];
-  for (const page of markdownFiles(docs)) {
-    const name = relative(docs, page).replace(/\.md$/, '');
+  for (const page of sourcePages()) {
+    const name = pageName(page);
     if (!name.includes(filter)) continue;
     const fences = readFences(page);
     const earlier = [];

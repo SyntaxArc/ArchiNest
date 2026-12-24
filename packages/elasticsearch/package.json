@@ -1,7 +1,17 @@
 {
   "name": "@archinest/elasticsearch",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Elasticsearch adapter for ArchiNest.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "elasticsearch",
+    "search"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/elasticsearch/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +41,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@elastic/elasticsearch": "9.6.1"
   },
   "peerDependencies": {

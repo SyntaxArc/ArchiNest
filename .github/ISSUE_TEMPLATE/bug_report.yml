@@ -44,7 +44,7 @@ body:
     id: archinest-version
     attributes:
       label: ArchiNest version
-      placeholder: e.g. 0.1.0
+      placeholder: e.g. 0.1.1
     validations:
       required: true
   - type: input

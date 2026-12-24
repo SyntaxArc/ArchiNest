@@ -1,7 +1,19 @@
 {
   "name": "@archinest/starrocks",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "StarRocks extra for ArchiNest: StarRocksModule on TypeORM and the MySQL protocol, with the TypeORM adapter and atomic runner.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "starrocks",
+    "typeorm",
+    "analytics",
+    "database"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/starrocks/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,9 +43,9 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
-    "@archinest/mysql": "0.1.0",
-    "@archinest/postgres-typeorm": "0.1.0"
+    "@archinest/core": "0.1.1",
+    "@archinest/mysql": "0.1.1",
+    "@archinest/postgres-typeorm": "0.1.1"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.0",

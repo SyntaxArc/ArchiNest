@@ -1,7 +1,21 @@
 {
   "name": "@archinest/observability",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Observability extra for ArchiNest: OpenTelemetry SDK bootstrap, structured pino logging, tracing, metrics, health checks and redaction.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "opentelemetry",
+    "tracing",
+    "metrics",
+    "logging",
+    "pino",
+    "health-check"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/observability/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -40,7 +54,7 @@
     "test:integration": "vitest run --root ../.. --project integration packages/observability/test"
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@grpc/grpc-js": "1.14.7",
     "@opentelemetry/core": "3.2.0",
     "@opentelemetry/exporter-logs-otlp-grpc": "0.303.0",

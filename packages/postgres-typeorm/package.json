@@ -1,7 +1,20 @@
 {
   "name": "@archinest/postgres-typeorm",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmAtomicRunner, entity bases and error mapping.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "postgres",
+    "postgresql",
+    "typeorm",
+    "database",
+    "transactions"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,7 +45,7 @@
     "test:esm": "node test/esm/run.mjs"
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@nestjs-cls/transactional": "4.0.4",
     "@nestjs-cls/transactional-adapter-typeorm": "2.0.4",
     "nestjs-cls": "7.1.0"

@@ -1,7 +1,19 @@
 {
   "name": "@archinest/lint-config",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "oxlint preset carrying the ArchiNest architecture policies.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "oxlint",
+    "lint",
+    "clean-architecture",
+    "boundaries"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/architecture_linting/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -1,7 +1,20 @@
 {
   "name": "@archinest/postgres-prisma",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Postgres extra for ArchiNest: PrismaService, PostgresAdapter, PostgresModule and the AtomicRunner implementation.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "postgres",
+    "postgresql",
+    "prisma",
+    "database",
+    "transactions"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_prisma/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,7 +45,7 @@
     "test:prepare": "prisma generate --config test/fixtures/prisma.config.ts"
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@nestjs-cls/transactional": "4.0.4",
     "@nestjs-cls/transactional-adapter-prisma": "2.0.4",
     "nestjs-cls": "7.1.0"

@@ -1,7 +1,19 @@
 {
   "name": "@archinest/kafka",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Kafka extra for ArchiNest: KafkaModule, producer, consumer and admin adapters on @platformatic/kafka with their ports.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "kafka",
+    "producer",
+    "consumer",
+    "messaging"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/kafka/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +43,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "@platformatic/kafka": "2.24.0"
   },
   "peerDependencies": {

@@ -1,16 +1,18 @@
 # @archinest/keycloak
 
-Keycloak extra for ArchiNest. It mirrors ArchiPy's `packages/keycloak`: an adapter over Keycloak's OpenID Connect and admin REST endpoints, split into one resource per API area, local JWT verification against the realm JWKS, Nest guards and decorators, and an in-memory mock for tests. The Keycloak and auth config sections, the Keycloak and auth errors, and the JWT, password and TOTP helpers live in `@archinest/core`, because none of them needs a Keycloak connection.
+Keycloak for NestJS applications: an adapter over the OpenID Connect and admin REST endpoints with one port per API area, local JWT verification against the realm JWKS, Nest guards and decorators, and an in-memory mock that signs real tokens. It talks plain HTTP through `node:http` and `node:https` and uses no Keycloak SDK. The Keycloak and auth config sections, the errors, and the JWT, password and TOTP helpers live in `@archinest/core`, because none of them needs a Keycloak connection.
 
-There is no Keycloak SDK. The adapter talks plain HTTP through `node:http` and `node:https`, and the only runtime dependency besides `@archinest/core` is `jose`, which core also depends on.
+[Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/keycloak/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/keycloak/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
-## Install
+Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [ArchiPy](https://github.com/SyntaxArc/ArchiPy). Needs Node 22 or later and NestJS 12. The package is an ES module.
 
+## Installation
+
+```bash
+npm install @archinest/keycloak @archinest/core @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
-npm install @archinest/keycloak @archinest/core
-```
 
-Peers: `@nestjs/common` and `@nestjs/core` 12, `reflect-metadata`, `rxjs`. Node 22 or newer. Verified against Keycloak 26.8.2.
+The adapter is verified against Keycloak 26.8.2.
 
 ## Configuration
 
@@ -24,14 +26,14 @@ export class AppConfig extends BaseConfig {}
 const config = buildConfig(AppConfig);
 ```
 
-```
+```bash
 KEYCLOAK__SERVER_URL=https://sso.example.com
 KEYCLOAK__REALM=orders
 KEYCLOAK__CLIENT_ID=orders-api
-KEYCLOAK__CLIENT_SECRET=...
+KEYCLOAK__CLIENT_SECRET=change-me
 KEYCLOAK__ADMIN_REALM=orders
 KEYCLOAK__ADMIN_CLIENT_ID=orders-admin
-KEYCLOAK__ADMIN_CLIENT_SECRET=...
+KEYCLOAK__ADMIN_CLIENT_SECRET=change-me
 ```
 
 | Field | Default | Meaning |
@@ -62,67 +64,106 @@ The admin token comes from the first of these that is configured: `ADMIN_USERNAM
 
 ## Module
 
-```ts
-KeycloakModule.forRoot({ config: buildConfig(AppConfig).KEYCLOAK, registerGuards: true })
+`src/app.module.ts`
 
-KeycloakModule.forRootAsync({
-  inject: [AppConfig],
-  useFactory: (config: AppConfig) => config.KEYCLOAK,
-  registerGuards: true,
+```ts
+import { Module } from '@nestjs/common';
+import { KeycloakModule } from '@archinest/keycloak';
+
+@Module({ imports: [KeycloakModule.forRoot({ config: config.KEYCLOAK, registerGuards: true })] })
+export class AppModule {}
+```
+
+`forRootAsync` takes a factory instead of a section. To inject the whole configuration, register it as a global provider:
+
+```ts
+import { Global, Module } from '@nestjs/common';
+import { KeycloakModule } from '@archinest/keycloak';
+
+@Global()
+@Module({ providers: [{ provide: AppConfig, useValue: config }], exports: [AppConfig] })
+export class ConfigModule {}
+
+@Module({
+  imports: [
+    ConfigModule,
+    KeycloakModule.forRootAsync({
+      inject: [AppConfig],
+      useFactory: (appConfig: AppConfig) => appConfig.KEYCLOAK,
+      registerGuards: true,
+    }),
+  ],
 })
+export class AsyncAppModule {}
 ```
 
 `KeycloakModule` is global. It provides and exports `KeycloakConfigSection`, `KeycloakPort` (backed by `KeycloakAdapter`), one provider per resource port (`OidcPort`, `UsersPort`, `SessionsPort`, `RolesPort`, `RoleMappingsPort`, `GroupsPort`, `RequiredActionsPort`, `ClientsPort`, `RealmsPort`, `AttackDetectionPort`), `KeycloakTokenExtractor`, `KeycloakAuthGuard` and `RolesGuard`. Each resource port resolves to the matching property of the `KeycloakPort` instance, in `forRoot`, `forRootAsync` and `forTesting` alike. With `registerGuards: true` both guards are registered as `APP_GUARD`, authentication first. Without it, use `@UseGuards(KeycloakAuthGuard, RolesGuard)` where needed.
 
-Inject an abstract class, never the adapter. Take only the area you use:
+Inject an abstract port, never the adapter, and take only the areas you use:
 
 ```ts
+import { Injectable } from '@nestjs/common';
+import { OidcPort, RoleMappingsPort, UsersPort } from '@archinest/keycloak';
+
 @Injectable()
-export class UserAdminAdapter {
-  constructor(private readonly users: UsersPort, private readonly roleMappings: RoleMappingsPort) {}
+export class AccountRepository {
+  constructor(
+    private readonly users: UsersPort,
+    private readonly roleMappings: RoleMappingsPort,
+    private readonly oidc: OidcPort,
+  ) {}
+
+  async create(username: string, password: string, roles: string[]): Promise<string> {
+    const userId = await this.users.create({ username, password, enabled: true });
+    await this.roleMappings.assignRealmRoles(userId, roles);
+    return userId;
+  }
+
+  async login(username: string, password: string): Promise<string> {
+    return (await this.oidc.getToken(username, password)).accessToken;
+  }
 }
 ```
 
 Inject `KeycloakPort` when you want every area behind one object: `keycloak.users.create(...)`, `keycloak.oidc.getToken(...)`.
 
-## Layout
-
-```
-src/
-├── index.ts
-├── keycloak.module.ts
-├── ports/keycloak.port.ts        KeycloakPort: oidc, users, sessions, roles, ... and check()
-├── adapters/keycloak.adapter.ts  composes the protocol and resource adapters
-├── mocks/                        KeycloakMock, mock-store, mock-tokens
-├── protocols/{oidc,uma,authzen}/ port, adapter, mock, types; the token verifier is in oidc
-├── resources/{area}/             one folder per area: .port.ts, .adapter.ts, .mock.ts, .types.ts
-├── nest/                         guards, decorators, AuthenticatedUser, token extraction
-└── internal/                     connection, error mapping, payload helpers (never exported)
-```
-
 ## Guards and decorators
 
 ```ts
+import { Controller, Get, Post } from '@nestjs/common';
+import { AllRoles, CurrentUser, Public, Roles, Scopes } from '@archinest/keycloak';
+import type { AuthenticatedUser } from '@archinest/keycloak';
+
 @Controller('reports')
 export class ReportController {
   @Get()
-  list(@CurrentUser() user: AuthenticatedUser) {}
+  list(@CurrentUser() user: AuthenticatedUser): string {
+    return user.sub;
+  }
 
   @Roles('admin', 'auditor')
   @Get('audit')
-  audit(@CurrentUser('actorId') actorId: string) {}
+  audit(@CurrentUser('actorId') actorId: string): string {
+    return actorId;
+  }
 
   @AllRoles('admin', 'finance')
   @Get('ledger')
-  ledger() {}
+  ledger(): string[] {
+    return [];
+  }
 
   @Scopes('reports:write')
   @Post()
-  create() {}
+  create(): string {
+    return 'created';
+  }
 
   @Public()
   @Get('health')
-  health() {}
+  health(): string {
+    return 'ok';
+  }
 }
 ```
 
@@ -141,7 +182,7 @@ export class ReportController {
 
 A role matches a realm role, or a role of the client named by `KEYCLOAK__CLIENT_ID`. Handler metadata overrides class metadata. A missing or invalid token yields `UnauthenticatedError` (401); missing roles or scopes yield `PermissionDeniedError` (403) with the missing items in `details`.
 
-`AuthenticatedUser` carries `sub`, `actorId` (the current actor of an `act` claim, otherwise `sub`), `actorChain`, `organizations`, `selectedOrganization`, `username`, `email`, `emailVerified`, `name`, `givenName`, `familyName`, `realmRoles`, `clientRoles` (by client id), `scopes`, `sessionId`, `authorizedParty`, `expiresAt` and the raw `claims`, with `hasRealmRole`, `hasClientRole`, `hasRole`, `hasAnyRole`, `hasAllRoles`, `hasScope` and `hasAllScopes`. Use `@CurrentUser('actorId')` where the starter reads the `x-actor-id` header.
+`AuthenticatedUser` carries `sub`, `actorId` (the current actor of an `act` claim, otherwise `sub`), `actorChain`, `organizations`, `selectedOrganization`, `username`, `email`, `emailVerified`, `name`, `givenName`, `familyName`, `realmRoles`, `clientRoles` (by client id), `scopes`, `sessionId`, `authorizedParty`, `expiresAt` and the raw `claims`, with `hasRealmRole`, `hasClientRole`, `hasRole`, `hasAnyRole`, `hasAllRoles`, `hasScope` and `hasAllScopes`.
 
 The guard reads `Authorization: Bearer <token>` through `BearerTokenExtractor`. Provide another subclass of `KeycloakTokenExtractor` through the `tokenExtractor` module option to read a cookie or another header. Only HTTP contexts are supported; other contexts are rejected rather than skipped.
 
@@ -212,7 +253,7 @@ Creation defaults: `realms.create`, `roles.createRealm`, `roles.createClient` an
 
 ## Errors
 
-Every failure becomes a core error with the transport failure kept as `cause`. The mapping lives in `internal/error-mapping.ts`. Keycloak's own message is exposed only for 4xx responses; the core filter hides messages of 5xx errors.
+Every failure becomes a core error with the transport failure kept as `cause`. Keycloak's own message is exposed only for 4xx responses; the core filter hides messages of 5xx errors.
 
 | Situation | Error | Core base | Status |
 | --- | --- | --- | --- |
@@ -233,21 +274,38 @@ Each carries a stable `KEYCLOAK_*` code. All of these classes are exported from 
 
 ## Testing
 
-`KeycloakMock` implements `KeycloakPort` in memory, with one mock per resource over a shared store: an in-memory store of every area, and an ES256 key pair that signs real tokens, verified by the same verifier as production.
+`KeycloakMock` implements `KeycloakPort` in memory: one mock per resource over a shared store, and an ES256 key pair that signs real tokens, verified by the same verifier as production. Its client id is `test-client`. `KeycloakModule.forTesting()` puts it in place of the adapter.
 
-```ts
-const moduleRef = await Test.createTestingModule({
-  imports: [KeycloakModule.forTesting({ registerGuards: true }), AppModule],
-}).compile();
+The example also needs these development packages:
 
-const keycloak = moduleRef.get(KeycloakMock);
-await keycloak.users.create({ username: 'alice', password: 'secret' });
-const token = await keycloak.issueToken({ sub: 'user-1', username: 'alice', realmRoles: ['admin'] });
-
-await request(app.getHttpServer()).get('/reports/audit').set('authorization', `Bearer ${token}`).expect(200);
+```bash
+npm install --save-dev @nestjs/testing @nestjs/platform-express
 ```
 
-`issueToken` accepts `sub`, `username`, `email`, `realmRoles`, `clientRoles`, `scopes`, `audience`, `expiresInSeconds` (negative for an expired token), `issuer`, `type` and extra `claims`. `sentEmails` records action and verification emails. `setHealthy(false)` makes `check()` report down. `forTesting` accepts a pre-built mock and the same `registerGuards` and `tokenExtractor` options.
+```ts
+import 'reflect-metadata';
+import { Test } from '@nestjs/testing';
+import { KeycloakMock, KeycloakModule } from '@archinest/keycloak';
+
+const moduleRef = await Test.createTestingModule({
+  imports: [KeycloakModule.forTesting({ registerGuards: true })],
+  controllers: [ReportController],
+}).compile();
+const app = moduleRef.createNestApplication();
+await app.listen(0, '127.0.0.1');
+
+const keycloak = moduleRef.get(KeycloakMock);
+await keycloak.users.create({ username: 'alice', password: 'change-me' });
+const token = await keycloak.issueToken({ sub: 'user-1', username: 'alice', realmRoles: ['admin'] });
+
+const response = await fetch(`${await app.getUrl()}/reports/audit`, {
+  headers: { authorization: `Bearer ${token}` },
+});
+console.log(response.status);
+await app.close();
+```
+
+`issueToken` accepts `sub`, `username`, `email`, `emailVerified`, `name`, `givenName`, `familyName`, `realmRoles`, `clientRoles`, `scopes`, `audience`, `clientId`, `sessionId`, `expiresInSeconds` (negative for an expired token), `omitSubject`, `issuer`, `type` and extra `claims`. `sentEmails` records action and verification emails. `setHealthy(false)` makes `check()` report down, and `reset()` empties the store. `forTesting` accepts a pre-built mock, a partial `config`, and the same `registerGuards` and `tokenExtractor` options.
 
 ## Auth utilities
 
@@ -261,131 +319,17 @@ Plain classes in `@archinest/core`, constructed from `AuthConfigSection` (`AUTH_
 
 They throw `InvalidTokenError`, `TokenExpiredError` and `InvalidPasswordError` (400, with the unmet `requirements` in `details`). Import them from `@archinest/core` and register them as providers where needed: `{ provide: JwtUtils, useFactory: (c: AppConfig) => new JwtUtils(c.AUTH), inject: [AppConfig] }`.
 
-## Migration
-
-Everything below is a breaking change from the flat `KeycloakPort`. Each symbol now has exactly one import path, and `@archinest/keycloak` no longer re-exports what moved to core.
-
-### Moved imports
-
-| Symbol | Before | After |
-| --- | --- | --- |
-| `KeycloakConfigSection` | `@archinest/keycloak` | `@archinest/core` |
-| `AuthConfigSection` | `@archinest/keycloak` | `@archinest/core` |
-| `Keycloak*Error` (all twelve classes) | `@archinest/keycloak` | `@archinest/core` |
-| `InvalidTokenError`, `TokenExpiredError`, `InvalidPasswordError` | `@archinest/keycloak` | `@archinest/core` |
-| `JwtUtils`, `JwtTokenType`, `CreateTokenOptions` | `@archinest/keycloak` | `@archinest/core` |
-| `PasswordUtils` | `@archinest/keycloak` | `@archinest/core` |
-| `TotpUtils`, `base32Encode`, `base32Decode` | `@archinest/keycloak` | `@archinest/core` |
-| `KeycloakHttpFailure`, `KeycloakNetworkFailure`, `KeycloakFailure`, `KeycloakRequestKind`, `mapKeycloakFailure`, `describeFailure` | `@archinest/keycloak` | not exported (internal) |
-
-Other changes. `KeycloakRateLimitedError` now extends `RateLimitExceededError` (HTTP 429) and `KeycloakUnavailableError` extends `UnavailableError` (HTTP 503); both were 500. `BaseConfig` now has `KEYCLOAK` and `AUTH`, so an application config no longer declares them. `KeycloakAuthGuard` depends on `OidcPort` instead of `KeycloakPort`. The `KeycloakAdapter` constructor no longer takes a transport argument. New exported types are `UpdateGroupInput`, `ClientSearchQuery` and `UpdateRequiredActionProviderInput`.
-
-### Renamed methods
-
-Every method moved under the property of its resource. `check` stays on `KeycloakPort`.
-
-| Before | After |
-| --- | --- |
-| `getToken` | `oidc.getToken` |
-| `getClientCredentialsToken` | `oidc.getClientCredentialsToken` |
-| `getTokenFromCode` | `oidc.getTokenFromCode` |
-| `refreshToken` | `oidc.refreshToken` |
-| `exchangeToken` | `oidc.exchangeToken` |
-| `logout` | `oidc.logout` |
-| `revokeToken` | `oidc.revokeToken` |
-| `introspectToken` | `oidc.introspectToken` |
-| `getUserInfo` | `oidc.getUserInfo` |
-| `verifyToken` | `oidc.verifyToken` |
-| `getJwks` | `oidc.getJwks` |
-| `getWellKnownConfiguration` | `oidc.getWellKnownConfiguration` |
-| `createUser` | `users.create` |
-| `getUser` | `users.get` |
-| `getUserByUsername` | `users.getByUsername` |
-| `getUserByEmail` | `users.getByEmail` |
-| `searchUsers` | `users.search` |
-| `countUsers` | `users.count` |
-| `updateUser` | `users.update` |
-| `deleteUser` | `users.delete` |
-| `setUserEnabled` | `users.setEnabled` |
-| `enableUser` | `users.enable` |
-| `disableUser` | `users.disable` |
-| `setPassword` | `users.setPassword` |
-| `resetPassword` | `users.resetPassword` |
-| `getUserCredentials` | `users.listCredentials` |
-| `deleteUserCredential` | `users.deleteCredential` |
-| `getUserSessions` | `sessions.listForUser` |
-| `logoutUser` | `sessions.logoutUser` |
-| `deleteSession` | `sessions.delete` |
-| `getClientSessions` | `sessions.listForClient` |
-| `listRealmRoles` | `roles.listRealm` |
-| `getRealmRole` | `roles.getRealm` |
-| `createRealmRole` | `roles.createRealm` |
-| `deleteRealmRole` | `roles.deleteRealm` |
-| `listClientRoles` | `roles.listClient` |
-| `createClientRole` | `roles.createClient` |
-| `deleteClientRole` | `roles.deleteClient` |
-| `getUserRoles` | `roleMappings.getForUser` |
-| `assignRealmRoles` | `roleMappings.assignRealmRoles` |
-| `unassignRealmRoles` | `roleMappings.unassignRealmRoles` |
-| `assignClientRoles` | `roleMappings.assignClientRoles` |
-| `unassignClientRoles` | `roleMappings.unassignClientRoles` |
-| `assignGroupRealmRoles` | `roleMappings.assignGroupRealmRoles` |
-| `unassignGroupRealmRoles` | `roleMappings.unassignGroupRealmRoles` |
-| `listGroups` | `groups.list` |
-| `getGroup` | `groups.get` |
-| `createGroup` | `groups.create` |
-| `updateGroup` | `groups.update` |
-| `deleteGroup` | `groups.delete` |
-| `getGroupMembers` | `groups.listMembers` |
-| `addUserToGroup` | `groups.addUser` |
-| `removeUserFromGroup` | `groups.removeUser` |
-| `getUserGroups` | `groups.listForUser` |
-| `setRequiredActions` | `requiredActions.setForUser` |
-| `addRequiredActions` | `requiredActions.addForUser` |
-| `listRequiredActionProviders` | `requiredActions.listProviders` |
-| `updateRequiredActionProvider` | `requiredActions.updateProvider` |
-| `executeActionsEmail` | `requiredActions.executeActionsEmail` |
-| `sendVerifyEmail` | `requiredActions.sendVerifyEmail` |
-| `sendPasswordResetEmail` | `requiredActions.sendPasswordResetEmail` |
-| `listClients` | `clients.list` |
-| `getClient` | `clients.get` |
-| `getClientByClientId` | `clients.getByClientId` |
-| `createClient` | `clients.create` |
-| `updateClient` | `clients.update` |
-| `deleteClient` | `clients.delete` |
-| `getClientSecret` | `clients.getSecret` |
-| `regenerateClientSecret` | `clients.regenerateSecret` |
-| `getServiceAccountUser` | `clients.getServiceAccountUser` |
-| `getRealm` | `realms.get` |
-| `updateRealm` | `realms.update` |
-| `getRealmKeys` | `realms.listKeys` |
-| `getBruteForceStatus` | `attackDetection.getStatus` |
-| `clearBruteForce` | `attackDetection.clear` |
-
-The same renames apply to `KeycloakMock`: for example `mock.createUser(...)` becomes `mock.users.create(...)` and `mock.getJwks()` becomes `mock.oidc.getJwks()`. `issueToken`, `setHealthy`, `reset`, `check`, `sentEmails`, `realm`, `issuer` and `clientId` stay on the mock itself.
-
 ## Keycloak setup notes
 
-These were found against a real server and are easy to miss.
+These are easy to miss on a real server.
 
 - Realm-issued admin tokens must carry the `kc-admin-api` scope (Keycloak 26.x). Without it `/admin/realms/...` answers 401 even with every realm-management role. Add `kc-admin-api` to the admin client's default scopes. Tokens from `admin-cli` in the master realm get it automatically.
 - Introspection requires the introspecting client to be in the token audience. Add an audience mapper for the application client, or introspect with the client the token was issued for.
-- `getUserInfo` needs the `openid` scope on the token.
+- `oidc.getUserInfo` needs the `openid` scope on the token.
 - Custom user attributes are dropped unless the realm's user profile enables unmanaged attributes.
 - Standard token exchange needs `standard.token.exchange.enabled` on the requesting client, and the target audience must be available to the subject (for example through a client role of the target client).
 - A user with pending required actions cannot use the password grant (`Account is not fully set up`).
 
-## Tests
+## License
 
-`npm test` runs the unit suites. They use a local HTTP server that stands in for Keycloak, a throwaway TLS server for the certificate options, and `KeycloakMock`.
-
-The integration suite runs against a real Keycloak and is skipped unless `ARCHINEST_TEST_KEYCLOAK_URL` is set. The realm import lives in `test/fixtures/realm.json`.
-
-```
-docker run -d --rm --name archinest-kc -p 18080:8080 \
-  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
-  -v "$PWD/packages/keycloak/test/fixtures/realm.json:/opt/keycloak/data/import/realm.json:ro" \
-  quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm --http-enabled=true
-ARCHINEST_TEST_KEYCLOAK_URL=http://localhost:18080 npm run test:integration -- packages/keycloak/test
-docker stop archinest-kc
-```
+[MIT](https://github.com/SyntaxArc/ArchiNest/blob/master/LICENSE)

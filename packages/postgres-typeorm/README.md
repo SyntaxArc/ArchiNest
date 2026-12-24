@@ -1,263 +1,406 @@
 # @archinest/postgres-typeorm
 
-The TypeORM alternative to `@archinest/postgres-prisma`. An application picks Prisma or TypeORM beneath the same architecture: logics keep using `@Atomic()` from `@archinest/core`, errors stay the core taxonomy, configuration stays `SECTION__FIELD`.
+TypeORM for NestJS on PostgreSQL: transactions through `@Atomic()`, database errors mapped to the errors of `@archinest/core`, CRUD and search helpers, migration helpers and an in-memory replacement for tests. Transactions are `@nestjs-cls/transactional` with its TypeORM adapter, and queries are plain TypeORM. [`@archinest/postgres-prisma`](https://www.npmjs.com/package/@archinest/postgres-prisma) is the Prisma alternative. Both accept the same search query and raise the same errors.
 
-The rule behind it is the same as everywhere in ArchiNest: if Nest or the library already does it, configure it. Transactions are `@nestjs-cls/transactional` with its TypeORM adapter. Queries are TypeORM. This package only wires them, maps errors and adds the ArchiPy-style helpers.
+[Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/postgres_typeorm/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
-## Install
+Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [ArchiPy](https://github.com/SyntaxArc/ArchiPy). Needs Node 22 or later and NestJS 12. The package is an ES module.
 
+## Installation
+
+```bash
+npm install @archinest/core @archinest/postgres-typeorm typeorm pg @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
-npm install @archinest/postgres-typeorm typeorm pg
+
+TypeORM 1.1 or a later 1.x is required.
+
+## Configuration
+
+`BaseConfig.POSTGRES` holds the connection fields. For TypeORM, override it with `TypeOrmConfigSection` from `@archinest/core`, which adds the TypeORM fields. Environment variables are named `POSTGRES__FIELD`.
+
+```bash
+POSTGRES__HOST=db.example.com
+POSTGRES__PORT=5432
+POSTGRES__DATABASE=app
+POSTGRES__USERNAME=app
+POSTGRES__PASSWORD=change-me
+POSTGRES__POOL_SIZE=20
 ```
 
-Peers: `@nestjs/common`, `@nestjs/core` 12, `reflect-metadata`, `rxjs`, `typeorm` 1.1. Install the TypeORM driver you use (`pg` for Postgres).
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `HOST`, `PORT` | `localhost`, `5432` | Server |
+| `USERNAME`, `PASSWORD`, `DATABASE` | `postgres`, empty, `app` | Credentials and database |
+| `POOL_SIZE` | `10` | Connections in the pool |
+| `SCHEMA` | `public` | PostgreSQL schema |
+| `SSL_MODE` | `disable` | `disable`, `require`, `verify-ca` or `verify-full` |
+| `SSL_ROOT_CERT`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Certificate and key go together |
+| `APPLICATION_NAME` | empty | Shown in `pg_stat_activity` |
+| `CONNECT_TIMEOUT_MS`, `IDLE_TIMEOUT_MS` | `0` | Pool timeouts, `0` keeps the driver default |
+| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | `0` | Session `statement_timeout` and `lock_timeout`, off at `0` |
+| `SLOW_QUERY_MS` | `0` | TypeORM `maxQueryExecutionTime`, off at `0` |
+| `LOGGING` | `false` | TypeORM query logging |
+| `SYNCHRONIZE` | `false` | Schema sync. Keep off outside tests |
+| `MIGRATIONS_RUN` | `false` | Run pending migrations at startup |
+| `MIGRATIONS_TABLE` | `migrations` | Migrations table |
+| `COUNT_THRESHOLD` | `10000` | See [Search](#search). When unset, `buildConfig` fills it with `PAGINATION.MAX_ITEMS` |
+| `COUNT_CACHE_IS_ENABLED` | `false` | Reuse search totals, kept in memory per process |
+| `COUNT_CACHE_TTL_SECONDS` | `60` | How long a cached total stays valid |
+| `COUNT_CACHE_MAX_SIZE` | `1000` | Number of queries kept |
 
-## Wiring
+`require` encrypts the connection without checking the server certificate. Use `verify-full` to check it.
+
+## Module wiring
+
+Entities extend a base class:
+
+`src/models/entities/user.entity.ts`
 
 ```ts
-import { BaseConfig, TypeOrmConfigSection } from '@archinest/core';
-import { TypeOrmModule } from '@archinest/postgres-typeorm';
+import 'reflect-metadata';
+import { Column, Entity } from 'typeorm';
+import { TypeOrmDeletableEntity } from '@archinest/postgres-typeorm';
+
+@Entity('users')
+export class User extends TypeOrmDeletableEntity {
+  @Column({ type: 'varchar', unique: true })
+  email!: string;
+
+  @Column({ type: 'int', default: 0 })
+  rank!: number;
+}
+```
+
+`src/configs/app.config.ts`
+
+```ts
+import { BaseConfig, TypeOrmConfigSection, buildConfig } from '@archinest/core';
 
 export class AppConfig extends BaseConfig {
   override POSTGRES = new TypeOrmConfigSection();
 }
 
+export const config = buildConfig(AppConfig);
+```
+
+`src/app.module.ts`
+
+```ts
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@archinest/postgres-typeorm';
+
 @Module({
-  imports: [
-    TypeOrmModule.forRootAsync({
-      inject: [AppConfig],
-      useFactory: (config: AppConfig) => ({
-        config: config.POSTGRES,
-        entities: [User, Post],
-      }),
-    }),
-  ],
+  imports: [TypeOrmModule.forRoot({ config: config.POSTGRES, entities: [User] })],
 })
 export class AppModule {}
 ```
 
-`TypeOrmConfigSection` lives in `@archinest/core` with the other sections. It is not a field of `BaseConfig`; an application that uses TypeORM overrides `POSTGRES` as above. It extends core's `PostgresConfigSection`, so `POSTGRES = new TypeOrmConfigSection()` replaces the field in `BaseConfig` without breaking anything that reads `HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE` or `POOL_SIZE`. Any object with those six fields works as `config`.
+`forRootAsync` takes `inject` and `useFactory`.
 
-Extra fields, all settable as `POSTGRES__NAME`:
+The module is global. It exports `TypeOrmAdapter`, `TypeOrmAdapterPort`, `AtomicRunner`, `TypeOrmService` and the `DataSource` class token. The data source is initialized before dependent providers are created and destroyed on application shutdown. Call `app.enableShutdownHooks()`, or use `AppUtils.createHttpApp`, so that shutdown closes it.
 
-| Field | Default | Meaning |
+The module registers `ClsModule` with the transactional plugin, so an application with its own `ClsModule.forRoot` must reuse that plugin instead of registering two.
+
+### Module options
+
+| Option | Meaning |
+| --- | --- |
+| `config` | The configuration section. Any object with `HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE` and `POOL_SIZE` works |
+| `entities`, `migrations`, `subscribers` | Passed to TypeORM, with `config` |
+| `overrides` | Raw TypeORM PostgreSQL options merged over the section, for example a naming strategy |
+| `dataSource` | Used instead of `config`: any TypeORM `DataSourceOptions` or a `DataSource` instance |
+| `isolationLevel` | Default transaction isolation. Not allowed with a `DataSource` instance |
+| `countThreshold`, `maxItems`, `countCache` | Search limits and total caching |
+| `name` | Name of an additional database |
+
+### Entity base classes
+
+`TypeOrmBaseEntity`, `TypeOrmUpdatableEntity` and `TypeOrmDeletableEntity` extend core's `BaseEntity`, `UpdatableEntity` and `DeletableEntity`, so `instanceof` and `isDeleted` work.
+
+| Column | Decorator | In |
 | --- | --- | --- |
-| `SCHEMA` | `public` | Postgres schema |
-| `SSL_MODE` | `disable` | `disable`, `require`, `verify-ca`, `verify-full` |
-| `SSL_ROOT_CERT`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths, read at startup. Cert and key go together |
-| `APPLICATION_NAME` | empty | Shown in `pg_stat_activity` |
-| `CONNECT_TIMEOUT_MS`, `IDLE_TIMEOUT_MS` | `0` (driver default) | Pool timeouts |
-| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | `0` (off) | Session `statement_timeout` and `lock_timeout` |
-| `SLOW_QUERY_MS` | `0` (off) | TypeORM `maxQueryExecutionTime` |
-| `LOGGING` | `false` | TypeORM query logging |
-| `SYNCHRONIZE` | `false` | Schema sync. Keep off outside tests |
-| `MIGRATIONS_RUN` | `false` | Run pending migrations at startup |
-| `MIGRATIONS_TABLE` | `migrations` | Migrations table |
-| `COUNT_THRESHOLD` | `10000` | See search totals below |
+| `uuid` | `@PrimaryGeneratedColumn('uuid')`, generated by the database | all three |
+| `createdAt` | `@CreateDateColumn({ type: 'timestamptz' })` | all three |
+| `updatedAt` | `@UpdateDateColumn({ type: 'timestamptz' })` | updatable, deletable |
+| `deletedAt` | `@DeleteDateColumn({ type: 'timestamptz', nullable: true })`, so TypeORM's `find*` skip soft-deleted rows | deletable |
 
-Another driver, or full control over the options, goes through `dataSource`, which takes any TypeORM `DataSourceOptions` or a `DataSource` instance:
+A new instance has these unset until the database fills them. There are also archivable, admin and manager variants, such as `TypeOrmArchivableEntity` and `TypeOrmUpdatableAdminEntity`. Column names are the property names. Use a naming strategy in `overrides` for snake case.
+
+`timestamptz` is a PostgreSQL and CockroachDB type. For MySQL or SQLite use `PortableBaseEntity`, `PortableUpdatableEntity` or `PortableDeletableEntity`, which leave the column types to the driver.
+
+## Usage
+
+### Create, read, update and delete
+
+Repositories depend on `TypeOrmAdapterPort`. It works inside the open transaction when there is one.
+
+`src/repositories/user/user.repository.ts`
 
 ```ts
-TypeOrmModule.forRoot({ dataSource: { type: 'mysql', url, entities: [User] } });
+import { Injectable } from '@nestjs/common';
+import { FilterOperationType, SortOrderType, type SearchResult } from '@archinest/core';
+import { TypeOrmAdapterPort } from '@archinest/postgres-typeorm';
+
+@Injectable()
+export class UserRepository {
+  constructor(private readonly database: TypeOrmAdapterPort) {}
+
+  create(email: string): Promise<User> {
+    return this.database.create(Object.assign(new User(), { email, rank: 0 }));
+  }
+
+  findByUuid(uuid: string): Promise<User | null> {
+    return this.database.getByUuid(User, uuid);
+  }
+
+  promote(uuid: string, rank: number): Promise<User | null> {
+    return this.database.update(User, uuid, { rank });
+  }
+
+  remove(uuid: string): Promise<boolean> {
+    return this.database.softDelete(User, uuid);
+  }
+
+  search(term: string, page: number): Promise<SearchResult<User>> {
+    return this.database.search(User, {
+      filters: [{ field: 'email', operation: FilterOperationType.Contains, value: term }],
+      sort: [{ column: 'createdAt', order: SortOrderType.Descending }],
+      pagination: { page, pageSize: 20 },
+    });
+  }
+}
 ```
 
-`overrides` on the config form merges raw Postgres options over what the section produced. `isolationLevel` sets the default transaction isolation. `countThreshold` and `maxItems` apply to search.
+### Transactions
 
-The module is global. It registers `ClsModule` with the transactional plugin, so an application with its own `ClsModule.forRoot` must reuse that plugin instead of registering two. It exports `TypeOrmAdapter`, `TypeOrmAdapterPort`, `AtomicRunner`, `TypeOrmService` and the `DataSource` class token. The data source is initialized before any dependent provider is created and destroyed on application shutdown.
+Put `@Atomic()` on the logic method.
 
-## Unit of work
-
-Nothing changes in the logic layer.
+`src/logics/user/user.logic.ts`
 
 ```ts
+import { Injectable } from '@nestjs/common';
+import { Atomic, NotFoundError } from '@archinest/core';
+
 @Injectable()
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
   @Atomic()
-  async register(email: string): Promise<User> { ... }
+  async register(email: string): Promise<User> {
+    return this.users.create(email);
+  }
+
+  @Atomic()
+  async promote(uuid: string): Promise<User> {
+    const user = await this.users.findByUuid(uuid);
+    if (user === null) throw new NotFoundError({ uuid });
+    return (await this.users.promote(uuid, user.rank + 1)) ?? user;
+  }
 }
 ```
 
-`TypeOrmAtomicRunner` implements core's `AtomicRunner` on `TransactionHost`. Nested `@Atomic()` calls join the open transaction (`required`). All seven propagation modes map onto `@nestjs-cls/transactional`: `requires-new` opens an independent transaction, `nested` uses a savepoint, `mandatory` and `never` throw when violated. Outside an HTTP request the runner opens its own CLS context.
+Nested `@Atomic()` calls join the open transaction, and only the outermost one commits. All seven propagation modes of `@Atomic()` map onto `@nestjs-cls/transactional`: `requires-new` opens an independent transaction, `nested` uses a savepoint, `mandatory` and `never` throw when violated. Outside an HTTP request the runner opens its own CLS context. Database errors that leave the method, including constraint violations raised at commit, are mapped. Other errors pass through unchanged.
 
-Errors that escape the unit of work and come from the database, including constraint violations raised at commit, are mapped to the core taxonomy before they leave. Domain errors and unrelated errors pass through untouched.
+### Adapter
 
-## Adapter
-
-`TypeOrmAdapter` is the analogue of ArchiPy's SQLAlchemy adapter. Repositories inject it and use the ambient entity manager, which is the open transaction when there is one.
+`TypeOrmAdapter` is the class behind the port. Inject it when you need TypeORM objects or query builders.
 
 | Member | Behaviour |
 | --- | --- |
-| `manager`, `repository(Entity)`, `createQueryBuilder(Entity, alias)` | Ambient TypeORM objects |
-| `dataSource`, `isInTransaction` | |
-| `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `DatabaseConstraintError`, in the in-memory adapter too, and it never turns into an update. Generated columns are written back onto the instance |
+| `manager`, `repository(Entity)`, `createQueryBuilder(Entity, alias)` | TypeORM objects bound to the open transaction, if any |
+| `dataSource`, `isInTransaction` | The data source, and whether a transaction is open |
+| `create(entity)`, `bulkCreate(entities)` | Plain `INSERT`. A duplicate raises `DatabaseConstraintError` and never becomes an update. Generated columns are written back onto the instance |
 | `getByUuid(Entity, uuid, { withDeleted })` | `null` when missing or soft-deleted |
-| `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing. `changes` holding `uuid`, `createdAt`, `updatedAt` or `deletedAt` raises `InvalidArgumentError` (`<field> cannot be changed`) before any query, in the in-memory adapter too |
-| `delete`, `bulkDelete` | Hard delete. Returns whether a row went / how many |
+| `update(Entity, uuid, changes)` | Load, merge, save, so `updatedAt` and subscribers behave. `null` when missing. `uuid`, `createdAt`, `updatedAt` or `deletedAt` in `changes` raises `InvalidArgumentError` |
+| `delete`, `bulkDelete` | Hard delete. Returns whether a row went, or how many |
 | `softDelete`, `restore` | Sets and clears `deletedAt` |
-| `search(Entity, query, options)` | Declarative filters, sort and pagination from a core `SearchQuery` |
-| `executeSearchQuery(qb, query, options)` | The same on a query builder you built, with joins |
-| `execute(sql, params)` | Raw SQL on the ambient manager |
-| `guard(fn)` | Run any TypeORM code and get mapped errors |
-| `check(key?, timeoutMs?)` | Health, see below |
+| `search(Entity, query, options)` | Filters, sort and pagination from a core `SearchQuery` |
+| `executeSearchQuery(qb, query, options)` | The same on a query builder you built |
+| `execute(sql, params)`, `scalars(sql, params)` | Raw SQL with bound parameters. `scalars` returns the first column |
+| `explain(sql, params)` | The query plan |
+| `guard(fn)` | Runs any TypeORM code and maps its errors |
+| `check(key, timeoutMs)` | Health, see [Health check](#health-check) |
 
-Every helper maps driver errors. Raw `manager` and `repository` use is not wrapped; inside `@Atomic()` the runner maps what escapes.
+Direct use of `manager` and `repository()` is not wrapped. Use `guard`, or `@Atomic()`, to map their errors.
 
-### Search
-
-The search contract lives in `@archinest/core` and is the same one `@archinest/postgres-prisma` implements, so a repository can switch drivers without changing its queries. `search(Entity, query, options)` takes a core `SearchQuery` and this package's `TypeOrmSearchOptions`:
-
-```ts
-import { FilterOperationType, SortOrderType } from '@archinest/core';
-
-const page = await this.db.search(
-  User,
-  {
-    filters: [
-      { field: 'email', operation: FilterOperationType.Contains, value: 'example' },
-      { field: 'rank', operation: FilterOperationType.InList, value: [1, 2, 3] },
-    ],
-    sort: [{ column: 'createdAt', order: SortOrderType.Descending }],
-    pagination: { page: 2, pageSize: 20 },
-  },
-  { withDeleted: false },
-);
-```
-
-`TypeOrmSearchOptions` is `{ withDeleted?: boolean; countThreshold?: number }`. An HTTP request can be bound with core's `SearchInputDto`, which implements `SearchQuery`.
-
-Operations (`FilterOperationType`): `Equal`, `NotEqual`, `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual`, `InList`, `NotInList`, `Like`, `ILike`, `StartsWith`, `EndsWith`, `Contains`, `IsNull`, `IsNotNull`. Values are always bound parameters. Field names are checked against the entity metadata, so an unknown or hostile field is an `InvalidArgumentError`, never SQL. Text operations treat `%`, `_` and `\` literally. `ILike` and `Contains` use `ILIKE` on Postgres and `LOWER(..) LIKE` elsewhere.
-
-Pagination is 1-based and `page * pageSize` may not pass `maxItems` (10000), as in ArchiPy; going past it raises `OutOfRangeError`. A paged query without a sort orders by primary key so pages are stable.
-
-The result is `{ items, totalCount, totalCountEstimated }`. Totals follow ArchiPy: no count when the page answers it; otherwise on Postgres the count is bounded by `COUNT_THRESHOLD`. Up to the threshold the total is exact. Above it the planner estimate from `EXPLAIN` is returned with `totalCountEstimated: true`, so an API can show `10000+`. Other drivers always count exactly. `countThreshold` per call overrides the configured one.
-
-### Health
-
-`check(key = 'database', timeoutMs = 3000)` runs `SELECT 1` on a connection of its own, so an aborted transaction cannot poison it, and never throws:
+`src/repositories/user/user-report.repository.ts`
 
 ```ts
-{ database: { status: 'up', latencyMs: 2 } }
-{ database: { status: 'down', latencyMs: 3001, code: 'DATABASE_TIMEOUT', message: 'Database did not answer in time' } }
-```
+import { Injectable } from '@nestjs/common';
+import type { SearchQuery, SearchResult } from '@archinest/core';
+import { TypeOrmAdapter } from '@archinest/postgres-typeorm';
 
-The shape is `@nestjs/terminus` compatible: return it from a custom indicator. Driver messages are never included.
+@Injectable()
+export class UserReportRepository {
+  constructor(private readonly database: TypeOrmAdapter) {}
 
-## Entities
+  ranked(query: SearchQuery): Promise<SearchResult<User>> {
+    const builder = this.database.createQueryBuilder(User, 'user').where('user.rank > 0');
+    return this.database.executeSearchQuery(builder, query);
+  }
 
-```ts
-@Entity('accounts')
-export class Account extends TypeOrmDeletableEntity {
-  @Column({ unique: true })
-  email!: string;
+  async countByRank(rank: number): Promise<number> {
+    const [count] = await this.database.scalars<string>('SELECT COUNT(*) FROM users WHERE rank = $1', [rank]);
+    return Number(count);
+  }
 }
 ```
 
-`TypeOrmBaseEntity`, `TypeOrmUpdatableEntity` and `TypeOrmDeletableEntity` extend core's `BaseEntity`, `UpdatableEntity` and `DeletableEntity`, so `instanceof` and `isDeleted` work. They add the decorated columns:
+Filters passed to `executeSearchQuery` refer to fields of the main entity.
 
-| Column | Decorator |
+### Search
+
+`search` takes a core `SearchQuery`, which `SearchInputDto` implements, so a controller can pass the request body on. The options are `{ withDeleted?: boolean; countThreshold?: number }`.
+
+| `FilterOperationType` | Condition |
 | --- | --- |
-| `uuid` | `@PrimaryGeneratedColumn('uuid')`, generated by the database with `gen_random_uuid()` |
-| `createdAt` | `@CreateDateColumn({ type: 'timestamptz' })` |
-| `updatedAt` | `@UpdateDateColumn({ type: 'timestamptz' })` |
-| `deletedAt` | `@DeleteDateColumn({ type: 'timestamptz', nullable: true })`, which makes TypeORM's `find*` skip soft-deleted rows |
+| `Equal`, `NotEqual` | `=`, `<>`. A `null` value becomes `IS NULL` or `IS NOT NULL` |
+| `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual` | `<`, `<=`, `>`, `>=` |
+| `InList`, `NotInList` | `IN`, `NOT IN`. The value must be an array |
+| `IsNull`, `IsNotNull` | `IS NULL`, `IS NOT NULL` |
+| `Like` | Contains, case sensitive on PostgreSQL |
+| `ILike`, `Contains` | Contains, case insensitive (`ILIKE` on PostgreSQL, `LOWER(..) LIKE` elsewhere) |
+| `StartsWith`, `EndsWith` | Prefix or suffix, case sensitive on PostgreSQL |
 
-A new instance has all four unset until the database fills them. The columns are `timestamptz`, which is Postgres and CockroachDB only. For MySQL or SQLite declare your own base with the types that driver supports.
+Values are bound parameters. Field names are checked against the entity metadata, and an unknown field raises `InvalidArgumentError`. `%`, `_` and `\` in text operations match literally.
 
-Column names are TypeORM's default (the property name). Add a naming strategy through `overrides` if you want snake case.
+Pages start at 1 and `page * pageSize` may not pass `maxItems` (`PAGINATION.MAX_ITEMS`, `10000` by default), otherwise `OutOfRangeError` is raised. A paged search without a sort orders by primary key.
+
+The result is `{ items, totalCount, totalCountEstimated }`. No count query runs when the search has no pagination, or when page 1 is not full. Otherwise, on PostgreSQL, the count is bounded by `COUNT_THRESHOLD`. Up to the threshold the total is exact. Above it the planner estimate from `EXPLAIN` is returned with `totalCountEstimated: true`, so an API can show `10000+`. Other drivers always count exactly. A `countThreshold` passed per call overrides the configured one.
+
+### Health check
+
+`check(key = 'database', timeoutMs = 3000)` runs `SELECT 1` on a connection of its own, so an aborted transaction cannot affect it, and never throws.
+
+```ts
+import type { HealthResult, TypeOrmAdapterPort } from '@archinest/postgres-typeorm';
+
+export function databaseHealth(database: TypeOrmAdapterPort): Promise<HealthResult> {
+  return database.check('database', 2000);
+}
+```
+
+It resolves to `{ database: { status: 'up', latencyMs } }`, or to `status: 'down'` with `code` (`DATABASE_TIMEOUT` or `DATABASE_UNAVAILABLE`) and `message`. Driver messages are never included. The shape is compatible with `@nestjs/terminus`.
+
+### Named databases
+
+Give a second connection a `name`. Inject its adapter with `getTypeOrmAdapterToken(name)` and pass the name to `@Atomic()`.
+
+```ts
+import { Inject, Injectable, Module } from '@nestjs/common';
+import { Atomic, TypeOrmConfigSection } from '@archinest/core';
+import { TypeOrmAdapter, TypeOrmModule, getTypeOrmAdapterToken } from '@archinest/postgres-typeorm';
+
+@Injectable()
+export class ReportLogic {
+  constructor(@Inject(getTypeOrmAdapterToken('reporting')) private readonly database: TypeOrmAdapter) {}
+
+  @Atomic('reporting')
+  refresh(): Promise<unknown> {
+    return this.database.execute('REFRESH MATERIALIZED VIEW daily_totals');
+  }
+}
+
+@Module({
+  imports: [TypeOrmModule.forRoot({ name: 'reporting', config: new TypeOrmConfigSection() })],
+  providers: [ReportLogic],
+})
+export class ReportModule {}
+```
 
 ## Errors
 
-`mapTypeOrmError(error)` returns a core `BaseError` with the original as `cause`. PostgreSQL SQLSTATE codes are classified by core's `classifySqlState`, the same function `@archinest/postgres-prisma` uses for driver adapter errors. Constraint metadata (`constraint`, `table`, `column`, `fields`) goes into `details`; values from the failing row never do.
+`mapTypeOrmError(error)` returns a core `BaseError` with the original as `cause`. Constraint, table, column and field names go into `details`, row values never do. `isDatabaseError(error)` tells whether an error is one the mapper handles.
 
 | Cause | Error |
 | --- | --- |
-| Unique violation (`23505`, `ER_DUP_ENTRY`, `SQLITE_CONSTRAINT_UNIQUE`, SQL Server 2627/2601), foreign key violation | `DatabaseConstraintError` |
-| Not null, check, exclusion violation | `DatabaseIntegrityError` |
+| Unique violation (`23505`, `ER_DUP_ENTRY`, `SQLITE_CONSTRAINT_UNIQUE`, SQL Server 2627 and 2601) or foreign key violation | `DatabaseConstraintError` |
+| Not null, check or exclusion violation | `DatabaseIntegrityError` |
 | Invalid or oversized data (`22xxx`) | `InvalidArgumentError` |
 | Serialization failure | `DatabaseSerializationError` |
 | Deadlock | `DatabaseDeadlockError` |
-| Lock not available, statement cancelled by timeout | `DatabaseTimeoutError` |
-| Connection refused, pool timeout, server shutting down, too many connections | `DatabaseConnectionError` |
+| Lock not available, or statement cancelled by timeout | `DatabaseTimeoutError` |
+| Connection refused, pool timeout, server shutting down, too many connections (PostgreSQL) | `DatabaseConnectionError` |
+| MySQL out of memory or too many connections | `DatabaseResourceExhaustedError` |
 | `EntityNotFoundError` (`findOneOrFail`) | `NotFoundError` |
 | Anything else from TypeORM | `DatabaseQueryError` |
 
-`isDatabaseError(error)` tells whether an error is one the mapper owns. Both functions are exported because applications call the driver through `manager` and `repository()` outside the adapter and need to map what escapes.
+`DatabaseSerializationError` and `DatabaseDeadlockError` are marked `retryable`. Retry the whole logic method.
 
 ## Migrations and the CLI
 
+`createCliDataSource` builds a `DataSource` for the TypeORM CLI. It takes the `config` form of the module options, or `DataSourceOptions`, and turns `synchronize` and `migrationsRun` off, so the CLI changes the schema only when a command asks for it. A `DataSource` instance is returned unchanged.
+
+`src/configs/data-source.ts`
+
 ```ts
-export default createCliDataSource({
-  config: buildConfig(AppConfig).POSTGRES,
+import { createCliDataSource } from '@archinest/postgres-typeorm';
+
+const dataSource = createCliDataSource({
+  config: config.POSTGRES,
   entities: ['dist/**/*.entity.js'],
   migrations: ['dist/migrations/*.js'],
 });
+
+export default dataSource;
 ```
 
-`createCliDataSource` accepts the same inputs as the module and forces `synchronize` and `migrationsRun` off, so the CLI never alters a schema as a side effect. Use the compiled file with TypeORM's own CLI, which loads ES modules natively:
-
+```bash
+npx tsc
+npx typeorm migration:generate -d dist/configs/data-source.js src/migrations/Init
+npx tsc
+npx typeorm migration:run -d dist/configs/data-source.js
 ```
-typeorm migration:generate -d dist/configs/data-source.js src/migrations/Init
-typeorm migration:run -d dist/configs/data-source.js
-```
 
-Programmatic equivalents, which open and close the connection themselves when it is not open: `runMigrations(dataSource, mode)`, `revertLastMigration(dataSource, mode)`, `hasPendingMigrations(dataSource)`. `mode` is `all`, `each` or `none`.
-
-## Testing without a database
-
-`TypeOrmAdapterPort` is the abstract contract: `create`, `bulkCreate`, `getByUuid`, `search`, `update`, `delete`, `bulkDelete`, `softDelete`, `restore`, `check`. `TypeOrmAdapter` implements it on TypeORM; `InMemoryTypeOrmAdapter` implements it on maps with the same soft-delete behaviour, using core's `searchInMemory` for filter, sort and pagination.
+The same steps are available in code. `runMigrations(dataSource, mode)` returns the names it applied, `hasPendingMigrations(dataSource)` reports whether any are left, and `revertLastMigration(dataSource, mode)` undoes one. `mode` is `all` (default), `each` or `none`. They open and close the connection when it is not open.
 
 ```ts
-const moduleRef = await Test.createTestingModule({
+import { hasPendingMigrations, runMigrations } from '@archinest/postgres-typeorm';
+
+if (await hasPendingMigrations(dataSource)) {
+  console.log(await runMigrations(dataSource, 'each'));
+}
+```
+
+## Testing
+
+`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `AtomicRunner` without a database. It keeps soft delete, search and rollback. Install `@nestjs/testing` as a development dependency.
+
+```ts
+import 'reflect-metadata';
+import { Test } from '@nestjs/testing';
+import { InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from '@archinest/postgres-typeorm';
+
+const app = await Test.createTestingModule({
   imports: [InMemoryTypeOrmModule.forRoot()],
   providers: [UserLogic, UserRepository],
 }).compile();
+app.get(InMemoryTypeOrmAdapter).registerUnique(User, ['email']);
+const logic = app.get(UserLogic);
+
+const user = await logic.register('ada@example.com');
+console.log((await logic.promote(user.uuid)).rank);
+
+await logic.register('ada@example.com').catch((error: Error) => console.log(error.name));
+console.log((await app.get(UserRepository).search('ADA', 1)).totalCount);
+
+await app.close();
 ```
 
-`InMemoryTypeOrmModule` provides the port and an `AtomicRunner` that snapshots the store and restores it when the work throws, so `@Atomic()` rollback can be asserted in unit tests. Register unique fields with `adapter.registerUnique(User, ['email'])` and force the health state with `setHealthy(false)`. The in-memory runner approximates `requires-new` with a savepoint: an inner commit is not preserved if the outer unit later fails.
+This prints `1`, `DatabaseConstraintError` and `1`.
 
-Repositories that need query builders or raw SQL depend on `TypeOrmAdapter` and are tested against a real database.
+- Register unique fields with `registerUnique` to test conflicts.
+- Column defaults are applied by the database, so set values such as `rank` in code when tests depend on them.
+- `setHealthy(false)` makes `check()` report `down`.
 
-## Migration
+### Known limits of the in-memory adapter
 
-Search moved to the shared contract in `@archinest/core`. Callers of `search`, `executeSearch` and `executeSearchQuery` change as follows:
+- It runs no SQL: `execute`, `scalars` and `explain` need an answer registered with `stubExecute`.
+- Its search does not reject unknown field names.
+- Its `requires-new` does not survive a rollback of the outer unit.
 
-| Before | After |
-| --- | --- |
-| `FilterOperation` from this package | `FilterOperationType` from `@archinest/core` |
-| `Filter`, `Sort`, `Pagination`, `SearchResult`, `DEFAULT_MAX_ITEMS`, `escapeLike` from this package | the same names from `@archinest/core`; `SortOrder` is replaced by `SortOrderType` |
-| `{ field: 'rank', order: 'desc' }` | `{ column: 'rank', order: SortOrderType.Descending }` |
-| `sort: { field: 'rank' }` | `sort: [{ column: 'rank' }]`; `sort` is always an array |
-| `result.total`, `result.totalEstimated` | `result.totalCount`, `result.totalCountEstimated` |
-| `search(User, { filters, sort, pagination, withDeleted, countThreshold })` | `search(User, { filters, sort, pagination }, { withDeleted, countThreshold })` |
-| `SearchOptions` | `SearchQuery` (core) for the query, `TypeOrmSearchOptions` for `withDeleted` and `countThreshold` |
-| `InvalidArgumentError` for a page past `maxItems` | `OutOfRangeError`, still an `InvalidArgumentError` |
-| `TypeOrmConfigSection`, `SSL_MODES`, `SslMode`, `TypeOrmConnectionConfig` from `@archinest/postgres-typeorm` | the same names from `@archinest/core`; this package no longer exports them |
-| `update(Entity, uuid, { uuid: ... })` ignored the change | `InvalidArgumentError`; `uuid`, `createdAt`, `updatedAt` and `deletedAt` cannot be changed |
+Test repositories with joins or raw SQL against a real PostgreSQL server.
 
-## Source layout
+## License
 
-```
-src/
-├── index.ts, typeorm.module.ts
-├── ports/         TypeOrmAdapterPort, entity and health types
-├── adapters/      TypeOrmAdapter, TypeOrmAtomicRunner, TypeOrmService, error mapper
-├── mocks/         InMemoryTypeOrmAdapter, InMemoryAtomicRunner, InMemoryTypeOrmModule
-├── entities/      TypeOrmBaseEntity, TypeOrmUpdatableEntity, TypeOrmDeletableEntity
-├── search/        applyFilter, applySort, executeSearch
-└── data-source/   data source options, migration helpers
-```
-
-Only `index.ts` is public; the package `exports` map has the single `.` entry.
-
-## Tests
-
-Unit tests run with `npm test`. The integration suite needs Postgres:
-
-```
-docker run -d --rm -p 54329:5432 -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=archinest_test postgres:17-alpine
-ARCHINEST_TEST_DATABASE_URL=postgresql://postgres:pw@localhost:54329/archinest_test npm run test:integration -- packages/postgres-typeorm/test
-```
-
-It proves nested `@Atomic()` reuse (same `pg_current_xact_id()`), rollback of both writes, `requires-new`, savepoints, mandatory and never, error mapping against real SQLSTATEs, soft delete, search with joins, planner-estimate totals, health, migrations, and a native-ESM run. The ESM step (`npm run test:esm -w @archinest/postgres-typeorm`) compiles a small app with `tsc` to ES modules, runs `typeorm migration:run` against its data source with the TypeORM CLI, boots it with `NestFactory`, and reverts.
+[MIT](https://github.com/SyntaxArc/ArchiNest/blob/master/LICENSE)

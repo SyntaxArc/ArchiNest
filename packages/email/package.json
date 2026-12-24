@@ -1,7 +1,18 @@
 {
   "name": "@archinest/email",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "SMTP email adapter for ArchiNest with pooling, attachments and templates.",
+  "keywords": [
+    "nestjs",
+    "archinest",
+    "email",
+    "smtp",
+    "nodemailer"
+  ],
+  "homepage": "https://syntaxarc.github.io/ArchiNest/tutorials/adapters/email/",
+  "bugs": {
+    "url": "https://github.com/SyntaxArc/ArchiNest/issues"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -31,7 +42,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.0",
+    "@archinest/core": "0.1.1",
     "nodemailer": "11.1.0"
   },
   "peerDependencies": {

@@ -1,6 +1,6 @@
 {
   "name": "archinest",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -41,7 +41,8 @@
     "test:coverage": "npm test && node scripts/features-parallel.mjs --coverage",
     "docs:build": "node scripts/docs/build.mjs",
     "docs:serve": "node scripts/docs/build.mjs --serve",
-    "docs:examples": "node scripts/docs/check-examples.mjs && node scripts/docs/smoke-quickstart.mjs",
+    "docs:readmes": "node scripts/docs/readmes.mjs",
+    "docs:examples": "node scripts/docs/readmes.mjs --check && node scripts/docs/check-examples.mjs && node scripts/docs/smoke-quickstart.mjs",
     "docs:check": "npm run docs:build && npm run docs:examples",
     "pull-test-images": "grep -h '_IMAGE=' .env.test | cut -d= -f2 | xargs -P 4 -n 1 docker pull"
   },

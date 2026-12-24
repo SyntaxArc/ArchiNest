@@ -1,31 +1,44 @@
 # @archinest/redis
 
-Redis extra for ArchiNest. It mirrors ArchiPy's Redis adapter and cache helpers: an adapter over `ioredis`, a port split per data type with an in-memory mock, error mapping, a health check, cache-aside helpers with decorators, a distributed lock and a rate limiter. The config section, the cache errors and `@TtlCache` live in `@archinest/core`.
+Redis for ArchiNest applications: a NestJS module and adapter over `ioredis`, a port split per data type with an in-memory mock, typed errors, a health check, cache-aside helpers and decorators, a distributed lock and a rate limiter.
 
-```
-npm install @archinest/redis ioredis
-```
+[Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/redis/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/redis/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
-Node 22, NestJS 12, `ioredis` 6.
+Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [ArchiPy](https://github.com/SyntaxArc/ArchiPy). Needs Node 22 or later and NestJS 12. The package is an ES module.
+
+## Installation
+
+```bash
+npm install @archinest/redis @archinest/core @nestjs/common @nestjs/core reflect-metadata rxjs
+```
 
 ## Configuration
 
-`RedisConfigSection` comes from `@archinest/core` and is a field of `BaseConfig` named `REDIS`, so an application config does not declare it. Environment variables use `REDIS__FIELD`, the same names as ArchiPy's `RedisConfig` with the differences listed below.
+`RedisConfigSection` comes from `@archinest/core` and is the `REDIS` field of `BaseConfig`, so an application config does not declare it. Environment variables use `REDIS__FIELD`, the same names as ArchiPy's `RedisConfig` apart from the [differences](#differences-from-archipy). All times are in seconds.
 
 ```ts
-import { BaseConfig } from '@archinest/core';
+import { BaseConfig, buildConfig } from '@archinest/core';
 
 export class AppConfig extends BaseConfig {}
+
+export const config = buildConfig(AppConfig);
 ```
 
-```
-REDIS__HOST=cache.internal
+```bash
+REDIS__HOST=cache.example.com
 REDIS__PORT=6379
 REDIS__DATABASE=0
 REDIS__USERNAME=app
-REDIS__PASSWORD=secret
+REDIS__PASSWORD=change-me
 REDIS__SSL=true
 REDIS__SSL_CA_CERTS=/certs/ca.pem
+```
+
+Lists are JSON arrays:
+
+```bash
+REDIS__MODE=CLUSTER
+REDIS__CLUSTER_NODES='["redis-1.example.com:6379","redis-2.example.com:6379"]'
 ```
 
 | Field | Default | Meaning |
@@ -52,32 +65,33 @@ REDIS__SSL_CA_CERTS=/certs/ca.pem
 
 `validate()` runs inside `buildConfig`, so a bad port, a cluster without nodes, a lone certificate or an unknown mode fail startup with one `ConfigError` listing every problem.
 
-## Module
+## Module wiring
+
+`src/redis-setup.ts`
 
 ```ts
-import { RedisConfigSection } from '@archinest/core';
 import { RedisModule } from '@archinest/redis';
 
-RedisModule.forRoot({ config: new RedisConfigSection() });
-
-RedisModule.forRootAsync({
-  inject: [AppConfig],
-  useFactory: (config: AppConfig) => ({
-    config: config.REDIS,
-    cache: { keyPrefix: 'orders:', defaultTtlSeconds: 300 },
-    lock: { keyPrefix: 'lock:' },
-    rateLimit: { keyPrefix: 'ratelimit', failClosed: false, trustedProxies: ['10.0.0.1'] },
-  }),
+export const redisModule = RedisModule.forRoot({
+  config: config.REDIS,
+  cache: { keyPrefix: 'orders:', defaultTtlSeconds: 300 },
+  lock: { keyPrefix: 'orders:lock:' },
+  rateLimit: { keyPrefix: 'ratelimit', failClosed: false, trustedProxies: ['10.0.0.1'] },
 });
-
-RedisModule.forTesting();
 ```
 
-The module is global. It provides `RedisAdapter`, `RedisPort` (the same adapter), one token per resource (`KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`, `PubsubPort`, `ClusterPort`, each the matching property of `RedisPort`), `CacheService`, `DistributedLock`, `RateLimiter` and `RateLimitInterceptor`. `isGlobal: false` scopes it. The adapter connects on init and closes on shutdown.
+Use `forRootAsync({ inject, useFactory })` when the configuration is a provider.
+
+The module is global unless you pass `isGlobal: false`. It provides `RedisAdapter`, `RedisPort` (the same adapter), one token per resource (`KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`, `PubsubPort`, `ClusterPort`, each the matching property of `RedisPort`), `CacheService`, `DistributedLock`, `RateLimiter` and `RateLimitInterceptor`. Streams and arrays have no token of their own: use `redis.streams` and `redis.arrays`. The adapter connects on init and closes on shutdown.
+
+## Usage
 
 Depend on the port, not the adapter. A class that needs one area can inject only that resource port.
 
 ```ts
+import { Injectable } from '@nestjs/common';
+import { RedisPort, StringsPort } from '@archinest/redis';
+
 @Injectable()
 export class UserRedisAdapter {
   constructor(private readonly redis: RedisPort) {}
@@ -98,9 +112,9 @@ export class Counters {
 }
 ```
 
-## RedisPort and RedisMock
+## RedisPort
 
-`RedisPort` is an abstract class used as the injection token. It has one property per data type, each an abstract class that is also a token, and the connection level methods. `RedisAdapter` and `RedisMock` both implement it, and the same contract suite runs against both. Method names are the Redis command names.
+`RedisPort` is an abstract class used as the injection token. It has one property per data type, each an abstract class, and the connection level methods. `RedisAdapter` and `RedisMock` both implement it. Method names are the Redis command names.
 
 | Property | Methods |
 | --- | --- |
@@ -110,30 +124,19 @@ export class Counters {
 | `lists` | `llen`, `lpush`, `rpush`, `lpop`, `rpop` (optional count), `lrange`, `lrem`, `lset` |
 | `sets` | `sadd`, `srem`, `scard`, `sismember`, `smembers`, `spop`, `sunion`, `sscan`, `sscanIter` |
 | `sortedSets` | `zadd` (`nx`, `xx`, `gt`, `lt`, `ch`), `zincrby`, `zcard`, `zcount`, `zscore`, `zrank`, `zrem`, `zpopmin`, `zpopmax`, `zrange`, `zrevrange`, `zrangebyscore`, `zunion`, `zinter`. `withScores: true` returns `{ member, score }` |
+| `streams` | `xadd`, `xlen`, `xrange`, `xrevrange`, `xtrim`, `xdel`, `xread`, `xreadgroup`, `xgroupCreate`, `xgroupDestroy`, `xack`, `xpending`, `xpendingRange`, `xclaim`, `xautoclaim` |
 | `pubsub` | `publish`, `spublish`, `pubsubChannels`, `subscribe`, `psubscribe`, `ssubscribe` (shard channels). Subscriptions return `{ unsubscribe() }` and use a dedicated connection |
 | `arrays` | `arset`, `arget`, `arlen`, `ardel`, `arring` |
 | `cluster` | `clusterInfo`, `clusterNodes`, `clusterSlots`, `clusterKeySlot`, `clusterCountKeysInSlot`, `clusterGetKeysInSlot`. They return `null` outside cluster mode |
-| on `RedisPort` | `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet`, and `getPipeline(transaction = true)`, which returns a chainable pipeline with `exec()`, and the node backup commands `backupStart`, `backupStatus`, `backupList`, `backupSeal`, `backupAbort`, `backupCleanup` (refused in cluster mode) |
+| on `RedisPort` | `ping`, `check`, `close`, `searchIndex`, `listSearchIndexes`, `flushDb`, `configSet`, `configGet`, and `getPipeline(transaction = true)`, which returns a chainable pipeline with `exec()`, and the node backup commands `backupStart`, `backupStatus`, `backupList`, `backupSeal`, `backupAbort`, `backupCleanup` (refused in cluster mode) |
 
 `RedisAdapter` also exposes `client`, `readOnlyClient`, `config` and `connect()`. In cluster mode `keys.delete`, `keys.unlink`, `keys.exists`, `strings.mget` and `strings.mset` split their keys per slot, `keys.scanIter` and `keys.keys` visit every master, and `keys.scan` is rejected because a cursor belongs to one node.
 
-`searchIndex(name)` gives the RediSearch handle, including `hybridSearch(query, params)` for `FT.HYBRID`. `new RedisAdapter(config, mapper, { clientCache: {} })` caches reads in process and drops an entry when the server reports a write; it works in standalone and cluster mode with RESP3.
+`searchIndex(name)` gives the RediSearch handle: index management, hash and JSON documents, `search`, `hybridSearch(query, params)` for `FT.HYBRID`, `aggregate` and aliases. The server needs the search module, and JSON documents need RedisJSON.
 
-```ts
-const mock = new RedisMock();
-await mock.strings.set('k', 'v', { ex: 10 });
-mock.advanceTime(10_000);
-expect(await mock.strings.get('k')).toBeNull();
-```
+`new RedisAdapter(config, mapper, { clientCache: {} })`, or the `clientCache` module option, caches read replies in process and drops an entry when the server reports a write. It works in standalone and cluster mode with RESP3. Sentinel mode or protocol 2 throws `ConfigurationError` at startup. `maxSize` defaults to 10000 replies, and `cachePredicate(command, keys)` limits which reads are cached.
 
-`RedisMock` keeps data in memory, honours TTLs against an injectable clock (`new RedisMock({ now })`, `advanceTime(ms)`), delivers pub/sub synchronously, throws the same typed errors and serves fake cluster metadata when its config says `CLUSTER`.
-
-```ts
-const moduleRef = await Test.createTestingModule({
-  imports: [RedisModule.forTesting()],
-  providers: [UserRepository],
-}).compile();
-```
+In cluster mode a transaction cannot span slots, so give related keys a common hash tag such as `{user:7}:cart`. `keySlot(key)` returns the slot of a key.
 
 ## Errors
 
@@ -149,59 +152,92 @@ Driver errors become `CacheError` subclasses, with the original error as `cause`
 | `ResourceLockedError` | `RESOURCE_LOCKED` | 409 | Lock held by another owner |
 | `RateLimitExceededError` | `RATE_LIMIT_EXCEEDED` | 429 | Limit spent, carries `retryAfterSeconds` |
 
-`DomainExceptionFilter` hides the message and details of 5xx errors, so Redis hosts never reach a client. The error mapper is internal and is not exported.
+`DomainExceptionFilter` hides the message and details of 5xx errors, so Redis hosts never reach a client.
 
 ## Health
 
 ```ts
-const health = await redis.check('redis');
+import { Injectable } from '@nestjs/common';
+import { RedisPort } from '@archinest/redis';
+
+@Injectable()
+export class RedisHealth {
+  constructor(private readonly redis: RedisPort) {}
+
+  check() {
+    return this.redis.check('redis');
+  }
+}
 ```
 
 ```json
 { "redis": { "status": "up", "mode": "STANDALONE", "latencyMs": 1 } }
 ```
 
-`check()` never throws. A failure returns `{ status: 'down', message, code }` with the mapped error's code and its generic message, no host names. The shape feeds a Terminus `HealthIndicatorFunction` directly.
+`check()` never throws. A failure returns `{ status: 'down', mode, message, code }` with the mapped error's code and its generic message, no host names. The shape feeds a Terminus `HealthIndicatorFunction` directly.
 
 ## Cache-aside
 
 `CacheService` stores JSON. A miss is `undefined`, a stored `null` is `null`.
 
 ```ts
-const user = await cache.getOrSet(cache.key('user', id), () => this.repository.find(id), { ttlSeconds: 60 });
+import { Injectable } from '@nestjs/common';
+import { CacheService } from '@archinest/redis';
+
+@Injectable()
+export class PriceLogic {
+  constructor(private readonly cache: CacheService) {}
+
+  price(sku: string): Promise<number> {
+    return this.cache.getOrSet(this.cache.key('price', sku), async () => 100, { ttlSeconds: 60 });
+  }
+}
 ```
 
-`getOrSet` shares one load between concurrent callers in the process, does not cache failures or `undefined`, caches `null` unless `cacheNull: false`, and honours `shouldCache`. Options: `keyPrefix`, `defaultTtlSeconds` (`null` for no expiry), `ttlJitterRatio` to spread expiry, `serializer`, `keys`, and `failOpen` (default on): when Redis is down, reads and writes log a warning and fall through to the loader. Evictions (`delete`, `deleteByPattern`) always throw so stale data is not hidden. `deleteByPattern` scans and unlinks in batches of 500.
+`getOrSet` shares one load between concurrent callers in the process, does not cache failures or `undefined`, caches `null` unless `cacheNull: false`, and honours `shouldCache`. Module `cache` options: `keyPrefix`, `defaultTtlSeconds` (default `300`, `null` for no expiry), `ttlJitterRatio` to spread expiry, `serializer`, `keys`, and `failOpen` (default on): when Redis is down, reads and writes log a warning and fall through to the loader. Evictions (`delete`, `deleteByPattern`) always throw so stale data is not hidden. `deleteByPattern` scans and unlinks in batches of 500.
 
 Key builders keep keys stable. Objects hash independent of property order, long strings hash, dates are ISO.
 
 ```ts
+import { buildCacheKey, cacheKeyBuilder } from '@archinest/redis';
+
 const userKey = cacheKeyBuilder('user');
-userKey(42);
-buildCacheKey('search', [{ page: 1, filter }]);
+console.log(userKey(42));
+console.log(buildCacheKey('search', [{ page: 1, sort: 'name' }]));
 ```
 
 ### Decorators
 
-They work on any provider, the same way `@Atomic()` does: a property injection of `CacheService` is added to the class prototype.
+They work on any provider and need `RedisModule` to be imported.
 
 ```ts
+import { Injectable } from '@nestjs/common';
+import { CacheEvict, CachePut, Cacheable } from '@archinest/redis';
+
 @Injectable()
 export class UserRepository {
+  private readonly names = new Map<number, string>();
+
   @Cacheable({ namespace: 'user', ttlSeconds: 60 })
-  async findById(id: number): Promise<User | null> {}
+  async findName(id: number): Promise<string | null> {
+    return this.names.get(id) ?? null;
+  }
 
-  @Cacheable({ namespace: 'user-list', key: (page: number, filter: Filter) => [page, filter] })
-  async list(page: number, filter: Filter): Promise<User[]> {}
+  @CachePut<[number, string]>({ namespace: 'user', key: (id) => id })
+  async rename(id: number, name: string): Promise<string> {
+    this.names.set(id, name);
+    return name;
+  }
 
-  @CachePut({ namespace: 'user', key: (id: number) => id })
-  async rename(id: number, name: string): Promise<User> {}
-
-  @CacheEvict({ namespace: 'user', key: (id: number) => id })
-  async remove(id: number): Promise<void> {}
+  @CacheEvict({ namespace: 'user' })
+  async remove(id: number): Promise<void> {
+    this.names.delete(id);
+  }
 
   @CacheEvict({ namespace: 'user', allEntries: true })
-  async purge(): Promise<void> {}
+  async purge(): Promise<void> {
+    this.names.clear();
+  }
 }
 ```
 
@@ -211,98 +247,119 @@ export class UserRepository {
 | `@CachePut` | Same as `@Cacheable`. Always runs the method, then stores the result |
 | `@CacheEvict` | `namespace`, `key(...args)`, `resultKey(result)`, `pattern` (string or function), `allEntries`, `beforeInvocation`, `condition` |
 
-Without a `key`, the arguments form the key. A matching `namespace` and `key` on a read and a write method is how they find the same entry. Eviction runs after the call unless `beforeInvocation` is set, so a failed write keeps the cached value.
+Without a `key`, the arguments form the key. A matching `namespace` and `key` on a read and a write method is how they find the same entry. Eviction runs after the call unless `beforeInvocation` is set, so a failed write keeps the cached value. Inside a transaction, put `@CacheEvict` above `@Atomic()` so that eviction runs after the transaction has ended.
 
-`@TtlCache({ ttlSeconds, maxSize, perInstance, copyResults })` is exported from `@archinest/core`, not from this package. It mirrors ArchiPy's `ttl_cache`: an in-process LRU with TTL, no Redis. Exceptions are not cached, `undefined` is, arguments that cannot be keyed bypass the cache, and async methods cache the awaited value. `clearTtlCache(instance, 'method')` empties it.
+For an in-process cache without Redis, `@archinest/core` exports `@TtlCache({ ttlSeconds, maxSize, perInstance, copyResults })`, an LRU with TTL that mirrors ArchiPy's `ttl_cache`. Exceptions are not cached, `undefined` is, arguments that cannot be keyed bypass the cache, and async methods cache the awaited value. `clearTtlCache(instance, 'method')` empties it.
 
 ## Distributed lock
 
 ```ts
-const handle = await lock.acquire('invoice:42', { ttlMs: 30_000, waitMs: 2_000 });
-try {
-  await work();
-} finally {
-  await handle.release();
+import { Injectable } from '@nestjs/common';
+import { DistributedLock, WithLock } from '@archinest/redis';
+
+@Injectable()
+export class InvoiceLogic {
+  constructor(private readonly lock: DistributedLock) {}
+
+  async send(id: number): Promise<void> {
+    const handle = await this.lock.acquire(`invoice:${id}`, { ttlMs: 30_000, waitMs: 2_000 });
+    try {
+      console.log(`sending ${id}`);
+    } finally {
+      await handle.release();
+    }
+  }
+
+  archive(id: number): Promise<number> {
+    return this.lock.withLock(`invoice:${id}`, async () => id, { waitMs: 2_000 });
+  }
+
+  @WithLock<[number]>({ key: (id) => `invoice:${id}`, waitMs: 2_000 })
+  async settle(id: number): Promise<number> {
+    return id;
+  }
 }
-
-await lock.withLock('invoice:42', async () => work(), { waitMs: 2_000 });
-
-@WithLock({ key: (id: number) => `invoice:${id}`, waitMs: 2_000 })
-async settle(id: number): Promise<void> {}
 ```
 
-A lock is `SET key token NX PX ttl`. Release and extend compare the token on the server, so a lease that expired cannot release its successor's lock. `tryAcquire` returns `null` instead of throwing. `waitMs` retries with jitter. A failed release inside `withLock` is logged, not thrown, since the lease expires on its own. Pick a TTL longer than the work, or call `handle.extend()`. This is a single-instance lock, not Redlock.
+A lock is `SET key token NX PX ttl`. Release and extend compare the token on the server, so a lease that expired cannot release its successor's lock. The default lease is 30 seconds. `acquire` and `withLock` throw `ResourceLockedError` when the lock stays taken for `waitMs` (default 0), retrying with jitter until then. `tryAcquire` returns `null` instead. A failed release inside `withLock` is logged, not thrown, since the lease expires on its own. Pick a TTL longer than the work, or call `handle.extend()`. This is a single-instance lock, not Redlock.
 
 ## Rate limiting
 
 Fixed windows on `INCREX` semantics, the primitive ArchiPy's rate limiter uses: the counter is bounded by the limit and its expiry is set once, when the window starts.
 
 ```ts
-const result = await limiter.consume(`user:${id}`, [perSecond(5), perMinute(100)], { scope: 'search' });
-if (!result.allowed) throw new RateLimitExceededError({ retryAfterSeconds: result.retryAfterSeconds });
+import { Injectable } from '@nestjs/common';
+import { RateLimitExceededError } from '@archinest/core';
+import { RateLimiter, perMinute, perSecond } from '@archinest/redis';
+
+@Injectable()
+export class SearchQuota {
+  constructor(private readonly limiter: RateLimiter) {}
+
+  async charge(userId: string): Promise<void> {
+    const result = await this.limiter.consume(`user:${userId}`, [perSecond(5), perMinute(100)], { scope: 'search' });
+    if (!result.allowed) throw new RateLimitExceededError({ retryAfterSeconds: result.retryAfterSeconds });
+  }
+}
 ```
 
-`rateLimitWindow({ calls, seconds, minutes, ... })`, `perSecond`, `perMinute`, `perHour` and `perDay` build windows. Stacked windows are all checked and the tightest is reported. `cost` charges more than one unit. `failClosed` (default off) decides whether a Redis outage blocks or allows.
+`rateLimitWindow({ calls, seconds, minutes, ... })`, `perSecond`, `perMinute`, `perHour` and `perDay` build windows. Stacked windows are checked in order, the first spent one rejects the call, and otherwise the tightest is reported. `cost` charges more than one unit. `failClosed` (default off) decides whether a Redis outage blocks or allows.
 
 For HTTP, bind the interceptor and declare limits.
 
 ```ts
-providers: [{ provide: APP_INTERCEPTOR, useExisting: RateLimitInterceptor }]
+import { Controller, Get, Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { RateLimit, RateLimitInterceptor, SkipRateLimit, perMinute, perSecond } from '@archinest/redis';
 
 @Controller('search')
 @RateLimit(perMinute(60))
 export class SearchController {
   @Get()
   @RateLimit([perSecond(2), perMinute(30)], { scope: 'search' })
-  search() {}
+  search(): string[] {
+    return [];
+  }
 
   @Get('health')
   @SkipRateLimit()
-  health() {}
+  health(): string {
+    return 'ok';
+  }
 }
+
+@Module({
+  imports: [redisModule],
+  controllers: [SearchController],
+  providers: [{ provide: APP_INTERCEPTOR, useExisting: RateLimitInterceptor }],
+})
+export class AppModule {}
 ```
 
-The caller is `user:<id>` from `request.user.id|sub|userId`, otherwise `ip:<address>`. `x-forwarded-for` is honoured only when the socket address is listed in `trustedProxies`. Pass `identify` to `@RateLimit` to override. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and, on rejection, `Retry-After`; set `headers: false` to omit them. A rejection throws `RateLimitExceededError`, which `DomainExceptionFilter` renders as 429. Interceptor options: `defaultWindows`, `skipPaths`, `trustedProxies`, `headers`.
+The caller is `user:<id>` from `request.user.id|sub|userId`, otherwise `ip:<address>`. `x-forwarded-for` is honoured only when the socket address is listed in `trustedProxies`. Pass `identify` to `@RateLimit` to override. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` and, on rejection, `Retry-After`; set `headers: false` to omit them. A rejection throws `RateLimitExceededError`, which `DomainExceptionFilter` renders as 429. Interceptor options go in the module's `rateLimit`: `defaultWindows`, `skipPaths`, `trustedProxies`, `headers`.
 
-## Migration
+## Testing
 
-Everything below is a breaking change from the flat `RedisPort`. Each symbol now has exactly one import path, and `@archinest/redis` no longer re-exports what moved to core.
+`RedisModule.forTesting()` provides a `RedisMock` as `RedisPort`, with the resource ports and services on top of it. It does not provide `RedisAdapter`. Pass `mock` to use your own instance.
 
-### Moved imports
+```ts
+import { Test } from '@nestjs/testing';
+import { RedisMock, RedisModule } from '@archinest/redis';
 
-| Symbol | Before | After |
-| --- | --- | --- |
-| `RedisConfigSection`, `RedisMode` | `@archinest/redis` | `@archinest/core` |
-| `stableStringify` | `@archinest/redis` | `@archinest/core` |
-| `TtlCache`, `clearTtlCache`, `ttlCacheSize`, `TtlCacheOptions` | `@archinest/redis` | `@archinest/core` |
-| `toCacheError`, `describeError` | `@archinest/redis` | not exported (internal) |
-| `buildRedisOptions`, `buildRetryStrategy`, `buildTlsOptions`, `createRedisClients`, `RedisClients` | `@archinest/redis` | not exported (internal) |
+const mock = new RedisMock();
+const moduleRef = await Test.createTestingModule({
+  imports: [RedisModule.forTesting({ mock })],
+  providers: [UserRepository],
+}).compile();
 
-Other changes. `keySlot` stays exported from `@archinest/redis`. `BaseConfig` now has `REDIS`, so an application config no longer declares `REDIS = new RedisConfigSection()`. Types moved out of `ports/redis.port.ts` but are still exported from `@archinest/redis` under the same names. `RedisPort` now has eight resource properties, and each resource port (`KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`, `PubsubPort`, `ClusterPort`) is also exported and registered as its own DI token.
+await moduleRef.get(UserRepository).rename(1, 'Ada');
+await mock.strings.set('otp', '1234', { ex: 60 });
+mock.advanceTime(60_000);
+console.log(await mock.strings.get('otp'));
+await moduleRef.close();
+```
 
-### Renamed methods
-
-Rule: `redis.<cmd>` becomes `redis.<group>.<cmd>`. The command name is unchanged, so only the group is added. `ping`, `check`, `close`, `flushDb`, `configSet`, `configGet` and `getPipeline` stay on `redis`. Pipeline methods (`pipeline.set(...)`, `pipeline.hset(...)`) are unchanged.
-
-| Group | Commands |
-| --- | --- |
-| `keys` | `exists`, `delete`, `unlink`, `keys`, `type`, `ttl`, `pttl`, `expire`, `pexpire`, `persist`, `scan`, `scanIter`, `deleteIfEquals`, `pexpireIfEquals` |
-| `strings` | `get`, `set`, `getSet`, `getDel`, `mget`, `mset`, `append`, `incrBy`, `decrBy`, `incrByFloat`, `increx` |
-| `hashes` | `hset`, `hget`, `hmget`, `hgetall`, `hdel`, `hexists`, `hkeys`, `hvals`, `hlen`, `hincrBy` |
-| `lists` | `llen`, `lpush`, `rpush`, `lpop`, `rpop`, `lrange`, `lrem`, `lset` |
-| `sets` | `sadd`, `srem`, `scard`, `sismember`, `smembers`, `spop`, `sunion`, `sscan`, `sscanIter` |
-| `sortedSets` | `zadd`, `zincrby`, `zcard`, `zcount`, `zscore`, `zrank`, `zrem`, `zpopmax`, `zpopmin`, `zrange`, `zrevrange`, `zrangebyscore`, `zunion`, `zinter` |
-| `pubsub` | `publish`, `pubsubChannels`, `subscribe`, `psubscribe` |
-| `cluster` | `clusterInfo`, `clusterNodes`, `clusterSlots`, `clusterKeySlot`, `clusterCountKeysInSlot`, `clusterGetKeysInSlot` |
-
-| Before | After |
-| --- | --- |
-| `redis.get('k')` | `redis.strings.get('k')` |
-| `redis.hset('h', { a: 1 })` | `redis.hashes.hset('h', { a: 1 })` |
-| `redis.expire('k', 60)` | `redis.keys.expire('k', 60)` |
-| `redis.zadd('z', { a: 1 })` | `redis.sortedSets.zadd('z', { a: 1 })` |
-| `redis.publish('c', 'm')` | `redis.pubsub.publish('c', 'm')` |
-| `mock.set('k', 'v')` | `mock.strings.set('k', 'v')` |
+`RedisMock` keeps data in memory, honours TTLs against an injectable clock (`new RedisMock({ now })`, `advanceTime(ms)`), delivers pub/sub synchronously, throws the same typed errors and serves fake cluster metadata when its config says `CLUSTER`. It has no search and no node backup commands.
 
 ## Differences from ArchiPy
 
@@ -317,17 +374,6 @@ Rule: `redis.<cmd>` becomes `redis.<group>.<cmd>`. The command name is unchanged
 | `increx` needs Redis 8.8 | A Lua script with the same arguments, works on Redis 6.0 and later |
 | Sync and async adapter pairs | One async adapter |
 
-## Tests
+## License
 
-```
-npm test
-```
-
-Integration tests run against real servers and are skipped unless pointed at them.
-
-```
-docker run -d --rm -p 63790:6379 redis:7.4-alpine
-ARCHINEST_TEST_REDIS_URL=redis://127.0.0.1:63790/0 npm run test:integration -- packages/redis/test
-```
-
-Optional: `ARCHINEST_TEST_REDIS_CLUSTER_NODES` (`host:port`), `ARCHINEST_TEST_REDIS_SENTINEL` (`host:port`, service `mymaster`), `ARCHINEST_TEST_REDIS_TLS_PORT` with `ARCHINEST_TEST_REDIS_TLS_DIR` (`ca.crt`, `client.crt`, `client.key`, server certificate for `localhost`). The integration run uses database 1 for the module tests and flushes it, so point it only at a throwaway server.
+[MIT](https://github.com/SyntaxArc/ArchiNest/blob/master/LICENSE)

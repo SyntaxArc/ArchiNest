@@ -68,9 +68,18 @@ jobs:
           echo "::warning::NPM_TOKEN is not set, running npm publish --dry-run only."
           npm publish --workspaces --access public --dry-run
 
-      # Workspaces publish in the order of the root package.json, so @archinest/core goes first.
+      # Workspaces publish in the order of the root package.json, so @archinest/core goes first. A version that is on
+      # npm already is skipped, so a run that stopped halfway can be repeated.
       - name: Publish to npm
         if: env.NPM_TOKEN_SET == 'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --workspaces --access public --provenance
+        run: |
+          for folder in $(node -p "require('./package.json').workspaces.join(' ')"); do
+            package=$(node -p "const { name, version } = require('./$folder/package.json'); name + '@' + version")
+            if [ -n "$(npm view "$package" version 2>/dev/null)" ]; then
+              echo "$package is on npm already"
+            else
+              npm publish "./$folder" --access public --provenance
+            fi
+          done

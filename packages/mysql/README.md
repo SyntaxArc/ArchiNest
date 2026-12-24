@@ -1,40 +1,212 @@
+<!-- Generated from docs/tutorials/adapters/mysql.md by "npm run docs:readmes". Edit that page instead. -->
+
 # @archinest/mysql
 
-MySQL on the TypeORM adapter of `@archinest/postgres-typeorm`, the counterpart of ArchiPy's SQLAlchemy MySQL adapter. Queries, `@Atomic()`, search helpers, error mapping and the adapter API are described in that package's README and behave the same here.
+`@archinest/mysql` runs the TypeORM adapter on MySQL with the `mysql2` driver. The adapter methods, `@Atomic()`,
+search and error mapping are the ones described in [PostgreSQL with TypeORM](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/). This page covers
+what differs.
 
-## Install
+[Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/mysql/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/mysql/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
-```
-npm install @archinest/mysql typeorm mysql2
-```
+Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [ArchiPy](https://github.com/SyntaxArc/ArchiPy). Needs Node 22 or later and NestJS 12. The package is an ES module.
 
-## Wiring
+## Installation
 
-```ts
-import { MySQLConfigSection } from '@archinest/core';
-import { MySQLModule } from '@archinest/mysql';
-
-MySQLModule.forRoot({ config: new MySQLConfigSection(), entities: [User] });
+```bash
+npm install @archinest/core @archinest/mysql typeorm mysql2 @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
 
-`forRootAsync` takes a factory, and `forTesting()` provides the in-memory adapter. Entities extend `MySQLBaseEntity`, `MySQLUpdatableEntity` or `MySQLDeletableEntity`.
+## Configuration
 
-## Settings
+`BaseConfig` has a `MYSQL` section. Its environment variables are named `MYSQL__FIELD`. Keep the password in the
+environment or a secret store.
 
-`MySQLConfigSection` lives in `@archinest/core`, with environment names `MYSQL__FIELD`.
+```bash
+MYSQL__HOST=localhost
+MYSQL__DATABASE=app
+MYSQL__USERNAME=app
+MYSQL__PASSWORD=change-me
+MYSQL__SSL_MODE=required
+```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `HOST`, `PORT`, `USERNAME`, `PASSWORD`, `DATABASE` | `localhost`, `3306`, `root`, empty, `app` | Server and credentials |
-| `POOL_SIZE` | `10` | Pool size |
-| `SSL_MODE` | empty | Empty, `required`, `verify_ca` or `verify_identity` |
-| `SSL_CA`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Cert and key go together |
-| `CONNECT_TIMEOUT_MS` | `0` | Driver default when `0` |
-| `STATEMENT_TIMEOUT_MS`, `LOCK_WAIT_TIMEOUT_SECONDS` | `0` | Session `max_execution_time` and `innodb_lock_wait_timeout` |
+| `HOST`, `PORT` | `localhost`, `3306` | Server |
+| `USERNAME`, `PASSWORD`, `DATABASE` | `root`, empty, `app` | Credentials and database |
+| `POOL_SIZE` | `10` | Connections in the pool |
+| `CONNECT_TIMEOUT_MS` | `0` | `0` keeps the driver default |
+| `STATEMENT_TIMEOUT_MS` | `0` | Session `max_execution_time`, off at `0` |
+| `LOCK_WAIT_TIMEOUT_SECONDS` | `0` | Session `innodb_lock_wait_timeout`, unchanged at `0` |
 | `ISOLATION_LEVEL` | `REPEATABLE READ` | Session isolation level |
-| `SYNCHRONIZE`, `MIGRATIONS_RUN`, `MIGRATIONS_TABLE`, `LOGGING` | `false`, `false`, `migrations`, `false` | TypeORM options |
-| `COUNT_THRESHOLD`, `COUNT_CACHE_IS_ENABLED`, `COUNT_CACHE_MAX_SIZE`, `COUNT_CACHE_TTL_SECONDS` | `10000`, `false`, `1000`, `60` | Search totals |
+| `SYNCHRONIZE`, `MIGRATIONS_RUN` | `false` | Schema sync and migrations at startup |
+| `MIGRATIONS_TABLE`, `LOGGING` | `migrations`, `false` | TypeORM options |
 
-MySQL 8 and later create accounts with `caching_sha2_password`, and such an account needs TLS: set `SSL_MODE`. Without it the first login fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`, because the driver refuses to fetch the server's public key over a plain connection. The failure can look intermittent, since the server caches the password after one full login. A stock server generates its own certificates, so `required` works at once and `verify_ca` with its `ca.pem` also checks who signed the certificate.
+Sessions use the UTC time zone. The fields for search totals are described in [Search Totals](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/search_totals/).
 
-Sessions use UTC. TypeORM assigns `CURRENT_TIMESTAMP` without a precision to update and soft delete dates, which drops the fraction of a second and can put `updatedAt` before `createdAt`; the driver of this package sends `CURRENT_TIMESTAMP(6)` in those `UPDATE` statements. A `DataSource` built without it keeps TypeORM's behaviour. `overrides` merges raw TypeORM MySQL options over what the section produced.
+`ISOLATION_LEVEL` is `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ` or `SERIALIZABLE`, and an empty value keeps
+the level of the server. Any other value stops the startup.
+
+### TLS
+
+| `SSL_MODE` | Behaviour |
+| --- | --- |
+| empty | No TLS options are passed |
+| `required` | Encrypts without checking the certificate |
+| `verify_ca` | Also checks the certificate against the trusted authorities or `SSL_CA` |
+| `verify_identity` | Also checks the host name |
+
+`SSL_CA`, `SSL_CERT` and `SSL_KEY` are paths of PEM files. The certificate and key go together, and any of the three
+needs `SSL_MODE`.
+
+> **Note**
+>
+> MySQL 8 creates accounts with `caching_sha2_password`, and such an account needs TLS for its first login. Without
+> `SSL_MODE` that login fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. It can look intermittent, because the server
+> caches the password after one full login.
+
+## Module wiring
+
+Entities extend `MySQLBaseEntity`, `MySQLUpdatableEntity` or `MySQLDeletableEntity`. Do not use the
+`TypeOrm*Entity` bases here: their `timestamptz` columns are PostgreSQL types.
+
+`src/models/entities/user.entity.ts`
+
+```ts
+import 'reflect-metadata';
+import { Column, Entity } from 'typeorm';
+import { MySQLDeletableEntity } from '@archinest/mysql';
+
+@Entity('users')
+export class User extends MySQLDeletableEntity {
+  @Column({ type: 'varchar', unique: true })
+  username!: string;
+}
+```
+
+`src/app.module.ts`
+
+```ts
+import { Module } from '@nestjs/common';
+import { BaseConfig, buildConfig } from '@archinest/core';
+import { MySQLModule } from '@archinest/mysql';
+import { User } from './models/entities/user.entity.js';
+
+export class AppConfig extends BaseConfig {}
+
+const config = buildConfig(AppConfig);
+
+@Module({
+  imports: [MySQLModule.forRoot({ config: config.MYSQL, entities: [User] })],
+})
+export class AppModule {}
+```
+
+`forRootAsync` takes `inject` and `useFactory`. `overrides` merges raw TypeORM MySQL options over what the section
+produced. To connect two databases, give one of them a `name` and see
+[Named databases](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/#named-databases).
+
+## Usage
+
+The logic runs in one transaction, so both users are stored or neither is.
+
+`src/logics/user.logic.ts`
+
+```ts
+import { Injectable } from '@nestjs/common';
+import { Atomic, FilterOperationType, type SearchResult } from '@archinest/core';
+import { TypeOrmAdapterPort } from '@archinest/mysql';
+import { User } from '../models/entities/user.entity.js';
+
+@Injectable()
+export class UserRepository {
+  constructor(private readonly database: TypeOrmAdapterPort) {}
+
+  create(username: string): Promise<User> {
+    return this.database.create(Object.assign(new User(), { username }));
+  }
+
+  findByPrefix(prefix: string): Promise<SearchResult<User>> {
+    return this.database.search(User, {
+      filters: [{ field: 'username', operation: FilterOperationType.StartsWith, value: prefix }],
+      pagination: { page: 1, pageSize: 20 },
+    });
+  }
+}
+
+@Injectable()
+export class UserLogic {
+  constructor(private readonly users: UserRepository) {}
+
+  @Atomic()
+  async registerPair(first: string, second: string): Promise<void> {
+    await this.users.create(first);
+    await this.users.create(second);
+  }
+}
+```
+
+MySQL cannot return inserted rows, so `bulkCreate` generates the UUIDs itself and reads the rows back to fill in
+columns the database set. Text comparison follows the column collation, which ignores case by default.
+
+## Error handling
+
+| Cause | Error |
+| --- | --- |
+| Duplicate entry or foreign key violation | `DatabaseConstraintError` |
+| Null in a required column, check violation | `DatabaseIntegrityError` |
+| Data too long or out of range | `InvalidArgumentError` |
+| Deadlock | `DatabaseDeadlockError` |
+| Lock wait or query timeout | `DatabaseTimeoutError` |
+| Server unreachable or connection lost | `DatabaseConnectionError` |
+| Out of memory, sort memory or connections | `DatabaseResourceExhaustedError` |
+| Anything else | `DatabaseQueryError` |
+
+A server that cannot be reached at startup stops the application with `DatabaseConnectionError`.
+
+## Testing
+
+`MySQLModule.forTesting()` provides the in-memory adapter, which needs no server. Register unique fields on it to
+test conflicts. It does not check column types or run SQL.
+
+`src/demo.ts`
+
+```ts
+import 'reflect-metadata';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { InMemoryTypeOrmAdapter, MySQLModule } from '@archinest/mysql';
+import { UserLogic, UserRepository } from './logics/user.logic.js';
+import { User } from './models/entities/user.entity.js';
+
+@Module({
+  imports: [MySQLModule.forTesting()],
+  providers: [UserLogic, UserRepository],
+})
+class TestModule {}
+
+const app = await NestFactory.createApplicationContext(TestModule, { logger: false });
+app.get(InMemoryTypeOrmAdapter).registerUnique(User, ['username']);
+
+await app.get(UserLogic).registerPair('alice', 'alice').catch((error: Error) => console.log(error.name));
+console.log((await app.get(UserRepository).findByPrefix('a')).totalCount);
+
+await app.close();
+```
+
+Output:
+
+```text
+DatabaseConstraintError
+0
+```
+
+## See also
+
+- [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/mysql/)
+- [PostgreSQL with TypeORM](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/)
+- [Search Totals](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/search_totals/)
+- [Atomic transactions](https://syntaxarc.github.io/ArchiNest/tutorials/helpers/decorators/#atomic)
+
+## License
+
+[MIT](https://github.com/SyntaxArc/ArchiNest/blob/master/LICENSE)
