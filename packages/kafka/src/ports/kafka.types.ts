@@ -3,6 +3,7 @@ import type { BaseError } from '@archinest/core';
 export interface KafkaTopicPartition {
   topic: string;
   partition: number;
+  offset?: bigint;
 }
 
 export interface KafkaTopicPartitionOffset extends KafkaTopicPartition {
