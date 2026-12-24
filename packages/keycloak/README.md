@@ -16,51 +16,43 @@ The adapter is verified against Keycloak 26.8.2.
 
 ## Configuration
 
-`KeycloakConfigSection` and `AuthConfigSection` are core sections, and `BaseConfig` already carries them as `KEYCLOAK` and `AUTH`. Set them with `KEYCLOAK__FIELD` and `AUTH__FIELD` variables. Both are valid with their defaults, so an application that does not use Keycloak is unaffected.
-
-```ts
-import { BaseConfig, buildConfig } from '@archinest/core';
-
-export class AppConfig extends BaseConfig {}
-
-const config = buildConfig(AppConfig);
-```
+`KeycloakConfigSection` is a core section, and `BaseConfig` carries it as `KEYCLOAK`. Set it with `KEYCLOAK__FIELD`
+variables. It is valid with its defaults, so an application that does not use Keycloak is unaffected.
 
 ```bash
 KEYCLOAK__SERVER_URL=https://sso.example.com
-KEYCLOAK__REALM=orders
-KEYCLOAK__CLIENT_ID=orders-api
-KEYCLOAK__CLIENT_SECRET=change-me
-KEYCLOAK__ADMIN_REALM=orders
-KEYCLOAK__ADMIN_CLIENT_ID=orders-admin
-KEYCLOAK__ADMIN_CLIENT_SECRET=change-me
+KEYCLOAK__REALM_NAME=shop
+KEYCLOAK__CLIENT_ID=shop-api
+KEYCLOAK__CLIENT_SECRET_KEY=change-me
+KEYCLOAK__ADMIN__IS_ENABLED=true
+KEYCLOAK__ADMIN__REALM_NAME=shop
+KEYCLOAK__ADMIN__CLIENT_ID=shop-admin
+KEYCLOAK__ADMIN__CLIENT_SECRET_KEY=change-me
 ```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `SERVER_URL` | `http://localhost:8080` | Base URL, without the `/auth` prefix of legacy servers unless you still use it |
-| `REALM` | `master` | Realm the application authenticates against |
-| `CLIENT_ID`, `CLIENT_SECRET` | empty | Client used for grants, logout, revoke and introspection. Leave the secret empty for a public client |
-| `ADMIN_REALM` | `master` | Realm that issues the admin token |
-| `ADMIN_CLIENT_ID` | `admin-cli` | Client used to obtain the admin token |
-| `ADMIN_CLIENT_SECRET` | empty | Set for a service account (client credentials grant) |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | empty | Set for a user (password grant). Takes precedence over the secret |
-| `VERIFY_SSL` | `true` | Verify the server certificate |
-| `CA_FILE` | empty | PEM file trusted in addition to the system roots |
-| `CLIENT_CERT_FILE`, `CLIENT_KEY_FILE` | empty | Mutual TLS. Set together |
-| `TIMEOUT_SECONDS` | `10` | Per request timeout, fractions allowed |
-| `MAX_RETRIES` | `1` | Extra attempts for GET requests on connection loss, timeouts and 502, 503, 504 |
-| `JWKS_CACHE_TTL_SECONDS` | `3600` | How long the realm key set is cached |
-| `JWKS_MIN_REFETCH_SECONDS` | `10` | Minimum gap between refetches triggered by an unknown `kid` |
-| `TOKEN_LEEWAY_SECONDS` | `0` | Clock tolerance for `exp` and `nbf` |
-| `VERIFY_ISSUER` | `true` | Enforce `iss` |
-| `EXPECTED_ISSUER` | empty | Overrides the derived `SERVER_URL/realms/REALM`, for servers behind a different public hostname |
-| `EXPECTED_AUDIENCE` | empty | Enforce `aud` when set |
-| `REMOTE_INTROSPECTION` | `false` | Also introspect every verified token, so revoked sessions are rejected |
-| `REMOTE_CACHE_TTL_SECONDS` | `0` | Cache active introspection results and the UserInfo and permission lookups of the guards. Zero disables caching |
-| `REQUIRE_ORGANIZATION` | `false` | Require every authenticated request to select one organization |
+| `SERVER_URL` | `http://localhost:8080` | Base URL; add `/auth` only for a server that still uses it |
+| `REALM_NAME` | `master` | Realm the application authenticates against |
+| `CLIENT_ID`, `CLIENT_SECRET_KEY` | empty | Client of the application; leave the secret empty for a public client |
+| `ADMIN__IS_ENABLED` | `false` | Allow admin calls; without it they fail with `ConfigurationError` |
+| `ADMIN__REALM_NAME`, `ADMIN__CLIENT_ID` | `master`, `admin-cli` | Where the admin token comes from |
+| `TIMEOUT`, `MAX_RETRIES` | `10`, `1` | Request timeout in seconds; extra attempts for GET requests |
+| `POOL_MAXSIZE` | unset | Most open connections per host |
+| `PROXIES` | empty | Proxy per scheme, as JSON with the keys `http`, `https` or `all` |
+| `CUSTOM_HEADERS` | empty | Headers added to every request, as JSON |
+| `TLS__VERIFY_SSL` | `true` | `false`, or the path of the CA file that signed the server certificate |
+| `TLS__CLIENT_CERT_FILE`, `TLS__CLIENT_KEY_FILE` | empty | Client certificate; one file may hold both |
+| `TOKEN_VALIDATION__IS_REMOTE_ENABLED` | `true` | The guards ask Keycloak about every request, so a logged out token is refused |
+| `TOKEN_VALIDATION__EXPECTED_ISSUER` | empty | Set when the public hostname differs from `SERVER_URL` |
+| `TOKEN_VALIDATION__EXPECTED_AUDIENCE` | empty | Require this `aud` when set |
+| `TOKEN_VALIDATION__REQUIRE_ORGANIZATION` | `false` | Require one selected organization on every request |
+| `REMOTE_CACHE_TTL_SECONDS` | `0` | Cache introspection, UserInfo and permission lookups |
 
-The admin token comes from the first of these that is configured: `ADMIN_USERNAME` (password grant in `ADMIN_REALM`), `ADMIN_CLIENT_SECRET` (client credentials in `ADMIN_REALM`), then the application client's own service account in `REALM`. It is cached until ten seconds before expiry, fetched once for concurrent callers, and refreshed once if the admin API answers 401.
+The admin token is obtained with the first of these that is set: `ADMIN__USERNAME` and `ADMIN__PASSWORD`,
+`ADMIN__CLIENT_SECRET_KEY`, or the service account of the application client. Without `PROXIES` the variables
+`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and `NO_PROXY` apply. All fields, including key caching, are in the
+[configuration reference](https://syntaxarc.github.io/ArchiNest/api_reference/configs/#core.KeycloakConfigSection).
 
 ## Module
 
@@ -70,32 +62,13 @@ The admin token comes from the first of these that is configured: `ADMIN_USERNAM
 import { Module } from '@nestjs/common';
 import { KeycloakModule } from '@archinest/keycloak';
 
-@Module({ imports: [KeycloakModule.forRoot({ config: config.KEYCLOAK, registerGuards: true })] })
+@Module({ imports: [KeycloakModule] })
 export class AppModule {}
 ```
 
-`forRootAsync` takes a factory instead of a section. To inject the whole configuration, register it as a global provider:
-
-```ts
-import { Global, Module } from '@nestjs/common';
-import { KeycloakModule } from '@archinest/keycloak';
-
-@Global()
-@Module({ providers: [{ provide: AppConfig, useValue: config }], exports: [AppConfig] })
-export class ConfigModule {}
-
-@Module({
-  imports: [
-    ConfigModule,
-    KeycloakModule.forRootAsync({
-      inject: [AppConfig],
-      useFactory: (appConfig: AppConfig) => appConfig.KEYCLOAK,
-      registerGuards: true,
-    }),
-  ],
-})
-export class AsyncAppModule {}
-```
+The module reads the global configuration, which `BaseConfig.setGlobal()` or `ConfigModule.forRoot()` of
+`@archinest/core` set. `KeycloakModule.forRoot({ registerGuards: true })` also protects every HTTP route. `forRoot` takes
+`config`, a section that replaces the global one, and `forRootAsync` takes a factory that returns a section.
 
 `KeycloakModule` is global. It provides and exports `KeycloakConfigSection`, `KeycloakPort` (backed by `KeycloakAdapter`), one provider per resource port (`OidcPort`, `UsersPort`, `SessionsPort`, `RolesPort`, `RoleMappingsPort`, `GroupsPort`, `RequiredActionsPort`, `ClientsPort`, `RealmsPort`, `AttackDetectionPort`), `KeycloakTokenExtractor`, `KeycloakAuthGuard` and `RolesGuard`. Each resource port resolves to the matching property of the `KeycloakPort` instance, in `forRoot`, `forRootAsync` and `forTesting` alike. With `registerGuards: true` both guards are registered as `APP_GUARD`, authentication first. Without it, use `@UseGuards(KeycloakAuthGuard, RolesGuard)` where needed.
 
@@ -176,11 +149,11 @@ export class ReportController {
 | `@CurrentUser(property?)` | The `AuthenticatedUser` set by the guard, or one property of it |
 | `@ResourceOwner({ resourceType, param, adminRoles? })` | Requires the subject to equal the path parameter `param`, or one of `adminRoles` |
 | `@RequirePermissions(['orders', 'read'], ...)` | Requires every UMA permission, checked against Keycloak |
-| `@RequireOrganization(required?)` | Overrides `KEYCLOAK__REQUIRE_ORGANIZATION` for a handler or class |
+| `@RequireOrganization(required?)` | Overrides `KEYCLOAK__TOKEN_VALIDATION__REQUIRE_ORGANIZATION` for a handler or class |
 | `@CurrentActor()` | The acting party: the outermost `act` claim, otherwise the subject |
 | `@CurrentOwner()` | The owner of new resources: the selected organization, otherwise the user |
 
-A role matches a realm role, or a role of the client named by `KEYCLOAK__CLIENT_ID`. Handler metadata overrides class metadata. A missing or invalid token yields `UnauthenticatedError` (401); missing roles or scopes yield `PermissionDeniedError` (403) with the missing items in `details`.
+A role matches a realm role, or a role of the client named by `KEYCLOAK__CLIENT_ID`. Handler metadata overrides class metadata. The guard verifies the token and, unless `KEYCLOAK__TOKEN_VALIDATION__IS_REMOTE_ENABLED` is `false`, reads UserInfo, so a logged out token is refused; the token needs the `openid` scope for that. The subject must be a UUID. A missing or invalid token yields `UnauthenticatedError` (401); missing roles or scopes yield `PermissionDeniedError` (403) with the missing items in `details`.
 
 `AuthenticatedUser` carries `sub`, `actorId` (the current actor of an `act` claim, otherwise `sub`), `actorChain`, `organizations`, `selectedOrganization`, `username`, `email`, `emailVerified`, `name`, `givenName`, `familyName`, `realmRoles`, `clientRoles` (by client id), `scopes`, `sessionId`, `authorizedParty`, `expiresAt` and the raw `claims`, with `hasRealmRole`, `hasClientRole`, `hasRole`, `hasAnyRole`, `hasAllRoles`, `hasScope` and `hasAllScopes`.
 
@@ -192,7 +165,9 @@ When the token scope asks for organizations, `KeycloakAuthGuard` reads UserInfo 
 
 Guards for other transports reuse the same checks: `assertResourceOwner`, `withOrganizationContext`, `authenticatedActor` and `authenticatedOwner` take an `AuthenticatedUser` and no request, and `OidcPort.checkPermissions` asks for one UMA permission.
 
-UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under a digest of the token; `KeycloakRemoteCache.clear()` drops them.
+UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under a digest of the token; `KeycloakPort.clearAllCaches()` drops the cached keys and introspections, and `KeycloakRemoteCache.clear()` the lookups of the guards.
+
+Code that a handler calls reads the caller without a parameter with `getAuthenticatedActor()`, `getAuthenticatedOwner()`, `getAuthenticatedActorAndOwner()` or `AuthContextManager.get()`. Other guards and pipes run before this context is set.
 
 ## Adapter
 
@@ -218,7 +193,7 @@ UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under 
 | `clients` | `ClientsPort` | `list`, `get`, `getByClientId`, `create`, `update`, `delete`, `getSecret`, `regenerateSecret`, `getServiceAccountUser`, `getRotatedSecret`, `invalidateRotatedSecret`, `regenerateRegistrationAccessToken`, `getManagementPermissions`, `updateManagementPermissions`, `registerNode`, `unregisterNode`, `testNodesAvailable`, `countSessions`, `countOfflineSessions`, `listUserSessions`, `listOfflineSessions`, `pushRevocation` |
 | `clientScopes` | `ClientScopesPort` | `list`, `get`, `getByName`, `create`, `update`, `delete`, `listForClient`, `addToClient`, `removeFromClient`, `listRealmDefaults`, `addRealmDefault`, `removeRealmDefault` |
 | `components` | `ComponentsPort` | `create`, `get`, `list`, `update`, `delete`, `getSubTypes` |
-| `groups` | `GroupsPort` | `list`, `get`, `create`, `update`, `delete`, `listMembers`, `addUser`, `removeUser`, `listForUser`, `getByPath`, `listChildren`, `count`, `getManagementPermissions`, `updateManagementPermissions` |
+| `groups` | `GroupsPort` | `list`, `get`, `create`, `update`, `delete`, `listMembers`, `addUser`, `removeUser`, `listForUser`, `findSubgroup`, `getByPath`, `listChildren`, `count`, `getManagementPermissions`, `updateManagementPermissions` |
 | `identityProviders` | `IdentityProvidersPort` | `list`, `get`, `create`, `update`, `delete`, `export`, `getManagementPermissions`, `updateManagementPermissions`, `listMapperTypes`, `listMappers`, `getMapper`, `createMapper`, `updateMapper`, `deleteMapper`, `reloadKeys`, `getProviderFactory`, `importConfig` |
 | `organizationGroups` | `OrganizationGroupsPort` | `list`, `get`, `getByPath`, `create`, `update`, `delete`, `listChildren`, `createSubgroup`, `listMembers`, `addUser`, `removeUser`, `listForMember`, `listForIdentityProvider`, `getRoleMappings`, `listRealmRoles`, `listAvailableRealmRoles`, `listCompositeRealmRoles`, `assignRealmRoles`, `unassignRealmRoles`, `listClientRoles`, `listAvailableClientRoles`, `listCompositeClientRoles`, `assignClientRoles`, `unassignClientRoles` |
 | `organizations` | `OrganizationsPort` | `list`, `count`, `get`, `create`, `update`, `delete`, `listForUser`, `listMembers`, `countMembers`, `getMember`, `addUser`, `removeUser`, `updateMemberMembershipType`, `listIdentityProviders`, `getIdentityProvider`, `addIdentityProvider`, `updateIdentityProvider`, `removeIdentityProvider`, `listInvitations`, `getInvitation`, `deleteInvitation`, `resendInvitation` |
@@ -229,7 +204,7 @@ UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under 
 | `requiredActions` | `RequiredActionsPort` | `setForUser`, `addForUser`, `listProviders`, `updateProvider`, `executeActionsEmail`, `sendVerifyEmail`, `getProvider`, `deleteProvider`, `registerProvider`, `listUnregisteredProviders`, `raiseProviderPriority`, `lowerProviderPriority`, `getProviderConfig`, `updateProviderConfig`, `deleteProviderConfig`, `getProviderConfigDescription`, `sendPasswordResetEmail` |
 | `roleMappings` | `RoleMappingsPort` | `getForUser`, `assignRealmRoles`, `unassignRealmRoles`, `assignClientRoles`, `unassignClientRoles`, `assignGroupRealmRoles`, `unassignGroupRealmRoles`, `getForGroup`, `assignGroupClientRoles`, `unassignGroupClientRoles`, `listUserRealmRoles`, `listUserClientRoles`, `listGroupRealmRoles`, `listGroupClientRoles` |
 | `rolesById` | `RolesByIdPort` | `get`, `update`, `delete`, `listComposites`, `listRealmComposites`, `listClientComposites`, `addComposites`, `removeComposites`, `getManagementPermissions`, `updateManagementPermissions` |
-| `roleComposites` | `RoleCompositesPort` | `listOfRealmRole`, `listRealmRolesOfRealmRole`, `listClientRolesOfRealmRole`, `addToRealmRole`, `removeFromRealmRole`, `listOfClientRole`, `listRealmRolesOfClientRole`, `listClientRolesOfClientRole`, `addToClientRole`, `removeFromClientRole` |
+| `roleComposites` | `RoleCompositesPort` | `listOfRealmRole`, `listRealmRolesOfRealmRole`, `listClientRolesOfRealmRole`, `addToRealmRole`, `addToRealmRoleByName`, `removeFromRealmRole`, `listOfClientRole`, `listRealmRolesOfClientRole`, `listClientRolesOfClientRole`, `addToClientRole`, `addToClientRoleByName`, `removeFromClientRole` |
 | `roles` | `RolesPort` | `listRealm`, `listRealmFiltered`, `getRealm`, `createRealm`, `updateRealm`, `deleteRealm`, `listClient`, `getClient`, `createClient`, `updateClient`, `deleteClient`, `listUsersWithRealmRole`, `listGroupsWithRealmRole`, `listUsersWithClientRole`, `listGroupsWithClientRole`, `getRealmManagementPermissions`, `updateRealmManagementPermissions`, `getClientManagementPermissions`, `updateClientManagementPermissions`, `hasRole`, `hasAnyOfRoles`, `hasAllRoles` |
 | `scopeMappings` | `ScopeMappingsPort` | `get`, `listRealmRoles`, `addRealmRoles`, `removeRealmRoles`, `listClientRoles`, `addClientRoles`, `removeClientRoles` |
 | `sessions` | `SessionsPort` | `listForUser`, `logoutUser`, `delete`, `listForClient` |
@@ -239,13 +214,13 @@ UserInfo and permission lookups are cached for `REMOTE_CACHE_TTL_SECONDS` under 
 
 Two identifier conventions: methods that take a `clientId` (`roles.*Client`, `roleMappings.*ClientRoles`, `sessions.listForClient`) take the human readable id such as `orders-api` and resolve the internal uuid once, then cache it. `clients.get`, `update`, `delete`, `getSecret`, `regenerateSecret` and `getServiceAccountUser` take the internal uuid returned by `clients.create` and `clients.list`. Group membership in `users.create` takes group paths such as `/staff`.
 
-Creation defaults: `realms.create`, `roles.createRealm`, `roles.createClient` and `clients.create` leave an existing object alone (`clients.create` returns its uuid); pass `false` as the last argument to get `KeycloakResourceExistsError` instead. `groups.create` and `clientScopes.create` always fail on an existing name. Password, client credentials and code grants ask for the `openid` scope unless another scope is given.
+Creation defaults: `realms.create`, `roles.createRealm`, `roles.createClient` and `clients.create` leave an existing object alone (`clients.create` returns its uuid); pass `false` as `skipExists` to get `UserAlreadyExistsError`, `ClientAlreadyExistsError`, `RoleAlreadyExistsError` or `RealmAlreadyExistsError`, all of them `KeycloakResourceExistsError`. `clients.create` makes an enabled OpenID Connect client, confidential with a service account unless you say otherwise. `groups.create` fails on an existing name unless `skipExists` is `true`, and `clientScopes.create` always does. Password, client credentials and code grants ask for the `openid` scope unless another scope is given.
 
 `users.update`, `clients.update`, `groups.update` and `requiredActions.updateProvider` read the current representation and merge into it, so omitted fields are not lost.
 
 ### Token verification
 
-`oidc.verifyToken(token, { audience?, remote? })` verifies the signature against the realm JWKS, then `exp`, `iss`, optional `aud` and that `typ` is `Bearer`, so ID and refresh tokens are not accepted as access tokens. Only asymmetric algorithms are accepted. The key set is cached for `JWKS_CACHE_TTL_SECONDS`, shared between concurrent callers, and refetched at most every `JWKS_MIN_REFETCH_SECONDS` when a token names an unknown `kid`. A JWKS endpoint that cannot be reached surfaces as `KeycloakUnavailableError`. With `remote: true`, or `REMOTE_INTROSPECTION`, the token must also be active according to the introspection endpoint.
+`oidc.verifyToken(token, { audience?, remote? })` verifies the signature against the realm JWKS, then `exp`, `iss`, optional `aud` and that `typ` is `Bearer`, so ID and refresh tokens are not accepted as access tokens. Only asymmetric algorithms are accepted. The key set is cached for `JWKS_CACHE_TTL_SECONDS`, shared between concurrent callers, and refetched at most every `JWKS_MIN_REFETCH_SECONDS` when a token names an unknown `kid`. A JWKS endpoint that cannot be reached surfaces as `KeycloakUnavailableError`. With `remote: true` the token must also be active according to the introspection endpoint.
 
 ### Health
 
@@ -267,7 +242,9 @@ Every failure becomes a core error with the transport failure kept as `cause`. K
 | 409 otherwise | `KeycloakConflictError` | `ConflictError` | 409 |
 | Other 4xx, `invalid_request`, unknown audience | `KeycloakBadRequestError` | `InvalidArgumentError` | 400 |
 | 429 | `KeycloakRateLimitedError` | `RateLimitExceededError` | 429 |
-| 502, 503, 504, connection failure, timeout | `KeycloakUnavailableError` | `UnavailableError` | 503 |
+| 502, 503, 504, connection failure | `KeycloakUnavailableError` | `UnavailableError` | 503 |
+| No answer within `TIMEOUT` | `KeycloakConnectionTimeoutError` | `KeycloakUnavailableError` | 504 |
+| Password refused by the policy of the realm | `PasswordPolicyError` | `KeycloakBadRequestError` | 400 |
 | Other 5xx, rejected application or admin client credentials | `KeycloakInternalError` | `InternalError` | 500 |
 
 Each carries a stable `KEYCLOAK_*` code. All of these classes are exported from `@archinest/core`.
@@ -296,7 +273,7 @@ await app.listen(0, '127.0.0.1');
 
 const keycloak = moduleRef.get(KeycloakMock);
 await keycloak.users.create({ username: 'alice', password: 'change-me' });
-const token = await keycloak.issueToken({ sub: 'user-1', username: 'alice', realmRoles: ['admin'] });
+const token = await keycloak.issueToken({ username: 'alice', realmRoles: ['admin'] });
 
 const response = await fetch(`${await app.getUrl()}/reports/audit`, {
   headers: { authorization: `Bearer ${token}` },
@@ -309,15 +286,8 @@ await app.close();
 
 ## Auth utilities
 
-Plain classes in `@archinest/core`, constructed from `AuthConfigSection` (`AUTH__*`).
-
-| Class | Methods |
-| --- | --- |
-| `JwtUtils` | `createToken`, `createAccessToken`, `createRefreshToken`, `decodeToken`, `verifyAccessToken`, `verifyRefreshToken`, `extractUserUuid`, `getTokenExpiry`. HS256, HS384 or HS512 (`AUTH__JWT_ALGORITHM`) with `AUTH__JWT_SECRET_KEY`; `iss`, `aud`, `jti` and the token version are written and checked (`AUTH__JWT_ISSUER`, `AUTH__JWT_AUDIENCE`, `AUTH__JWT_TOKEN_VERSION`, `AUTH__JWT_LEEWAY_SECONDS`); access and refresh tokens are not interchangeable |
-| `PasswordUtils` | `hashPassword`, `verifyPassword`, `unmetRequirements`, `validatePassword`, `validatePasswordHistory`, `generatePassword`. scrypt, self-describing hashes, policy from `AUTH__PASSWORD_*` |
-| `TotpUtils` | `generateSecretKey` (needs `AUTH__TOTP_SECRET_KEY`), `generateTotp`, `verifyTotp`, `verifyTotpOnce` with a replay guard, `provisioningUri`. RFC 6238, SHA-1, constant-time comparison, drift window |
-
-They throw `InvalidTokenError`, `TokenExpiredError` and `InvalidPasswordError` (400, with the unmet `requirements` in `details`). Import them from `@archinest/core` and register them as providers where needed: `{ provide: JwtUtils, useFactory: (c: AppConfig) => new JwtUtils(c.AUTH), inject: [AppConfig] }`.
+`JwtUtils`, `PasswordUtils` and `TotpUtils` need no Keycloak server and are part of `@archinest/core`. They read the
+`AUTH` section; see [Utils](https://syntaxarc.github.io/ArchiNest/tutorials/helpers/utils/).
 
 ## Keycloak setup notes
 

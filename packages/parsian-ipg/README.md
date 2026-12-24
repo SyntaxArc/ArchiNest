@@ -31,7 +31,10 @@ PARSIAN_SHAPARAK__LOGIN_ACCOUNT=change-me
 | `LOGIN_ACCOUNT` | empty | Required. The account the gateway gave you |
 | `PAYMENT_WSDL_URL`, `CONFIRM_WSDL_URL`, `REVERSAL_WSDL_URL` | Services on `pec.shaparak.ir` | WSDL addresses |
 | `TIMEOUT` | `30` | Seconds |
-| `PROXIES` | empty | `{ http, https }`. `https` is used first |
+| `PROXIES` | empty | `https`, `http`, `socks5` and `socks5h`. The first one set in this order is used |
+
+A proxy is an `http`, `https`, `socks5` or `socks5h` URL. When none is configured, `HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY` and `NO_PROXY` apply.
 
 ## Module wiring
 
@@ -39,20 +42,16 @@ PARSIAN_SHAPARAK__LOGIN_ACCOUNT=change-me
 
 ```ts
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
 import { ParsianIpgModule } from '@archinest/parsian-ipg';
 
-class AppConfig extends BaseConfig {}
-
-const config = buildConfig(AppConfig);
-
-@Module({ imports: [ParsianIpgModule.forRoot({ config: config.PARSIAN_SHAPARAK })] })
+@Module({ imports: [ParsianIpgModule] })
 export class AppModule {}
 ```
 
-The module is global. `forRootAsync` takes `inject` and `useFactory`. The module downloads the three WSDL documents while
-it starts, so the application does not start if the gateway cannot be reached. A missing account throws
-`InvalidArgumentError`.
+The module reads the global configuration and is global. `forRoot` takes `config`, a section that replaces the global
+one. `forRootAsync` takes `inject` and `useFactory`. The module downloads the three WSDL
+documents while it starts, so the application does not start if the gateway cannot be reached. Operations are posted to
+the address each WSDL names. A missing account throws `InvalidArgumentError`.
 
 ## Take a payment
 
