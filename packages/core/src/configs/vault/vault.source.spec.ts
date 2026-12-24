@@ -7,7 +7,8 @@ import { VaultConfigSection } from '../sections/vault.section.js';
 import { awsLoginBody, awsSigningKey } from './vault.aws.js';
 import { createVaultClient } from './vault.client.js';
 import { vaultConfigFromEnv } from './vault.env.js';
-import { loadVaultSecrets, withVaultSecrets } from './vault.source.js';
+import { BaseConfig } from '../base.config.js';
+import { loadVaultSecrets } from './vault.source.js';
 
 interface Seen {
   method: string;
@@ -60,13 +61,21 @@ describe('loadVaultSecrets', () => {
 
   it('merges paths in order over the environment and flattens nested values', async () => {
     const env = await serve(({ url }) =>
-      url.endsWith('app/a') ? secret({ REDIS__HOST: 'a', HTTP: { CORS: { ALLOW_ORIGINS: ['x', 'y'] } } }) : secret({ REDIS__HOST: 'b' }),
+      url.endsWith('app/a') ? secret({ REDIS__MASTER_HOST: 'a', HTTP: { CORS: { ALLOW_ORIGINS: ['x', 'y'] } } }) : secret({ REDIS__MASTER_HOST: 'b' }),
     );
 
-    const merged = await withVaultSecrets({ ...env, REDIS__HOST: 'from-env', REDIS__PORT: '1' });
+    const config = await BaseConfig.loadAsync({ env: { ...env, REDIS__MASTER_HOST: 'from-env', REDIS__PORT: '1' } });
 
     expect(dataRequests()).toEqual(['/v1/secret/data/app/a', '/v1/secret/data/app/b']);
-    expect(merged).toMatchObject({ REDIS__HOST: 'b', REDIS__PORT: '1', HTTP__CORS__ALLOW_ORIGINS: 'x,y' });
+    expect(config.REDIS).toMatchObject({ MASTER_HOST: 'b', PORT: 1 });
+    expect(config.HTTP.CORS.ALLOW_ORIGINS).toEqual(['x', 'y']);
+  });
+
+  it('needs an asynchronous load', async () => {
+    const env = await serve(() => secret({}));
+
+    expect(() => BaseConfig.load({ env })).toThrow(/AppConfig.loadAsync\(\)/);
+    expect(requests).toEqual([]);
   });
 
   it('retries server errors and not client errors', async () => {

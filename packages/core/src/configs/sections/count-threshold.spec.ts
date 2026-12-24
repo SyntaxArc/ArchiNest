@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { BaseConfig } from '../base.config.js';
-import { buildConfig } from '../env-loader.js';
 import { MySQLConfigSection } from './mysql.section.js';
+import { PostgresConfigSection } from './postgres.section.js';
 import { SQLiteConfigSection } from './sqlite.section.js';
 import { StarRocksConfigSection } from './starrocks.section.js';
-import { TypeOrmConfigSection } from './typeorm.section.js';
 
-class SqlConfig extends BaseConfig {
-  override POSTGRES = new TypeOrmConfigSection();
-}
+class SqlConfig extends BaseConfig {}
 
 function thresholds(config: SqlConfig): number[] {
   return [config.POSTGRES, config.SQLITE, config.MYSQL, config.STARROCKS].map((section) => section.COUNT_THRESHOLD);
@@ -16,15 +13,15 @@ function thresholds(config: SqlConfig): number[] {
 
 describe('COUNT_THRESHOLD', () => {
   it('is filled from PAGINATION.MAX_ITEMS when unset', () => {
-    expect(thresholds(buildConfig(SqlConfig, { PAGINATION__MAX_ITEMS: '250' }))).toEqual([250, 250, 250, 250]);
+    expect(thresholds(SqlConfig.load({ env: { PAGINATION__MAX_ITEMS: '250' } }))).toEqual([250, 250, 250, 250]);
   });
 
   it('keeps a value set in the environment, including one equal to the default', () => {
-    const config = buildConfig(SqlConfig, {
+    const config = SqlConfig.load({ env: {
       PAGINATION__MAX_ITEMS: '250',
       POSTGRES__COUNT_THRESHOLD: '10000',
       SQLITE__COUNT_THRESHOLD: '7',
-    });
+    } });
     expect(thresholds(config)).toEqual([10000, 7, 250, 250]);
   });
 
@@ -37,11 +34,11 @@ describe('COUNT_THRESHOLD', () => {
         this.PAGINATION.MAX_ITEMS = 300;
       }
     }
-    expect(thresholds(buildConfig(Customised, {}))).toEqual([300, 10000, 10000, 300]);
+    expect(thresholds(Customised.load({ env: {} }))).toEqual([300, 10000, 10000, 300]);
   });
 
   it('defaults to 10000 on a section built on its own', () => {
-    const sections = [new TypeOrmConfigSection(), new SQLiteConfigSection(), new StarRocksConfigSection()];
+    const sections = [new PostgresConfigSection(), new SQLiteConfigSection(), new StarRocksConfigSection()];
     expect(sections.map((section) => section.COUNT_THRESHOLD)).toEqual([10000, 10000, 10000]);
     expect(Object.keys(sections[0] as object)).toContain('COUNT_THRESHOLD');
   });
