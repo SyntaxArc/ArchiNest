@@ -157,7 +157,8 @@ When(
   /^Kafka client settings are built for a (client|producer|consumer) with Kafka setting (\w+) set to (\S+)$/,
   function (this: ScenarioContext, role: string, setting: string, value: string) {
     const config = kafkaConfig();
-    if (value !== 'unset') Reflect.set(config, setting, value);
+    const isNumber = typeof Reflect.get(config, setting) === 'number';
+    if (value !== 'unset') Reflect.set(config, setting, isNumber ? Number(value) : value);
     this.store('kafka_settings', librdkafkaView(builtOptions(this, role, config)));
   },
 );

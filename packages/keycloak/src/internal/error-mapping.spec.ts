@@ -76,6 +76,14 @@ describe('mapKeycloakFailure', () => {
     expect(mapped.code).toBe(code);
   });
 
+  it('reports a conflicting update as a conflict', () => {
+    const body = { errorMessage: 'Conflict detected' };
+
+    const mapped = mapKeycloakFailure(failure({ status: 409, method: 'PUT', path: '/admin/realms/r/users/u1', body }));
+
+    expect(mapped).toBeInstanceOf(KeycloakConflictError);
+  });
+
   it('knows a duplicate user by the message', () => {
     const body = { errorMessage: 'User exists with same email' };
 

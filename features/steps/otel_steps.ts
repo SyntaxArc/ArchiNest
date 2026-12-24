@@ -309,7 +309,7 @@ When('I run the plain HTTP fixture application while OpenTelemetry is disabled',
 });
 
 When('I run the Nest fixture application with logs exported', async function (this: ScenarioContext) {
-  const run = await runFixture('nest', { OTEL__LOGS_EXPORTER: 'otlp' });
+  const run = await runFixture('nest', { OTEL__LOGS_EXPORTER: 'otlp', LOGGING__JSON: 'true' });
   this.store('child-run', run);
   const lines = run.stdout.trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
   this.store('nest-response', lines.find((line) => line['status'] !== undefined));

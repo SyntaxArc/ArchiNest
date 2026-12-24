@@ -675,17 +675,18 @@ function serverOf(world: ScenarioContext): FakeKeycloakServer {
 }
 
 function configFor(url: string): KeycloakConfigSection {
-  return Object.assign(new KeycloakConfigSection(), {
-    SERVER_URL: url,
-    REALM: 'r',
-    CLIENT_ID: 'app',
-    CLIENT_SECRET: 'secret',
-    ADMIN_REALM: 'r',
-    ADMIN_CLIENT_ID: 'admin-client',
-    ADMIN_CLIENT_SECRET: 'admin-secret',
-    MAX_RETRIES: 0,
-    TIMEOUT: 2,
-  });
+  const config = new KeycloakConfigSection();
+  config.SERVER_URL = url;
+  config.REALM_NAME = 'r';
+  config.CLIENT_ID = 'app';
+  config.CLIENT_SECRET_KEY = 'secret';
+  config.ADMIN.IS_ENABLED = true;
+  config.ADMIN.REALM_NAME = 'r';
+  config.ADMIN.CLIENT_ID = 'admin-client';
+  config.ADMIN.CLIENT_SECRET_KEY = 'admin-secret';
+  config.MAX_RETRIES = 0;
+  config.TIMEOUT = 2;
+  return config;
 }
 
 function adapterFor(world: ScenarioContext, url = serverOf(world).url): KeycloakAdapter {

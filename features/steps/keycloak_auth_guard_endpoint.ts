@@ -10,12 +10,13 @@ import {
   ResourceOwner,
 } from '@archinest/keycloak';
 import type { AuthenticatedUser, KeycloakRequestLike, PermissionPair } from '@archinest/keycloak';
-import { resolveOwner } from '@archinest/core';
-import type { Actor, KeycloakConfigSection, Owner } from '@archinest/core';
+import { KeycloakConfigSection, resolveOwner } from '@archinest/core';
+import type { Actor, Owner } from '@archinest/core';
 import { httpGet, startGuardedApp } from '../test_servers.js';
 import type { HttpReply } from '../test_servers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { configOf, mockOf } from './keycloak_adapter_steps.js';
+import type { KeycloakOverrides } from './keycloak_adapter_steps.js';
 
 export interface GuardOptions {
   permissions?: PermissionPair[];
@@ -87,22 +88,27 @@ function guardedController(world: ScenarioContext): Type {
   return GuardedController;
 }
 
+function mockConfig({ ADMIN, TOKEN_VALIDATION, ...settings }: KeycloakOverrides): Partial<KeycloakConfigSection> {
+  const section = new KeycloakConfigSection();
+  Object.assign(section.ADMIN, ADMIN);
+  Object.assign(section.TOKEN_VALIDATION, TOKEN_VALIDATION);
+  return { ...settings, ADMIN: section.ADMIN, TOKEN_VALIDATION: section.TOKEN_VALIDATION };
+}
+
 async function startResourceApp(world: ScenarioContext): Promise<string> {
   const options = guardOptions(world);
   const required = options.defaultRequireOrganization;
   const ttl = options.cacheTtlSeconds;
-  const overrides: Partial<KeycloakConfigSection> = {
-    ...(required === undefined ? {} : { REQUIRE_ORGANIZATION: required }),
-    ...(ttl === undefined ? {} : { REMOTE_CACHE_TTL_SECONDS: ttl }),
-  };
   const clientId = world.has('kc.clientId') ? world.require<string>('kc.clientId') : undefined;
+  const overrides: KeycloakOverrides = {
+    TOKEN_VALIDATION: { REQUIRE_ORGANIZATION: required ?? false },
+    ...(ttl === undefined ? {} : { REMOTE_CACHE_TTL_SECONDS: ttl }),
+    ...(clientId === undefined ? {} : { CLIENT_ID: clientId, CLIENT_SECRET_KEY: 'cov-secret' }),
+  };
   const module = world.has('kc.mock')
-    ? KeycloakModule.forTesting({ mock: mockOf(world), registerGuards: true, config: overrides })
+    ? KeycloakModule.forTesting({ mock: mockOf(world), registerGuards: true, config: mockConfig(overrides) })
     : KeycloakModule.forRoot({
-        config: configOf(world, {
-          ...overrides,
-          ...(clientId === undefined ? {} : { CLIENT_ID: clientId, CLIENT_SECRET: 'cov-secret' }),
-        }),
+        config: configOf(world, overrides),
         registerGuards: true,
       });
   return startGuardedApp(world, module, [guardedController(world)]);

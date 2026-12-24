@@ -1084,13 +1084,13 @@ When('I create a Redis config with a client certificate but no key', function (t
   const config = new RedisConfigSection();
   config.TLS.IS_ENABLED = true;
   config.TLS.CERTFILE = 'client.crt';
-  this.store('config-issues', config.validate());
+  this.store('config-issues', config.TLS.validate());
 });
 
 When('I create a Redis config with a CA bundle while TLS is disabled', function (this: ScenarioContext) {
   const config = new RedisConfigSection();
   config.TLS.CA_CERTS = 'ca.crt';
-  this.store('config-issues', config.validate());
+  this.store('config-issues', config.TLS.validate());
 });
 
 Then('the Redis config should be rejected', function (this: ScenarioContext) {

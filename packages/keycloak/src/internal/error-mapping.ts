@@ -71,9 +71,9 @@ const RESOURCES = [
   [REALM, RealmAlreadyExistsError],
 ] as const;
 
-function existsErrorFor(status: number, path: string, message: string) {
+function existsErrorFor(isDuplicate: boolean, path: string, message: string) {
   if (/user exists with same/i.test(message)) return UserAlreadyExistsError;
-  if (status !== 409 && !/already exists/i.test(message)) return undefined;
+  if (!isDuplicate && !/already exists/i.test(message)) return undefined;
   return RESOURCES.find(([pattern]) => pattern.test(path))?.[1];
 }
 
@@ -109,7 +109,7 @@ export function mapKeycloakFailure(error: KeycloakHttpFailure | KeycloakNetworkF
   }
   if (kind === 'admin' && status < 500) {
     const writes = method === 'POST' || method === 'PUT';
-    const ExistsError = writes ? existsErrorFor(status, path, message ?? '') : undefined;
+    const ExistsError = writes ? existsErrorFor(status === 409 && creating === true, path, message ?? '') : undefined;
     if (ExistsError !== undefined) return new ExistsError(details, withMessage);
     if (PASSWORD_POLICY.test(message ?? '')) return new PasswordPolicyError(details, withMessage);
   }

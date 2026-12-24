@@ -105,7 +105,7 @@ Feature: OpenTelemetry decorators
     And a sync function decorated with TraceSpan that captures a payload with a circular reference
     When I call the traced sync function with an unserializable payload
     Then the operation should succeed
-    And the recorded span should have attribute "code.function.arg.payload" equal to "{ toJSON: [Function: toJSON] }"
+    And the recorded span should have attribute "code.function.arg.payload" equal to "<unreadable>"
 
   @needs-otel-collector
   Scenario: static password attribute is redacted
