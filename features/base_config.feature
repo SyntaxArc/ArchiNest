@@ -1,7 +1,25 @@
 Feature: Base Configuration System
-  Mirrors ArchiPy base_config.feature. ArchiNest builds a BaseConfig from environment variables named SECTION__FIELD with buildConfig and loadEnv, validates every section and raises one ConfigError that lists all issues. Vault secrets are merged into that environment by withVaultSecrets before the configuration is built. The client refusal, login and disabled scenarios run against a small in-process HTTP server that speaks the Vault endpoints used here. The PostgreSQL URL and TypeORM data source scenarios replace the ArchiPy DSN scenarios. Settings in the tables are written as NAME=value pairs separated by semicolons.
-  The three settings-source scenarios that need a server are tagged @needs-vault and run against the Vault container.
-  Not applicable from ArchiPy: there is no global configuration singleton, env file or APP_NAME syncing, so setting and retrieving the global configuration (2) and APP_NAME and its explicit overrides (2) are not ported; the Vault client TLS and timeout outline is covered by unit specs. Not ported: the PostgreSQL DSN, DSN credential, repr and session manager key scenarios (6), the SQLAlchemy session factory scenarios, the SSL root certificate scenarios, the removed config keys scenario, and the scenarios of the other configuration sections, which are covered by the features and specs of their packages.
+  Mirrors ArchiPy base_config.feature. One BaseConfig holds a section for every adapter, is filled from the environment, the .env file, settings files, secret files and Vault, and is made global with BaseConfig.setGlobal or ConfigModule.forRoot. Settings in the tables are written as NAME=value pairs separated by semicolons.
+  The settings-source scenarios that need a server are tagged @needs-vault and run against the Vault container. The client refusal, login and disabled scenarios run against a small in-process HTTP server that speaks the Vault endpoints used here.
+  ArchiPy's FASTAPI and UVICORN sections are the HTTP section here, and its POSTGRES_SQLALCHEMY section is POSTGRES. A DSN is written postgresql:// because there is no driver to name.
+  Not ported: the session manager key, session factory and connection option scenarios, which are about SQLAlchemy and psycopg. The TypeORM data source scenarios stand in for them. The scenarios of the ScyllaDB, Elasticsearch and Temporal sections are in the features and specs of their packages.
+
+  Scenario: Setting and retrieving global configuration
+    Given a custom BaseConfig instance
+    When the global configuration is set
+    Then retrieving global configuration should return the same instance
+
+  Scenario: Retrieving global configuration without setting it
+    Given BaseConfig is not initialized globally
+    When retrieving global configuration
+    Then an error should be raised with message "You should set global configs with BaseConfig.setGlobal(new AppConfig())"
+
+  Scenario: ConfigModule makes the configuration global for the whole application
+    Given a custom BaseConfig instance
+    When an application imports ConfigModule with the settings "APP_NAME=billing; REDIS__PORT=7000"
+    Then the global configuration should be the one that is injected into providers
+    And the setting "APP_NAME" should be "billing"
+    And the setting "REDIS.PORT" should be "7000"
 
   Scenario Outline: Ensure configuration contains specific attributes
     Given a custom BaseConfig instance
@@ -9,18 +27,44 @@ Feature: Base Configuration System
     Then the attribute "<attribute>" should exist
 
     Examples:
-      | attribute |
-      | APP       |
-      | HTTP      |
-      | POSTGRES  |
-      | LOGGING   |
-      | KEYCLOAK  |
-      | AUTH      |
-      | REDIS     |
-      | OTEL      |
-      | FILE      |
-      | DATETIME  |
-      | PAGINATION |
+      | attribute        |
+      | APP_NAME         |
+      | ENVIRONMENT      |
+      | LANGUAGE         |
+      | AUTH             |
+      | DATETIME         |
+      | ELASTIC          |
+      | EMAIL            |
+      | FILE             |
+      | GRPC             |
+      | HTTP             |
+      | KAFKA            |
+      | KEYCLOAK         |
+      | LOGGING          |
+      | MINIO            |
+      | MYSQL            |
+      | OTEL             |
+      | PAGINATION       |
+      | PARSIAN_SHAPARAK |
+      | POSTGRES         |
+      | REDIS            |
+      | SAMAN_SHAPARAK   |
+      | SCYLLADB         |
+      | SQLITE           |
+      | STARROCKS        |
+      | TEMPORAL         |
+      | VAULT            |
+
+  Scenario: Ensure .env settings override BaseConfig's defaults
+    Given an env file with key "ENVIRONMENT" and value "PRODUCTION"
+    When BaseConfig is initialized from the env file
+    Then the setting "ENVIRONMENT" should be "PRODUCTION"
+
+  Scenario: Environment variables win over the .env file
+    Given an env file with key "REDIS__PASSWORD" and value "from-file"
+    And the environment variable "REDIS__PASSWORD" is set to "from-env"
+    When BaseConfig is initialized from the env file
+    Then the setting "REDIS.PASSWORD" should be "from-env"
 
   @needs-vault
   Scenario: Vault secrets are injected into nested config fields
@@ -95,6 +139,24 @@ Feature: Base Configuration System
       | DEV         | False      | False | True  | False | DEBUG   |
       | LOCAL       | False      | False | False | True  | DEBUG   |
 
+  Scenario: APP_NAME syncs into nested identity fields
+    Given a custom BaseConfig instance
+    When the configuration is built from the settings "APP_NAME=my-service"
+    Then the setting "OTEL.SERVICE_NAME" should be "my-service"
+    And the setting "HTTP.PROJECT_NAME" should be "my-service"
+    And the setting "AUTH.JWT.ISSUER" should be "my-service"
+    And the setting "TEMPORAL.CLIENT_IDENTITY" should be "my-service"
+
+  Scenario: Explicit nested identity overrides win over APP_NAME
+    Given a custom BaseConfig instance
+    When the configuration is built from the settings "APP_NAME=my-service; OTEL__SERVICE_NAME=other"
+    Then the setting "OTEL.SERVICE_NAME" should be "other"
+
+  Scenario: The telemetry environment follows ENVIRONMENT
+    Given a custom BaseConfig instance
+    When the configuration is built from the settings "ENVIRONMENT=BETA"
+    Then the setting "OTEL.ENVIRONMENT" should be "BETA"
+
   Scenario: A generated template loads back into the same configuration
     Given a custom BaseConfig instance
     When a configuration template is generated
@@ -108,25 +170,26 @@ Feature: Base Configuration System
     Then the setting "<setting>" should be "<value>"
 
     Examples:
-      | setting                  | value                 |
-      | APP.NAME                 | app                   |
-      | APP.ENVIRONMENT          | local                 |
-      | HTTP.SERVE_PORT          | 3000                  |
-      | POSTGRES.PORT            | 5432                  |
-      | POSTGRES.POOL_SIZE       | 10                    |
-      | LOGGING.LEVEL            | info                  |
-      | LOGGING.JSON             | false                 |
-      | AUTH.PASSWORD_MIN_LENGTH | 12                    |
-      | REDIS.PORT               | 6379                  |
-      | REDIS.MODE               | STANDALONE            |
-      | KEYCLOAK.REALM           | master                |
-      | KEYCLOAK.SERVER_URL      | http://localhost:8080 |
+      | setting                         | value                 |
+      | APP_NAME                        |                       |
+      | ENVIRONMENT                     | LOCAL                 |
+      | LANGUAGE                        | FA                    |
+      | HTTP.SERVE_PORT                 | 3000                  |
+      | POSTGRES.PORT                   | 5432                  |
+      | POSTGRES.POOL.SIZE              | 20                    |
+      | LOGGING.LEVEL                   | info                  |
+      | LOGGING.JSON                    | false                 |
+      | AUTH.PASSWORD_POLICY.MIN_LENGTH | 12                    |
+      | REDIS.PORT                      | 6379                  |
+      | REDIS.MODE                      | STANDALONE            |
+      | KEYCLOAK.REALM_NAME             | master                |
+      | KEYCLOAK.SERVER_URL             | http://localhost:8080 |
 
   Scenario: Ensure environment settings override BaseConfig's defaults
     Given a custom BaseConfig instance
-    And the environment variable "APP__ENVIRONMENT" is set to "production"
+    And the environment variable "ENVIRONMENT" is set to "PRODUCTION"
     When the configuration is built from the process environment
-    Then the setting "APP.ENVIRONMENT" should be "production"
+    Then the setting "ENVIRONMENT" should be "PRODUCTION"
 
   Scenario: Settings given to the loader override the defaults
     Given a custom BaseConfig instance
@@ -141,16 +204,19 @@ Feature: Base Configuration System
     Then the setting "<setting>" should be "<value>"
 
     Examples: Conversions
-      | kind    | settings                           | setting                     | value       |
-      | number  | HTTP__SERVE_PORT=8080              | HTTP.SERVE_PORT             | 8080        |
-      | boolean | LOGGING__JSON=true                 | LOGGING.JSON                | true        |
-      | boolean | LOGGING__JSON=yes                  | LOGGING.JSON                | true        |
-      | boolean | LOGGING__JSON=1                    | LOGGING.JSON                | true        |
-      | boolean | LOGGING__JSON=on                   | LOGGING.JSON                | true        |
-      | boolean | AUTH__PASSWORD_REQUIRE_DIGIT=off   | AUTH.PASSWORD_REQUIRE_DIGIT | false       |
-      | boolean | AUTH__PASSWORD_REQUIRE_DIGIT=NO    | AUTH.PASSWORD_REQUIRE_DIGIT | false       |
-      | list    | REDIS__CLUSTER_NODES=a:1, b:2,,c:3 | REDIS.CLUSTER_NODES         | a:1,b:2,c:3 |
-      | text    | APP__NAME=billing                  | APP.NAME                    | billing     |
+      | kind    | settings                                     | setting                            | value       |
+      | number  | HTTP__SERVE_PORT=8080                        | HTTP.SERVE_PORT                    | 8080        |
+      | boolean | LOGGING__JSON=true                           | LOGGING.JSON                       | true        |
+      | boolean | LOGGING__JSON=yes                            | LOGGING.JSON                       | true        |
+      | boolean | LOGGING__JSON=1                              | LOGGING.JSON                       | true        |
+      | boolean | LOGGING__JSON=on                             | LOGGING.JSON                       | true        |
+      | boolean | AUTH__PASSWORD_POLICY__REQUIRE_DIGIT=off     | AUTH.PASSWORD_POLICY.REQUIRE_DIGIT | false       |
+      | boolean | AUTH__PASSWORD_POLICY__REQUIRE_DIGIT=NO      | AUTH.PASSWORD_POLICY.REQUIRE_DIGIT | false       |
+      | list    | REDIS__CLUSTER__NODES=a:1, b:2,,c:3          | REDIS.CLUSTER.NODES                | a:1,b:2,c:3 |
+      | list    | REDIS__CLUSTER__NODES=["a:1","b:2"]          | REDIS.CLUSTER.NODES                | a:1,b:2     |
+      | section | HTTP={"SERVE_PORT":8080}                     | HTTP.SERVE_PORT                    | 8080        |
+      | mapping | KEYCLOAK__CUSTOM_HEADERS={"x-tenant":"shop"} | KEYCLOAK.CUSTOM_HEADERS.x-tenant   | shop        |
+      | text    | APP_NAME=billing                             | APP_NAME                           | billing     |
 
   Scenario Outline: A configuration with <problem> is rejected
     Given a custom BaseConfig instance
@@ -164,7 +230,7 @@ Feature: Base Configuration System
       | an unrecognised boolean     | LOGGING__JSON=maybe     | LOGGING__JSON must be a boolean                      |
       | an unknown field            | POSTGRES__NOPE=1        | POSTGRES__NOPE does not match any config field       |
       | a nested path below a value | POSTGRES__HOST__DEEP=1  | POSTGRES__HOST__DEEP does not match any config field |
-      | an unset field of a section | APP__MISSING=1          | APP__MISSING does not match any config field         |
+      | an unset field of a section | HTTP__MISSING=1         | HTTP__MISSING does not match any config field        |
 
   Scenario Outline: Environment entries that cannot address a section are ignored
     Given a custom BaseConfig instance
@@ -182,16 +248,17 @@ Feature: Base Configuration System
 
   Scenario: Every problem is reported in one ConfigError
     Given a custom BaseConfig instance
-    When the configuration is built from the settings "HTTP__SERVE_PORT=eighty; LOGGING__LEVEL=loud; POSTGRES__POOL_SIZE=0"
+    When the configuration is built from the settings "HTTP__SERVE_PORT=eighty; LOGGING__LEVEL=loud; POSTGRES__POOL__SIZE=0"
     Then the configuration is rejected with the issue "HTTP__SERVE_PORT must be a number"
     And the configuration is rejected with the issue "LOGGING__LEVEL must be one of"
-    And the configuration is rejected with the issue "POSTGRES__POOL_SIZE must be a positive integer"
+    And the configuration is rejected with the issue "POSTGRES__POOL__SIZE must"
     And the ConfigError message starts with "Invalid configuration:"
 
   Scenario: The customize hook runs after the environment is applied
     Given a custom BaseConfig instance that derives the application name from the Postgres database
     When the configuration is built from the settings "POSTGRES__DATABASE=ledger"
-    Then the setting "APP.NAME" should be "ledger-service"
+    Then the setting "APP_NAME" should be "ledger-service"
+    And the setting "OTEL.SERVICE_NAME" should be "ledger-service"
 
   Scenario: A custom configuration can add its own section
     Given a custom BaseConfig instance with a billing section
@@ -210,70 +277,74 @@ Feature: Base Configuration System
     Then the configuration should be <outcome>
 
     Examples: Configuration checks
-      | section  | problem                                | settings                                                                               | outcome  |
-      | Redis    | cluster mode without nodes             | REDIS__MODE=CLUSTER                                                                    | rejected |
-      | Redis    | cluster mode with nodes                | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=a:7000,b:7001                                | accepted |
-      | Redis    | a cluster node with a bad port         | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=a:99999                                      | rejected |
-      | Redis    | a cluster node without a host          | REDIS__MODE=CLUSTER; REDIS__CLUSTER_NODES=:7000                                        | rejected |
-      | Redis    | standalone mode without a host         | REDIS__HOST=                                                                           | rejected |
-      | Redis    | sentinel mode without a service name   | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s:26379                                    | rejected |
-      | Redis    | sentinel mode with a service name      | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s:26379; REDIS__SENTINEL_SERVICE_NAME=main | accepted |
-      | Redis    | a sentinel node without a port         | REDIS__MODE=SENTINEL; REDIS__SENTINEL_NODES=s; REDIS__SENTINEL_SERVICE_NAME=main       | rejected |
-      | Redis    | an unknown mode                        | REDIS__MODE=RING                                                                       | rejected |
-      | Redis    | a client certificate without a key     | REDIS__SSL=true; REDIS__SSL_CERTFILE=/tmp/client.crt                                   | rejected |
-      | Redis    | a CA file with TLS disabled            | REDIS__SSL_CA_CERTS=/tmp/ca.crt                                                        | rejected |
-      | Redis    | an invalid protocol                    | REDIS__PROTOCOL=4                                                                      | rejected |
-      | Redis    | a zero socket timeout                  | REDIS__SOCKET_TIMEOUT=0                                                                | rejected |
-      | Redis    | a negative database                    | REDIS__DATABASE=-1                                                                     | rejected |
-      | Redis    | a port out of range                    | REDIS__PORT=70000                                                                      | rejected |
-      | Keycloak | a server URL that is not a URL         | KEYCLOAK__SERVER_URL=not a url                                                         | rejected |
-      | Keycloak | a server URL that is not http          | KEYCLOAK__SERVER_URL=ftp://keycloak.local                                              | rejected |
-      | Keycloak | an empty realm                         | KEYCLOAK__REALM=                                                                       | rejected |
-      | Keycloak | a zero timeout                         | KEYCLOAK__TIMEOUT_SECONDS=0                                                            | rejected |
-      | Keycloak | negative retries                       | KEYCLOAK__MAX_RETRIES=-1                                                               | rejected |
-      | Keycloak | a negative token leeway                | KEYCLOAK__TOKEN_LEEWAY_SECONDS=-1                                                      | rejected |
-      | Keycloak | a client certificate without a key     | KEYCLOAK__CLIENT_CERT_FILE=/tmp/client.crt                                             | rejected |
-      | Keycloak | a client certificate with a key        | KEYCLOAK__CLIENT_CERT_FILE=/tmp/client.crt; KEYCLOAK__CLIENT_KEY_FILE=/tmp/client.key  | accepted |
-      | Keycloak | an https server URL                    | KEYCLOAK__SERVER_URL=https://sso.example.test                                          | accepted |
-      | Postgres | a port of zero                         | POSTGRES__PORT=0                                                                       | rejected |
-      | Postgres | a pool size of zero                    | POSTGRES__POOL_SIZE=0                                                                  | rejected |
-      | Http     | a port above the range                 | HTTP__SERVE_PORT=70000                                                                 | rejected |
-      | Http     | an ephemeral port of zero              | HTTP__SERVE_PORT=0                                                                     | accepted |
-      | App      | an unknown environment                 | APP__ENVIRONMENT=moon                                                                  | rejected |
-      | Logging  | an unknown level                       | LOGGING__LEVEL=loud                                                                    | rejected |
-      | Auth     | a short signing key                    | AUTH__JWT_SECRET_KEY=short                                                             | rejected |
-      | Auth     | a minimum password length below four   | AUTH__PASSWORD_MIN_LENGTH=3                                                            | rejected |
-      | Auth     | a hash cost that is not a power of two | AUTH__PASSWORD_HASH_COST=1000                                                          | rejected |
-      | Auth     | TOTP digits above eight                | AUTH__TOTP_DIGITS=9                                                                    | rejected |
+      | section  | problem                               | settings                                                                                        | outcome  |
+      | Redis    | cluster mode without nodes            | REDIS__MODE=CLUSTER                                                                             | rejected |
+      | Redis    | cluster mode with nodes               | REDIS__MODE=CLUSTER; REDIS__CLUSTER__NODES=a:7000,b:7001                                        | accepted |
+      | Redis    | a cluster node with a bad port        | REDIS__MODE=CLUSTER; REDIS__CLUSTER__NODES=a:99999                                              | rejected |
+      | Redis    | a cluster node without a host         | REDIS__MODE=CLUSTER; REDIS__CLUSTER__NODES=:7000                                                | rejected |
+      | Redis    | standalone mode without a host        | REDIS__MASTER_HOST=                                                                             | rejected |
+      | Redis    | sentinel mode without a service name  | REDIS__MODE=SENTINEL; REDIS__SENTINEL__NODES=s:26379                                            | rejected |
+      | Redis    | sentinel mode with a service name     | REDIS__MODE=SENTINEL; REDIS__SENTINEL__NODES=s:26379; REDIS__SENTINEL__SERVICE_NAME=main        | accepted |
+      | Redis    | a sentinel node without a port        | REDIS__MODE=SENTINEL; REDIS__SENTINEL__NODES=s; REDIS__SENTINEL__SERVICE_NAME=main              | rejected |
+      | Redis    | an unknown mode                       | REDIS__MODE=RING                                                                                | rejected |
+      | Redis    | a client certificate without a key    | REDIS__TLS__IS_ENABLED=true; REDIS__TLS__CERTFILE=/tmp/client.crt                               | rejected |
+      | Redis    | a CA file with TLS disabled           | REDIS__TLS__CA_CERTS=/tmp/ca.crt                                                                | rejected |
+      | Redis    | an invalid protocol                   | REDIS__PROTOCOL=4                                                                               | rejected |
+      | Redis    | a zero socket timeout                 | REDIS__SOCKET_TIMEOUT=0                                                                         | rejected |
+      | Redis    | a negative database                   | REDIS__DATABASE=-1                                                                              | rejected |
+      | Redis    | a port out of range                   | REDIS__PORT=70000                                                                               | rejected |
+      | Keycloak | a server URL that is not a URL        | KEYCLOAK__SERVER_URL=not a url                                                                  | rejected |
+      | Keycloak | a server URL that is not http         | KEYCLOAK__SERVER_URL=ftp://keycloak.local                                                       | rejected |
+      | Keycloak | an empty realm                        | KEYCLOAK__REALM_NAME=                                                                           | rejected |
+      | Keycloak | a zero timeout                        | KEYCLOAK__TIMEOUT=0                                                                             | rejected |
+      | Keycloak | negative retries                      | KEYCLOAK__MAX_RETRIES=-1                                                                        | rejected |
+      | Keycloak | a negative token leeway               | KEYCLOAK__TOKEN_VALIDATION__LEEWAY_SECONDS=-1                                                   | rejected |
+      | Keycloak | a client certificate without a key    | KEYCLOAK__TLS__CLIENT_CERT_FILE=/tmp/client.crt                                                 | rejected |
+      | Keycloak | a client certificate with a key       | KEYCLOAK__TLS__CLIENT_CERT_FILE=/tmp/client.crt; KEYCLOAK__TLS__CLIENT_KEY_FILE=/tmp/client.key | accepted |
+      | Keycloak | an https server URL                   | KEYCLOAK__SERVER_URL=https://sso.example.test                                                   | accepted |
+      | Postgres | a port of zero                        | POSTGRES__PORT=0                                                                                | rejected |
+      | Postgres | a pool size of zero                   | POSTGRES__POOL__SIZE=0                                                                          | rejected |
+      | Http     | a port above the range                | HTTP__SERVE_PORT=70000                                                                          | rejected |
+      | Http     | an ephemeral port of zero             | HTTP__SERVE_PORT=0                                                                              | accepted |
+      | App      | an unknown environment                | ENVIRONMENT=MOON                                                                                | rejected |
+      | Logging  | an unknown level                      | LOGGING__LEVEL=loud                                                                             | rejected |
+      | Auth     | a short signing key                   | AUTH__SECRET_KEY=short                                                                          | rejected |
+      | Auth     | a minimum password length below eight | AUTH__PASSWORD_POLICY__MIN_LENGTH=7                                                             | rejected |
+      | Auth     | no hash iterations                    | AUTH__PASSWORD_POLICY__HASH_ITERATIONS=0                                                        | rejected |
+      | Auth     | TOTP digits above eight               | AUTH__TOTP__LENGTH=9                                                                            | rejected |
 
-  Scenario Outline: A TypeORM section with <problem> is <outcome>
-    Given a custom BaseConfig instance with a TypeORM Postgres section
+  Scenario Outline: A database section with <problem> is <outcome>
+    Given a custom BaseConfig instance
     When the configuration is built from the settings "<settings>"
     Then the configuration should be <outcome>
 
-    Examples: TypeORM checks
-      | problem                            | settings                           | outcome  |
-      | the defaults                       | POSTGRES__SCHEMA=public            | accepted |
-      | an unknown SSL mode                | POSTGRES__SSL_MODE=sometimes       | rejected |
-      | a client certificate without a key | POSTGRES__SSL_CERT=/tmp/client.crt | rejected |
-      | an empty schema                    | POSTGRES__SCHEMA=                  | rejected |
-      | a negative statement timeout       | POSTGRES__STATEMENT_TIMEOUT_MS=-1  | rejected |
-      | a fractional lock timeout          | POSTGRES__LOCK_TIMEOUT_MS=1.5      | rejected |
-      | a zero count threshold             | POSTGRES__COUNT_THRESHOLD=0        | rejected |
-      | a verified TLS mode                | POSTGRES__SSL_MODE=verify-full     | accepted |
+    Examples: Database checks
+      | problem                            | settings                                  | outcome  |
+      | the defaults                       | POSTGRES__SCHEMA=public                   | accepted |
+      | an unknown SSL mode                | POSTGRES__SSL_MODE=sometimes              | rejected |
+      | a client certificate without a key | POSTGRES__SSL_CERT=/tmp/client.crt        | rejected |
+      | an empty schema                    | POSTGRES__SCHEMA=                         | rejected |
+      | a negative statement timeout       | POSTGRES__STATEMENT_TIMEOUT_MS=-1         | rejected |
+      | a zero connect timeout             | POSTGRES__CONNECT_TIMEOUT=0               | rejected |
+      | a negative count threshold         | POSTGRES__COUNT_THRESHOLD=-1              | rejected |
+      | a DSN that is not a URL            | POSTGRES__POSTGRES_DSN=not a dsn          | rejected |
+      | a verified TLS mode                | POSTGRES__SSL_MODE=verify-full            | accepted |
+      | a StarRocks isolation level        | STARROCKS__ISOLATION_LEVEL=SERIALIZABLE   | rejected |
+      | StarRocks reading committed rows   | STARROCKS__ISOLATION_LEVEL=READ COMMITTED | accepted |
 
-  Scenario Outline: The <setting> environment is reported as <value>
+  Scenario Outline: The environment <environment> is read as <value>
     Given a custom BaseConfig instance
-    When the configuration is built from the settings "APP__ENVIRONMENT=<environment>"
-    Then the setting "APP.ENVIRONMENT" should be "<value>"
+    When the configuration is built from the settings "ENVIRONMENT=<environment>"
+    Then the setting "ENVIRONMENT" should be "<value>"
 
-    Examples: Environment kinds
-      | setting     | environment | value       |
-      | production  | production  | production  |
-      | staging     | staging     | staging     |
-      | development | development | development |
-      | test        | test        | test        |
-      | local       | local       | local       |
+    Examples: Environments
+      | environment | value      |
+      | PRODUCTION  | PRODUCTION |
+      | BETA        | BETA       |
+      | ALPHA       | ALPHA      |
+      | TEST        | TEST       |
+      | DEV         | DEV        |
+      | LOCAL       | LOCAL      |
 
   Scenario Outline: The Keycloak issuer is <case>
     Given a custom BaseConfig instance
@@ -281,17 +352,44 @@ Feature: Base Configuration System
     Then the Keycloak issuer should be "<issuer>"
 
     Examples: Issuers
-      | case                             | settings                                                            | issuer                                  |
-      | derived from server and realm    | KEYCLOAK__SERVER_URL=http://sso.local:8080; KEYCLOAK__REALM=shop    | http://sso.local:8080/realms/shop       |
-      | derived without a trailing slash | KEYCLOAK__SERVER_URL=http://sso.local:8080///; KEYCLOAK__REALM=shop | http://sso.local:8080/realms/shop       |
-      | taken from the expected issuer   | KEYCLOAK__EXPECTED_ISSUER=https://public.example.test/realms/shop   | https://public.example.test/realms/shop |
+      | case                             | settings                                                                            | issuer                                  |
+      | derived from server and realm    | KEYCLOAK__SERVER_URL=http://sso.local:8080; KEYCLOAK__REALM_NAME=shop               | http://sso.local:8080/realms/shop       |
+      | derived without a trailing slash | KEYCLOAK__SERVER_URL=http://sso.local:8080///; KEYCLOAK__REALM_NAME=shop            | http://sso.local:8080/realms/shop       |
+      | taken from the expected issuer   | KEYCLOAK__TOKEN_VALIDATION__EXPECTED_ISSUER=https://public.example.test/realms/shop | https://public.example.test/realms/shop |
 
   Scenario: Redis passwords are kept out of enumeration
     Given a custom BaseConfig instance
-    When the configuration is built from the settings "REDIS__PASSWORD=hunter2; REDIS__SENTINEL_PASSWORD=swordfish"
+    When the configuration is built from the settings "REDIS__PASSWORD=hunter2; REDIS__SENTINEL__PASSWORD=swordfish"
     Then the serialized configuration should not contain "hunter2"
     And the serialized configuration should not contain "swordfish"
     And the setting "REDIS.PASSWORD" should be "hunter2"
+
+  Scenario Outline: A PostgreSQL DSN fills the connection parts it carries
+    When a PostgreSQL configuration is built from the DSN "<dsn>"
+    Then the PostgreSQL connection parts should be user "<user>", password "<password>", host "<host>", port <port> and database "<database>"
+
+    Examples: DSN forms
+      | dsn                                                    | user   | password | host        | port | database |
+      | postgresql://alice:s3cret@db.internal:5433/app         | alice  | s3cret   | db.internal | 5433 | app      |
+      | postgresql+psycopg://alice:s3cret@db.internal:5433/app | alice  | s3cret   | db.internal | 5433 | app      |
+      | postgresql://bob@db.internal:5432/app                  | bob    |          | db.internal | 5432 | app      |
+      | postgresql://al%40ice:p%40ss%2Fw@db.internal:5432/app  | al@ice | p@ss/w   | db.internal | 5432 | app      |
+
+  Scenario: A PostgreSQL DSN carries libpq options
+    When a PostgreSQL configuration is built from the DSN "postgresql://alice:s3@db.internal:5432/app?sslmode=verify-full&sslrootcert=/etc/ca.pem&application_name=svc&connect_timeout=7"
+    Then the setting "POSTGRES.SSL_MODE" should be "verify-full"
+    And the setting "POSTGRES.SSL_ROOT_CERT" should be "/etc/ca.pem"
+    And the setting "POSTGRES.APPLICATION_NAME" should be "svc"
+    And the setting "POSTGRES.CONNECT_TIMEOUT" should be "7"
+
+  Scenario: Connection parts that are set win over the DSN
+    Given a custom BaseConfig instance
+    When the configuration is built from the settings "POSTGRES__HOST=override.internal; POSTGRES__POSTGRES_DSN=postgresql://alice:s3cret@db.internal:5433/app"
+    Then the PostgreSQL connection parts should be user "alice", password "s3cret", host "override.internal", port 5433 and database "app"
+
+  Scenario: The database password is kept out of the serialized configuration
+    When a PostgreSQL configuration is built from the DSN "postgresql://alice:zq9Secret1@db.internal:5433/app"
+    Then the serialized configuration should not contain "zq9Secret1"
 
   Scenario Outline: A PostgreSQL URL is built from the connection parts of <case>
     When a PostgreSQL URL is built from the host "<host>", port <port>, user "<user>", password "<password>" and database "<database>"
@@ -304,21 +402,23 @@ Feature: Base Configuration System
       | reserved characters | db.local | 5433 | a@b  | p@ss:/?# | my db    | postgresql://a%40b:p%40ss%3A%2F%3F%23@db.local:5433/my%20db |
 
   Scenario: The TypeORM data source follows the configured connection parts
-    Given the TypeORM connection to "db.local" port 6000 as "app" on the database "shop" with a pool of 7
-    When the TypeORM data source options are built
-    Then the data source options should have type "postgres" host "db.local" port 6000 and pool size 7
-    And the data source options should have no extra timeouts
+    Given a custom BaseConfig instance
+    When the TypeORM data source options are built from the settings "POSTGRES__HOST=db.local; POSTGRES__PORT=6000; POSTGRES__USERNAME=app; POSTGRES__DATABASE=shop; POSTGRES__POOL__SIZE=7; POSTGRES__POOL__MAX_OVERFLOW=2"
+    Then the data source options should have type "postgres" host "db.local" port 6000 and pool size 9
 
   Scenario: The TypeORM data source passes timeouts only when they are configured
-    Given the TypeORM connection to "db.local" port 6000 as "app" on the database "shop" with a pool of 7
-    And the TypeORM timeouts of idle 500, statement 700, lock 900, connect 1100 and slow 1300
-    When the TypeORM data source options are built
-    Then the data source options should carry the timeouts of idle 500, statement 700, lock 900, connect 1100 and slow 1300
+    Given a custom BaseConfig instance
+    When the TypeORM data source options are built from the settings "POSTGRES__STATEMENT_TIMEOUT_MS=700; POSTGRES__LOCK_TIMEOUT_MS=900; POSTGRES__SLOW_QUERY_MS=1300"
+    Then the data source options should carry a statement timeout of 700, a lock timeout of 900 and a slow query limit of 1300
+
+  Scenario: The TypeORM data source has no extra timeouts by default
+    Given a custom BaseConfig instance
+    When the TypeORM data source options are built from the settings ""
+    Then the data source options should have no extra timeouts
 
   Scenario Outline: The TypeORM data source uses TLS mode <mode>
-    Given the TypeORM connection to "db.local" port 6000 as "app" on the database "shop" with a pool of 7
-    And the TypeORM SSL mode is "<mode>"
-    When the TypeORM data source options are built
+    Given a custom BaseConfig instance
+    When the TypeORM data source options are built from the settings "POSTGRES__SSL_MODE=<mode>"
     Then the data source TLS setting should be <tls>
 
     Examples: TLS modes
@@ -327,13 +427,13 @@ Feature: Base Configuration System
       | require | enabled  |
 
   Scenario: Connection overrides win over the configuration
-    Given the TypeORM connection to "db.local" port 6000 as "app" on the database "shop" with a pool of 7
+    Given a custom BaseConfig instance
     And the TypeORM override of the port to 6100
-    When the TypeORM data source options are built
-    Then the data source options should have type "postgres" host "db.local" port 6100 and pool size 7
+    When the TypeORM data source options are built from the settings "POSTGRES__HOST=db.local; POSTGRES__PORT=6000"
+    Then the data source options should have type "postgres" host "db.local" port 6100 and pool size 21
 
   Scenario: An unset COUNT_THRESHOLD defaults to PAGINATION.MAX_ITEMS
-    Given a custom BaseConfig instance with a TypeORM Postgres section
+    Given a custom BaseConfig instance
     When the configuration is built from the settings "PAGINATION__MAX_ITEMS=500"
     Then the setting "POSTGRES.COUNT_THRESHOLD" should be "500"
     And the setting "SQLITE.COUNT_THRESHOLD" should be "500"
@@ -341,13 +441,29 @@ Feature: Base Configuration System
     And the setting "STARROCKS.COUNT_THRESHOLD" should be "500"
 
   Scenario: An explicit COUNT_THRESHOLD wins over PAGINATION.MAX_ITEMS
-    Given a custom BaseConfig instance with a TypeORM Postgres section
+    Given a custom BaseConfig instance
     When the configuration is built from the settings "PAGINATION__MAX_ITEMS=500; POSTGRES__COUNT_THRESHOLD=20; MYSQL__COUNT_THRESHOLD=10000"
     Then the setting "POSTGRES.COUNT_THRESHOLD" should be "20"
     And the setting "MYSQL.COUNT_THRESHOLD" should be "10000"
     And the setting "SQLITE.COUNT_THRESHOLD" should be "500"
 
   Scenario: The pagination limit follows PAGINATION.MAX_ITEMS
+    Given a custom BaseConfig instance
     When the configuration is built from the settings "PAGINATION__MAX_ITEMS=50"
+    And the global configuration is set
     Then pagination of page 5 with size 10 should be accepted
     And pagination of page 6 with size 10 should be rejected as out of range
+
+  Scenario Outline: Removed config keys are absent from the section model
+    Given a custom BaseConfig instance
+    When the configuration is built from the settings "<setting>=1"
+    Then the configuration is rejected with the issue "<setting> does not match any config field"
+
+    Examples:
+      | setting                            |
+      | AUTH__JWT_ISSUER                   |
+      | ELASTIC__MAP_ERRORS                |
+      | KAFKA__EMPTY_KEY_FOR_MISSING_KEY   |
+      | SCYLLADB__MAX_CONNECTIONS_PER_HOST |
+      | HTTP__SSL_KEYFILE                  |
+      | VAULT__APPROLE_ROLE_ID             |

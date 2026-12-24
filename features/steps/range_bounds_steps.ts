@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Then, When } from '@cucumber/cucumber';
 import {
+  BaseConfig,
   DateRangeDto,
   DatetimeIntervalRangeDto,
   DatetimeRangeDto,
@@ -10,7 +11,7 @@ import {
   InvalidArgumentError,
   SearchOutputDto,
 } from '@archinest/core';
-import { captureError } from '../test_helpers.js';
+import { FeatureConfig, captureError } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 type RangeClass = { validate(plain: object): unknown };
@@ -75,10 +76,9 @@ When(
   'a search output of kind {word} with {int} rows and a threshold of {int} is built',
   function (this: ScenarioContext, kind: string, total: number, threshold: number) {
     const Base = kind === 'exact' ? ExactSearchOutputDto : SearchOutputDto;
-    class Output extends Base {
-      static override countThreshold = threshold;
-    }
-    this.store('search-output', Output.validate({ totalCount: total }).toPlain());
+    this.onCleanup(() => BaseConfig.clearGlobal());
+    BaseConfig.setGlobal(FeatureConfig.load({ env: { POSTGRES__COUNT_THRESHOLD: String(threshold) } }));
+    this.store('search-output', Base.validate({ totalCount: total }).toPlain());
   },
 );
 

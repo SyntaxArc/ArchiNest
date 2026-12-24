@@ -117,6 +117,16 @@ export function parseSettings(text: string): Record<string, string> {
   return settings;
 }
 
+export function configIssues(env: Record<string, string>): readonly string[] {
+  try {
+    FeatureConfig.load({ env });
+    return [];
+  } catch (error) {
+    if (error instanceof core.ConfigError) return error.issues;
+    throw error;
+  }
+}
+
 export function settingAt(config: object, path: string): string {
   let cursor: unknown = config;
   for (const segment of path.split('.')) cursor = (cursor as Record<string, unknown>)[segment];

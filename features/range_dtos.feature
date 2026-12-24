@@ -4,8 +4,8 @@ Feature: Range and search input DTOs
   So that inverted, oversized or stale ranges are refused
 
   Mirrors ArchiPy range_dtos.feature. The range DTOs take from and to instead of from_ and to. Dates and datetimes are read from ISO 8601 text and text without an offset is UTC. A decimal range keeps its bounds as decimal text, so no precision is lost, and compares them exactly. An inverted range raises OutOfRangeError and an unreadable bound raises InvalidArgumentError.
-  The range and search input scenarios of ArchiPy are mirrored first. The scenarios that follow cover PaginationDto, SortDto, FilterDto, SearchInputDto and the search output DTOs. Pagination beyond the item limit raises OutOfRangeError, a subclass of InvalidArgumentError; every other violation raises InvalidArgumentError with the violations in its details. Numeric strings are coerced to numbers, and unknown properties are rejected.
-  ArchiPy has no feature file for its BaseDTO and BaseEntity, so the final scenarios, which cover BaseDto and the entity bases, follow the ArchiNest unit specs and the validation behaviour described in ARCHITECTURE.md. BaseDto validation whitelists properties and forbids unknown ones, and reports every violation in the details of an InvalidArgumentError. Entities are immutable value holders built from their props; UpdatableEntity adds updatedAt and DeletableEntity adds deletedAt and isDeleted.
+  The range and search input scenarios of ArchiPy are mirrored first. The scenarios that follow cover PaginationDto, SortDto, FilterDto, SearchInputDto and the search output DTOs. Pagination beyond the item limit raises OutOfRangeError, a subclass of InvalidArgumentError; every other violation raises InvalidArgumentError with the violations in its details. Numeric strings are coerced to numbers, the whitespace around strings is stripped, and unknown properties are ignored, as in ArchiPy.
+  ArchiPy has no feature file for its BaseDTO and BaseEntity, so the final scenarios, which cover BaseDto and the entity bases, follow the ArchiNest unit specs and the validation behaviour described in ARCHITECTURE.md. BaseDto validation ignores unknown properties and reports every violation in the details of an InvalidArgumentError. Entities are immutable value holders built from their props; UpdatableEntity adds updatedAt and DeletableEntity adds deletedAt and isDeleted.
 
   Scenario Outline: A <kind> range is checked for order
     When a <kind> range from <from> to <to> is built
@@ -110,10 +110,10 @@ Feature: Range and search input DTOs
     When I validate that pagination DTO from the payload {"page": 5, "pageSize": 10}
     Then the operation should succeed
 
-  Scenario: Unknown pagination properties are rejected
+  Scenario: Unknown pagination properties are ignored
     When I validate a PaginationDto from the payload {"page": 1, "limit": 5}
-    Then the operation should fail with InvalidArgumentError
-    And the DTO violations include "property limit should not exist"
+    Then the operation should succeed
+    And the validated DTO has "limit" equal to undefined
 
   Scenario: Sorting defaults to newest first
     When I validate a SortDto from the payload {}
@@ -144,30 +144,31 @@ Feature: Range and search input DTOs
 
     Examples: Filter operations
       | operation             | outcome  |
-      | equal                 | accepted |
-      | not-equal             | accepted |
-      | less-than             | accepted |
-      | less-than-or-equal    | accepted |
-      | greater-than          | accepted |
-      | greater-than-or-equal | accepted |
+      | EQUAL                 | accepted |
+      | NOT_EQUAL             | accepted |
+      | LESS_THAN             | accepted |
+      | LESS_THAN_OR_EQUAL    | accepted |
+      | GREATER_THAN          | accepted |
+      | GREATER_THAN_OR_EQUAL | accepted |
+      | IN_LIST               | accepted |
+      | NOT_IN_LIST           | accepted |
+      | LIKE                  | accepted |
+      | ILIKE                 | accepted |
+      | STARTS_WITH           | accepted |
+      | ENDS_WITH             | accepted |
+      | CONTAINS              | accepted |
+      | IS_NULL               | accepted |
+      | IS_NOT_NULL           | accepted |
       | in-list               | accepted |
-      | not-in-list           | accepted |
-      | like                  | accepted |
-      | ilike                 | accepted |
-      | starts-with           | accepted |
-      | ends-with             | accepted |
-      | contains              | accepted |
-      | is-null               | accepted |
-      | is-not-null           | accepted |
-      | between               | rejected |
-      | EQUAL                 | rejected |
+      | in_list               | accepted |
+      | BETWEEN               | rejected |
 
   Scenario: A filter needs a field name
-    When I validate a FilterDto from the payload {"field": "", "operation": "equal", "value": 1}
+    When I validate a FilterDto from the payload {"field": "", "operation": "EQUAL", "value": 1}
     Then the operation should fail with InvalidArgumentError
 
   Scenario: A filter value is optional at the DTO level
-    When I validate a FilterDto from the payload {"field": "deletedAt", "operation": "is-null"}
+    When I validate a FilterDto from the payload {"field": "deletedAt", "operation": "IS_NULL"}
     Then the operation should succeed
 
   Scenario: A search input is valid when empty and defaults nothing
@@ -178,8 +179,8 @@ Feature: Range and search input DTOs
     And the validated DTO has "pagination" equal to undefined
 
   Scenario: A search input builds nested DTO instances with their defaults
-    When I validate a SearchInputDto from the payload {"filters": [{"field": "rank", "operation": "less-than", "value": 5}], "sort": [{"column": "rank"}], "pagination": {"page": 2}}
-    Then the validated DTO has "filters.0.operation" equal to "less-than"
+    When I validate a SearchInputDto from the payload {"filters": [{"field": "rank", "operation": "LESS_THAN", "value": 5}], "sort": [{"column": "rank"}], "pagination": {"page": 2}}
+    Then the validated DTO has "filters.0.operation" equal to "LESS_THAN"
     And the validated DTO has "sort.0.order" equal to "DESCENDING"
     And the validated DTO has "pagination.pageSize" equal to 10
     And the validated DTO has "pagination.offset" equal to 10
@@ -197,7 +198,6 @@ Feature: Range and search input DTOs
       | a sort that is not a list   | {"sort": {}}                                       |
       | a page below one            | {"pagination": {"page": 0}}                        |
       | a page size above 100       | {"pagination": {"pageSize": 500}}                  |
-      | an unknown property         | {"extra": 1}                                       |
 
   Scenario: A search input reports the nested violations
     When I validate a SearchInputDto from the payload {"pagination": {"page": 0}}
@@ -208,7 +208,7 @@ Feature: Range and search input DTOs
     Then the operation should fail with OutOfRangeError
 
   Scenario: A search input serializes back to a plain object
-    When I validate a SearchInputDto from the payload {"filters": [{"field": "name", "operation": "contains", "value": "a"}], "pagination": {"page": 2, "pageSize": 5}}
+    When I validate a SearchInputDto from the payload {"filters": [{"field": "name", "operation": "CONTAINS", "value": "a"}], "pagination": {"page": 2, "pageSize": 5}}
     Then the plain form of the DTO has "pagination.page" equal to 2
     And the plain form of the DTO has "filters.0.field" equal to "name"
 
@@ -218,17 +218,17 @@ Feature: Range and search input DTOs
 
     Examples: Filter value rules
       | operation   | value        | outcome  |
-      | equal       | value 1      | accepted |
-      | equal       | no value     | rejected |
-      | is-null     | no value     | accepted |
-      | is-not-null | no value     | accepted |
-      | in-list     | value [1, 2] | accepted |
-      | in-list     | value 1      | rejected |
-      | not-in-list | value 1      | rejected |
-      | not-in-list | value []     | accepted |
-      | contains    | value "a"    | accepted |
-      | contains    | value 3      | rejected |
-      | starts-with | value 3      | rejected |
+      | EQUAL       | value 1      | accepted |
+      | EQUAL       | no value     | rejected |
+      | IS_NULL     | no value     | accepted |
+      | IS_NOT_NULL | no value     | accepted |
+      | IN_LIST     | value [1, 2] | accepted |
+      | IN_LIST     | value 1      | rejected |
+      | NOT_IN_LIST | value 1      | rejected |
+      | NOT_IN_LIST | value []     | accepted |
+      | CONTAINS    | value "a"    | accepted |
+      | CONTAINS    | value 3      | rejected |
+      | STARTS_WITH | value 3      | rejected |
       | nope        | value 1      | rejected |
 
   Scenario Outline: A pagination of page <page> and size <size> passes the pagination check as <outcome>
@@ -249,7 +249,7 @@ Feature: Range and search input DTOs
     Then escaping the LIKE pattern "50%_off\" gives "50\%\_off\\"
 
   Scenario: The filter operations and sort orders are fixed sets
-    Then the filter operations are "equal, not-equal, less-than, less-than-or-equal, greater-than, greater-than-or-equal, in-list, not-in-list, like, ilike, starts-with, ends-with, contains, is-null, is-not-null"
+    Then the filter operations are "EQUAL, NOT_EQUAL, LESS_THAN, LESS_THAN_OR_EQUAL, GREATER_THAN, GREATER_THAN_OR_EQUAL, IN_LIST, NOT_IN_LIST, LIKE, ILIKE, STARTS_WITH, ENDS_WITH, CONTAINS, IS_NULL, IS_NOT_NULL"
     And the sort orders are "ASCENDING, DESCENDING"
 
   Scenario: A DTO is built from a plain object with its defaults applied
@@ -281,10 +281,15 @@ Feature: Range and search input DTOs
     And the error status should be 400
     And the DTO violations include "email must be an email"
 
-  Scenario: Unknown properties are rejected
+  Scenario: Unknown properties are ignored
     When I validate the sample DTO from the payload {"email": "a@b.co", "extra": 1}
-    Then the operation should fail with InvalidArgumentError
-    And the DTO violations include "property extra should not exist"
+    Then the operation should succeed
+    And the validated DTO has "extra" equal to undefined
+
+  Scenario: The whitespace around strings is stripped
+    When I validate the sample DTO from the payload {"email": " a@b.co "}
+    Then the operation should succeed
+    And the validated DTO has "email" equal to "a@b.co"
 
   Scenario: The violations of nested objects are reported
     When I validate the nested sample DTO from the payload {"address": {"zip": "x"}}
@@ -296,8 +301,11 @@ Feature: Range and search input DTOs
     Then the validated DTO has "address.zip" equal to 12345
     And the nested address is an instance of the address DTO
 
-  Scenario: The validation pipe defaults are strict
-    Then the DTO validation defaults whitelist, forbid unknown properties and transform
+  Scenario: A validation pipe with the defaults treats a body as BaseDto does
+    When a validation pipe with the DTO defaults receives the payload {"email": " a@b.co ", "extra": 1}
+    Then the operation should succeed
+    And the validated DTO has "email" equal to "a@b.co"
+    And the validated DTO has "extra" equal to undefined
 
   Scenario Outline: A <kind> entity exposes what it was built with
     Given a <kind> entity built with a deletion timestamp of <deleted>

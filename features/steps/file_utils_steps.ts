@@ -33,8 +33,7 @@ When('a secure link creation is attempted', async function (this: ScenarioContex
     FileUtils.createSecureLink(this.require<string>('file-path'), this.get<number>('minutes'), fileConfig()),
   );
   assert.ok(error instanceof BaseError);
-  const argument = error.details?.['argument'];
-  this.store('exception-message', typeof argument === 'string' ? `${error.message}: ${argument}` : error.message);
+  this.store('exception-message', error.message);
 });
 
 Then('the secure link should contain a hash and expiration timestamp', function (this: ScenarioContext) {

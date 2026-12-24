@@ -1,20 +1,20 @@
 Feature: TOTPUtils functionality
-  Mirrors ArchiPy totp_utils.feature. ArchiNest secrets are base32 only, so the raw secret "12345678901234567890" of ArchiPy is replaced by its base32 form and the raw secret variant of the RFC 6238 outline is a scenario that refuses it. A code with non-ASCII digits is simply not valid instead of raising an error. The replay guard may be asynchronous and is passed to verifyTotpOnce.
-  Not applicable from ArchiPy: the expiration time of a generated TOTP and the expiry window scenario (ArchiNest returns only the code).
+  Mirrors ArchiPy totp_utils.feature: a secret is base32 or raw text. ArchiNest adds scenarios for the verification window, the code length and the period, provisioning URIs, base32 and the settings checks.
 
   Scenario: Generate TOTP with valid secret
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     When a TOTP is generated
     Then a TOTP code is returned
+    And an expiration time is provided
 
   Scenario: Verify TOTP with valid code
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     And a TOTP code is generated
     When the TOTP code is verified
     Then the TOTP verification should succeed
 
   Scenario: Verify TOTP with invalid code
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     And an invalid TOTP code "000000"
     When the invalid TOTP code is verified
     Then the TOTP verification should fail
@@ -24,34 +24,35 @@ Feature: TOTPUtils functionality
     Then a secret key is returned
 
   Scenario: Reject a code shorter than the configured length
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     When the TOTP code "5" is checked
     Then the code check reports not valid
 
   Scenario: Reject a code longer than the configured length
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     When the TOTP code "00000000" is checked
     Then the code check reports not valid
 
   Scenario: Reject a code written with non-ASCII digits
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     When the TOTP code "٣٣٣٣٣٣" is checked
-    Then the code check reports not valid
+    Then the code check raises InvalidTokenError
 
-  Scenario Outline: RFC 6238 vector is produced for the base32 secret
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+  Scenario Outline: RFC 6238 vector is produced for raw and base32 secrets
+    Given a valid secret "<secret>"
     And the current epoch time is <seconds>
     When a TOTP is generated
     Then the TOTP code is "<code>"
     And the TOTP code verifies
 
     Examples:
-      | seconds    | code   |
-      | 59         | 287082 |
-      | 1111111109 | 081804 |
-      | 1111111111 | 050471 |
-      | 1234567890 | 005924 |
-      | 2000000000 | 279037 |
+      | secret                           | seconds    | code   |
+      | 12345678901234567890             | 59         | 287082 |
+      | GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ | 59         | 287082 |
+      | 12345678901234567890             | 1111111109 | 081804 |
+      | GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ | 1111111111 | 050471 |
+      | 12345678901234567890             | 1234567890 | 005924 |
+      | GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ | 2000000000 | 279037 |
 
   Scenario: A secret produced by the generator round-trips
     When a secret key is generated
@@ -59,7 +60,7 @@ Feature: TOTPUtils functionality
     Then the TOTP code verifies
 
   Scenario: A replay guard accepts a code the first time it is used
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     And a TOTP code is generated
     And a replay guard that remembers used time steps
     When the TOTP code is verified with the replay guard
@@ -67,7 +68,7 @@ Feature: TOTPUtils functionality
     And the replay guard was asked about 1 time step
 
   Scenario: A replay guard rejects a code that was already used
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     And a TOTP code is generated
     And a replay guard that remembers used time steps
     When the TOTP code is verified with the replay guard
@@ -76,12 +77,17 @@ Feature: TOTPUtils functionality
     And the replay guard was asked about 2 time steps
 
   Scenario: A replay guard is not consulted for an invalid code
-    Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
+    Given a valid secret "12345678901234567890"
     And an invalid TOTP code "000000"
     And a replay guard that remembers used time steps
     When the invalid TOTP code is verified with the replay guard
     Then the TOTP verification should fail
     And the replay guard was asked about 0 time steps
+
+  Scenario: The reported expiry never outlives the verification window
+    Given a valid secret "12345678901234567890"
+    When a TOTP is generated
+    Then the expiration is no later than the verification window allows
 
   Scenario: Generating a secret key without a configured master key raises InvalidArgumentError
     When a secret key is generated without a TOTP master key
@@ -133,11 +139,6 @@ Feature: TOTPUtils functionality
     When a TOTP is generated at 120 seconds and at 170 seconds
     Then both TOTP codes are equal
 
-  Scenario: A secret that is not base32 is refused
-    Given a valid secret "12345678901234567890"
-    When a TOTP is generated
-    Then the operation should fail with TypeError
-
   Scenario: The provisioning URI describes the account
     Given a valid secret "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
     And the TOTP issuer is "Archi Nest"
@@ -184,7 +185,8 @@ Feature: TOTPUtils functionality
 
     Examples: Invalid settings
       | field               | value |
-      | TOTP_DIGITS         | 5     |
-      | TOTP_DIGITS         | 9     |
-      | TOTP_PERIOD_SECONDS | 0     |
-      | TOTP_WINDOW         | -1    |
+      | LENGTH              | 5     |
+      | LENGTH              | 9     |
+      | TIME_STEP           | 0     |
+      | VERIFICATION_WINDOW | -1    |
+      | HASH_ALGORITHM      | MD5   |

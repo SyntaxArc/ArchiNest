@@ -1,12 +1,39 @@
 Feature: App Utilities
   Mirrors ArchiPy app_utils.feature over a real NestJS Express application built by AppUtils.createHttpApp; "FastAPI" becomes "NestJS". The server-sent events scenarios use the Nest @Sse() decorator, because ArchiPy has no helper of its own for them.
-  Differences: a Nest application has no title, so the default application is checked by its exception filters only; Nest answers a method or route it does not serve with 404 where FastAPI answers 405; the CONNECT row is left out because Node closes such a connection; CORS credentials are off by default and cannot be combined with the "*" origin, where ArchiPy allows them by default and then answers any origin with credentials; an error after a stream has started reaches the client as an error event with the body of the exception filter.
+  Differences: a Nest application has no title of its own, so the title is checked in the OpenAPI document; Nest answers a method or route it does not serve with 404 where FastAPI answers 405; the CONNECT row is left out because Node closes such a connection; CORS credentials are off by default and cannot be combined with the "*" origin, where ArchiPy allows them by default and then answers any origin with credentials; an error after a stream has started reaches the client as an error event with the body of the exception filter.
   The gRPC scenarios run a real in-process server built by createGrpcApp with @archinest/grpc, and ArchiPy's sync and async rows become one. grpc-js cannot compress server responses, so there is no SERVER_COMPRESSION setting; the compression rows set STUB_COMPRESSION.
   Not applicable from ArchiPy: the tuple and set rows of the interceptor order (TypeScript passes an array), the WebSocket handshake scenarios, and the Uvicorn argument scenarios, of which only the TLS key without a certificate applies to the HTTP section.
 
   Scenario: Create a NestJS app with default settings
     When a NestJS app is created
     Then exception handlers should be registered
+
+  Scenario: A NestJS app serves its OpenAPI document and Swagger UI when their URLs are set
+    Given a NestJS app with the project name "Greeter", the docs URL "/docs" and the OpenAPI URL "/openapi.json"
+    When I request the path "/openapi.json"
+    Then the response should return status code 200
+    And the OpenAPI document should have the title "Greeter"
+    And the OpenAPI document should describe the common error responses of "GET /test"
+    When I request the path "/docs"
+    Then the response media type should be "text/html"
+
+  Scenario Outline: A NestJS app without a docs URL answers <path> with 404
+    When a NestJS app is created
+    And I request the path "<path>"
+    Then the response should return status code 404
+
+    Examples:
+      | path          |
+      | /docs         |
+      | /openapi.json |
+
+  Scenario: HTTP settings configure the server
+    Given a NestJS app built from the settings "HTTP__API_PREFIX=api; HTTP__TIMEOUT_KEEP_ALIVE=30; HTTP__DATE_HEADER=false; HTTP__SERVER_HEADER=false"
+    When I request the path "/api/test"
+    Then the response should return status code 200
+    And the response should not have the header "date"
+    And the response should not have the header "x-powered-by"
+    And the server should keep idle connections for 30 seconds
 
   Scenario: NestJS rejects a request body above the configured limit
     Given a NestJS form endpoint with request body limit 32 and form field limit 1

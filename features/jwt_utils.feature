@@ -1,5 +1,5 @@
 Feature: JWT Utilities
-  Mirrors ArchiPy jwt_utils.feature. The settings are the JWT_ fields of the AUTH section, the subject is passed to createToken on its own, so "empty data" is an empty subject. ArchiNest adds scenarios for other signing keys, issuers and audiences, tampering and the unsigned none algorithm.
+  Mirrors ArchiPy jwt_utils.feature. The settings are AUTH.SECRET_KEY and the AUTH.JWT section, the subject is passed to createToken on its own, so "empty data" is an empty subject. ArchiNest adds scenarios for RS, PS and ES keys, other signing keys, issuers and audiences, tampering and the unsigned none algorithm.
 
   Scenario: Generate an access token
     Given a valid user UUID
@@ -73,7 +73,7 @@ Feature: JWT Utilities
     Then an InvalidTokenError should be raised
 
   Scenario: A negative leeway is rejected by the configuration
-    When an authentication setting "JWT_LEEWAY_SECONDS" is set to "-1"
+    When an authentication setting "JWT__LEEWAY" is set to "-1"
     Then the configuration is rejected
 
   Scenario Outline: A signing key shorter than the HMAC algorithm requires is refused
@@ -97,6 +97,18 @@ Feature: JWT Utilities
       | 32     | HS256     |
       | 48     | HS384     |
       | 64     | HS512     |
+
+  Scenario Outline: A token signed with a private key is verified with the public key and <algorithm>
+    Given a valid user UUID
+    When an access token is signed with a private key and the algorithm "<algorithm>"
+    And the token is decoded
+    Then the decoded payload should be valid
+
+    Examples:
+      | algorithm |
+      | RS256     |
+      | PS256     |
+      | ES256     |
 
   Scenario: A short signing key is also refused when decoding
     Given a valid user UUID
@@ -224,7 +236,8 @@ Feature: JWT Utilities
     Then the configuration is rejected
 
     Examples: Invalid settings
-      | field                            | value |
-      | JWT_SECRET_KEY                   | short |
-      | ACCESS_TOKEN_EXPIRES_IN_SECONDS  | 0     |
-      | REFRESH_TOKEN_EXPIRES_IN_SECONDS | -5    |
+      | field                         | value |
+      | SECRET_KEY                    | short |
+      | JWT__ACCESS_TOKEN_EXPIRES_IN  | 0     |
+      | JWT__REFRESH_TOKEN_EXPIRES_IN | -5    |
+      | JWT__ALGORITHM                | none  |

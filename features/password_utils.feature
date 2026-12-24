@@ -1,6 +1,5 @@
 Feature: Password Utilities
-  Mirrors ArchiPy password_utils.feature. ArchiNest hashes with scrypt instead of PBKDF2, so the hash scheme scenarios describe scrypt.
-  Not applicable from ArchiPy: the four legacy hash scenarios (legacy format without a scheme prefix, legacy hash with the configured, former default and a different password), because ArchiNest never had a legacy hash format.
+  Mirrors ArchiPy password_utils.feature with the same hash format, so a hash written by either framework verifies in the other. ArchiNest adds the scenarios of the scrypt hashes that version 0.1 wrote.
 
   Scenario: Hash a password successfully
     Given a password "SecureP@ss123"
@@ -38,16 +37,45 @@ Feature: Password Utilities
     When a user attempts to reuse "OldP@ssword1" as a new password
     Then the password validation should fail with an error message
 
-  Scenario: Hashes record their own algorithm and cost
+  Scenario: Hashes record their own algorithm and iteration count
     Given a password "SecureP@ss123"
     When the password is hashed
-    Then the stored hash uses the "scrypt" scheme with the configured cost
+    Then the stored hash uses the "pbkdf2_sha256" scheme with the configured iteration count
 
-  Scenario: A hash still verifies after the cost setting changes
+  Scenario: A hash still verifies after the iteration setting changes
     Given a password "SecureP@ss123"
     And the password is hashed
-    When the password is verified with the cost setting changed to 1024
+    When the password is verified with the iteration setting changed to 1000
     Then the verification should succeed
+
+  Scenario: A legacy hash written without a scheme prefix still verifies
+    Given a password "SecureP@ss123"
+    And the password is hashed in the legacy format with the configured iteration count
+    When the password is verified
+    Then the verification should succeed
+
+  Scenario: A legacy hash written with the former default iteration count still verifies
+    Given a password "SecureP@ss123"
+    And the password is hashed in the legacy format with 100000 iterations
+    When the password is verified
+    Then the verification should succeed
+
+  Scenario: A legacy hash does not verify a different password
+    Given a password "SecureP@ss123"
+    And the password is hashed in the legacy format with the configured iteration count
+    When a different password "WrongPass123" is verified
+    Then the verification should fail
+
+  Scenario Outline: A scrypt hash written by ArchiNest 0.1 is checked against <password>
+    Given a password "SecureP@ss123"
+    And the password is hashed with scrypt as ArchiNest 0.1 did
+    When a different password "<password>" is verified
+    Then the verification should <outcome>
+
+    Examples:
+      | password      | outcome |
+      | SecureP@ss123 | succeed |
+      | WrongPass123  | fail    |
 
   Scenario Outline: Malformed stored hashes are rejected without raising
     Given a password "SecureP@ss123"
@@ -56,12 +84,14 @@ Feature: Password Utilities
     Then the verification should fail
 
     Examples:
-      | stored                       |
-      | scrypt$abc$8$1$AAAA$AAAA     |
-      | scrypt$0$8$1$AAAA$AAAA       |
-      | scrypt$1024$8$1$AAAA         |
-      | pbkdf2_sha256$1000$AAAA$AAAA |
-      | not-a-hash                   |
+      | stored                              |
+      | pbkdf2_sha256$abc$AAAA$AAAA         |
+      | pbkdf2_sha256$0$AAAA$AAAA           |
+      | pbkdf2_sha256$1000$AAAA             |
+      | pbkdf2_sha256$1000$not base64!$AAAA |
+      | not-a-hash                          |
+      | scrypt$abc$8$1$AAAA$AAAA            |
+      | scrypt$1024$8$1$AAAA                |
 
   Scenario: A history size of zero disables the history check
     Given a password history containing "OldP@ssword1"

@@ -26,6 +26,19 @@ Feature: Error Handling
       | RateLimitExceededError   | RATE_LIMIT_EXCEEDED   | Rate limit has been exceeded         | محدودیت نرخ درخواست به پایان رسیده است |
 
   @unit
+  Scenario Outline: The message of <error_class> names the value it is about
+    Given an error type "<error_class>" about the <detail> "<value>"
+    Then the English message should be "<expected_message_en>"
+    And the Persian message should be "<expected_message_fa>"
+
+    Examples:
+      | error_class             | detail       | value       | expected_message_en                       | expected_message_fa                             |
+      | InvalidPhoneNumberError | phoneNumber  | 09123456789 | Invalid Iranian phone number: 09123456789 | شماره تلفن همراه ایران نامعتبر است: ۰۹۱۲۳۴۵۶۷۸۹ |
+      | NotFoundError           | resourceType | user        | Requested resource not found: user        | منبع درخواستی یافت نشد: user                    |
+      | InvalidEmailError       | email        | nope        | Invalid email format: nope                | فرمت ایمیل نامعتبر است: nope                    |
+      | InvalidArgumentError    | argument     | page        | Invalid argument provided: page           | پارامتر ورودی نامعتبر است: page                 |
+
+  @unit
   Scenario Outline: Verify HTTP and gRPC status codes in error messages
     Given an error type "<error_class>"
     Then the error status should be <http_status>

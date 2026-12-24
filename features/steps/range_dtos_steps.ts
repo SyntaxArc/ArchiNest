@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
+import { ValidationPipe } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsEmail, IsInt, IsString, ValidateNested } from 'class-validator';
 import {
@@ -230,8 +231,15 @@ Then('the JSON form of the DTO is {}', function (this: ScenarioContext, expected
   assert.equal(JSON.stringify(this.require<BaseDto>('dto')), expected);
 });
 
-Then('the DTO validation defaults whitelist, forbid unknown properties and transform', function () {
-  assert.deepEqual({ ...DTO_VALIDATION_DEFAULTS }, { whitelist: true, forbidNonWhitelisted: true, transform: true });
+When('a validation pipe with the DTO defaults receives the payload {}', async function (this: ScenarioContext, payload: string) {
+  const pipe = new ValidationPipe(DTO_VALIDATION_DEFAULTS);
+  this.store('dto', undefined);
+  this.store(
+    'error',
+    await captureError(async () => {
+      this.store('dto', await pipe.transform(JSON.parse(payload), { type: 'body', metatype: SampleDto }));
+    }),
+  );
 });
 
 Then('the entity identity is {string}', function (this: ScenarioContext, uuid: string) {

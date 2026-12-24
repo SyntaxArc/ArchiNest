@@ -4,7 +4,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
 import { BaseError, captureException, DatabaseQueryError, errorMessageFor, LanguageType, localizeError, RateLimitExceededError, toErrorBody } from '@archinest/core';
 import type { ErrorResponseBody } from '@archinest/core';
-import { createDomainError, domainErrorClass, domainErrorNames } from '../test_helpers.js';
+import { createDomainError, domainErrorNames } from '../test_helpers.js';
 import { startErrorHandlingApp } from '../test_servers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
@@ -40,6 +40,10 @@ async function request(world: ScenarioContext, path: string): Promise<void> {
 
 Given('an error type {string}', function (this: ScenarioContext, name: string) {
   this.store('error', createDomainError(name));
+});
+
+Given('an error type {string} about the {word} {string}', function (this: ScenarioContext, name: string, detail: string, value: string) {
+  this.store('error', createDomainError(name, { [detail]: value }));
 });
 
 Given(
@@ -148,7 +152,6 @@ Then('the response message should contain {string}', function (this: ScenarioCon
 
 Then('the English message should be {string}', function (this: ScenarioContext, message: string) {
   assert.equal(this.require<BaseError>('error').message, message);
-  assert.equal(domainErrorClass(this.require<BaseError>('error').constructor.name).defaultMessage, message);
 });
 
 Then('the Persian message should be {string}', function (this: ScenarioContext, message: string) {

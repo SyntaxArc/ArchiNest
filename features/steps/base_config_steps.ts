@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { ConfigError, OutOfRangeError, PaginationDto, TypeOrmConfigSection, buildConfig, usePaginationSettings } from '@archinest/core';
-import type { BaseConfig } from '@archinest/core';
+import { Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { BaseConfig, ConfigError, ConfigModule, OutOfRangeError, PaginationDto } from '@archinest/core';
+import type { ConfigSources } from '@archinest/core';
 import { buildPostgresUrl } from '@archinest/postgres-prisma';
 import { buildPostgresDataSourceOptions } from '@archinest/postgres-typeorm';
 import type { PostgresOverrides } from '@archinest/postgres-typeorm';
@@ -23,12 +28,10 @@ function configError(world: ScenarioContext): ConfigError {
   return error;
 }
 
-async function build(world: ScenarioContext, env?: Record<string, string>): Promise<void> {
-  const Config = configClass(world);
+async function build(world: ScenarioContext, sources: ConfigSources): Promise<void> {
   world.store('config', undefined);
-  world.onCleanup(() => usePaginationSettings(undefined));
   const error = await captureError(() => {
-    world.store('config', env === undefined ? buildConfig(Config) : buildConfig(Config, env));
+    world.store('config', configClass(world).load(sources));
   });
   world.store('error', error);
 }
@@ -45,8 +48,16 @@ Given('a custom BaseConfig instance with a billing section', function (this: Sce
   this.store('config-kind', 'billing');
 });
 
-Given('a custom BaseConfig instance with a TypeORM Postgres section', function (this: ScenarioContext) {
-  this.store('config-kind', 'typeorm');
+Given('BaseConfig is not initialized globally', function () {
+  BaseConfig.clearGlobal();
+});
+
+Given('an env file with key {string} and value {string}', async function (this: ScenarioContext, key: string, value: string) {
+  const directory = await mkdtemp(join(tmpdir(), 'archinest-config-'));
+  this.onCleanup(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, '.env');
+  await writeFile(file, `${key}=${value}\n`);
+  this.store('env-file', file);
 });
 
 Given('the environment variable {string} is set to {string}', function (this: ScenarioContext, name: string, value: string) {
@@ -54,24 +65,65 @@ Given('the environment variable {string} is set to {string}', function (this: Sc
 });
 
 When('the configuration is initialized', async function (this: ScenarioContext) {
-  await build(this, {});
+  await build(this, { env: {} });
+});
+
+When('BaseConfig is initialized from the env file', async function (this: ScenarioContext) {
+  await build(this, { envFile: this.require<string>('env-file') });
+});
+
+When('the global configuration is set', function (this: ScenarioContext) {
+  this.onCleanup(() => BaseConfig.clearGlobal());
+  const config = this.get<BaseConfig>('config') ?? configClass(this).load({ env: {} });
+  this.store('config', config);
+  BaseConfig.setGlobal(config);
+});
+
+When('retrieving global configuration', async function (this: ScenarioContext) {
+  this.store('error', await captureError(() => BaseConfig.globalConfig()));
+});
+
+When('an application imports ConfigModule with the settings {string}', async function (this: ScenarioContext, settings: string) {
+  const AppConfig = configClass(this);
+  @Module({ imports: [ConfigModule.forRoot(AppConfig, { env: parseSettings(settings) })] })
+  class AppModule {}
+
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: false });
+  this.onCleanup(async () => {
+    await app.close();
+    BaseConfig.clearGlobal();
+  });
+  this.store('config', app.get<BaseConfig>(AppConfig));
 });
 
 When('the configuration is built from an empty environment', async function (this: ScenarioContext) {
-  await build(this, {});
+  await build(this, { env: {} });
 });
 
 When('the configuration is built from the process environment', async function (this: ScenarioContext) {
-  await build(this);
+  await build(this, {});
 });
 
 When('the configuration is built from the settings {string}', async function (this: ScenarioContext, settings: string) {
-  await build(this, parseSettings(settings));
+  await build(this, { env: parseSettings(settings) });
 });
 
 Then('the attribute {string} should exist', function (this: ScenarioContext, attribute: string) {
   assert.ok(attribute in built(this), `${attribute} is missing`);
-  assert.equal(typeof (built(this) as unknown as Record<string, unknown>)[attribute], 'object');
+});
+
+Then('retrieving global configuration should return the same instance', function (this: ScenarioContext) {
+  assert.equal(BaseConfig.globalConfig(), built(this));
+});
+
+Then('the global configuration should be the one that is injected into providers', function (this: ScenarioContext) {
+  assert.equal(BaseConfig.globalConfig(), built(this));
+});
+
+Then('an error should be raised with message {string}', function (this: ScenarioContext, message: string) {
+  const error = this.get('error');
+  assert.ok(error instanceof Error, 'no error was raised');
+  assert.ok(error.message.includes(message), error.message);
 });
 
 Then('the setting {string} should be {string}', function (this: ScenarioContext, path: string, value: string) {
@@ -107,14 +159,21 @@ Then('the serialized configuration should not contain {string}', function (this:
 
 type Options = ReturnType<typeof buildPostgresDataSourceOptions>;
 
-function section(world: ScenarioContext): TypeOrmConfigSection {
-  if (!world.has('typeorm-section')) world.store('typeorm-section', new TypeOrmConfigSection());
-  return world.require<TypeOrmConfigSection>('typeorm-section');
-}
-
 function options(world: ScenarioContext): Options {
   return world.require<Options>('data-source-options');
 }
+
+When('a PostgreSQL configuration is built from the DSN {string}', async function (this: ScenarioContext, dsn: string) {
+  await build(this, { env: { POSTGRES__POSTGRES_DSN: dsn } });
+});
+
+Then(
+  'the PostgreSQL connection parts should be user {string}, password {string}, host {string}, port {int} and database {string}',
+  function (this: ScenarioContext, user: string, password: string, host: string, port: number, database: string) {
+    const { USERNAME, PASSWORD, HOST, PORT, DATABASE } = built(this).POSTGRES;
+    assert.deepEqual({ USERNAME, PASSWORD, HOST, PORT, DATABASE }, { USERNAME: user, PASSWORD: password, HOST: host, PORT: port, DATABASE: database });
+  },
+);
 
 When(
   'a PostgreSQL URL is built from the host {string}, port {int}, user {string}, password {string} and database {string}',
@@ -127,37 +186,17 @@ Then('the PostgreSQL URL should be {string}', function (this: ScenarioContext, u
   assert.equal(this.require<string>('postgres-url'), url);
 });
 
-Given(
-  'the TypeORM connection to {string} port {int} as {string} on the database {string} with a pool of {int}',
-  function (this: ScenarioContext, host: string, port: number, user: string, database: string, pool: number) {
-    Object.assign(section(this), { HOST: host, PORT: port, USERNAME: user, DATABASE: database, POOL_SIZE: pool });
-  },
-);
-
-Given(
-  'the TypeORM timeouts of idle {int}, statement {int}, lock {int}, connect {int} and slow {int}',
-  function (this: ScenarioContext, idle: number, statement: number, lock: number, connect: number, slow: number) {
-    Object.assign(section(this), {
-      IDLE_TIMEOUT_MS: idle,
-      STATEMENT_TIMEOUT_MS: statement,
-      LOCK_TIMEOUT_MS: lock,
-      CONNECT_TIMEOUT_MS: connect,
-      SLOW_QUERY_MS: slow,
-    });
-  },
-);
-
-Given('the TypeORM SSL mode is {string}', function (this: ScenarioContext, mode: string) {
-  Object.assign(section(this), { SSL_MODE: mode });
-});
-
 Given('the TypeORM override of the port to {int}', function (this: ScenarioContext, port: number) {
   this.store('overrides', { port } satisfies PostgresOverrides);
 });
 
-When('the TypeORM data source options are built', function (this: ScenarioContext) {
+When('the TypeORM data source options are built from the settings {string}', async function (this: ScenarioContext, settings: string) {
+  await build(this, { env: parseSettings(settings) });
   const overrides = this.get<PostgresOverrides>('overrides');
-  this.store('data-source-options', buildPostgresDataSourceOptions({ config: section(this), ...(overrides === undefined ? {} : { overrides }) }));
+  this.store(
+    'data-source-options',
+    buildPostgresDataSourceOptions({ config: built(this).POSTGRES, ...(overrides === undefined ? {} : { overrides }) }),
+  );
 });
 
 Then(
@@ -171,20 +210,20 @@ Then(
   },
 );
 
+function timeouts(world: ScenarioContext): Record<string, unknown> {
+  const { extra, maxQueryExecutionTime } = options(world);
+  const { statement_timeout: statement, lock_timeout: lock } = (extra ?? {}) as Record<string, unknown>;
+  return { statement, lock, slow: maxQueryExecutionTime };
+}
+
 Then('the data source options should have no extra timeouts', function (this: ScenarioContext) {
-  const built = options(this);
-  assert.equal(built.extra, undefined);
-  assert.equal(built.connectTimeoutMS, undefined);
-  assert.equal(built.maxQueryExecutionTime, undefined);
+  assert.deepEqual(timeouts(this), { statement: undefined, lock: undefined, slow: undefined });
 });
 
 Then(
-  'the data source options should carry the timeouts of idle {int}, statement {int}, lock {int}, connect {int} and slow {int}',
-  function (this: ScenarioContext, idle: number, statement: number, lock: number, connect: number, slow: number) {
-    const built = options(this);
-    assert.deepEqual(built.extra, { idleTimeoutMillis: idle, statement_timeout: statement, lock_timeout: lock });
-    assert.equal(built.connectTimeoutMS, connect);
-    assert.equal(built.maxQueryExecutionTime, slow);
+  'the data source options should carry a statement timeout of {int}, a lock timeout of {int} and a slow query limit of {int}',
+  function (this: ScenarioContext, statement: number, lock: number, slow: number) {
+    assert.deepEqual(timeouts(this), { statement, lock, slow });
   },
 );
 

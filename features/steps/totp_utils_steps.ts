@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { AuthConfigSection, InvalidArgumentError, TotpUtils, base32Decode, base32Encode } from '@archinest/core';
-import { captureError } from '../test_helpers.js';
+import { AuthConfigSection, InvalidArgumentError, InvalidTokenError, TotpUtils, base32Decode, base32Encode } from '@archinest/core';
+import { captureError, configIssues } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 function config(world: ScenarioContext): AuthConfigSection {
   if (!world.has('totp-config')) {
     const created = new AuthConfigSection();
-    created.TOTP_SECRET_KEY = 'totp-feature-master-key';
+    created.TOTP.SECRET_KEY = 'totp-feature-master-key';
     world.store('totp-config', created);
   }
   return world.require<AuthConfigSection>('totp-config');
@@ -39,23 +39,29 @@ Given('the current epoch time is {int}', function (this: ScenarioContext, second
 });
 
 Given('the TOTP window is {int}', function (this: ScenarioContext, window: number) {
-  config(this).TOTP_WINDOW = window;
+  config(this).TOTP.VERIFICATION_WINDOW = window;
 });
 
 Given('the TOTP digits are {int}', function (this: ScenarioContext, digits: number) {
-  config(this).TOTP_DIGITS = digits;
+  config(this).TOTP.LENGTH = digits;
 });
 
 Given('the TOTP period is {int} seconds', function (this: ScenarioContext, seconds: number) {
-  config(this).TOTP_PERIOD_SECONDS = seconds;
+  config(this).TOTP.TIME_STEP = seconds;
 });
 
 Given('the TOTP issuer is {string}', function (this: ScenarioContext, issuer: string) {
-  config(this).TOTP_ISSUER = issuer;
+  config(this).TOTP.ISSUER = issuer;
 });
 
+function generate(world: ScenarioContext, at = now(world)): void {
+  const { code, expiresAt } = totp(world).generateTotp(secret(world), at);
+  world.store('code', code);
+  world.store('expires-at', expiresAt);
+}
+
 Given('a TOTP code is generated', function (this: ScenarioContext) {
-  this.store('code', totp(this).generateTotp(secret(this), now(this)));
+  generate(this);
 });
 
 Given('an invalid TOTP code {string}', function (this: ScenarioContext, code: string) {
@@ -63,15 +69,13 @@ Given('an invalid TOTP code {string}', function (this: ScenarioContext, code: st
 });
 
 Given('a TOTP code generated {int} periods from the current time', function (this: ScenarioContext, offset: number) {
-  const shifted = now(this) + offset * config(this).TOTP_PERIOD_SECONDS * 1000;
-  this.store('code', totp(this).generateTotp(secret(this), shifted));
+  const shifted = now(this) + offset * config(this).TOTP.TIME_STEP * 1000;
+  generate(this, shifted);
 });
 
 When('a TOTP is generated', async function (this: ScenarioContext) {
-  this.store(
-    'error',
-    await captureError(() => this.store('code', totp(this).generateTotp(secret(this), now(this)))),
-  );
+  this.store('epoch-ms', now(this));
+  this.store('error', await captureError(() => generate(this)));
 });
 
 When('a secret key is generated', function (this: ScenarioContext) {
@@ -79,7 +83,7 @@ When('a secret key is generated', function (this: ScenarioContext) {
 });
 
 When('a secret key is generated without a TOTP master key', async function (this: ScenarioContext) {
-  config(this).TOTP_SECRET_KEY = '';
+  config(this).TOTP.SECRET_KEY = '';
   this.store('error', await captureError(() => totp(this).generateSecretKey()));
 });
 
@@ -116,7 +120,7 @@ Then('the secret key generation raises InvalidArgumentError', function (this: Sc
 });
 
 When('a TOTP is generated from the generated secret key', function (this: ScenarioContext) {
-  this.store('code', totp(this).generateTotp(secret(this), now(this)));
+  generate(this);
 });
 
 When('the TOTP code is verified', function (this: ScenarioContext) {
@@ -127,12 +131,12 @@ When('the invalid TOTP code is verified', function (this: ScenarioContext) {
   this.store('verified', totp(this).verifyTotp(secret(this), this.require<string>('code'), now(this)));
 });
 
-When('the TOTP code {string} is checked', function (this: ScenarioContext, code: string) {
-  this.store('verified', totp(this).verifyTotp(secret(this), code, now(this)));
+When('the TOTP code {string} is checked', async function (this: ScenarioContext, code: string) {
+  this.store('error', await captureError(() => this.store('verified', totp(this).verifyTotp(secret(this), code, now(this)))));
 });
 
 When('a TOTP is generated at {int} seconds and at {int} seconds', function (this: ScenarioContext, first: number, second: number) {
-  this.store('codes', [totp(this).generateTotp(secret(this), first * 1000), totp(this).generateTotp(secret(this), second * 1000)]);
+  this.store('codes', [first, second].map((at) => totp(this).generateTotp(secret(this), at * 1000).code));
 });
 
 When('a provisioning URI is built for the account {string}', function (this: ScenarioContext, account: string) {
@@ -155,13 +159,25 @@ When('the text {string} is base32 encoded', function (this: ScenarioContext, tex
 });
 
 When('a TOTP setting {string} is set to {string}', function (this: ScenarioContext, field: string, value: string) {
-  const target = new AuthConfigSection();
-  Object.assign(target, { [field]: Number(value) });
-  this.store('config-issues', target.validate());
+  this.store('config-issues', configIssues({ [`AUTH__TOTP__${field}`]: value }));
 });
 
 Then('a TOTP code is returned', function (this: ScenarioContext) {
   assert.match(this.require<string>('code'), /^\d{6}$/);
+});
+
+Then('an expiration time is provided', function (this: ScenarioContext) {
+  assert.ok(this.require<Date>('expires-at').getTime() > now(this));
+});
+
+Then('the expiration is no later than the verification window allows', function (this: ScenarioContext) {
+  const { TIME_STEP, VERIFICATION_WINDOW } = config(this).TOTP;
+  const lastStep = Math.floor(now(this) / 1000 / TIME_STEP) + VERIFICATION_WINDOW;
+  assert.ok(this.require<Date>('expires-at').getTime() <= (lastStep + 1) * TIME_STEP * 1000);
+});
+
+Then('the code check raises InvalidTokenError', function (this: ScenarioContext) {
+  assert.ok(this.get('error') instanceof InvalidTokenError);
 });
 
 Then('the TOTP verification should {word}', function (this: ScenarioContext, outcome: string) {

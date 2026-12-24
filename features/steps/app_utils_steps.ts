@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import type { OutgoingHttpHeaders } from 'node:http';
+import type { OutgoingHttpHeaders, Server } from 'node:http';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { AppUtils, buildConfig, ConfigError, CorsConfigSection } from '@archinest/core';
-import { captureError } from '../test_helpers.js';
+import type { INestApplication } from '@nestjs/common';
+import { AppUtils, ConfigError, CorsConfigSection } from '@archinest/core';
+import { captureError, parseSettings } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 import { AppTestModule, HttpTestConfig, send, serve } from '../test_http_apps.js';
 import type { Reply } from '../test_http_apps.js';
@@ -27,6 +28,52 @@ When('a NestJS app is created', async function (this: ScenarioContext) {
 
 Given('a NestJS app', async function (this: ScenarioContext) {
   await serve(this, AppTestModule);
+});
+
+Given(
+  'a NestJS app with the project name {string}, the docs URL {string} and the OpenAPI URL {string}',
+  async function (this: ScenarioContext, name: string, docsUrl: string, openApiUrl: string) {
+    await serve(this, AppTestModule, (config) => {
+      Object.assign(config.HTTP, { PROJECT_NAME: name, DOCS_URL: docsUrl, OPENAPI_URL: openApiUrl });
+    });
+  },
+);
+
+Given('a NestJS app built from the settings {string}', async function (this: ScenarioContext, settings: string) {
+  const { HTTP } = HttpTestConfig.load({ env: parseSettings(settings) });
+  const { SERVE_HOST: _host, SERVE_PORT: _port, ...fields } = HTTP;
+  this.store('app', await serve(this, AppTestModule, (config) => Object.assign(config.HTTP, fields)));
+});
+
+When('I request the path {string}', async function (this: ScenarioContext, path: string) {
+  await keep(this, send(this, 'GET', path));
+});
+
+interface OpenApiDocument {
+  info: { title: string };
+  paths: Record<string, Record<string, { responses: Record<string, unknown> }> | undefined>;
+}
+
+function openApi(world: ScenarioContext): OpenApiDocument {
+  return JSON.parse(reply(world).text) as OpenApiDocument;
+}
+
+Then('the OpenAPI document should have the title {string}', function (this: ScenarioContext, title: string) {
+  assert.equal(openApi(this).info.title, title);
+});
+
+Then('the OpenAPI document should describe the common error responses of {string}', function (this: ScenarioContext, route: string) {
+  const [method = '', path = ''] = route.split(' ');
+  const statuses = Object.keys(openApi(this).paths[path]?.[method.toLowerCase()]?.responses ?? {});
+  for (const status of ['400', '500', '503']) assert.ok(statuses.includes(status), `${status} is not described`);
+});
+
+Then('the response should not have the header {string}', function (this: ScenarioContext, name: string) {
+  assert.equal(reply(this).headers[name], undefined);
+});
+
+Then('the server should keep idle connections for {int} seconds', function (this: ScenarioContext, seconds: number) {
+  assert.equal((this.require<INestApplication>('app').getHttpServer() as Server).keepAliveTimeout, seconds * 1000);
 });
 
 Given('a NestJS app with default CORS settings', async function (this: ScenarioContext) {
@@ -265,7 +312,7 @@ Then(
   'building a configuration from the following fails with {string}:',
   async function (this: ScenarioContext, reason: string, document: string) {
     const env = environmentFrom(JSON.parse(document) as Record<string, unknown>);
-    const error = await captureError(() => buildConfig(HttpTestConfig, env));
+    const error = await captureError(() => HttpTestConfig.load({ env }));
     assert.ok(error instanceof ConfigError);
     assert.ok(error.message.includes(reason), error.message);
   },

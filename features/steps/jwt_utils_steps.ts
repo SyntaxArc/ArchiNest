@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { Given, Then, When } from '@cucumber/cucumber';
 import { AuthConfigSection, InvalidArgumentError, InvalidTokenError, JwtUtils } from '@archinest/core';
 import type { JwtTokenType } from '@archinest/core';
 import type { JWTPayload } from 'jose';
-import { captureError } from '../test_helpers.js';
+import { captureError, configIssues } from '../test_helpers.js';
 import type { ScenarioContext } from '../scenario_context.js';
 
 const SECRET = 'jwt-feature-secret-key-with-more-than-32-chars';
@@ -20,7 +20,7 @@ function expiredAgo(world: ScenarioContext, seconds: number): Promise<string> {
 function config(world: ScenarioContext): AuthConfigSection {
   if (!world.has('jwt-config')) {
     const created = new AuthConfigSection();
-    created.JWT_SECRET_KEY = SECRET;
+    created.SECRET_KEY = SECRET;
     world.store('jwt-config', created);
   }
   return world.require<AuthConfigSection>('jwt-config');
@@ -52,7 +52,7 @@ Given('a valid user UUID', function (this: ScenarioContext) {
 });
 
 Given('an issuer {string} is configured', function (this: ScenarioContext, issuer: string) {
-  config(this).JWT_ISSUER = issuer;
+  config(this).JWT.ISSUER = issuer;
 });
 
 Given('a valid access token', async function (this: ScenarioContext) {
@@ -86,7 +86,9 @@ Given('an unsigned token using the none algorithm', function (this: ScenarioCont
 });
 
 Given('a valid access token issued by {string}', async function (this: ScenarioContext, issuer: string) {
-  const other = Object.assign(new AuthConfigSection(), config(this), { JWT_ISSUER: issuer });
+  const other = new AuthConfigSection();
+  other.SECRET_KEY = config(this).SECRET_KEY;
+  other.JWT.ISSUER = issuer;
   this.store('token', await new JwtUtils(other).createAccessToken(userId(this)));
 });
 
@@ -97,8 +99,8 @@ Given('a token created with an expiry of {int} seconds', async function (this: S
 Given(
   'the access token lifetime is {int} seconds and the refresh token lifetime is {int} seconds',
   function (this: ScenarioContext, access: number, refresh: number) {
-    config(this).ACCESS_TOKEN_EXPIRES_IN_SECONDS = access;
-    config(this).REFRESH_TOKEN_EXPIRES_IN_SECONDS = refresh;
+    config(this).JWT.ACCESS_TOKEN_EXPIRES_IN = access;
+    config(this).JWT.REFRESH_TOKEN_EXPIRES_IN = refresh;
   },
 );
 
@@ -124,26 +126,36 @@ When('an access token is created with the additional claim {string}', async func
 });
 
 When('an access token is created with the signing algorithm {string}', async function (this: ScenarioContext, algorithm: string) {
-  config(this).JWT_ALGORITHM = algorithm;
+  config(this).JWT.ALGORITHM = algorithm;
   await run(this, () => jwt(this).createAccessToken(userId(this)));
 });
 
 When(
   'an access token is created with a {int} byte signing key and the algorithm {string}',
   async function (this: ScenarioContext, length: number, algorithm: string) {
-    config(this).JWT_SECRET_KEY = 'k'.repeat(length);
-    config(this).JWT_ALGORITHM = algorithm;
+    config(this).SECRET_KEY = 'k'.repeat(length);
+    config(this).JWT.ALGORITHM = algorithm;
     await run(this, () => jwt(this).createAccessToken(userId(this)));
   },
 );
 
+When('an access token is signed with a private key and the algorithm {string}', async function (this: ScenarioContext, algorithm: string) {
+  const { privateKey, publicKey } = algorithm.startsWith('ES')
+    ? generateKeyPairSync('ec', { namedCurve: 'P-256' })
+    : generateKeyPairSync('rsa', { modulusLength: 2048 });
+  config(this).JWT.ALGORITHM = algorithm;
+  config(this).SECRET_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  this.store('token', await jwt(this).createAccessToken(userId(this)));
+  config(this).SECRET_KEY = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+});
+
 When('the token is decoded with a {int} byte signing key', async function (this: ScenarioContext, length: number) {
-  config(this).JWT_SECRET_KEY = 'k'.repeat(length);
+  config(this).SECRET_KEY = 'k'.repeat(length);
   await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
 });
 
 When('the token is decoded with a leeway of {int} seconds', async function (this: ScenarioContext, leeway: number) {
-  config(this).JWT_LEEWAY_SECONDS = leeway;
+  config(this).JWT.LEEWAY = leeway;
   const payload = await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
   if (payload !== undefined) this.store('payload', payload);
 });
@@ -153,12 +165,12 @@ When('the token is decoded requiring an empty token type', async function (this:
 });
 
 When('the token is decoded after the configured token version changes', async function (this: ScenarioContext) {
-  config(this).JWT_TOKEN_VERSION += 1;
+  config(this).JWT.TOKEN_VERSION += 1;
   await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
 });
 
 When('the token is decoded after the configured audience changes', async function (this: ScenarioContext) {
-  config(this).JWT_AUDIENCE = 'another-audience';
+  config(this).JWT.AUDIENCE = 'another-audience';
   await run(this, () => jwt(this).decodeToken(this.require<string>('token')));
 });
 
@@ -184,7 +196,7 @@ When('the token is decoded', async function (this: ScenarioContext) {
 
 When('the token is decoded with a different signing key', async function (this: ScenarioContext) {
   const other = new AuthConfigSection();
-  other.JWT_SECRET_KEY = 'a-completely-different-signing-key-of-sufficient-length';
+  other.SECRET_KEY = 'a-completely-different-signing-key-of-sufficient-length';
   await run(this, () => new JwtUtils(other).decodeToken(this.require<string>('token')));
 });
 
@@ -216,14 +228,12 @@ When('the token expiry is read', async function (this: ScenarioContext) {
 });
 
 When('JWT utilities are built without a signing key', async function (this: ScenarioContext) {
-  config(this).JWT_SECRET_KEY = '';
+  config(this).SECRET_KEY = '';
   await run(this, () => Promise.resolve(jwt(this)));
 });
 
 When('an authentication setting {string} is set to {string}', function (this: ScenarioContext, field: string, value: string) {
-  const target = new AuthConfigSection() as unknown as Record<string, unknown>;
-  target[field] = typeof target[field] === 'number' ? Number(value) : value;
-  this.store('config-issues', (target as unknown as AuthConfigSection).validate());
+  this.store('config-issues', configIssues({ [`AUTH__${field}`]: value }));
 });
 
 Then('a JWT token should be returned', function (this: ScenarioContext) {
