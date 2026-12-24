@@ -43,6 +43,18 @@ function faultIn(text: string): SoapFaultError | undefined {
   }
 }
 
+function endpointOf(definitions: XmlElement, wsdlUrl: string): string {
+  const source = new URL(wsdlUrl);
+  source.search = '';
+  const location = descendantsOf(definitions, 'port')
+    .map((port) => childOf(port, 'address')?.attributes['location'])
+    .find((value) => value !== undefined);
+  if (location === undefined) return source.href;
+  const endpoint = new URL(location, source);
+  if (source.protocol === 'https:') endpoint.protocol = 'https:';
+  return endpoint.href;
+}
+
 export class SoapService {
   private constructor(
     private readonly transport: GatewayTransport,
@@ -67,9 +79,7 @@ export class SoapService {
           if (action !== undefined && operationName !== undefined) actions.set(operationName, action);
         }
       }
-      const endpoint = new URL(wsdlUrl);
-      endpoint.search = '';
-      return new SoapService(transport, name, endpoint.href, namespace, actions);
+      return new SoapService(transport, name, endpointOf(definitions, wsdlUrl), namespace, actions);
     } catch (error) {
       throw new UnavailableError({ resourceType: 'Parsian Shaparak WSDL' }, { cause: error });
     }
