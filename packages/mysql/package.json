@@ -1,7 +1,7 @@
 {
   "name": "@archinest/mysql",
   "version": "0.1.1",
-  "description": "MySQL extra for ArchiNest: MySQLModule on TypeORM and mysql2, with the TypeORM adapter and atomic runner.",
+  "description": "MySQL extra for ArchiNest: MySQLModule on TypeORM and mysql2, with the TypeORM adapter and transaction runner.",
   "keywords": [
     "nestjs",
     "archinest",

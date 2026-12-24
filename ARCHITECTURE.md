@@ -98,7 +98,7 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 
 A domain error subclasses the closest one and overrides what differs. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
 
-Error localisation happens at the edge. An error class carries one English default message. `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`; `ApplicationExceptionFilter` does the same for anything thrown, leaving Nest's `HttpException` answers as they are. With the `language` option set to `fa`, or to a function of the request that returns it, the message comes from a Persian catalogue keyed by error code, falling back to the code of the error's class and then to the English message. Server errors never expose their message or details.
+Error localisation happens at the edge. An error class carries one English default message. `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`; `ApplicationExceptionFilter` does the same for anything thrown, leaving Nest's `HttpException` answers as they are. The language is `LANGUAGE` of the global configuration, or the `language` option of the filter, which may be a function of the request. For `FA`, the default, the message comes from a Persian catalogue keyed by error code, falling back to the code of the error's class and then to the English message. Server errors never expose their message or details.
 
 `AppUtils.createHttpApp` assembles the HTTP application from the `HTTP` section and installs `ApplicationExceptionFilter` with `LANGUAGE`, the validation pipe and the interceptor that turns a failure inside a server-sent event stream into an error event. CORS differs from ArchiPy on purpose: credentials are off by default, and the section is rejected when they are combined with an origin list or expression that matches any origin.
 
@@ -113,7 +113,7 @@ The application tree above is what a service built on ArchiNest looks like. This
 | Package | Owns | ArchiPy |
 | --- | --- | --- |
 | `@archinest/core` | Everything that needs no driver: config sections and the Vault settings source, the error taxonomy and message catalogue, entity and DTO bases, the SQL search contract, pure helpers, `AppUtils`, `@Transactional()`, the exception filters | `archipy` |
-| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping | `packages/postgres` |
+| `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and transaction runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping | `packages/postgres` |
 | `@archinest/sqlite`, `@archinest/mysql`, `@archinest/starrocks` | One SQL variant each: data source options and a module over the TypeORM adapter | `packages/sqlite`, `packages/mysql`, `packages/starrocks` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |
 | `@archinest/elasticsearch`, `@archinest/kafka`, `@archinest/minio`, `@archinest/vault` | The adapter and error mapping for that service | the package of the same name |
@@ -134,9 +134,11 @@ Each symbol has exactly one import path. When a symbol moves to core, the extra 
 packages/core/src/
 ├── index.ts
 ├── configs/
-│   ├── base.config.ts               BaseConfig composes every section
-│   ├── config-template.ts
-│   ├── env-loader.ts
+│   ├── base.config.ts               BaseConfig composes every section and holds the global instance
+│   ├── config.module.ts             ConfigModule, resolveConfig and readyConfig
+│   ├── config-sources.ts            reads .env, the environment, files, package.json, Vault and secrets
+│   ├── env-loader.ts                applies the values to the sections and validates them
+│   ├── config-template.ts           writes a .env template
 │   ├── sections/                    one file per section
 │   └── vault/                       the Vault settings source and its client
 ├── adapters/
@@ -157,7 +159,7 @@ packages/core/src/
 │   ├── decorators/                  retry, timeout, timing, deprecation, singleton, TtlCache
 │   ├── errors/                      capture, mapping, validation, localisation, OpenAPI responses
 │   └── utils/                       datetime, string, file, JWT, password, TOTP, TLS, HTTP and JSON helpers
-├── atomic/
+├── transactions/                    @Transactional() and its database variants, TransactionRunner
 └── filters/                         DomainExceptionFilter, ApplicationExceptionFilter, SSE errors
 ```
 

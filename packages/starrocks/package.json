@@ -1,7 +1,7 @@
 {
   "name": "@archinest/starrocks",
   "version": "0.1.1",
-  "description": "StarRocks extra for ArchiNest: StarRocksModule on TypeORM and the MySQL protocol, with the TypeORM adapter and atomic runner.",
+  "description": "StarRocks extra for ArchiNest: StarRocksModule on TypeORM and the MySQL protocol, with the TypeORM adapter and transaction runner.",
   "keywords": [
     "nestjs",
     "archinest",

@@ -1,7 +1,7 @@
 {
   "name": "@archinest/sqlite",
   "version": "0.1.1",
-  "description": "SQLite extra for ArchiNest: SQLiteModule on TypeORM and node:sqlite, with the TypeORM adapter and atomic runner.",
+  "description": "SQLite extra for ArchiNest: SQLiteModule on TypeORM and node:sqlite, with the TypeORM adapter and transaction runner.",
   "keywords": [
     "nestjs",
     "archinest",
