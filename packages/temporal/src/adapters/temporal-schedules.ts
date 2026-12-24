@@ -1,5 +1,6 @@
 import type { Client, ScheduleDescription, ScheduleHandle, ScheduleOverlapPolicy, ScheduleSpec, ScheduleSummary } from '@temporalio/client';
 import { mapped } from '../internal/error-mapping.js';
+import { workflowTypeName } from '../internal/workflow-type.js';
 import type { CreateScheduleOptions, UpdateScheduleOptions, WorkflowType } from '../ports/temporal.types.js';
 
 export abstract class TemporalScheduleOperations {
@@ -19,7 +20,7 @@ export abstract class TemporalScheduleOperations {
         spec,
         action: {
           type: 'startWorkflow',
-          workflowType: typeof workflow === 'string' ? workflow : workflow.name,
+          workflowType: workflowTypeName(workflow),
           taskQueue,
           workflowId: options.workflowId ?? scheduleId,
           args: options.args ?? [],

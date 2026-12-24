@@ -9,8 +9,7 @@ import {
 } from '@opentelemetry/resources';
 import type { Resource, ResourceDetector } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
-import type { AppConfigSection, OtelConfigSection } from '@archinest/core';
-import { parsePairs } from './otlp-targets.js';
+import type { OtelConfigSection } from '@archinest/core';
 
 const DETECTORS: Record<string, ResourceDetector> = {
   service_instance: serviceInstanceIdDetector,
@@ -26,23 +25,22 @@ export interface ResolvedService {
   environment: string | undefined;
 }
 
-export function resolveService(config: OtelConfigSection, app?: AppConfigSection): ResolvedService {
-  const pick = (own: string, fallback: string | undefined): string | undefined =>
-    own !== '' ? own : fallback !== undefined && fallback !== '' ? fallback : undefined;
+export function resolveService(config: OtelConfigSection): ResolvedService {
+  const pick = (value: string): string | undefined => (value === '' ? undefined : value);
   return {
-    name: pick(config.SERVICE_NAME, app?.NAME) ?? 'unknown_service',
-    version: pick(config.SERVICE_VERSION, app?.VERSION),
-    environment: pick(config.ENVIRONMENT, app?.ENVIRONMENT),
+    name: pick(config.SERVICE_NAME) ?? 'unknown_service',
+    version: pick(config.SERVICE_VERSION),
+    environment: pick(config.ENVIRONMENT),
   };
 }
 
-export function createResource(config: OtelConfigSection, app?: AppConfigSection): Resource {
-  const service = resolveService(config, app);
+export function createResource(config: OtelConfigSection): Resource {
+  const service = resolveService(config);
   const explicit: Record<string, string> = {
     [ATTR_SERVICE_NAME]: service.name,
     ...(service.version === undefined ? {} : { [ATTR_SERVICE_VERSION]: service.version }),
     ...(service.environment === undefined ? {} : { 'deployment.environment.name': service.environment }),
-    ...parsePairs(config.RESOURCE_ATTRIBUTES),
+    ...config.RESOURCE_ATTRIBUTES,
   };
   if (config.SERVICE_INSTANCE_ID !== '') explicit['service.instance.id'] = config.SERVICE_INSTANCE_ID;
   const detectors = config.RESOURCE_DETECTORS.flatMap((name) => {

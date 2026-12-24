@@ -78,7 +78,7 @@ describe('Metrics', () => {
 
   it('records durations in seconds using the configured buckets for second histograms', async () => {
     const config = new OtelConfigSection();
-    config.METRICS_DURATION_BUCKETS_S = ['0.5', '2'];
+    config.METRICS_DURATION_BUCKETS_S = [0.5, 2];
     const histogram = (await createMetrics(config)).histogram('job.duration', { unit: 's' });
 
     histogram.record(0.2);

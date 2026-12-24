@@ -228,22 +228,22 @@ export class ActorRecorder {
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { CountCalls, MeasureDuration, Traced, TracedClass, TracedRoot } from '@archinest/observability';
+import { CountCalls, MeasureDuration, TraceSpan, TraceClass, TraceRoot } from '@archinest/observability';
 
 @Injectable()
 export class PaymentLogic {
   @CountCalls()
   @MeasureDuration({ attributes: { layer: 'logic' } })
-  @Traced({ captureArgs: ['orderId', 'cardToken'] })
+  @TraceSpan({ captureArgs: ['orderId', 'cardToken'] })
   async charge(orderId: string, cardToken: string): Promise<string> {
     return `${orderId}:${cardToken.length}`;
   }
 
-  @TracedRoot({ name: 'payments.reconcile' })
+  @TraceRoot({ name: 'payments.reconcile' })
   async reconcile(): Promise<void> {}
 }
 
-@TracedClass()
+@TraceClass()
 export class PricingLogic {
   total(prices: number[]): number {
     return prices.reduce((sum, price) => sum + price, 0);
@@ -251,9 +251,9 @@ export class PricingLogic {
 }
 ```
 
-- `@Traced` creates a span named `Class.method`. Its options are `name`, `kind`, `attributes`, `captureArgs` (parameter names or indexes, recorded as `code.function.arg.<name>` and redacted by key), `root` and `redact`. Place it directly above the method, so it can read the parameter names.
-- `@TracedRoot` starts a new trace with a link to the caller, for scheduled or background work.
-- `@TracedClass` traces every method of a class, except those whose name starts with `_`.
+- `@TraceSpan` creates a span named `Class.method`. Its options are `name`, `kind`, `attributes`, `captureArgs` (parameter names or indexes, recorded as `code.function.arg.<name>` and redacted by key), `root` and `redact`. Place it directly above the method, so it can read the parameter names.
+- `@TraceRoot` starts a new trace with a link to the caller, for scheduled or background work.
+- `@TraceClass` traces every method of a class, except those whose name starts with `_`.
 
 Sync and promise-returning methods are supported, and Nest metadata on the method (routes, guards) is preserved. Without an SDK the decorators cost one no-op span.
 
@@ -345,7 +345,7 @@ The [health checks tutorial](https://syntaxarc.github.io/ArchiNest/tutorials/hea
 
 ## Redaction
 
-`redactSensitive(value, { fields, censor })` returns a copy in which any key that contains a configured substring, ignoring case, has its value replaced by the censor, at any depth. It is safe for cycles and bounded in depth. The logger, `@Traced` argument capture and the OTLP log bridge use it with `REDACT_FIELDS` and `REDACT_CENSOR`. `redactHeaders` and `redactUrl` (query parameters) are exported for your own code.
+`redactSensitive(value, { fields, censor })` returns a copy in which any key that contains a configured substring, ignoring case, has its value replaced by the censor, at any depth. It is safe for cycles and bounded in depth. The logger, `@TraceSpan` argument capture and the OTLP log bridge use it with `REDACT_FIELDS` and `REDACT_CENSOR`. `redactHeaders` and `redactUrl` (query parameters) are exported for your own code.
 
 ```ts
 import { redactSensitive, redactUrl } from '@archinest/observability';

@@ -1,8 +1,9 @@
-import { Module, RequestMethod } from '@nestjs/common';
-import type { DynamicModule, MiddlewareConsumer, NestModule, Provider } from '@nestjs/common';
+import { Global, Module, RequestMethod } from '@nestjs/common';
+import type { DynamicModule, MiddlewareConsumer, ModuleMetadata, NestModule, Provider } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
-import { LogsExporter } from '@archinest/core';
+import { GLOBAL_CONFIG, LogsExporter, resolveConfig } from '@archinest/core';
+import type { BaseConfig } from '@archinest/core';
 import { RequestContext } from './context/request-context.js';
 import { RequestContextMiddleware } from './context/request-context.middleware.js';
 import { StructuredLogger, createStructuredLogger } from './logging/structured-logger.js';
@@ -14,15 +15,24 @@ import type {
   ObservabilityModuleFeatures,
   ObservabilityModuleForRootOptions,
   ObservabilityModuleOptions,
+  ResolvedObservabilityOptions,
 } from './nest/observability.options.js';
 import { ObservabilityHealthIndicator } from './nest/observability.health.js';
 import { ObservabilityService } from './nest/observability.service.js';
 import { resolveService } from './sdk/building-blocks/resource.js';
 import { TracingInterceptor } from './tracing/tracing.interceptor.js';
 
-function buildLogger(options: ObservabilityModuleOptions): StructuredLogger {
-  const { config, logging, app } = options;
-  const service = resolveService(config, app);
+const MODULE_OPTIONS = Symbol('ARCHINEST_OBSERVABILITY_MODULE_OPTIONS');
+
+function resolveOptions(options: ObservabilityModuleOptions, config?: BaseConfig): ResolvedObservabilityOptions {
+  if (options.config !== undefined) return { ...options, config: options.config };
+  const global = resolveConfig(config);
+  return { ...options, config: global.OTEL, logging: options.logging ?? global.LOGGING };
+}
+
+function buildLogger(options: ResolvedObservabilityOptions): StructuredLogger {
+  const { config, logging } = options;
+  const service = resolveService(config);
   const base: Record<string, unknown> = { service: service.name };
   if (service.version !== undefined) base['version'] = service.version;
   if (service.environment !== undefined) base['environment'] = service.environment;
@@ -38,61 +48,65 @@ function buildLogger(options: ObservabilityModuleOptions): StructuredLogger {
   });
 }
 
+function moduleMetadata(
+  options: Provider,
+  imports: NonNullable<DynamicModule['imports']>,
+  features: ObservabilityModuleFeatures,
+): Required<Pick<ModuleMetadata, 'imports' | 'providers' | 'exports'>> {
+  const providers: Provider[] = [
+    options,
+    { provide: OBSERVABILITY_OPTIONS, useFactory: resolveOptions, inject: [MODULE_OPTIONS, GLOBAL_CONFIG] },
+    RequestContext,
+    RequestContextMiddleware,
+    Metrics,
+    ObservabilityService,
+    ObservabilityHealthIndicator,
+    { provide: StructuredLogger, useFactory: buildLogger, inject: [OBSERVABILITY_OPTIONS] },
+  ];
+  if (features.tracingInterceptor !== false) {
+    providers.push(TracingInterceptor, { provide: APP_INTERCEPTOR, useExisting: TracingInterceptor });
+  }
+  if (features.httpMetricsInterceptor !== false) {
+    providers.push(HttpMetricsInterceptor, { provide: APP_INTERCEPTOR, useExisting: HttpMetricsInterceptor });
+  }
+  return {
+    imports: [...imports, ...(features.registerCls === false ? [] : [ClsModule.forRoot({ global: true })])],
+    providers,
+    exports: [OBSERVABILITY_OPTIONS, RequestContext, Metrics, ObservabilityService, ObservabilityHealthIndicator, StructuredLogger],
+  };
+}
+
+abstract class RequestContextRoutes implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes({ path: '{*path}', method: RequestMethod.ALL });
+  }
+}
+
 @Module({})
-export class ObservabilityModule implements NestModule {
-  static forRoot(options: ObservabilityModuleForRootOptions): DynamicModule {
+class ConfiguredObservabilityModule extends RequestContextRoutes {}
+
+@Global()
+@Module(moduleMetadata({ provide: MODULE_OPTIONS, useValue: {} }, [], {}))
+export class ObservabilityModule extends RequestContextRoutes {
+  static forRoot(options: ObservabilityModuleForRootOptions = {}): DynamicModule {
     const { registerCls, tracingInterceptor, httpMetricsInterceptor, ...runtime } = options;
-    return ObservabilityModule.assemble(
-      { provide: OBSERVABILITY_OPTIONS, useValue: runtime },
-      [],
-      { registerCls, tracingInterceptor, httpMetricsInterceptor },
-    );
+    return {
+      module: ConfiguredObservabilityModule,
+      global: true,
+      ...moduleMetadata({ provide: MODULE_OPTIONS, useValue: runtime }, [], {
+        registerCls,
+        tracingInterceptor,
+        httpMetricsInterceptor,
+      }),
+    };
   }
 
   static forRootAsync(options: ObservabilityModuleAsyncOptions): DynamicModule {
     const { imports, inject, useFactory, ...features } = options;
-    return ObservabilityModule.assemble(
-      { provide: OBSERVABILITY_OPTIONS, useFactory, inject: inject ?? [] },
-      imports ?? [],
-      features,
-    );
-  }
-
-  private static assemble(
-    optionsProvider: Provider,
-    imports: NonNullable<DynamicModule['imports']>,
-    features: ObservabilityModuleFeatures,
-  ): DynamicModule {
-    const providers: Provider[] = [
-      optionsProvider,
-      RequestContext,
-      RequestContextMiddleware,
-      Metrics,
-      ObservabilityService,
-      ObservabilityHealthIndicator,
-      {
-        provide: StructuredLogger,
-        useFactory: buildLogger,
-        inject: [OBSERVABILITY_OPTIONS],
-      },
-    ];
-    const exported: DynamicModule['exports'] = [OBSERVABILITY_OPTIONS, RequestContext, Metrics, ObservabilityService, ObservabilityHealthIndicator, StructuredLogger];
-    if (features.tracingInterceptor !== false) {
-      providers.push(TracingInterceptor, { provide: APP_INTERCEPTOR, useExisting: TracingInterceptor });
-    }
-    if (features.httpMetricsInterceptor !== false) {
-      providers.push(HttpMetricsInterceptor, { provide: APP_INTERCEPTOR, useExisting: HttpMetricsInterceptor });
-    }
     return {
-      module: ObservabilityModule,
+      module: ConfiguredObservabilityModule,
       global: true,
-      imports: [...imports, ...(features.registerCls === false ? [] : [ClsModule.forRoot({ global: true })])],
-      providers,
-      exports: exported,
+      ...moduleMetadata({ provide: MODULE_OPTIONS, useFactory, inject: inject ?? [] }, imports ?? [], features),
     };
-  }
-
-  configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(RequestContextMiddleware).forRoutes({ path: '{*path}', method: RequestMethod.ALL });
   }
 }

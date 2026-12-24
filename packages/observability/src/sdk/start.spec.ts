@@ -1,6 +1,7 @@
 import { metrics, trace } from '@opentelemetry/api';
-import { afterEach, describe, expect, it } from 'vitest';
-import { ConfigurationError, LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
 import { InMemoryTelemetry } from '../testing/index.js';
 import {
   flushObservability,
@@ -124,7 +125,9 @@ describe('startObservability', () => {
     expect(body).toContain('pull_hits');
   });
 
-  it('wraps start failures in ConfigurationError with the service and the cause', () => {
+  it('logs a failed start, lets the application run and tries again later', () => {
+    vi.useFakeTimers();
+    const errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     const config = Object.assign(new OtelConfigSection(), {
       IS_ENABLED: true,
       OTLP_ENDPOINT: 'not a url',
@@ -133,17 +136,15 @@ describe('startObservability', () => {
       RESOURCE_DETECTORS: [],
     });
 
-    try {
-      startObservability(config);
-      expect.unreachable('start should have failed');
-    } catch (error) {
-      expect(error).toBeInstanceOf(ConfigurationError);
-      expect((error as ConfigurationError).message).toBe('OpenTelemetry SDK failed to start');
-      expect((error as ConfigurationError).code).toBe('CONFIGURATION_ERROR');
-      expect((error as ConfigurationError).details).toEqual({ service: config.SERVICE_NAME });
-      expect((error as ConfigurationError).cause).toBeInstanceOf(Error);
-      expect((error as ConfigurationError).httpStatus).toBe(500);
-    }
+    expect(startObservability(config).started).toBe(false);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('failed to start'), expect.any(String));
+
+    config.OTLP_ENDPOINT = 'http://127.0.0.1:1';
+    vi.advanceTimersByTime(30_000);
+
+    expect(isObservabilityStarted()).toBe(true);
+    errors.mockRestore();
+    vi.useRealTimers();
   });
 });
 

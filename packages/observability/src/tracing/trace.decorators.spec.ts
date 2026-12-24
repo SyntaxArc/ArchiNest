@@ -5,7 +5,7 @@ import { BaseError, InternalError, InvalidArgumentError, NotFoundError } from '@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryTelemetry } from '../testing/index.js';
 import { parameterNames } from './method-wrapper.js';
-import { Traced, TracedClass, TracedRoot } from './traced.decorator.js';
+import { TraceSpan, TraceClass, TraceRoot, traceSpan } from './trace.decorators.js';
 
 let telemetry: InMemoryTelemetry;
 
@@ -19,59 +19,59 @@ afterEach(async () => {
 });
 
 class OrderLogic {
-  @Traced()
+  @TraceSpan()
   async load(orderId: number): Promise<{ id: number }> {
     await Promise.resolve();
     return { id: orderId };
   }
 
-  @Traced({ name: 'orders.price', kind: SpanKind.CLIENT, attributes: { layer: 'logic' } })
+  @TraceSpan({ name: 'orders.price', kind: SpanKind.CLIENT, attributes: { layer: 'logic' } })
   price(): number {
     return 42;
   }
 
-  @Traced({ attributes: { layer: 'logic', apiKey: 'sk-123', 'user.password': 'pw' } })
+  @TraceSpan({ attributes: { layer: 'logic', apiKey: 'sk-123', 'user.password': 'pw' } })
   staticSecrets(): void {}
 
-  @Traced({ captureArgs: ['orderId', 'password', 2, 9] })
+  @TraceSpan({ captureArgs: ['orderId', 'password', 2, 9] })
   capture(orderId: number, password: string, payload: { a: number }): number {
     return orderId + password.length + payload.a;
   }
 
-  @Traced()
+  @TraceSpan()
   fail(error: Error): never {
     throw error;
   }
 
-  @Traced()
+  @TraceSpan()
   async failAsync(error: Error): Promise<never> {
     await Promise.resolve();
     throw error;
   }
 
-  @Traced()
+  @TraceSpan()
   async outer(): Promise<void> {
     await this.inner();
   }
 
-  @Traced()
+  @TraceSpan()
   async inner(): Promise<void> {
     await Promise.resolve();
   }
 
-  @TracedRoot()
+  @TraceRoot()
   async detached(): Promise<void> {
     await this.inner();
   }
 
-  @Traced()
+  @TraceSpan()
   @Get('/handler')
   route(): string {
     return 'ok';
   }
 }
 
-describe('@Traced()', () => {
+describe('@TraceSpan()', () => {
   it('wraps async methods in a span named Class.method and preserves the result', async () => {
     await expect(new OrderLogic().load(7)).resolves.toEqual({ id: 7 });
 
@@ -159,7 +159,7 @@ describe('@Traced()', () => {
     expect(inner?.spanContext().traceId).toBe(outer?.spanContext().traceId);
   });
 
-  it('@TracedRoot starts a new trace and links to the caller', async () => {
+  it('@TraceRoot starts a new trace and links to the caller', async () => {
     await trace.getTracer('t').startActiveSpan('caller', async (caller) => {
       await new OrderLogic().detached();
       caller.end();
@@ -192,13 +192,13 @@ describe('@Traced()', () => {
 
   it('rejects non-method targets', () => {
     expect(() => {
-      Traced()({}, 'x', { value: 5 } as PropertyDescriptor);
+      TraceSpan()({}, 'x', { value: 5 } as PropertyDescriptor);
     }).toThrow(TypeError);
   });
 });
 
-describe('@TracedClass()', () => {
-  @TracedClass({ attributes: { component: 'mailer' } })
+describe('@TraceClass()', () => {
+  @TraceClass({ attributes: { component: 'mailer' } })
   class Mailer {
     send(): string {
       return 'sent';
@@ -240,5 +240,55 @@ describe('parameterNames', () => {
     expect(parameterNames(sample)).toEqual(['a', 'b', 'rest']);
     expect(parameterNames(arrow)).toEqual(['', '', 'z']);
     expect(parameterNames((() => 1) as never)).toEqual([]);
+  });
+});
+
+describe('traceSpan()', () => {
+  it('wraps a plain function in a span named after it and keeps this and the result', async () => {
+    async function loadUser(this: { prefix: string }, id: number): Promise<string> {
+      return `${this.prefix}${id}`;
+    }
+    const traced = traceSpan(loadUser, { captureArgs: ['id'] });
+
+    await expect(traced.call({ prefix: 'u' }, 7)).resolves.toBe('u7');
+    expect(telemetry.spanNamed('loadUser')?.attributes).toMatchObject({ 'code.function.name': 'loadUser', 'code.function.arg.id': 7 });
+  });
+
+  it('records a placeholder for an argument that cannot be read', () => {
+    const traced = traceSpan(function read(_value: object): void {}, { captureArgs: [0] });
+    traced({
+      toJSON: () => {
+        throw new Error('no');
+      },
+    });
+
+    expect(telemetry.spanNamed('read')?.attributes['code.function.arg._value']).toBe('<unreadable>');
+  });
+});
+
+describe('@TraceClass() members', () => {
+  @TraceClass({ exclude: ['skipped'] })
+  class Factory {
+    static create(): string {
+      return new Factory().skipped();
+    }
+
+    static _hidden(): number {
+      return 1;
+    }
+
+    static Nested = class Nested {};
+
+    skipped(): string {
+      return 'x';
+    }
+  }
+
+  it('traces static methods and leaves excluded members alone', () => {
+    expect(Factory.create()).toBe('x');
+    Factory._hidden();
+
+    expect(telemetry.spans.map((span) => span.name)).toEqual(['Factory.create']);
+    expect(new Factory.Nested()).toBeInstanceOf(Factory.Nested);
   });
 });

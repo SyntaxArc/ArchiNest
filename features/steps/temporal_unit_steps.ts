@@ -6,6 +6,7 @@ import { Runtime, Worker } from '@temporalio/worker';
 import { Given, Then, When } from '@cucumber/cucumber';
 import * as core from '@archinest/core';
 import { TemporalConfigSection } from '@archinest/core';
+import type { TransactionRunner } from '@archinest/core';
 import { AtomicActivity, BaseActivity, TemporalAdapter, TemporalRuntimeManager } from '@archinest/temporal';
 import type { ScenarioContext } from '../scenario_context.js';
 import { captureError, errorName } from '../test_helpers.js';
@@ -118,9 +119,9 @@ class FirstAtomicActivity extends AtomicActivity<string, string> {
 class SecondAtomicActivity extends FirstAtomicActivity {}
 
 When(/^I read the activity names registered for the (plain|atomic) activity subclasses$/, function (this: ScenarioContext, kind: string) {
-  const run = <Result>(operation: () => Promise<Result>): Promise<Result> => operation();
+  const runner: TransactionRunner = { run: (operation) => operation() };
   const pair =
-    kind === 'plain' ? [new FirstPlainActivity(), new SecondPlainActivity()] : [new FirstAtomicActivity(run), new SecondAtomicActivity(run)];
+    kind === 'plain' ? [new FirstPlainActivity(), new SecondPlainActivity()] : [new FirstAtomicActivity(runner), new SecondAtomicActivity(runner)];
   this.store('temporal_names', pair.map((activity) => activity.activityName));
 });
 

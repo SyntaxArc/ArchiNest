@@ -9,14 +9,17 @@ export interface RedactionOptions {
 export const DEFAULT_CENSOR = '***';
 const DEFAULT_MAX_DEPTH = 8;
 
-export function isSensitiveKey(key: string, fields: readonly string[] = DEFAULT_REDACT_FIELDS): boolean {
-  const lowered = key.toLowerCase();
-  return fields.some((field) => field !== '' && lowered.includes(field.toLowerCase()));
+function comparable(name: string): string {
+  return name.toLowerCase().replaceAll(/[_-]/g, '');
 }
 
-function isPlainObject(value: object): boolean {
-  const prototype = Object.getPrototypeOf(value) as unknown;
-  return prototype === Object.prototype || prototype === null;
+export function isSensitiveKey(key: string, fields: readonly string[] = DEFAULT_REDACT_FIELDS): boolean {
+  const candidate = comparable(key);
+  return fields.map(comparable).some((field) => field !== '' && candidate.includes(field));
+}
+
+function hasJsonForm(value: object): value is { toJSON(): unknown } {
+  return 'toJSON' in value && typeof value.toJSON === 'function';
 }
 
 function walk(value: unknown, fields: readonly string[], censor: string, depth: number, seen: WeakSet<object>): unknown {
@@ -35,9 +38,12 @@ function walk(value: unknown, fields: readonly string[], censor: string, depth: 
       }
       return copy;
     }
-    if (!isPlainObject(value)) return value;
+    if (value instanceof Date) return value;
+    if (hasJsonForm(value)) return walk(value.toJSON(), fields, censor, depth - 1, seen);
+    if (value instanceof Set) return [...value].map((item) => walk(item, fields, censor, depth - 1, seen));
+    const entries = value instanceof Map ? [...value].map(([key, item]) => [String(key), item] as const) : Object.entries(value);
     const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
+    for (const [key, item] of entries) {
       result[key] = isSensitiveKey(key, fields) ? censor : walk(item, fields, censor, depth - 1, seen);
     }
     return result;

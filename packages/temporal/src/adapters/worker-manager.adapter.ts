@@ -1,10 +1,18 @@
 import type { OnModuleDestroy } from '@nestjs/common';
 import { NativeConnection, Worker, type WorkerOptions } from '@temporalio/worker';
-import { TemporalConfigSection, WorkerConnectionError, WorkerShutdownError } from '@archinest/core';
+import { BaseConfig, WorkerConnectionError, WorkerShutdownError } from '@archinest/core';
+import type { TemporalConfigSection } from '@archinest/core';
 import { errorTypeOf } from '../internal/error-mapping.js';
 import { uuid7 } from '../internal/uuid.js';
-import { activityMap, bundlerOptions, nativeConnectionOptions, workerTuning, workflowsIn } from '../internal/worker-options.js';
-import { WorkerPort, type StartWorkerOptions, type WorkerHandle, type WorkerStats } from '../ports/worker.port.js';
+import {
+  activityMap,
+  assertBundledDefaults,
+  nativeConnectionOptions,
+  workerTuning,
+  workflowBundlerOptions,
+  workflowsIn,
+} from '../internal/worker-options.js';
+import { WorkerPort, type ActivityFunction, type StartWorkerOptions, type WorkerHandle, type WorkerStats } from '../ports/worker.port.js';
 import { installMetricsRuntime } from '../runtime/metrics-runtime.js';
 import { tracingEnabled, workerTracingOptions } from '../tracing/temporal-tracing.js';
 import type { TemporalAdapterOptions } from './temporal-connection.js';
@@ -15,8 +23,9 @@ export class TemporalWorkerManager extends WorkerPort implements OnModuleDestroy
   private connecting: Promise<NativeConnection> | undefined;
 
   constructor(
-    readonly config: TemporalConfigSection = new TemporalConfigSection(),
+    readonly config: TemporalConfigSection = BaseConfig.globalConfig().TEMPORAL,
     private readonly options: TemporalAdapterOptions = {},
+    private readonly discovered: () => Record<string, ActivityFunction> = () => ({}),
   ) {
     super();
   }
@@ -27,6 +36,7 @@ export class TemporalWorkerManager extends WorkerPort implements OnModuleDestroy
 
   async startWorker(taskQueue: string, options: StartWorkerOptions = {}): Promise<WorkerHandle> {
     if (taskQueue.trim() === '') throw new WorkerConnectionError({ taskQueue, reason: 'Task queue name cannot be empty' });
+    await assertBundledDefaults(options.workflowBundle);
     const workerId = uuid7();
     const identity = options.identity ?? `worker-${workerId.slice(-12)}`;
     try {
@@ -115,12 +125,12 @@ export class TemporalWorkerManager extends WorkerPort implements OnModuleDestroy
       ...workerTracingOptions(interceptors, tracingEnabled(this.options), tracing),
       ...(options.workflowsPath === undefined
         ? {}
-        : { workflowsPath: options.workflowsPath, bundlerOptions: bundlerOptions(this.config) }),
+        : { workflowsPath: options.workflowsPath, bundlerOptions: workflowBundlerOptions(this.config) }),
       ...(options.workflowBundle === undefined ? {} : { workflowBundle: options.workflowBundle }),
       ...(this.options.dataConverter === undefined ? {} : { dataConverter: this.options.dataConverter }),
       connection: await this.connection(),
       namespace: this.config.NAMESPACE,
-      activities: activityMap(options.activities),
+      activities: { ...this.discovered(), ...activityMap(options.activities) },
       taskQueue,
       identity,
     };

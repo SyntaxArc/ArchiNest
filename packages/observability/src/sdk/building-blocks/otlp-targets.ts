@@ -23,19 +23,9 @@ const SIGNAL_PATHS: Record<Signal, string> = {
   logs: 'v1/logs',
 };
 
-const SENTRY_SIGNALS: ReadonlySet<Signal> = new Set<Signal>(['traces', 'logs']);
+export const SIGNAL_PREFIXES = { traces: 'TRACES', metrics: 'METRICS', logs: 'LOGS' } as const;
 
-export function parsePairs(pairs: readonly string[]): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const pair of pairs) {
-    const index = pair.indexOf('=');
-    if (index <= 0) continue;
-    const key = pair.slice(0, index).trim();
-    if (key === '') continue;
-    result[key] = pair.slice(index + 1).trim();
-  }
-  return result;
-}
+const SENTRY_SIGNALS: ReadonlySet<Signal> = new Set<Signal>(['traces', 'logs']);
 
 export function parseSentryDsn(dsn: string): SentryDsnParts {
   const url = new URL(dsn);
@@ -75,6 +65,11 @@ function apmHeaders(config: OtelConfigSection): Record<string, string> {
   return {};
 }
 
+function signalHeaders(config: OtelConfigSection, signal: Signal): Record<string, string> {
+  const specific = config[`${SIGNAL_PREFIXES[signal]}_HEADERS`];
+  return { ...(Object.keys(specific).length > 0 ? specific : config.OTLP_HEADERS) };
+}
+
 function signalEndpoint(config: OtelConfigSection, signal: Signal): string {
   switch (signal) {
     case 'traces':
@@ -87,7 +82,7 @@ function signalEndpoint(config: OtelConfigSection, signal: Signal): string {
 }
 
 export function resolveOtlpTarget(config: OtelConfigSection, signal: Signal): OtlpTarget | undefined {
-  const shared = parsePairs(config.OTLP_HEADERS);
+  const shared = signalHeaders(config, signal);
   const explicit = signalEndpoint(config, signal);
   if (explicit !== '') {
     return { signal, url: explicit, protocol: config.PROTOCOL, headers: shared, source: 'signal-endpoint' };

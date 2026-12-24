@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ValueType, metrics } from '@opentelemetry/api';
 import type { Attributes, Counter, Gauge, Histogram, Meter, ObservableGauge, UpDownCounter } from '@opentelemetry/api';
 import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
-import type { ObservabilityModuleOptions } from '../nest/observability.options.js';
+import type { ResolvedObservabilityOptions } from '../nest/observability.options.js';
 
 export const METER_NAME = '@archinest/observability';
 
@@ -83,7 +83,7 @@ export class Metrics {
   private readonly defaultBuckets: readonly number[] | undefined;
   private readonly cache = new Map<string, unknown>();
 
-  constructor(@Inject(OBSERVABILITY_OPTIONS) options: ObservabilityModuleOptions) {
+  constructor(@Inject(OBSERVABILITY_OPTIONS) options: ResolvedObservabilityOptions) {
     this.meter = metrics.getMeter(METER_NAME);
     const configured = options.config.METRICS_DURATION_BUCKETS_S.map(Number);
     this.defaultBuckets = configured.length > 0 ? configured : undefined;

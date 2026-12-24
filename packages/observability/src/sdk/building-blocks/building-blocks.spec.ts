@@ -1,11 +1,12 @@
 import { ROOT_CONTEXT, SpanKind, TraceFlags, isSpanContextValid, trace } from '@opentelemetry/api';
 import { SamplingDecision } from '@opentelemetry/sdk-trace';
 import { describe, expect, it } from 'vitest';
-import { AppConfigSection, EnvironmentType, OtelConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '@archinest/core';
+import { OtelConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '@archinest/core';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './exporters.js';
 import { compileExcludedUrls, createInstrumentations, isExcludedUrl } from './instrumentations.js';
 import { createPropagator } from './propagators.js';
 import { createResource, resolveService } from './resource.js';
+import { batchOptions, metricViews, spanLimits } from './limits.js';
 import { createSampler } from './sampler.js';
 import { resolveOtlpTarget } from './otlp-targets.js';
 
@@ -94,14 +95,8 @@ describe('createPropagator', () => {
 });
 
 describe('resource', () => {
-  it('resolves service identity from the OTEL section first, then the APP section', () => {
-    const app = new AppConfigSection();
-    app.NAME = 'from-app';
-    app.VERSION = '1.2.3';
-    app.ENVIRONMENT = EnvironmentType.Staging;
-
-    expect(resolveService(config(), app)).toEqual({ name: 'from-app', version: '1.2.3', environment: 'staging' });
-    expect(resolveService(config({ SERVICE_NAME: 'own', ENVIRONMENT: 'prod' }), app)).toEqual({
+  it('resolves service identity from the OTEL section', () => {
+    expect(resolveService(config({ SERVICE_NAME: 'own', SERVICE_VERSION: '1.2.3', ENVIRONMENT: 'prod' }))).toEqual({
       name: 'own',
       version: '1.2.3',
       environment: 'prod',
@@ -116,7 +111,7 @@ describe('resource', () => {
         SERVICE_VERSION: '2.0.0',
         ENVIRONMENT: 'production',
         SERVICE_INSTANCE_ID: 'pod-1',
-        RESOURCE_ATTRIBUTES: ['team=core'],
+        RESOURCE_ATTRIBUTES: { team: 'core' },
         RESOURCE_DETECTORS: ['service_instance', 'host', 'os'],
       }),
     );
@@ -147,7 +142,7 @@ describe('exporters', () => {
     const settings = config({
       PROTOCOL: protocol,
       OTLP_ENDPOINT: 'http://127.0.0.1:4317',
-      OTLP_HEADERS: ['x-token=abc'],
+      OTLP_HEADERS: { 'x-token': 'abc' },
       OTLP_COMPRESSION: OtlpCompression.Gzip,
     });
     const target = (signal: 'traces' | 'metrics' | 'logs') => resolveOtlpTarget(settings, signal)!;
@@ -186,5 +181,44 @@ describe('instrumentations', () => {
     expect(isExcludedUrl('/orders?next=/health', patterns)).toBe(false);
     expect(isExcludedUrl(undefined, patterns)).toBe(false);
     expect(patterns).toHaveLength(2);
+  });
+});
+
+describe('signal settings', () => {
+  it('replaces the shared headers with the headers of the signal', () => {
+    const settings = config({ OTLP_HEADERS: { a: '1' }, TRACES_HEADERS: { b: '2' } });
+
+    expect(resolveOtlpTarget(settings, 'traces')?.headers).toEqual({ b: '2' });
+    expect(resolveOtlpTarget(settings, 'metrics')?.headers).toEqual({ a: '1' });
+  });
+
+  it('reads the TLS files of a signal and fails on a missing one', () => {
+    const settings = config({ PROTOCOL: OtlpProtocol.HttpProtobuf, TRACES_CERTIFICATE: '/nowhere/ca.pem' });
+
+    expect(() => createSpanExporter(resolveOtlpTarget(settings, 'traces')!, settings)).toThrow(/ENOENT/);
+    expect(() => createMetricExporter(resolveOtlpTarget(settings, 'metrics')!, settings)).not.toThrow();
+  });
+
+  it('maps the batch sizes of spans and logs', () => {
+    const settings = config({ SPAN_BATCH_MAX_QUEUE_SIZE: 10, LOG_BATCH_SCHEDULE_DELAY_MS: 7 });
+
+    expect(batchOptions(settings, 'SPAN')).toMatchObject({ maxQueueSize: 10, scheduledDelayMillis: 5000 });
+    expect(batchOptions(settings, 'LOG')).toMatchObject({ maxQueueSize: 4096, scheduledDelayMillis: 7 });
+  });
+
+  it('maps span limits, with the general attribute limits as the fallback', () => {
+    expect(spanLimits(config())).toEqual({});
+    expect(spanLimits(config({ ATTRIBUTE_COUNT_LIMIT: 5, SPAN_EVENT_COUNT_LIMIT: 2 }))).toEqual({
+      attributeCountLimit: 5,
+      attributePerEventCountLimit: 5,
+      attributePerLinkCountLimit: 5,
+      eventCountLimit: 2,
+    });
+    expect(spanLimits(config({ ATTRIBUTE_COUNT_LIMIT: 5, SPAN_ATTRIBUTE_COUNT_LIMIT: 9 })).attributeCountLimit).toBe(9);
+  });
+
+  it('turns the cardinality limit into a view', () => {
+    expect(metricViews(config())).toEqual([]);
+    expect(metricViews(config({ METRICS_CARDINALITY_LIMIT: 3 }))).toEqual([{ instrumentName: '*', aggregationCardinalityLimit: 3 }]);
   });
 });

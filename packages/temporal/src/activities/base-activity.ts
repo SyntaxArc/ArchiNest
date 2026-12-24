@@ -11,6 +11,7 @@ import {
   RateLimitExceededError,
   ResourceExhaustedError,
 } from '@archinest/core';
+import type { TransactionRunner } from '@archinest/core';
 import type { NamedActivity } from '../ports/worker.port.js';
 import { stableJson } from './stable-json.js';
 
@@ -124,13 +125,11 @@ export abstract class LogicIntegratedActivity<T, R, Logic = unknown> extends Bas
   }
 }
 
-export type TransactionRunner = <Result>(operation: () => Promise<Result>) => Promise<Result>;
-
 export abstract class AtomicActivity<T, R, Logic = unknown> extends LogicIntegratedActivity<T, R, Logic> {
   protected override readonly method: string = 'execute_atomic';
 
   constructor(
-    private readonly transaction: TransactionRunner,
+    private transaction: TransactionRunner,
     logic?: Logic,
   ) {
     super(logic);
@@ -141,10 +140,16 @@ export abstract class AtomicActivity<T, R, Logic = unknown> extends LogicIntegra
   }
 
   executeAtomic(input: T): Promise<R> {
-    return this.transaction(() => this.execute(input));
+    return this.transaction.run(() => this.execute(input));
   }
 
   executeCustomAtomicOperation<Result>(operation: () => Promise<Result>): Promise<Result> {
-    return this.transaction(operation);
+    return this.transaction.run(operation);
+  }
+
+  withTransactionRunner(runner: TransactionRunner): this {
+    const copy = Object.assign(Object.create(Object.getPrototypeOf(this) as object), this) as this;
+    copy.transaction = runner;
+    return copy;
   }
 }

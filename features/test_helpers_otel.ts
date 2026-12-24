@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { DomainExceptionFilter, InternalError, LogLevel, LoggingConfigSection, NotFoundError, OtlpProtocol } from '@archinest/core';
 import type { OtelConfigSection } from '@archinest/core';
-import { CountCalls, MeasureDuration, Metrics, ObservabilityModule, RequestContext, StructuredLogger, Traced, TracedClass, TracedRoot, shutdownObservability } from '@archinest/observability';
-import type { MeasureDurationOptions, MethodMetricOptions, ObservabilityModuleForRootOptions, TracedOptions } from '@archinest/observability';
+import { CountCalls, MeasureDuration, Metrics, ObservabilityModule, RequestContext, StructuredLogger, TraceSpan, TraceClass, TraceRoot, shutdownObservability } from '@archinest/observability';
+import type { MeasureDurationOptions, MethodMetricOptions, ObservabilityModuleForRootOptions, TraceSpanOptions } from '@archinest/observability';
 import { context, trace } from '@opentelemetry/api';
 import type { Context, Span } from '@opentelemetry/api';
 import { InMemoryTelemetry } from '@archinest/observability/testing';
@@ -48,7 +48,7 @@ export type Work = (arguments_?: WorkArguments) => unknown;
 
 export function decorate(
   kind: DecoratorKind,
-  options: TracedOptions | MethodMetricOptions | MeasureDurationOptions,
+  options: TraceSpanOptions | MethodMetricOptions | MeasureDurationOptions,
   flavour: Flavour,
   behaviour: Behaviour,
   parameter: 'userId' | 'password' | 'payload' = 'userId',
@@ -76,9 +76,9 @@ export function decorate(
   const descriptor = Object.getOwnPropertyDescriptor(Holder.prototype, 'work') as PropertyDescriptor;
   const decorator =
     kind === 'traced'
-      ? Traced(options as TracedOptions)
+      ? TraceSpan(options as TraceSpanOptions)
       : kind === 'traced-root'
-        ? TracedRoot(options as TracedOptions)
+        ? TraceRoot(options as TraceSpanOptions)
         : kind === 'measure-duration'
           ? MeasureDuration(options as MeasureDurationOptions)
           : CountCalls(options as MethodMetricOptions);
@@ -88,7 +88,7 @@ export function decorate(
   return (arguments_ = {}) => instance.work(arguments_[parameter]);
 }
 
-@TracedClass()
+@TraceClass()
 export class TracedService {
   publicMethod(): string {
     return 'public';

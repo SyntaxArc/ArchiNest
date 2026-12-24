@@ -37,10 +37,9 @@ export function copyMetadata(from: object, to: object): void {
   }
 }
 
-export function wrapMethod(descriptor: PropertyDescriptor, decorator: string, around: MethodAround): void {
-  const original = descriptor.value as unknown;
+export function wrapFunction<F>(original: F, wrapper: string, around: MethodAround): F {
   if (typeof original !== 'function') {
-    throw new TypeError(`${decorator} can only decorate methods`);
+    throw new TypeError(`${wrapper} can only wrap functions`);
   }
   const wrapped = function (this: unknown, ...args: unknown[]): unknown {
     return around(() => original.apply(this, args), this, args);
@@ -48,7 +47,11 @@ export function wrapMethod(descriptor: PropertyDescriptor, decorator: string, ar
   Object.defineProperty(wrapped, 'name', { value: original.name });
   Object.defineProperty(wrapped, ORIGINAL_METHOD, { value: (original as unknown as Record<symbol, unknown>)[ORIGINAL_METHOD] ?? original });
   copyMetadata(original, wrapped);
-  descriptor.value = wrapped;
+  return wrapped as F;
+}
+
+export function wrapMethod(descriptor: PropertyDescriptor, decorator: string, around: MethodAround): void {
+  descriptor.value = wrapFunction(descriptor.value as unknown, decorator, around);
 }
 
 export function parameterNames(fn: (...args: never[]) => unknown): string[] {

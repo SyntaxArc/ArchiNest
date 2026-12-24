@@ -1,13 +1,14 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { OtelConfigSection } from '@archinest/core';
+import { OtelConfigSection, OtelPushgatewayConfigSection } from '@archinest/core';
 import { Logger } from '@nestjs/common';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PushgatewayMetricReader, pushgatewayGroupUrl } from './pushgateway.reader.js';
 
-function config(patch: Partial<OtelConfigSection>): OtelConfigSection {
-  return Object.assign(new OtelConfigSection(), { SERVICE_NAME: 'svc', PUSHGATEWAY_URL: 'http://gateway:9091/' }, patch);
+function config(patch: Partial<OtelPushgatewayConfigSection> = {}): OtelConfigSection {
+  const pushgateway = Object.assign(new OtelPushgatewayConfigSection(), { URL: 'http://gateway:9091/' }, patch);
+  return Object.assign(new OtelConfigSection(), { SERVICE_NAME: 'svc', PUSHGATEWAY: pushgateway });
 }
 
 const closers: (() => void)[] = [];
@@ -33,14 +34,14 @@ async function gateway(): Promise<{ url: string; requests: { method: string; pat
 
 describe('pushgatewayGroupUrl', () => {
   it('defaults the job to the service name and adds an instance label', () => {
-    expect(pushgatewayGroupUrl(config({ PUSHGATEWAY_GROUPING_KEY: ['instance=a'] }))).toBe(
+    expect(pushgatewayGroupUrl(config({ GROUPING_KEY: { instance: 'a' } }))).toBe(
       'http://gateway:9091/metrics/job/svc/instance/a',
     );
     expect(pushgatewayGroupUrl(config({}))).toMatch(/\/job\/svc\/instance\/.+/);
   });
 
   it('encodes values that hold a slash', () => {
-    expect(pushgatewayGroupUrl(config({ PUSHGATEWAY_JOB: 'a/b', PUSHGATEWAY_GROUPING_KEY: ['instance=x'] }))).toContain(
+    expect(pushgatewayGroupUrl(config({ JOB: 'a/b', GROUPING_KEY: { instance: 'x' } }))).toContain(
       '/job@base64/YS9i/',
     );
   });
@@ -50,7 +51,7 @@ describe('PushgatewayMetricReader', () => {
   it('pushes the recorded metrics and deletes the group on shutdown', async () => {
     const { url, requests } = await gateway();
     const reader = new PushgatewayMetricReader(
-      config({ PUSHGATEWAY_URL: url, PUSHGATEWAY_GROUPING_KEY: ['instance=bdd'] }),
+      config({ URL: url, GROUPING_KEY: { instance: 'bdd' } }),
     );
     const provider = new MeterProvider({ readers: [reader] });
     provider.getMeter('spec').createCounter('jobs.done').add(2);
@@ -66,7 +67,7 @@ describe('PushgatewayMetricReader', () => {
   it('pushes once more instead of deleting when the group is kept', async () => {
     const { url, requests } = await gateway();
     const provider = new MeterProvider({
-      readers: [new PushgatewayMetricReader(config({ PUSHGATEWAY_URL: url, PUSHGATEWAY_DELETE_ON_SHUTDOWN: false }))],
+      readers: [new PushgatewayMetricReader(config({ URL: url, DELETE_ON_SHUTDOWN: false }))],
     });
 
     await provider.shutdown();
@@ -76,7 +77,7 @@ describe('PushgatewayMetricReader', () => {
 
   it('never pushes after the group was deleted', async () => {
     const { url, requests } = await gateway();
-    const provider = new MeterProvider({ readers: [new PushgatewayMetricReader(config({ PUSHGATEWAY_URL: url }))] });
+    const provider = new MeterProvider({ readers: [new PushgatewayMetricReader(config({ URL: url }))] });
 
     await provider.shutdown();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -88,7 +89,7 @@ describe('PushgatewayMetricReader', () => {
 describe('PushgatewayMetricReader wire format and failures', () => {
   it('ends the body with a newline even before any metric exists', async () => {
     const { url, requests } = await gateway();
-    const reader = new PushgatewayMetricReader(config({ PUSHGATEWAY_URL: url }));
+    const reader = new PushgatewayMetricReader(config({ URL: url }));
     const provider = new MeterProvider({ readers: [reader] });
 
     await provider.forceFlush();
@@ -102,7 +103,7 @@ describe('PushgatewayMetricReader wire format and failures', () => {
   it('warns once for a run of failed pushes', async () => {
     const warnings: unknown[] = [];
     const spy = vi.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void warnings.push(message));
-    const reader = new PushgatewayMetricReader(config({ PUSHGATEWAY_URL: 'http://127.0.0.1:1' }));
+    const reader = new PushgatewayMetricReader(config({ URL: 'http://127.0.0.1:1' }));
     const provider = new MeterProvider({ readers: [reader] });
 
     await provider.forceFlush();
