@@ -23,7 +23,10 @@ export function mapVaultError(error: unknown, operation: string): BaseError {
   const options = { cause: error };
   if (error instanceof VaultRequestError) return new NetworkError({ service: 'Vault' }, options);
   if (error instanceof VaultStatusError) {
-    if (error.status === 404) return new NotFoundError({ resourceType: 'vault_secret' }, options);
+    if (error.status === 404) {
+      const resourceType = operation === 'get_dynamic_credentials' ? 'vault_role' : 'vault_secret';
+      return new NotFoundError({ resourceType }, options);
+    }
     if (isDenied(error)) {
       return new PermissionDeniedError({ details: `Permission denied for Vault operation: ${operation}` }, options);
     }

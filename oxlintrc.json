@@ -12,7 +12,7 @@
   },
   "overrides": [
     {
-      "files": ["**/configs/config-sources.ts", "**/observability/src/register.ts", "**/minio/src/internal/environment.ts"],
+      "files": ["**/configs/config-sources.ts", "**/observability/src/register.ts", "**/minio/src/internal/environment.ts", "**/configs/vault/vault.http.ts", "**/configs/vault/vault.proxy.ts"],
       "rules": { "node/no-process-env": "off" }
     },
     {
