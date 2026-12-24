@@ -23,13 +23,19 @@ Import from `@archinest/temporal`. Workflow code runs in a sandbox and imports f
 
 ## Activities
 
-Base classes for activities that use injected services.
+`@Activity()` marks provider methods and activity classes. The base classes add hooks, caching and transactions.
 
 --8<-- "temporal/activities.md"
 
 ## Workflows
 
+The `@Workflow` decorators and the helpers of `BaseWorkflow`, from `@archinest/temporal/workflow`.
+
 --8<-- "temporal/workflow.md"
+
+## Prebuilt bundles
+
+--8<-- "temporal/internal/worker-options.md"
 
 ## Runtime and tracing
 

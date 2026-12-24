@@ -33,11 +33,17 @@ export OTEL__TRACES_SAMPLE_RATIO=1
 | --- | --- | --- |
 | `OTLP_ENDPOINT` | `http://localhost:4317` | Shared endpoint; `TRACES_ENDPOINT` and the others override it |
 | `PROTOCOL` | `grpc` | `grpc`, `http/protobuf` or `http/json` |
-| `OTLP_HEADERS` | empty | `key=value` pairs sent with every export |
+| `OTLP_HEADERS` | empty | `key=value` pairs sent with every export; `TRACES_HEADERS` and the others replace them for one signal |
+| `OTLP_CERTIFICATE`, `OTLP_CLIENT_CERTIFICATE`, `OTLP_CLIENT_KEY`, `OTLP_INSECURE` | empty | TLS files, also per signal |
+| `TIMEOUT` | `10` | Export timeout in seconds |
 | `TRACES_ENABLED`, `METRICS_ENABLED`, `LOGS_ENABLED` | `true` | Switches for each signal |
 | `TRACES_SAMPLER`, `TRACES_SAMPLE_RATIO` | `parentbased_traceidratio`, `0.1` | Sampling |
 | `METRICS_EXPORTER` | `otlp` | `otlp`, `pull` (scrape endpoint) or `pushgateway` |
 | `LOGS_EXPORTER` | `console` | `console` writes to stdout only, `otlp` also exports |
+| `SPAN_BATCH_*`, `LOG_BATCH_*` | SDK values | Batch processor queue, batch, delay and timeout |
+| `SPAN_ATTRIBUTE_COUNT_LIMIT` and the other limits | unset | Span attribute, event and link limits |
+| `METRICS_CARDINALITY_LIMIT` | unset | Largest number of series for one instrument |
+| `SYSTEM_METRICS_ENABLED` | `true` | Process and host CPU and memory metrics |
 | `EXCLUDED_URLS` | `/health` | Paths left out of HTTP tracing |
 | `REDACT_FIELDS`, `REDACT_CENSOR` | credential names, `***` | Redaction of logs and captured arguments |
 | `SENTRY_DSN`, `APM_SERVER_URL` | empty | Sentry or Elastic APM intake over OTLP |
@@ -64,41 +70,38 @@ import '@archinest/observability/register';
 import 'reflect-metadata';
 ```
 
-`register` reads `APP__*`, `LOGGING__*` and `OTEL__*` from the environment. It does not see values that your
-configuration class sets in its constructor, so set telemetry through environment variables. If the SDK was not started
-early, the module starts it and logs a warning, and libraries loaded before that are not instrumented.
+`register` loads a `BaseConfig` the way the application does: environment variables, `.env`, secrets, `package.json` and
+Vault. It does not see values that your own configuration class sets, so set telemetry through one of those sources. If
+the SDK was not started early, the module starts it and logs a warning, and libraries loaded before that are not
+instrumented.
+
+A start that fails, for example on an endpoint that cannot be parsed or a certificate file that is missing, is logged.
+The application runs without telemetry and the start is tried again every 30 seconds.
 
 ## Module wiring
 
-```ts title="src/configs/containers/telemetry.module.ts"
-import { BaseConfig, buildConfig } from '@archinest/core';
+Import `ConfigModule` once and `ObservabilityModule` reads `OTEL`, `LOGGING` and `APP_NAME` from it.
+
+```ts title="src/app.module.ts"
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@archinest/core';
 import { ObservabilityModule } from '@archinest/observability';
 
-export class AppConfig extends BaseConfig {}
-
-const config = buildConfig(AppConfig);
-
-export const telemetryModule = ObservabilityModule.forRoot({
-  config: config.OTEL,
-  logging: config.LOGGING,
-  app: config.APP,
-});
+@Module({ imports: [ConfigModule.forRoot(), ObservabilityModule] })
+export class AppModule {}
 ```
 
 The module is global. It provides `StructuredLogger`, `Metrics` and `RequestContext`, and registers interceptors that
 trace every handler and measure HTTP requests. It also registers `nestjs-cls`. When a database module of ArchiNest is
-imported as well, pass `registerCls: false`, because that module has registered it already.
+imported as well, use `ObservabilityModule.forRoot({ registerCls: false })`, because that module has registered it
+already. `forRoot` and `forRootAsync` also take `config` and `logging` sections other than the global ones.
 
 Use the logger for Nest's own messages, and enable shutdown hooks so the last batch is flushed:
 
 ```ts title="src/bootstrap.ts"
-import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { StructuredLogger } from '@archinest/observability';
-import { telemetryModule } from './configs/containers/telemetry.module.js';
-
-@Module({ imports: [telemetryModule] })
-class AppModule {}
+import { AppModule } from './app.module.js';
 
 export async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
@@ -135,13 +138,29 @@ export class PaymentLogic {
 - `@TraceRoot` starts a new trace with a link to the caller, for scheduled or background work.
 - `@TraceClass()` traces every method of a class.
 
+Each decorator has a function form for code that is not a method, with the same options:
+
+```ts title="src/logics/payment/fees.ts"
+import { countCalls, measureDuration, traceSpan } from '@archinest/observability';
+
+function fee(amount: number): number {
+  return amount * 0.02;
+}
+
+export const tracedFee = traceSpan(countCalls(measureDuration(fee, { unit: 'ms' })), { captureArgs: [0] });
+```
+
+`@TraceClass({ exclude: ['format'] })` leaves the named methods alone. It also traces static methods.
+
 A domain error or `HttpException` below status 500 is recorded on the span but does not mark it as failed. Other errors
 set the status to `ERROR`.
 
 ## Metrics
 
 `@CountCalls` and `@MeasureDuration` name their instruments `class.method.calls` and `class.method.duration`, in lower
-case, with a `status` attribute. For your own instruments inject `Metrics`:
+case, with a `status` attribute: `ok`, `error` or `cancelled` for an `AbortError`. Durations are in seconds unless the
+options say `unit: 'ms'`, and use `METRICS_DURATION_BUCKETS_S` unless they give `buckets`. For your own instruments
+inject `Metrics`:
 
 ```ts title="src/logics/order/order.logic.ts"
 import { Injectable } from '@nestjs/common';
@@ -161,19 +180,24 @@ export class OrderLogic {
 HTTP requests are recorded as `app.http.server.request.duration` and `app.http.server.active_requests`. Keep attribute
 values few: an identifier as an attribute creates one series for each value.
 
+### Process and host metrics
+
+With metrics on, `process.cpu.time`, `process.cpu.utilization`, `process.memory.usage`, `process.uptime`,
+`system.cpu.time` and `system.memory.usage` are exported. Set `OTEL__SYSTEM_METRICS_ENABLED=false` to leave them out.
+
 ### Pushgateway
 
 A process that ends before a scrape or an export interval can push its metrics.
 
 ```bash
 export OTEL__METRICS_EXPORTER=pushgateway
-export OTEL__PUSHGATEWAY_URL=http://localhost:9091
-export OTEL__PUSHGATEWAY_JOB=nightly-report
+export OTEL__PUSHGATEWAY__URL=http://localhost:9091
+export OTEL__PUSHGATEWAY__JOB=nightly-report
 ```
 
 The `instance` label defaults to the host name, so replicas on different hosts do not overwrite each other. Set
-`OTEL__PUSHGATEWAY_GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless
-`PUSHGATEWAY_DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
+`OTEL__PUSHGATEWAY__GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless
+`OTEL__PUSHGATEWAY__DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
 
 ## Structured logs
 
@@ -186,8 +210,9 @@ authentication guard can call `RequestContext.setActor` to add `actor_id` to lat
 
 ## Redaction
 
-A key that contains one of `REDACT_FIELDS`, ignoring case, has its value replaced at any depth. The logger, captured
-arguments and exported logs all use it. Matching by substring is broad, so `token` also hides `tokens_used`. Free text
+A key that contains one of `REDACT_FIELDS` has its value replaced at any depth, in plain objects, class instances, maps
+and sets. Case, `_` and `-` are ignored, so `private_key` also matches `privateKey` and `PRIVATE-KEY`. The logger,
+captured arguments and exported logs all use it. Matching by substring is broad, so `token` also hides `tokens_used`. Free text
 in a message is not inspected, so never build a message from a secret.
 
 ```ts
@@ -243,8 +268,7 @@ once.
 ## Limits
 
 - The `nestjs` instrumentation is off by default, because the tracing interceptor already creates the handler span.
-- Batch sizes, certificates per signal and attribute limits are not configuration fields. Pass your own processors to
-  `startObservability`.
+- The attribute, event and link limits apply to spans, not to log records.
 - Sentry receives traces and logs only. It has no OTLP metrics intake, and error capture needs the Sentry SDK.
 
 ## See also
