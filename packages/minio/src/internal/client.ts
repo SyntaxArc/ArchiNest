@@ -10,11 +10,11 @@ import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { BaseError, InternalError } from '@archinest/core';
-import type { MinioConfigSection } from '@archinest/core';
+import type { MinioConfigSection, MinioProxies } from '@archinest/core';
 import { invalidArgument } from './arguments.js';
+import { caBundle, proxiesFor, regionOf, usesPathStyle } from './environment.js';
 
 const LOCAL_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
-const DEFAULT_REGION = 'us-east-1';
 
 export interface ResolvedClient {
   options: S3ClientConfig;
@@ -46,7 +46,8 @@ export function resolveEndpoint(config: MinioConfigSection): string {
 
 function tlsOptions(config: MinioConfigSection): HttpsAgentOptions {
   const options: HttpsAgentOptions = { rejectUnauthorized: config.VERIFY_SSL };
-  if (config.VERIFY_SSL && config.CA_BUNDLE !== '') options.ca = readFileSync(config.CA_BUNDLE);
+  const ca = caBundle(config);
+  if (config.VERIFY_SSL && ca !== '') options.ca = readFileSync(ca);
   if (config.CLIENT_CERT !== '') {
     options.cert = readFileSync(config.CLIENT_CERT);
     options.key = readFileSync(config.CLIENT_KEY === '' ? config.CLIENT_CERT : config.CLIENT_KEY);
@@ -69,20 +70,29 @@ function keepingAlive<T extends HttpAgent>(agent: T, enabled: boolean | undefine
   return agent;
 }
 
-function requestHandler(config: MinioConfigSection, http: AgentOptions, https: HttpsAgentOptions): NodeHttpHandler {
+function secureAgent(config: MinioConfigSection, proxy: string, https: HttpsAgentOptions): HttpsAgent {
+  if (proxy === '') return new HttpsAgent(https);
+  const { proxy_use_forwarding_for_https: isForwarding } = config.PROXIES_CONFIG;
+  if (isForwarding && new URL(proxy).protocol === 'https:') {
+    const { maxSockets, keepAlive } = https;
+    return new HttpProxyAgent(proxy, { maxSockets, keepAlive, ...proxyTlsOptions(config) }) as unknown as HttpsAgent;
+  }
+  return new HttpsProxyAgent(proxy, { ...https, ...proxyTlsOptions(config) }) as unknown as HttpsAgent;
+}
+
+function requestHandler(
+  config: MinioConfigSection,
+  proxies: MinioProxies,
+  http: AgentOptions,
+  https: HttpsAgentOptions,
+): NodeHttpHandler {
   const httpAgent =
-    config.PROXIES.http === ''
-      ? new HttpAgent(http)
-      : new HttpProxyAgent(config.PROXIES.http, { ...http, ...proxyTlsOptions(config) });
-  const httpsAgent =
-    config.PROXIES.https === ''
-      ? new HttpsAgent(https)
-      : new HttpsProxyAgent(config.PROXIES.https, { ...https, ...proxyTlsOptions(config) });
+    proxies.http === '' ? new HttpAgent(http) : new HttpProxyAgent(proxies.http, { ...http, ...proxyTlsOptions(config) });
   return new NodeHttpHandler({
     connectionTimeout: config.CONNECT_TIMEOUT * 1000,
     socketTimeout: config.READ_TIMEOUT * 1000,
     httpAgent: keepingAlive(httpAgent, config.TCP_KEEPALIVE),
-    httpsAgent: keepingAlive(httpsAgent as HttpsAgent, config.TCP_KEEPALIVE),
+    httpsAgent: keepingAlive(secureAgent(config, proxies.https, https), config.TCP_KEEPALIVE),
   });
 }
 
@@ -98,11 +108,11 @@ export function buildClient(config: MinioConfigSection): ResolvedClient {
     const https: HttpsAgentOptions = { ...http, ...tlsOptions(config) };
     const options: S3ClientConfig = {
       endpoint,
-      region: config.REGION === '' ? DEFAULT_REGION : config.REGION,
-      forcePathStyle: config.ADDRESSING_STYLE !== 'virtual',
+      region: regionOf(config),
+      forcePathStyle: usesPathStyle(config, endpoint),
       maxAttempts: config.RETRIES_MAX_ATTEMPTS + 1,
       retryMode: config.RETRIES_MODE === 'adaptive' ? 'adaptive' : 'standard',
-      requestHandler: requestHandler(config, http, https),
+      requestHandler: requestHandler(config, proxiesFor(config, endpoint), http, https),
     };
     const requestChecksumCalculation = checksum(config.REQUEST_CHECKSUM_CALCULATION);
     if (requestChecksumCalculation !== undefined) options.requestChecksumCalculation = requestChecksumCalculation;

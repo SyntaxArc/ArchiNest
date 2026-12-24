@@ -152,6 +152,9 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   }
 
   private assignedSource(partitionList: readonly KafkaTopicPartition[]): AssignedSource {
+    if (partitionList.some(({ offset }) => offset !== undefined && offset < 0n)) {
+      throw new InvalidArgumentError({ argumentName: 'partitionList', reason: 'offsets must not be negative' });
+    }
     requireTopicNames(partitionList.map((entry) => entry.topic), 'partitionList');
     try {
       return new AssignedSource(this.config, this.options.groupId, partitionList);

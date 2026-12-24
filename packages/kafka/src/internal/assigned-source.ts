@@ -5,7 +5,7 @@ import { NotFoundError } from '@archinest/core';
 import type { KafkaConfigSection } from '@archinest/core';
 import type { KafkaMessage, KafkaTopicPartition } from '../ports/kafka.types.js';
 import { consumerOptions } from './client-options.js';
-import { toKafkaError } from './error-mapping.js';
+import { protocolCodes, toKafkaError } from './error-mapping.js';
 import { MessageQueue } from './message-queue.js';
 import type { CommitOffset, MessageSource } from './message-source.js';
 import { committedBatches } from './record-filter.js';
@@ -17,8 +17,11 @@ const EARLIEST = -2n;
 type FetchResponse = Awaited<ReturnType<Consumer['fetch']>>;
 type FetchedPartition = FetchResponse['responses'][number]['partitions'][number];
 
-interface Position extends KafkaTopicPartition {
+interface Position {
+  readonly topic: string;
+  readonly partition: number;
   next: bigint | undefined;
+  isOutOfRange: boolean;
 }
 
 export class AssignedSource implements MessageSource {
@@ -35,7 +38,7 @@ export class AssignedSource implements MessageSource {
     this.consumer.generationId = -1;
     this.consumer.memberId = '';
     this.consumer.topics.trackAll(...new Set(partitions.map((entry) => entry.topic)));
-    this.positions = partitions.map(({ topic, partition }) => ({ topic, partition, next: undefined }));
+    this.positions = partitions.map(({ topic, partition, offset }) => ({ topic, partition, next: offset, isOutOfRange: false }));
   }
 
   async take(count: number, timeoutMs: number): Promise<KafkaMessage[]> {
@@ -68,7 +71,17 @@ export class AssignedSource implements MessageSource {
     const topics = [...new Set(this.positions.map((position) => position.topic))];
     const metadata = await this.consumer.metadata({ topics });
     await this.resolvePositions(topics);
-    for (const position of this.positions) await this.fetchPartition(metadata, position, maxWaitTime);
+    for (const position of this.positions) await this.fetchOrReset(metadata, position, maxWaitTime);
+  }
+
+  private async fetchOrReset(metadata: ClusterMetadata, position: Position, maxWaitTime: number): Promise<void> {
+    try {
+      await this.fetchPartition(metadata, position, maxWaitTime);
+    } catch (error) {
+      if (!protocolCodes(error).includes('OFFSET_OUT_OF_RANGE')) throw error;
+      position.next = undefined;
+      position.isOutOfRange = true;
+    }
   }
 
   private async fetchPartition(metadata: ClusterMetadata, position: Position, maxWaitTime: number): Promise<void> {
@@ -133,7 +146,12 @@ export class AssignedSource implements MessageSource {
     const reset = await this.consumer.listOffsets({ topics, timestamp });
     for (const position of unresolved) {
       const stored = committed.get(position.topic)?.[position.partition];
-      position.next = stored !== undefined && stored >= 0n ? stored : reset.get(position.topic)?.[position.partition];
+      const hasStored = !position.isOutOfRange && stored !== undefined && stored >= 0n;
+      if (!hasStored && this.config.AUTO_OFFSET_RESET === 'none') {
+        throw new NotFoundError({ resourceType: 'offset', topic: position.topic, partition: position.partition });
+      }
+      position.next = hasStored ? stored : reset.get(position.topic)?.[position.partition];
+      position.isOutOfRange = false;
     }
   }
 }

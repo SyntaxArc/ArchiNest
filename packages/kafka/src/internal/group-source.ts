@@ -37,6 +37,8 @@ export class GroupSource implements MessageSource {
   private readonly consumer: Consumer<Buffer, Buffer, Buffer, Buffer>;
   private stream: Stream | undefined;
   private starting: Promise<void> | undefined;
+  private leaving: Promise<void> | undefined;
+  private pollDeadline: NodeJS.Timeout | undefined;
   private closing = false;
 
   constructor(
@@ -65,6 +67,7 @@ export class GroupSource implements MessageSource {
   }
 
   async start(): Promise<void> {
+    await this.leaving;
     this.starting ??= whenCoordinatorReady(() => this.open(), {
       timeoutMs: this.config.REQUEST_TIMEOUT_MS,
       backoffMs: retryBackoffMs(this.config),
@@ -79,10 +82,15 @@ export class GroupSource implements MessageSource {
   async take(count: number, timeoutMs: number): Promise<KafkaMessage[]> {
     const deadline = Date.now() + timeoutMs;
     await this.start();
-    await this.queue.waitFor(count, deadline);
-    const messages = this.queue.take(count);
-    if (this.queue.size < HIGH_WATER_MARK) this.stream?.resume();
-    return messages;
+    clearTimeout(this.pollDeadline);
+    try {
+      await this.queue.waitFor(count, deadline);
+      const messages = this.queue.take(count);
+      if (this.queue.size < HIGH_WATER_MARK) this.stream?.resume();
+      return messages;
+    } finally {
+      this.awaitNextPoll();
+    }
   }
 
   async commit(offsets: readonly CommitOffset[]): Promise<void> {
@@ -94,10 +102,22 @@ export class GroupSource implements MessageSource {
   async close(): Promise<void> {
     this.closing = true;
     await this.starting?.catch(() => undefined);
+    await this.leaving;
+    clearTimeout(this.pollDeadline);
     const stream = this.stream;
     this.stream = undefined;
     await stream?.close();
     await this.consumer.close(true);
+  }
+
+  private async abandonGroup(): Promise<void> {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        this.consumer.leaveGroup(true, (error: Error | null) => (error === null || error === undefined ? resolve() : reject(error)));
+      });
+    } catch (error) {
+      this.logger.warn(`Leaving the consumer group failed: ${toKafkaError(error, 'leaveGroup').message}`);
+    }
   }
 
   private async open(): Promise<void> {
@@ -120,6 +140,25 @@ export class GroupSource implements MessageSource {
       this.starting = undefined;
     });
     this.stream = stream;
+    this.awaitNextPoll();
+  }
+
+  private awaitNextPoll(): void {
+    clearTimeout(this.pollDeadline);
+    if (this.closing || this.stream === undefined) return;
+    this.pollDeadline = setTimeout(() => this.leave(), this.config.MAX_POLL_INTERVAL_MS);
+    this.pollDeadline.unref();
+  }
+
+  private leave(): void {
+    this.logger.warn(`Leaving the consumer group: no poll within ${this.config.MAX_POLL_INTERVAL_MS} ms; the next poll rejoins`);
+    this.stream = undefined;
+    this.starting = undefined;
+    this.queue.clear();
+    this.revoke(() => false);
+    this.leaving = this.abandonGroup().finally(() => {
+      this.leaving = undefined;
+    });
   }
 
   private observe(error: Error): void {

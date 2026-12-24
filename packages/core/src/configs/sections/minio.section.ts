@@ -12,6 +12,7 @@ export interface MinioProxies {
 export interface MinioProxiesConfig {
   proxy_ca_bundle: string;
   proxy_client_cert: string;
+  proxy_use_forwarding_for_https: boolean;
 }
 
 const CHECKSUM_MODES: readonly string[] = ['', 'when_supported', 'when_required'];
@@ -38,7 +39,7 @@ export class MinioConfigSection {
   CLIENT_CERT = '';
   CLIENT_KEY = '';
   PROXIES: MinioProxies = { http: '', https: '' };
-  PROXIES_CONFIG: MinioProxiesConfig = { proxy_ca_bundle: '', proxy_client_cert: '' };
+  PROXIES_CONFIG: MinioProxiesConfig = { proxy_ca_bundle: '', proxy_client_cert: '', proxy_use_forwarding_for_https: false };
   TCP_KEEPALIVE: boolean | undefined = undefined;
   USER_AGENT_EXTRA = '';
   PROFILE_NAME = '';
@@ -53,6 +54,9 @@ export class MinioConfigSection {
     const issues: string[] = [];
     if (!['auto', 'path', 'virtual'].includes(this.ADDRESSING_STYLE)) {
       issues.push('MINIO__ADDRESSING_STYLE must be auto, path or virtual');
+    }
+    if ((this.ACCESS_KEY === '') !== (this.SECRET_KEY === '')) {
+      issues.push('MINIO__ACCESS_KEY and MINIO__SECRET_KEY must be set together');
     }
     if (this.SIGNATURE_VERSION !== 's3v4') issues.push('MINIO__SIGNATURE_VERSION must be s3v4');
     if (!['legacy', 'standard', 'adaptive'].includes(this.RETRIES_MODE)) {

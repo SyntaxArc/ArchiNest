@@ -85,7 +85,7 @@ describe('MinioAdapter', () => {
   it('reads the optional booleans and proxies from the environment and hides secrets', () => {
     const loaded = loadEnv(
       { MINIO: new MinioConfigSection() },
-      { MINIO__USE_SSL: 'true', MINIO__TCP_KEEPALIVE: 'false', MINIO__PROXIES__https: 'http://user:secret@proxy', MINIO__SECRET_KEY: 'secret' },
+      { MINIO__USE_SSL: 'true', MINIO__TCP_KEEPALIVE: 'false', MINIO__PROXIES__https: 'http://user:secret@proxy', MINIO__ACCESS_KEY: 'access', MINIO__SECRET_KEY: 'secret' },
     ).MINIO;
     expect([loaded.USE_SSL, loaded.TCP_KEEPALIVE, loaded.PROXIES.https]).toEqual([true, false, 'http://user:secret@proxy']);
     expect(JSON.stringify(loaded)).not.toContain('secret');
