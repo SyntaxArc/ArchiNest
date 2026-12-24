@@ -19,8 +19,8 @@ export { createResource, resolveService } from './sdk/building-blocks/resource.j
 export type { ResolvedService } from './sdk/building-blocks/resource.js';
 export { StructuredLogger, createStructuredLogger } from './logging/structured-logger.js';
 export type { StructuredLoggerOptions } from './logging/structured-logger.js';
-export { TraceSpan, TraceClass, TraceRoot, TRACER_NAME } from './tracing/trace.decorators.js';
-export type { TraceSpanOptions } from './tracing/trace.decorators.js';
+export { TraceSpan, TraceClass, TraceRoot, traceSpan, TRACER_NAME } from './tracing/trace.decorators.js';
+export type { TraceClassOptions, TraceSpanOptions } from './tracing/trace.decorators.js';
 export { TracingInterceptor } from './tracing/tracing.interceptor.js';
 export { errorType, isHandledClientError, recordSpanError } from './tracing/span-errors.js';
 export {
@@ -31,7 +31,7 @@ export {
   UpDownCounterMetric,
 } from './metrics/metrics.js';
 export type { HistogramOptions, InstrumentOptions } from './metrics/metrics.js';
-export { CountCalls, MeasureDuration } from './metrics/metric-decorators.js';
+export { CountCalls, MeasureDuration, countCalls, measureDuration } from './metrics/metric-decorators.js';
 export type { MeasureDurationOptions, MethodMetricOptions } from './metrics/metric-decorators.js';
 export { DEFAULT_HTTP_METRIC_PREFIX, HttpMetricsInterceptor } from './metrics/http-metrics.interceptor.js';
 export {

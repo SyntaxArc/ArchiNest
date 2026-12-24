@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { context, diag, logs, metrics, propagation, trace } from '@opentelemetry/api';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
@@ -9,9 +10,10 @@ import type { IMetricReader } from '@opentelemetry/sdk-metrics';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import type { Resource } from '@opentelemetry/resources';
-import { ConfigurationError, LogsExporter, MetricsExporter } from '@archinest/core';
+import { LogsExporter, MetricsExporter } from '@archinest/core';
 import type { OtelConfigSection } from '@archinest/core';
 import { PushgatewayMetricReader } from '../metrics/pushgateway.reader.js';
+import { registerSystemMetrics } from '../metrics/system-metrics.js';
 import { DatabaseSystemSpanProcessor } from './building-blocks/database-system.processor.js';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './building-blocks/exporters.js';
 import { createInstrumentations } from './building-blocks/instrumentations.js';
@@ -47,7 +49,12 @@ interface Running extends ObservabilityHandle {
   readonly flushables: Array<{ forceFlush(): Promise<void> }>;
 }
 
+const RETRY_DELAY_MS = 30_000;
+
+const logger = new Logger('Observability');
+
 let current: Running | undefined;
+let retry: NodeJS.Timeout | undefined;
 
 const NOT_STARTED = (config: OtelConfigSection): ObservabilityHandle => ({
   started: false,
@@ -127,6 +134,7 @@ export function startObservability(
   options: StartObservabilityOptions = {},
 ): ObservabilityHandle {
   if (current !== undefined) return current;
+  cancelRetry();
   if (!config.IS_ENABLED) return NOT_STARTED(config);
   try {
     const targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>> = {};
@@ -153,7 +161,13 @@ export function startObservability(
       logRecordProcessors,
       instrumentations: created.instrumentations,
     });
-    sdk.start();
+    try {
+      sdk.start();
+    } catch (error) {
+      disableGlobals();
+      throw error;
+    }
+    if (config.METRICS_ENABLED && config.SYSTEM_METRICS_ENABLED && metricReaders.length > 0) registerSystemMetrics();
     if (created.instrumentations.length > 0) patchPreloadedBuiltins();
     const flushables: Array<{ forceFlush(): Promise<void> }> = [
       ...spanProcessors,
@@ -185,11 +199,28 @@ export function startObservability(
     current = handle;
     return handle;
   } catch (error) {
-    throw new ConfigurationError({ service: config.SERVICE_NAME }, { message: 'OpenTelemetry SDK failed to start', cause: error });
+    retryLater(error, config, options);
+    return NOT_STARTED(config);
   }
 }
 
+function retryLater(error: unknown, config: OtelConfigSection, options: StartObservabilityOptions): void {
+  const reason = error instanceof Error ? error.message : String(error);
+  logger.error(
+    `OpenTelemetry SDK failed to start, the application runs without telemetry and retries in ${RETRY_DELAY_MS / 1000} seconds: ${reason}`,
+    error instanceof Error ? error.stack : undefined,
+  );
+  retry = setTimeout(() => startObservability(config, options), RETRY_DELAY_MS);
+  retry.unref();
+}
+
+function cancelRetry(): void {
+  clearTimeout(retry);
+  retry = undefined;
+}
+
 export async function shutdownObservability(): Promise<void> {
+  cancelRetry();
   await current?.shutdown();
 }
 

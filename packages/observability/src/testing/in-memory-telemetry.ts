@@ -28,6 +28,7 @@ export class InMemoryTelemetry {
       TRACES_SAMPLER: TracesSampler.AlwaysOn,
       LOGS_EXPORTER: LogsExporter.Otlp,
       RESOURCE_DETECTORS: [],
+      SYSTEM_METRICS_ENABLED: false,
       ...overrides,
     });
   }

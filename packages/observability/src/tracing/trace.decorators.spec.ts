@@ -5,7 +5,7 @@ import { BaseError, InternalError, InvalidArgumentError, NotFoundError } from '@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryTelemetry } from '../testing/index.js';
 import { parameterNames } from './method-wrapper.js';
-import { TraceSpan, TraceClass, TraceRoot } from './trace.decorators.js';
+import { TraceSpan, TraceClass, TraceRoot, traceSpan } from './trace.decorators.js';
 
 let telemetry: InMemoryTelemetry;
 
@@ -240,5 +240,55 @@ describe('parameterNames', () => {
     expect(parameterNames(sample)).toEqual(['a', 'b', 'rest']);
     expect(parameterNames(arrow)).toEqual(['', '', 'z']);
     expect(parameterNames((() => 1) as never)).toEqual([]);
+  });
+});
+
+describe('traceSpan()', () => {
+  it('wraps a plain function in a span named after it and keeps this and the result', async () => {
+    async function loadUser(this: { prefix: string }, id: number): Promise<string> {
+      return `${this.prefix}${id}`;
+    }
+    const traced = traceSpan(loadUser, { captureArgs: ['id'] });
+
+    await expect(traced.call({ prefix: 'u' }, 7)).resolves.toBe('u7');
+    expect(telemetry.spanNamed('loadUser')?.attributes).toMatchObject({ 'code.function.name': 'loadUser', 'code.function.arg.id': 7 });
+  });
+
+  it('records a placeholder for an argument that cannot be read', () => {
+    const traced = traceSpan(function read(_value: object): void {}, { captureArgs: [0] });
+    traced({
+      toJSON: () => {
+        throw new Error('no');
+      },
+    });
+
+    expect(telemetry.spanNamed('read')?.attributes['code.function.arg._value']).toBe('<unreadable>');
+  });
+});
+
+describe('@TraceClass() members', () => {
+  @TraceClass({ exclude: ['skipped'] })
+  class Factory {
+    static create(): string {
+      return new Factory().skipped();
+    }
+
+    static _hidden(): number {
+      return 1;
+    }
+
+    static Nested = class Nested {};
+
+    skipped(): string {
+      return 'x';
+    }
+  }
+
+  it('traces static methods and leaves excluded members alone', () => {
+    expect(Factory.create()).toBe('x');
+    Factory._hidden();
+
+    expect(telemetry.spans.map((span) => span.name)).toEqual(['Factory.create']);
+    expect(new Factory.Nested()).toBeInstanceOf(Factory.Nested);
   });
 });

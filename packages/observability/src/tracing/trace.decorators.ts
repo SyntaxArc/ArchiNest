@@ -3,19 +3,24 @@ import { ROOT_CONTEXT, SpanKind, context, trace } from '@opentelemetry/api';
 import type { Attributes, AttributeValue } from '@opentelemetry/api';
 import { redactSensitive } from '../redaction/redact.js';
 import type { RedactionOptions } from '../redaction/redact.js';
-import { parameterNames, settle, wrapMethod } from './method-wrapper.js';
+import { parameterNames, settle, wrapFunction, wrapMethod } from './method-wrapper.js';
+import type { MethodAround } from './method-wrapper.js';
 import { recordSpanError } from './span-errors.js';
 
 export const TRACER_NAME = '@archinest/observability';
 const MAX_ATTRIBUTE_LENGTH = 1024;
+const UNREADABLE_VALUE = '<unreadable>';
 
 export interface TraceSpanOptions {
   name?: string;
   kind?: SpanKind;
   attributes?: Attributes;
   captureArgs?: ReadonlyArray<string | number>;
-  root?: boolean;
   redact?: RedactionOptions;
+}
+
+export interface TraceClassOptions extends Omit<TraceSpanOptions, 'name'> {
+  exclude?: readonly string[];
 }
 
 function toAttribute(value: unknown): AttributeValue {
@@ -30,6 +35,14 @@ function toAttribute(value: unknown): AttributeValue {
   return text.length > MAX_ATTRIBUTE_LENGTH ? `${text.slice(0, MAX_ATTRIBUTE_LENGTH)}...` : text;
 }
 
+function capturedValue(label: string, value: unknown, redact: RedactionOptions | undefined): AttributeValue {
+  try {
+    return toAttribute(redactSensitive({ [label]: value }, redact)[label]);
+  } catch {
+    return UNREADABLE_VALUE;
+  }
+}
+
 function captureArguments(
   original: (...args: never[]) => unknown,
   selectors: ReadonlyArray<string | number>,
@@ -42,70 +55,91 @@ function captureArguments(
     const index = typeof selector === 'number' ? selector : names.indexOf(selector);
     if (index < 0 || index >= args.length) continue;
     const label = typeof selector === 'number' ? (names[index] || String(index)) : selector;
-    const safe = redactSensitive({ [label]: args[index] }, redact);
-    captured[`code.function.arg.${label}`] = toAttribute(safe[label]);
+    captured[`code.function.arg.${label}`] = capturedValue(label, args[index], redact);
   }
   return captured;
 }
 
-export function TraceSpan(options: TraceSpanOptions = {}): MethodDecorator {
+interface SpanTarget extends TraceSpanOptions {
+  root?: boolean;
+}
+
+function inSpan(functionName: string, original: (...args: never[]) => unknown, options: SpanTarget): MethodAround {
+  const spanName = options.name ?? functionName;
+  return (invoke, _self, args) => {
+    const tracer = trace.getTracer(TRACER_NAME);
+    const parent = options.root === true ? ROOT_CONTEXT : context.active();
+    const previous = trace.getSpanContext(context.active());
+    const attributes: Attributes = {
+      'code.function.name': functionName,
+      ...(options.attributes === undefined ? {} : redactSensitive(options.attributes, options.redact)),
+      ...(options.captureArgs === undefined ? {} : captureArguments(original, options.captureArgs, args, options.redact)),
+    };
+    const span = tracer.startSpan(
+      spanName,
+      {
+        kind: options.kind ?? SpanKind.INTERNAL,
+        attributes,
+        links: options.root === true && previous !== undefined ? [{ context: previous }] : [],
+      },
+      parent,
+    );
+    const scoped = trace.setSpan(parent, span);
+    const finish = (): void => span.end();
+    const fail = (error: unknown): void => {
+      recordSpanError(span, error);
+      span.end();
+    };
+    let result: unknown;
+    try {
+      result = context.with(scoped, invoke);
+    } catch (error) {
+      fail(error);
+      throw error;
+    }
+    return settle(result, finish, fail);
+  };
+}
+
+function spanDecorator(options: SpanTarget): MethodDecorator {
   return (target, propertyKey, descriptor) => {
     const owner = typeof target === 'function' ? target.name : target.constructor.name;
-    const functionName = `${owner}.${String(propertyKey)}`;
-    const spanName = options.name ?? functionName;
     const original = descriptor.value as unknown as (...args: never[]) => unknown;
-    wrapMethod(descriptor, '@TraceSpan()', (invoke, _self, args) => {
-      const tracer = trace.getTracer(TRACER_NAME);
-      const parent = options.root === true ? ROOT_CONTEXT : context.active();
-      const previous = trace.getSpanContext(context.active());
-      const attributes: Attributes = {
-        'code.function.name': functionName,
-        ...(options.attributes === undefined ? {} : redactSensitive(options.attributes, options.redact)),
-        ...(options.captureArgs === undefined
-          ? {}
-          : captureArguments(original, options.captureArgs, args, options.redact)),
-      };
-      const span = tracer.startSpan(
-        spanName,
-        {
-          kind: options.kind ?? SpanKind.INTERNAL,
-          attributes,
-          links: options.root === true && previous !== undefined ? [{ context: previous }] : [],
-        },
-        parent,
-      );
-      const scoped = trace.setSpan(parent, span);
-      const finish = (): void => span.end();
-      const fail = (error: unknown): void => {
-        recordSpanError(span, error);
-        span.end();
-      };
-      let result: unknown;
-      try {
-        result = context.with(scoped, invoke);
-      } catch (error) {
-        fail(error);
-        throw error;
-      }
-      return settle(result, finish, fail);
-    });
+    wrapMethod(descriptor, '@TraceSpan()', inSpan(`${owner}.${String(propertyKey)}`, original, options));
     return descriptor;
   };
 }
 
-export function TraceRoot(options: Omit<TraceSpanOptions, 'root'> = {}): MethodDecorator {
-  return TraceSpan({ ...options, root: true });
+export function traceSpan<F extends (...args: never[]) => unknown>(fn: F, options: TraceSpanOptions = {}): F {
+  return wrapFunction(fn, 'traceSpan()', inSpan(fn.name || 'anonymous', fn, options));
 }
 
-export function TraceClass(options: Omit<TraceSpanOptions, 'name' | 'root'> = {}): ClassDecorator {
+export function TraceSpan(options: TraceSpanOptions = {}): MethodDecorator {
+  return spanDecorator(options);
+}
+
+export function TraceRoot(options: TraceSpanOptions = {}): MethodDecorator {
+  return spanDecorator({ ...options, root: true });
+}
+
+function isMethod(value: unknown): boolean {
+  return typeof value === 'function' && !Function.prototype.toString.call(value).startsWith('class');
+}
+
+function traceMembers(target: object, options: TraceSpanOptions, excluded: ReadonlySet<string>): void {
+  for (const name of Object.getOwnPropertyNames(target)) {
+    if (name === 'constructor' || name.startsWith('_') || excluded.has(name)) continue;
+    const descriptor = Object.getOwnPropertyDescriptor(target, name);
+    if (descriptor === undefined || !isMethod(descriptor.value)) continue;
+    spanDecorator(options)(target, name, descriptor);
+    Object.defineProperty(target, name, descriptor);
+  }
+}
+
+export function TraceClass({ exclude = [], ...options }: TraceClassOptions = {}): ClassDecorator {
   return (target) => {
-    const prototype = target.prototype as Record<string, unknown>;
-    for (const name of Object.getOwnPropertyNames(prototype)) {
-      if (name === 'constructor' || name.startsWith('_')) continue;
-      const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-      if (descriptor === undefined || typeof descriptor.value !== 'function') continue;
-      TraceSpan(options)(prototype, name, descriptor);
-      Object.defineProperty(prototype, name, descriptor);
-    }
+    const excluded = new Set(exclude);
+    traceMembers(target.prototype as object, options, excluded);
+    traceMembers(target, options, excluded);
   };
 }

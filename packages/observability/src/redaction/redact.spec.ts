@@ -60,7 +60,7 @@ describe('redactSensitive', () => {
     expect((result['cause'] as Record<string, unknown>)['message']).toBe('socket closed');
   });
 
-  it('leaves class instances and primitives untouched', () => {
+  it('leaves dates and primitives untouched', () => {
     const date = new Date(0);
 
     expect(redactSensitive(date)).toBe(date);
@@ -95,5 +95,36 @@ describe('redactUrl', () => {
 
   it('decodes encoded keys before matching', () => {
     expect(redactUrl('/x?api%5Fkey=1')).toBe('/x?api%5Fkey=***');
+  });
+});
+
+describe('redaction of key spellings and objects', () => {
+  it('matches camel case, upper case and dashed spellings', () => {
+    for (const key of ['privateKey', 'PRIVATE_KEY', 'private-key', 'x-api-key', 'sessionId', 'csrfToken']) {
+      expect(isSensitiveKey(key), key).toBe(true);
+    }
+    expect(isSensitiveKey('userName')).toBe(false);
+  });
+
+  it('walks class instances, maps, sets and toJSON results', () => {
+    class Credentials {
+      readonly login = 'ali';
+      readonly password = 'hunter2';
+    }
+    const value = {
+      instance: new Credentials(),
+      map: new Map([['privateKey', 'k']]),
+      set: new Set([new Credentials()]),
+      json: { toJSON: () => ({ token: 't' }) },
+      at: new Date(0),
+    };
+
+    expect(redactSensitive(value)).toEqual({
+      instance: { login: 'ali', password: '***' },
+      map: { privateKey: '***' },
+      set: [{ login: 'ali', password: '***' }],
+      json: { token: '***' },
+      at: new Date(0),
+    });
   });
 });
