@@ -1,7 +1,7 @@
 export * from './configs/index.js';
 export * from './models/entities/index.js';
 export * from './models/errors/index.js';
-export { runtimeSettings, useRuntimeSettings } from './models/runtime-settings.js';
+export { runtimeSettings } from './models/runtime-settings.js';
 export type { RuntimeSettings } from './models/runtime-settings.js';
 export * from './models/types/index.js';
 export * from './models/dtos/index.js';

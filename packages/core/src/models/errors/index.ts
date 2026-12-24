@@ -1,6 +1,5 @@
 export { BaseError } from './base.error.js';
 export type { ErrorDetails, ErrorOptions } from './base.error.js';
-export { fillMessage } from './message-template.js';
 export {
   AccountDisabledError,
   AccountLockedError,

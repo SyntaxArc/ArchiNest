@@ -19,11 +19,23 @@ Import from `@archinest/core`. A section is a class with default values. `Config
 
 --8<-- "core/configs/env-loader.md"
 
+--8<-- "core/configs/config-tree.md"
+
+--8<-- "core/configs/config-error.md"
+
+--8<-- "core/configs/environment-type.md"
+
 --8<-- "core/configs/config-template.md"
 
 ## Sections
 
 --8<-- "core/configs/sections.md"
+
+## Runtime settings
+
+The two settings that models and errors read without knowing the configuration. The global configuration registers them.
+
+--8<-- "core/models/runtime-settings.md"
 
 ## Vault settings source
 

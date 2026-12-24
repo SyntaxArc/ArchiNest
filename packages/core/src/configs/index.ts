@@ -3,7 +3,6 @@ export type { ConfigClass } from './base.config.js';
 export { ConfigError } from './config-error.js';
 export { ConfigModule, GLOBAL_CONFIG, readyConfig, resolveConfig } from './config.module.js';
 export type { ConfigSources } from './config-sources.js';
-export { ENV_DELIMITER } from './config-tree.js';
 export type { EnvSource } from './config-tree.js';
 export { loadEnv } from './env-loader.js';
 export {
