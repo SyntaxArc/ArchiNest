@@ -173,6 +173,18 @@ describe('buildClientOptions', () => {
   });
 });
 
+describe('reconnection attempts', () => {
+  it('stops retrying a node after MAX_ATTEMPTS delays', async () => {
+    const config = new ScyllaDBConfigSection();
+    config.RECONNECTION.POLICY = 'CONSTANT';
+    config.RECONNECTION.MAX_ATTEMPTS = 2;
+
+    const schedule = (await buildClientOptions(config)).policies.reconnection?.newSchedule();
+
+    expect([schedule?.next().value, schedule?.next().value, schedule?.next().value]).toEqual([1000, 1000, 2 ** 31 - 1]);
+  });
+});
+
 describe('PreparedCache', () => {
   it('reuses entries, evicts the least recently used and forgets failures', async () => {
     const cache = new PreparedCache<number>(2, 60);

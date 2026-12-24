@@ -121,9 +121,13 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
     if (this.source === undefined) throw new InvalidArgumentError({ argumentName: 'consumer', reason: 'the consumer is closed' });
     this.processing.end();
     const messages = await this.source.take(count, timeout * 1000);
-    for (const message of messages) this.consumed.set(`${message.topic}:${message.partition}`, this.after(message));
+    if (this.config.ENABLE_AUTO_OFFSET_STORE !== false) this.storeOffsets(messages);
     this.processing.start(messages);
     return messages;
+  }
+
+  private storeOffsets(messages: readonly KafkaMessage[]): void {
+    for (const message of messages) this.consumed.set(`${message.topic}:${message.partition}`, this.after(message));
   }
 
   private after({ topic, partition, offset, leaderEpoch }: KafkaMessage): CommitOffset {

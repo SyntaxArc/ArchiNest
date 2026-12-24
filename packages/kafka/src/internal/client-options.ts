@@ -74,7 +74,7 @@ export function baseOptions(config: KafkaConfigSection): BaseOptions {
     connectionsMaxIdle: config.CONNECTIONS_MAX_IDLE_MS,
     requestTimeout: config.SOCKET_TIMEOUT_MS ?? config.REQUEST_TIMEOUT_MS,
     retries: config.RETRIES,
-    retryDelay: (_client, _operation, attempt) => backoffDelay(retryBackoffMs(config), attempt),
+    retryDelay: (_client, _operation, attempt) => retryDelayMs(config, attempt),
     maxInflights: config.MAX_IN_FLIGHT_REQUESTS,
     ...(tls === undefined ? {} : { tls }),
     ...(sasl === undefined ? {} : { sasl }),
@@ -83,6 +83,11 @@ export function baseOptions(config: KafkaConfigSection): BaseOptions {
 
 export function retryBackoffMs(config: KafkaConfigSection): number {
   return config.RETRY_BACKOFF_MS ?? DEFAULT_RETRY_BACKOFF_MS;
+}
+
+function retryDelayMs(config: KafkaConfigSection, attempt: number): number {
+  const delay = backoffDelay(retryBackoffMs(config), attempt);
+  return Math.min(delay, config.RECONNECT_BACKOFF_MAX_MS ?? delay);
 }
 
 export function deliveryTimeoutMs(config: KafkaConfigSection): number {

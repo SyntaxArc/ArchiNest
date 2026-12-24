@@ -116,6 +116,24 @@ describe('KafkaConsumerAdapter rebalance', () => {
   });
 });
 
+describe('KafkaConsumerAdapter offset store', () => {
+  it('commits nothing by itself when ENABLE_AUTO_OFFSET_STORE is off', async () => {
+    broker.consumers.length = 0;
+    const config = Object.assign(new KafkaConfigSection(), { ENABLE_AUTO_OFFSET_STORE: false });
+    const adapter = new KafkaConsumerAdapter({ groupId: 'billing', topicList: ['orders'] }, config);
+    await adapter.poll(0);
+    const fake = broker.consumers.at(-1) as FakeConsumer;
+    fake.stream.emit('data', record(0, 4n));
+    const message = await adapter.poll(0);
+
+    await adapter.commit(undefined, false);
+    expect(fake.committed).toEqual([]);
+    await adapter.commit(message, false);
+    expect(fake.committed).toHaveLength(1);
+    await adapter.close();
+  });
+});
+
 describe('KafkaConsumerAdapter topic patterns', () => {
   beforeEach(() => {
     broker.consumers.length = 0;
