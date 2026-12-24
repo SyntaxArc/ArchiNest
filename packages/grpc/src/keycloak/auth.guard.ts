@@ -1,5 +1,6 @@
 import {
   InvalidArgumentError,
+  isOrganizationScope,
   KeycloakConfigSection,
   KeycloakInsufficientPermissionsError,
   KeycloakInvalidTokenError,
@@ -38,8 +39,8 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
     if (token === undefined) throw new KeycloakMissingTokenError();
     const resource = this.resourceOf(call.data, options.resourceAttributeName);
     const verified = (await this.oidc.verifyToken(token)).withSession({ token });
-    const info = await GrpcKeycloakAuthGuard.userInfo.lookup(token, this.cacheTtl, () => this.oidc.getUserInfo(token));
-    if (!UUID.test(info.sub)) throw new KeycloakInvalidTokenError({ reason: 'invalid user UUID' });
+    const info = await this.userInfoOf(verified, token);
+    if (!UUID.test(info?.sub ?? verified.sub)) throw new KeycloakInvalidTokenError({ reason: 'invalid user UUID' });
     this.authorize(verified, resource, options);
     await this.assertPermissions(token, options.requiredPermissions ?? []);
     const required = options.requireOrganization ?? this.config?.TOKEN_VALIDATION.REQUIRE_ORGANIZATION ?? false;
@@ -54,6 +55,12 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
       throw new InvalidArgumentError({ argumentName: attribute });
     }
     return value;
+  }
+
+  private async userInfoOf(user: AuthenticatedUser, token: string): Promise<KeycloakUserInfo | undefined> {
+    const remote = this.config?.TOKEN_VALIDATION.IS_REMOTE_ENABLED ?? true;
+    if (!remote && !user.scopes.some(isOrganizationScope)) return undefined;
+    return GrpcKeycloakAuthGuard.userInfo.lookup(token, this.cacheTtl, () => this.oidc.getUserInfo(token));
   }
 
   private get cacheTtl(): number {

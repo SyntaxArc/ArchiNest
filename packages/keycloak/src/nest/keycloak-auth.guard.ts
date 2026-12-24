@@ -34,8 +34,9 @@ export class KeycloakAuthGuard implements CanActivate {
     if (token === undefined) throw new KeycloakMissingTokenError();
     const verified = (await this.oidc.verifyToken(token)).withSession({ token });
     const required =
-      this.reflector.getAllAndOverride(OrganizationRequirementMetadata, targets) ?? this.config.TOKEN_VALIDATION.REQUIRE_ORGANIZATION;
-    const user = withOrganizationContext(verified, { userInfo: await this.organizationInfo(verified, token), required });
+      this.reflector.getAllAndOverride(OrganizationRequirementMetadata, targets) ??
+      this.config.TOKEN_VALIDATION.REQUIRE_ORGANIZATION;
+    const user = withOrganizationContext(verified, { userInfo: await this.userInfoOf(verified, token), required });
     request.user = user;
     if (user.isImpersonated) {
       const actors = user.actorChain.map((actor) => actor.id).join(', ');
@@ -44,8 +45,8 @@ export class KeycloakAuthGuard implements CanActivate {
     return true;
   }
 
-  private async organizationInfo(user: AuthenticatedUser, token: string): Promise<KeycloakUserInfo | undefined> {
-    if (!user.scopes.some(isOrganizationScope)) return undefined;
+  private async userInfoOf(user: AuthenticatedUser, token: string): Promise<KeycloakUserInfo | undefined> {
+    if (!this.config.TOKEN_VALIDATION.IS_REMOTE_ENABLED && !user.scopes.some(isOrganizationScope)) return undefined;
     return this.cache.lookup('userinfo', token, () => this.oidc.getUserInfo(token), () => true);
   }
 }

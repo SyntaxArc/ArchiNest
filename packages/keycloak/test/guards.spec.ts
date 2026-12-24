@@ -184,6 +184,30 @@ describe('KeycloakAuthGuard registered globally', () => {
   });
 });
 
+describe('remote token validation', () => {
+  const loggedOutStatus = async (isRemote: boolean): Promise<number> => {
+    const mock = new KeycloakMock();
+    const module = KeycloakModule.forTesting({ mock, registerGuards: true, config: { TOKEN_VALIDATION: validation(isRemote) } });
+    const { url } = await start(module, mock);
+    await mock.users.create({ username: 'ada', password: 'secret' });
+    const tokens = await mock.oidc.getToken('ada', 'secret');
+    const headers = { authorization: `Bearer ${tokens.accessToken}` };
+    expect((await fetch(`${url}/demo/me`, { headers })).status).toBe(200);
+    await mock.oidc.logout(tokens.refreshToken as string);
+    return (await fetch(`${url}/demo/me`, { headers })).status;
+  };
+  const validation = (isRemote: boolean): KeycloakConfigSection['TOKEN_VALIDATION'] =>
+    Object.assign(new KeycloakConfigSection().TOKEN_VALIDATION, { IS_REMOTE_ENABLED: isRemote });
+
+  it('refuses a logged-out token by default', async () => {
+    expect(await loggedOutStatus(true)).toBe(401);
+  });
+
+  it('keeps the local check only when remote validation is off', async () => {
+    expect(await loggedOutStatus(false)).toBe(200);
+  });
+});
+
 describe('RolesGuard and @Roles/@AllRoles/@Scopes', () => {
   it('allows any of the listed realm roles and rejects others with the missing roles', async () => {
     const { url, mock } = await start();

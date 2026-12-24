@@ -127,12 +127,14 @@ export class OidcMock extends OidcPort {
     this.store.revokedTokens.add(token);
   }
 
+  private isEnded(token: string, sessionId: unknown): boolean {
+    return this.store.revokedTokens.has(token) || (typeof sessionId === 'string' && this.store.endedSessions.has(sessionId));
+  }
+
   async introspectToken(token: string): Promise<TokenIntrospection> {
     try {
       const claims = await this.tokens.verifier.verify(token);
-      const sessionId = typeof claims['sid'] === 'string' ? claims['sid'] : undefined;
-      const sessionEnded = sessionId !== undefined && this.store.endedSessions.has(sessionId);
-      if (this.store.revokedTokens.has(token) || sessionEnded) return { active: false, claims: { active: false } };
+      if (this.isEnded(token, claims['sid'])) return { active: false, claims: { active: false } };
       return {
         active: true,
         claims: { ...claims, active: true },
@@ -149,6 +151,7 @@ export class OidcMock extends OidcPort {
     const claims = await this.tokens.verifier.verify(accessToken).catch((error: unknown) => {
       throw new KeycloakInvalidTokenError(undefined, { cause: error });
     });
+    if (this.isEnded(accessToken, claims['sid'])) throw new KeycloakInvalidTokenError({ reason: 'token is not active' });
     const user = this.store.users.get(String(claims.sub));
     return {
       sub: String(claims.sub),
