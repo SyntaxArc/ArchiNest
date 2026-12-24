@@ -23,6 +23,20 @@ export function parseInfo(text: string): Record<string, string> {
   return info;
 }
 
+export function parseClientList(text: string): Record<string, string>[] {
+  return text
+    .split(/\r?\n/)
+    .filter((line) => line !== '')
+    .map((line) =>
+      Object.fromEntries(
+        line.split(' ').map((pair) => {
+          const separator = pair.indexOf('=');
+          return [pair.slice(0, separator), pair.slice(separator + 1)];
+        }),
+      ),
+    );
+}
+
 export function parseClusterNodes(text: string): ClusterNodeInfo[] {
   const nodes: ClusterNodeInfo[] = [];
   for (const line of text.split(/\r?\n/)) {

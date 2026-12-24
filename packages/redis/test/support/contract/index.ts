@@ -2,6 +2,7 @@ import { beforeEach, describe } from 'vitest';
 import type { RedisPort } from '../../../src/index.js';
 import { describeClusterContract } from './cluster.contract.js';
 import { describeConnectionContract } from './connection.contract.js';
+import { describeNewCommandContract } from './expiry-and-moves.contract.js';
 import { describeHashesContract } from './hashes.contract.js';
 import { describeKeysContract } from './keys.contract.js';
 import { describeListsContract } from './lists.contract.js';
@@ -34,5 +35,6 @@ export function describePortContract(label: string, target: () => ContractTarget
     describePubsubContract(current);
     describeClusterContract(current);
     describeConnectionContract(current);
+    describeNewCommandContract(current);
   });
 }

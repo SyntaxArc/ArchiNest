@@ -51,7 +51,7 @@ export class StreamsMock extends StreamsPort {
     });
     stream.lastId = id;
     if (options.maxLen !== undefined) await this.xtrim(name, options.maxLen);
-    for (const wake of [...this.store.streamWaiters]) wake();
+    this.store.wake();
     return id;
   }
 
@@ -97,33 +97,12 @@ export class StreamsMock extends StreamsPort {
   }
 
   private async waitFor(read: () => StreamBatch[], block: number | undefined): Promise<StreamBatch[]> {
-    const immediate = read();
-    if (immediate.length > 0 || block === undefined) return immediate;
-    return new Promise((resolve, reject) => {
-      let timer: NodeJS.Timeout | undefined;
-      const finish = (): void => {
-        if (timer !== undefined) clearTimeout(timer);
-        this.store.streamWaiters.delete(wake);
-      };
-      const wake = (): void => {
-        try {
-          const batches = read();
-          if (batches.length === 0) return;
-          finish();
-          resolve(batches);
-        } catch (error) {
-          finish();
-          reject(error instanceof Error ? error : new Error(String(error)));
-        }
-      };
-      this.store.streamWaiters.add(wake);
-      if (block > 0) {
-        timer = setTimeout(() => {
-          finish();
-          resolve([]);
-        }, block);
-      }
-    });
+    if (block === undefined) return read();
+    const attempt = (): StreamBatch[] | undefined => {
+      const batches = read();
+      return batches.length === 0 ? undefined : batches;
+    };
+    return (await this.store.waitFor(attempt, block)) ?? [];
   }
 
   async xgroupCreate(name: string, group: string, id = '$', options: XGroupCreateOptions = {}): Promise<boolean> {

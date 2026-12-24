@@ -2,6 +2,7 @@ import { replyError, resolveRange } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
 import type { RedisValue } from '../../ports/redis.types.js';
 import { ListsPort } from './lists.port.js';
+import type { ListBatch, ListSide } from './lists.types.js';
 
 export class ListsMock extends ListsPort {
   constructor(private readonly store: MockStore) {
@@ -15,13 +16,17 @@ export class ListsMock extends ListsPort {
   async lpush(name: string, ...values: RedisValue[]): Promise<number> {
     const list = this.store.obtain(name, 'list', 'LPUSH', () => []);
     for (const value of values) list.unshift(String(value));
-    return list.length;
+    const { length } = list;
+    this.store.wake();
+    return length;
   }
 
   async rpush(name: string, ...values: RedisValue[]): Promise<number> {
     const list = this.store.obtain(name, 'list', 'RPUSH', () => []);
     for (const value of values) list.push(String(value));
-    return list.length;
+    const { length } = list;
+    this.store.wake();
+    return length;
   }
 
   async lpop(name: string): Promise<string | null>;
@@ -73,5 +78,48 @@ export class ListsMock extends ListsPort {
     if (position < 0 || position >= list.length) throw replyError('LSET', 'ERR index out of range');
     list[position] = String(value);
     return true;
+  }
+
+  private move(source: string, destination: string, from: ListSide, to: ListSide, batch?: ListBatch): string[] | undefined {
+    const list = this.store.read(source, 'list', 'LMOVEM');
+    const wanted = batch?.count ?? 1;
+    const required = batch?.exactly === true ? wanted : 1;
+    if (list === undefined || list.length < required) return undefined;
+    this.store.read(destination, 'list', 'LMOVEM');
+    const amount = Math.min(wanted, list.length);
+    const taken = from === 'LEFT' ? list.splice(0, amount) : list.splice(list.length - amount, amount);
+    const popped = from === 'LEFT' ? taken : [...taken].reverse();
+    const oneByOne = to === 'LEFT' ? [...popped].reverse() : popped;
+    const moved = batch?.ordering === 'BULK' ? taken : oneByOne;
+    const target = this.store.obtain(destination, 'list', 'LMOVEM', () => []);
+    if (to === 'LEFT') target.unshift(...moved);
+    else target.push(...moved);
+    this.store.dropIfEmpty(source);
+    this.store.wake();
+    return moved;
+  }
+
+  private checkBatch(batch: ListBatch | undefined): void {
+    if (batch !== undefined && (!Number.isInteger(batch.count) || batch.count <= 0)) {
+      throw replyError('LMOVEM', 'ERR count should be greater than 0');
+    }
+  }
+
+  async lmovem(source: string, destination: string, from: ListSide, to: ListSide, batch?: ListBatch): Promise<string[] | null> {
+    this.checkBatch(batch);
+    return this.move(source, destination, from, to, batch) ?? (batch?.exactly === true ? null : []);
+  }
+
+  async blmovem(
+    source: string,
+    destination: string,
+    from: ListSide,
+    to: ListSide,
+    timeoutSeconds: number,
+    batch?: ListBatch,
+  ): Promise<string[] | null> {
+    this.checkBatch(batch);
+    const attempt = (): string[] | undefined => this.move(source, destination, from, to, batch);
+    return (await this.store.waitFor(attempt, timeoutSeconds * 1000)) ?? null;
   }
 }

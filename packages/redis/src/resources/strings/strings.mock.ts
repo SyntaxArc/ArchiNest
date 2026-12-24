@@ -3,7 +3,7 @@ import { INTEGER, formatFloat, replyError, wrongType } from '../../mocks/mock-st
 import type { MockStore } from '../../mocks/mock-store.js';
 import type { RedisValue } from '../../ports/redis.types.js';
 import { StringsPort } from './strings.port.js';
-import type { IncrExOptions, IncrExResult, SetOptions } from './strings.types.js';
+import type { BitRangeOptions, IncrExOptions, IncrExResult, SetOptions } from './strings.types.js';
 
 export class StringsMock extends StringsPort {
   constructor(private readonly store: MockStore) {
@@ -14,7 +14,15 @@ export class StringsMock extends StringsPort {
     return this.store.read(key, 'string', 'GET') ?? null;
   }
 
-  async set(key: string, value: RedisValue, options: SetOptions = {}): Promise<boolean> {
+  async set(key: string, value: RedisValue, options: SetOptions & { get: true }): Promise<string | null>;
+  async set(key: string, value: RedisValue, options?: SetOptions): Promise<boolean>;
+  async set(key: string, value: RedisValue, options: SetOptions = {}): Promise<boolean | string | null> {
+    const previous = options.get === true ? (this.store.read(key, 'string', 'SET') ?? null) : null;
+    const isWritten = this.write(key, String(value), options);
+    return options.get === true ? previous : isWritten;
+  }
+
+  private write(key: string, value: string, options: SetOptions): boolean {
     const existing = this.store.slotOf(key);
     if (options.nx === true && existing !== undefined) return false;
     if (options.xx === true && existing === undefined) return false;
@@ -27,7 +35,7 @@ export class StringsMock extends StringsPort {
     for (const amount of [options.ex, options.px]) {
       if (amount !== undefined && amount <= 0) throw replyError('SET', 'ERR invalid expire time in set');
     }
-    this.store.writeString(key, String(value), expiresAt);
+    this.store.writeString(key, value, expiresAt);
     return true;
   }
 
@@ -124,5 +132,26 @@ export class StringsMock extends StringsPort {
     if (options.exat !== undefined) return options.exat * 1000;
     if (options.pxat !== undefined) return options.pxat;
     return null;
+  }
+
+  async bitRangeIntArray(key: string, start: number, end: number, options: BitRangeOptions = {}): Promise<number[]> {
+    const limit = options.limit;
+    if (limit !== undefined && limit < 0) throw replyError('BITRANGEINTARRAY', "ERR LIMIT can't be negative");
+    const bytes = Buffer.from(this.store.read(key, 'string', 'BITRANGEINTARRAY') ?? '');
+    const width = options.unit === 'BIT' ? 1 : 8;
+    const length = (bytes.length * 8) / width;
+    const from = Math.max(start < 0 ? length + start : start, 0);
+    const to = Math.min(end < 0 ? length + end : end, length - 1);
+    const wanted = options.zeros === true ? 0 : 1;
+    const offsets: number[] = [];
+    for (let offset = from * width; offset < (to + 1) * width; offset += 1) {
+      const bit = ((bytes[offset >> 3] as number) >> (7 - (offset % 8))) & 1;
+      if (bit !== wanted) continue;
+      const last = offsets.at(-1);
+      const isFull = limit !== undefined && offsets.length >= limit;
+      if (isFull && (width === 1 || last === undefined || last >> 3 !== offset >> 3)) break;
+      offsets.push(offset);
+    }
+    return offsets;
   }
 }

@@ -5,7 +5,7 @@ import { guarded, toCacheError } from '../../internal/error-mapping.js';
 import { scriptsOf } from '../../internal/scripts.js';
 import type { ScanOptions, ScanPage } from '../../ports/redis.types.js';
 import { KeysPort } from './keys.port.js';
-import type { TypeName } from './keys.types.js';
+import type { BlessFlag, TypeName } from './keys.types.js';
 
 export class KeysAdapter extends KeysPort {
   constructor(private readonly connection: RedisConnection) {
@@ -102,5 +102,26 @@ export class KeysAdapter extends KeysPort {
       async () =>
         (await scriptsOf(this.connection.writer).archinestPexpireIfEquals(key, value, String(milliseconds))) === 1,
     );
+  }
+
+  async blessGet(key: string): Promise<string[]> {
+    return guarded(async () => ((await this.connection.reader.call('BLESS', 'GET', key)) as unknown[]).map(String));
+  }
+
+  async blessSet(key: string, flag: BlessFlag): Promise<number> {
+    return guarded(async () => Number(await this.connection.writer.call('BLESS', 'SET', key, flag)));
+  }
+
+  async blessClear(key: string, flag: BlessFlag): Promise<number> {
+    return guarded(async () => Number(await this.connection.writer.call('BLESS', 'CLEAR', key, flag)));
+  }
+
+  async blessScan(cursor: string, flag: BlessFlag, options: { count?: number } = {}): Promise<ScanPage> {
+    const count = options.count === undefined ? [] : ['COUNT', String(options.count)];
+    return guarded(async () => {
+      const reply = await this.connection.reader.call('BLESS', 'SCAN', cursor, flag, ...count);
+      const [next, items] = reply as [string, string[]];
+      return { cursor: String(next), items };
+    });
   }
 }

@@ -8,8 +8,12 @@ import type {
   ZAddOptions,
   ZBound,
   ZCombineOptions,
+  ZEnd,
+  ZMoveMemberOptions,
+  ZMoveOptions,
   ZRangeOptions,
   ZRangeResult,
+  ZScoreRange,
 } from './sorted-sets.types.js';
 
 interface ScoreBound {
@@ -63,28 +67,47 @@ export class SortedSetsMock extends SortedSetsPort {
     return [...zset].map(([member, score]) => ({ member, score })).sort(compareScored);
   }
 
-  async zadd(name: string, members: Record<string, number>, options: ZAddOptions = {}): Promise<number> {
+  private checkAdd(entries: [string, number][], options: ZAddOptions): void {
+    if (options.nx === true && options.xx === true) {
+      throw replyError('ZADD', 'ERR XX and NX options at the same time are not compatible');
+    }
+    if ([options.gt, options.lt, options.nx].filter((flag) => flag === true).length > 1) {
+      throw replyError('ZADD', 'ERR GT, LT, and/or NX options at the same time are not compatible');
+    }
+    if (options.incr === true && entries.length > 1) {
+      throw replyError('ZADD', 'ERR INCR option supports a single increment-element pair');
+    }
+  }
+
+  private accepts(previous: number | undefined, score: number, options: ZAddOptions): boolean {
+    if (previous === undefined) return options.xx !== true;
+    if (options.nx === true) return false;
+    if (options.gt === true && score <= previous) return false;
+    return options.lt !== true || score < previous;
+  }
+
+  async zadd(name: string, members: Record<string, number>, options: ZAddOptions & { incr: true }): Promise<number | null>;
+  async zadd(name: string, members: Record<string, number>, options?: ZAddOptions): Promise<number>;
+  async zadd(name: string, members: Record<string, number>, options: ZAddOptions = {}): Promise<number | null> {
     const entries = Object.entries(members);
-    if (entries.length === 0) return 0;
+    if (entries.length === 0) return options.incr === true ? null : 0;
+    this.checkAdd(entries, options);
     const zset = this.store.obtain(name, 'zset', 'ZADD', () => new Map<string, number>());
     let added = 0;
     let changed = 0;
-    for (const [member, score] of entries) {
+    let incremented: number | null = null;
+    for (const [member, given] of entries) {
       const previous = zset.get(member);
-      if (previous === undefined) {
-        if (options.xx === true) continue;
-        zset.set(member, score);
-        added += 1;
-        changed += 1;
-        continue;
-      }
-      if (options.nx === true) continue;
-      if (options.gt === true && score <= previous) continue;
-      if (options.lt === true && score >= previous) continue;
-      if (score !== previous) changed += 1;
+      const score = options.incr === true ? (previous ?? 0) + given : given;
+      if (!this.accepts(previous, score, options)) continue;
+      if (previous === undefined) added += 1;
+      if (previous !== score) changed += 1;
+      incremented = score;
       zset.set(member, score);
     }
     this.store.dropIfEmpty(name);
+    this.store.wake();
+    if (options.incr === true) return incremented;
     return options.ch === true ? changed : added;
   }
 
@@ -92,6 +115,7 @@ export class SortedSetsMock extends SortedSetsPort {
     const zset = this.store.obtain(name, 'zset', 'ZINCRBY', () => new Map<string, number>());
     const next = (zset.get(member) ?? 0) + amount;
     zset.set(member, next);
+    this.store.wake();
     return next;
   }
 
@@ -205,7 +229,7 @@ export class SortedSetsMock extends SortedSetsPort {
       const weight = weights[key] as number;
       const zset = this.store.read(key, 'zset', command);
       for (const [member, raw] of zset ?? []) {
-        const score = raw * weight;
+        const score = aggregate === 'COUNT' ? weight : raw * weight;
         const current = totals.get(member);
         if (current === undefined) {
           totals.set(member, { score, seen: 1 });
@@ -244,5 +268,84 @@ export class SortedSetsMock extends SortedSetsPort {
   async *zscanIter(name: string, options: ScanOptions = {}): AsyncIterable<ScoredMember> {
     const matches = globMatcher(options.match ?? '*');
     yield* this.sorted(name, 'ZSCAN').filter((entry) => matches(entry.member));
+  }
+
+  private select(source: ScoredMember[], selection: ZEnd | ZScoreRange, count: number | undefined): ScoredMember[] {
+    if (selection === 'MIN') return source.slice(0, count ?? 1);
+    if (selection === 'MAX') return [...source].reverse().slice(0, count ?? 1);
+    const [min, max] = [parseScoreBound(selection.min), parseScoreBound(selection.max)];
+    return source.filter((entry) => inScoreRange(entry.score, min, max)).slice(0, count);
+  }
+
+  private transfer(source: string, destination: string, picked: ScoredMember[]): ScoredMember[] | undefined {
+    if (picked.length === 0) return undefined;
+    const from = this.store.read(source, 'zset', 'ZMOVE');
+    const to = this.store.obtain(destination, 'zset', 'ZMOVE', () => new Map<string, number>());
+    for (const { member, score } of picked) {
+      from?.delete(member);
+      to.set(member, score);
+    }
+    this.store.dropIfEmpty(source);
+    this.store.wake();
+    return picked;
+  }
+
+  private moveSelected(
+    source: string,
+    destination: string,
+    selection: ZEnd | ZScoreRange,
+    count: number | undefined,
+  ): ScoredMember[] | undefined {
+    const ordered = this.sorted(source, 'ZMOVE');
+    if (ordered.length === 0) return undefined;
+    this.store.read(destination, 'zset', 'ZMOVE');
+    if (source === destination) return undefined;
+    return this.transfer(source, destination, this.select(ordered, selection, count));
+  }
+
+  private checkCount(count: number | undefined): void {
+    if (count !== undefined && count <= 0) throw replyError('ZMOVE', 'ERR count should be greater than 0');
+  }
+
+  async zmove(
+    source: string,
+    destination: string,
+    selection: ZEnd | ZScoreRange,
+    options: ZMoveOptions = {},
+  ): Promise<ScoredMember[] | null> {
+    this.checkCount(options.count);
+    return this.moveSelected(source, destination, selection, options.count) ?? null;
+  }
+
+  async bzmove(
+    source: string,
+    destination: string,
+    end: ZEnd,
+    timeoutSeconds: number,
+    options: ZMoveOptions = {},
+  ): Promise<ScoredMember[] | null> {
+    this.checkCount(options.count);
+    const attempt = (): ScoredMember[] | undefined => this.moveSelected(source, destination, end, options.count);
+    return (await this.store.waitFor(attempt, timeoutSeconds * 1000)) ?? null;
+  }
+
+  async zmovemember(
+    source: string,
+    destination: string,
+    members: string[],
+    options: ZMoveMemberOptions = {},
+  ): Promise<ScoredMember[] | null> {
+    if (options.nx === true && options.xx === true) throw replyError('ZMOVEMEMBER', 'ERR syntax error');
+    const from = this.store.read(source, 'zset', 'ZMOVEMEMBER');
+    if (from === undefined) return null;
+    const to = this.store.read(destination, 'zset', 'ZMOVEMEMBER');
+    if (source === destination) return null;
+    const picked = [...new Set(members)].flatMap((member) => {
+      const score = from.get(member);
+      const isPresent = to?.has(member) === true;
+      const isAllowed = (options.nx !== true || !isPresent) && (options.xx !== true || isPresent);
+      return score === undefined || !isAllowed ? [] : [{ member, score }];
+    });
+    return this.transfer(source, destination, picked) ?? null;
   }
 }

@@ -15,9 +15,10 @@ import {
 } from '../internal/resilience.js';
 import { defineScripts } from '../internal/scripts.js';
 import { RedisPort } from '../ports/redis.port.js';
-import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import type { ClientListOptions, RedisHealthResult, RedisPipeline, SketchOptions } from '../ports/redis.types.js';
 import { ArraysAdapter } from '../resources/arrays/arrays.adapter.js';
 import { backupCommand, backupStatusReply } from '../resources/backup/backup.js';
+import { parseClientList } from '../internal/replies.js';
 import { ClusterAdapter } from '../resources/cluster/cluster.adapter.js';
 import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
 import { KeysAdapter } from '../resources/keys/keys.adapter.js';
@@ -219,6 +220,26 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
       }
       return result;
     });
+  }
+
+  async clientList(options: ClientListOptions = {}): Promise<Record<string, string>[]> {
+    const args: string[] = ['LIST'];
+    if (options.type !== undefined) args.push('TYPE', options.type);
+    if (options.ids !== undefined) args.push('ID', ...options.ids.map(String));
+    return guarded(async () => parseClientList(String(await this.connection.writer.call('CLIENT', ...args))));
+  }
+
+  async cmsInitByDim(key: string, width: number, depth: number, options: SketchOptions = {}): Promise<boolean> {
+    return this.initSketch('CMS.INITBYDIM', [key, String(width), String(depth)], options);
+  }
+
+  async cmsInitByProb(key: string, error: number, probability: number, options: SketchOptions = {}): Promise<boolean> {
+    return this.initSketch('CMS.INITBYPROB', [key, String(error), String(probability)], options);
+  }
+
+  private async initSketch(command: string, args: string[], options: SketchOptions): Promise<boolean> {
+    const cell = options.cellSize === undefined ? [] : ['CELL_SIZE', String(options.cellSize)];
+    return guarded(async () => (await this.connection.writer.call(command, ...args, ...cell)) === 'OK');
   }
 
   searchIndex(name: string): RedisSearchHandlePort {

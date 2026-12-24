@@ -20,6 +20,11 @@ export interface StreamValue {
   groups: Map<string, ConsumerGroup>;
 }
 
+export interface SketchValue {
+  width: number;
+  depth: number;
+}
+
 export interface ArrayValue {
   items: Map<number, string>;
   cursor: number;
@@ -33,6 +38,7 @@ interface Values {
   set: Set<string>;
   zset: Map<string, number>;
   stream: StreamValue;
+  cms: SketchValue;
 }
 
 type Stored = { [K in keyof Values]: { kind: K; value: Values[K] } }[keyof Values];
@@ -40,6 +46,7 @@ type Stored = { [K in keyof Values]: { kind: K; value: Values[K] } }[keyof Value
 export interface Slot {
   data: Stored;
   expiresAt: number | null;
+  noEvict?: boolean;
 }
 
 export interface Listener {
@@ -78,7 +85,8 @@ export class MockStore {
   readonly keyspace = new Map<string, Slot>();
   readonly settings = new Map<string, string>();
   readonly listeners = new Set<Listener>();
-  readonly streamWaiters = new Set<() => void>();
+  readonly waiters = new Set<() => void>();
+  private readonly memberDeadlines = new WeakMap<Set<string>, Map<string, number>>();
   private offsetMs = 0;
 
   constructor(private readonly clock: () => number) {}
@@ -97,10 +105,59 @@ export class MockStore {
   }
 
   sweep(): void {
+    for (const key of [...this.keyspace.keys()]) this.slotOf(key);
+  }
+
+  deadlinesOf(members: Set<string>): Map<string, number> {
+    const existing = this.memberDeadlines.get(members);
+    if (existing !== undefined) return existing;
+    const created = new Map<string, number>();
+    this.memberDeadlines.set(members, created);
+    return created;
+  }
+
+  private purgeMembers(members: Set<string>): void {
+    const deadlines = this.memberDeadlines.get(members);
+    if (deadlines === undefined) return;
     const now = this.now();
-    for (const [key, slot] of this.keyspace) {
-      if (slot.expiresAt !== null && slot.expiresAt <= now) this.keyspace.delete(key);
+    for (const [member, deadline] of deadlines) {
+      if (deadline > now) continue;
+      members.delete(member);
+      deadlines.delete(member);
     }
+  }
+
+  wake(): void {
+    for (const waiter of [...this.waiters]) waiter();
+  }
+
+  waitFor<T>(attempt: () => T | undefined, timeoutMs: number): Promise<T | undefined> {
+    const immediate = attempt();
+    if (immediate !== undefined) return Promise.resolve(immediate);
+    return new Promise((resolve, reject) => {
+      let timer: NodeJS.Timeout | undefined;
+      const finish = (): void => {
+        clearTimeout(timer);
+        this.waiters.delete(waiter);
+      };
+      const waiter = (): void => {
+        try {
+          const found = attempt();
+          if (found === undefined) return;
+          finish();
+          resolve(found);
+        } catch (error) {
+          finish();
+          reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      this.waiters.add(waiter);
+      if (timeoutMs <= 0) return;
+      timer = setTimeout(() => {
+        finish();
+        resolve(undefined);
+      }, timeoutMs);
+    });
   }
 
   slotOf(key: string): Slot | undefined {
@@ -110,7 +167,11 @@ export class MockStore {
       this.keyspace.delete(key);
       return undefined;
     }
-    return slot;
+    if (slot.data.kind !== 'set') return slot;
+    this.purgeMembers(slot.data.value);
+    if (slot.data.value.size > 0) return slot;
+    this.keyspace.delete(key);
+    return undefined;
   }
 
   read<K extends keyof Values>(key: string, kind: K, command: string): Values[K] | undefined {
@@ -129,7 +190,8 @@ export class MockStore {
   }
 
   writeString(key: string, value: string, expiresAt: number | null): void {
-    this.keyspace.set(key, { data: { kind: 'string', value }, expiresAt });
+    const noEvict = this.keyspace.get(key)?.noEvict;
+    this.keyspace.set(key, { data: { kind: 'string', value }, expiresAt, noEvict });
   }
 
   writeKeepTtl(key: string, text: string): void {

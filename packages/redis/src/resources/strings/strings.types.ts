@@ -6,6 +6,13 @@ export interface SetOptions {
   nx?: boolean;
   xx?: boolean;
   keepTtl?: boolean;
+  get?: boolean;
+}
+
+export interface BitRangeOptions {
+  unit?: 'BYTE' | 'BIT';
+  limit?: number;
+  zeros?: boolean;
 }
 
 export interface IncrExOptions {

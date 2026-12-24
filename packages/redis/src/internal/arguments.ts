@@ -26,5 +26,6 @@ export function setArguments(options: SetOptions): (string | number)[] {
   if (options.nx === true) args.push('NX');
   if (options.xx === true) args.push('XX');
   if (options.keepTtl === true) args.push('KEEPTTL');
+  if (options.get === true) args.push('GET');
   return args;
 }
