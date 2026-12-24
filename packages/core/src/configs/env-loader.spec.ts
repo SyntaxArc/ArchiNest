@@ -1,107 +1,162 @@
 import { describe, expect, it } from 'vitest';
+import { LanguageType } from '../models/types/language.type.js';
 import { BaseConfig } from './base.config.js';
-import { ConfigError, buildConfig, loadEnv } from './env-loader.js';
-import { EnvironmentType, RedisMode } from './sections/index.js';
+import { ConfigError } from './config-error.js';
+import { loadEnv } from './env-loader.js';
+import { EnvironmentType } from './environment-type.js';
+import { RedisMode } from './sections/index.js';
 
 class TestConfig extends BaseConfig {}
 
-describe('buildConfig', () => {
+const load = (env: Record<string, string> = {}): TestConfig => TestConfig.load({ env });
+
+function issuesOf(action: () => unknown): readonly string[] {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof ConfigError) return error.issues;
+    throw error;
+  }
+  return [];
+}
+
+describe('BaseConfig.load', () => {
   it('returns the section defaults when the environment is empty', () => {
-    const config = buildConfig(TestConfig, {});
+    const config = load();
 
     expect(config.POSTGRES.HOST).toBe('localhost');
     expect(config.POSTGRES.PORT).toBe(5432);
     expect(config.HTTP.SERVE_PORT).toBe(3000);
-    expect(config.APP.ENVIRONMENT).toBe('local');
+    expect(config.ENVIRONMENT).toBe(EnvironmentType.Local);
+    expect(config.LANGUAGE).toBe(LanguageType.Fa);
     expect(config.LOGGING.LEVEL).toBe('info');
-    expect(config.KEYCLOAK.REALM).toBe('master');
-    expect(config.AUTH.PASSWORD_MIN_LENGTH).toBe(12);
-    expect(config.REDIS.HOST).toBe('localhost');
+    expect(config.KEYCLOAK.REALM_NAME).toBe('master');
+    expect(config.AUTH.PASSWORD_POLICY.MIN_LENGTH).toBe(12);
+    expect(config.REDIS.MASTER_HOST).toBe('localhost');
     expect(config.REDIS.MODE).toBe(RedisMode.Standalone);
     expect(config.OTEL.IS_ENABLED).toBe(false);
   });
 
-  it('maps SECTION__FIELD variables onto the nested sections', () => {
-    const config = buildConfig(TestConfig, {
-      APP__NAME: 'billing',
+  it('maps top-level names and SECTION__FIELD variables onto the configuration', () => {
+    const config = load({
+      APP_NAME: 'billing',
+      ENVIRONMENT: 'PRODUCTION',
+      LANGUAGE: 'EN',
       HTTP__SERVE_PORT: '8080',
-      POSTGRES__HOST: 'db.internal',
+      AUTH__JWT__ISSUER: 'issuer',
       POSTGRES__PASSWORD: 's3cret',
     });
 
-    expect(config.APP.NAME).toBe('billing');
+    expect(config).toMatchObject({ APP_NAME: 'billing', ENVIRONMENT: 'PRODUCTION', LANGUAGE: 'EN' });
     expect(config.HTTP.SERVE_PORT).toBe(8080);
-    expect(config.POSTGRES.HOST).toBe('db.internal');
+    expect(config.AUTH.JWT.ISSUER).toBe('issuer');
     expect(config.POSTGRES.PASSWORD).toBe('s3cret');
   });
 
-  it('coerces booleans using the type of the default value', () => {
-    expect(buildConfig(TestConfig, { HTTP__RELOAD: 'true' }).HTTP.RELOAD).toBe(true);
-    expect(buildConfig(TestConfig, { LOGGING__JSON: '1' }).LOGGING.JSON).toBe(true);
-    expect(buildConfig(TestConfig, { HTTP__RELOAD: 'off' }).HTTP.RELOAD).toBe(false);
+  it('counts a variable that is set but empty as unset', () => {
+    const config = load({ APP_NAME: '', HTTP__SERVE_PORT: '', HTTP__ACCESS_LOG: ' ', REDIS__CLUSTER__NODES: '' });
+
+    expect(config.APP_NAME).toBe('');
+    expect(config.HTTP.SERVE_PORT).toBe(3000);
+    expect(config.HTTP.ACCESS_LOG).toBe(true);
+    expect(config.REDIS.CLUSTER.NODES).toEqual([]);
   });
 
-  it('ignores variables that do not belong to a section', () => {
-    const config = buildConfig(TestConfig, {
-      PATH: '/usr/bin',
-      UNKNOWN__THING: 'x',
-      __WEIRD: 'y',
-      HTTP__: 'z',
+  it('coerces booleans, lists and optional numbers', () => {
+    const config = load({
+      HTTP__ACCESS_LOG: 'off',
+      LOGGING__JSON: '1',
+      HTTP__FORWARDED_ALLOW_IPS: '["10.0.0.1","10.0.0.2"]',
+      REDIS__CLUSTER__NODES: 'a:7000, b:7001',
+      HTTP__MAX_BODY_SIZE: '1024',
     });
 
-    expect(config.HTTP.SERVE_PORT).toBe(3000);
+    expect(config.HTTP.ACCESS_LOG).toBe(false);
+    expect(config.LOGGING.JSON).toBe(true);
+    expect(config.HTTP.FORWARDED_ALLOW_IPS).toEqual(['10.0.0.1', '10.0.0.2']);
+    expect(config.REDIS.CLUSTER.NODES).toEqual(['a:7000', 'b:7001']);
+    expect(config.HTTP.MAX_BODY_SIZE).toBe(1024);
+    expect(load().HTTP.MAX_BODY_SIZE).toBeUndefined();
   });
 
-  it('runs customize after the environment has been applied', () => {
-    class CustomConfig extends BaseConfig {
-      override customize(): void {
-        this.HTTP.RELOAD = this.APP.ENVIRONMENT === EnvironmentType.Local;
-        this.HTTP.PROJECT_NAME = `${this.APP.NAME}-http`;
-      }
-    }
-
-    expect(buildConfig(CustomConfig, { APP__NAME: 'x' }).HTTP.PROJECT_NAME).toBe('x-http');
-    expect(buildConfig(CustomConfig, {}).HTTP.RELOAD).toBe(true);
-    expect(buildConfig(CustomConfig, { APP__ENVIRONMENT: 'production' }).HTTP.RELOAD).toBe(false);
+  it('reads a record as JSON or as key=value pairs', () => {
+    expect(load({ OTEL__OTLP_HEADERS: 'x-team=core, x-env=prod' }).OTEL.OTLP_HEADERS).toEqual({ 'x-team': 'core', 'x-env': 'prod' });
+    expect(load({ OTEL__OTLP_HEADERS: '{"x-team":"core"}' }).OTEL.OTLP_HEADERS).toEqual({ 'x-team': 'core' });
+    expect(issuesOf(() => load({ OTEL__OTLP_HEADERS: 'broken' }))).toEqual([
+      'OTEL__OTLP_HEADERS must be a JSON object or a list of key=value pairs',
+    ]);
   });
 
-  it('does not mutate shared state between builds', () => {
-    buildConfig(TestConfig, { POSTGRES__HOST: 'first' });
+  it('accepts a whole section as JSON and lets a single field win over it', () => {
+    const config = load({ REDIS: '{"MASTER_HOST":"cache","PORT":6380}', REDIS__PORT: '6381' });
 
-    expect(buildConfig(TestConfig, {}).POSTGRES.HOST).toBe('localhost');
+    expect(config.REDIS.MASTER_HOST).toBe('cache');
+    expect(config.REDIS.PORT).toBe(6381);
+  });
+
+  it('ignores variables that do not belong to the configuration', () => {
+    expect(load({ PATH: '/usr/bin', UNKNOWN__THING: 'x', __WEIRD: 'y', HTTP__: 'z' }).HTTP.SERVE_PORT).toBe(3000);
+  });
+
+  it('does not share state between two loads', () => {
+    load({ POSTGRES__HOST: 'first' });
+
+    expect(load().POSTGRES.HOST).toBe('localhost');
   });
 });
 
-describe('loadEnv validation', () => {
-  it('reports every problem in a single ConfigError', () => {
-    const attempt = (): TestConfig =>
-      buildConfig(TestConfig, {
-        POSTGRES__PORT: 'abc',
-        HTTP__RELOAD: 'maybe',
-        HTTP__NOPE: '1',
-        APP__ENVIRONMENT: 'moon',
-      });
+describe('customize and APP_NAME', () => {
+  it('copies the application settings into the sections that need them', () => {
+    const config = load({ APP_NAME: 'orders', ENVIRONMENT: 'BETA' });
 
-    expect(attempt).toThrow(ConfigError);
-    try {
-      attempt();
-    } catch (error) {
-      const issues = (error as ConfigError).issues;
-      expect(issues).toContain('POSTGRES__PORT must be a number');
-      expect(issues).toContain('HTTP__RELOAD must be a boolean');
-      expect(JSON.stringify(issues)).not.toMatch(/abc|maybe/);
-      expect(issues).toContain('HTTP__NOPE does not match any config field');
-      expect(issues.some((issue) => issue.startsWith('APP__ENVIRONMENT must be one of'))).toBe(true);
+    expect(config.OTEL).toMatchObject({ SERVICE_NAME: 'orders', ENVIRONMENT: 'BETA' });
+    expect(config.HTTP.PROJECT_NAME).toBe('orders');
+    expect(config.AUTH.JWT.ISSUER).toBe('orders');
+    expect(config.TEMPORAL.CLIENT_IDENTITY).toBe('orders');
+  });
+
+  it('keeps explicit values', () => {
+    const config = load({ APP_NAME: 'orders', OTEL__SERVICE_NAME: 'orders-api', AUTH__JWT__ISSUER: 'sso', HTTP__PROJECT_NAME: 'Orders' });
+
+    expect(config.OTEL.SERVICE_NAME).toBe('orders-api');
+    expect(config.AUTH.JWT.ISSUER).toBe('sso');
+    expect(config.HTTP.PROJECT_NAME).toBe('Orders');
+  });
+
+  it('runs customize after the environment and before the copies', () => {
+    class CustomConfig extends BaseConfig {
+      override customize(): void {
+        this.APP_NAME = `${this.POSTGRES.DATABASE}-service`;
+        this.HTTP.ACCESS_LOG = this.ENVIRONMENT !== EnvironmentType.Production;
+      }
     }
+
+    const config = CustomConfig.load({ env: { POSTGRES__DATABASE: 'orders', ENVIRONMENT: 'PRODUCTION' } });
+
+    expect(config.HTTP.ACCESS_LOG).toBe(false);
+    expect(config.OTEL.SERVICE_NAME).toBe('orders-service');
+  });
+});
+
+describe('validation', () => {
+  it('reports every problem in a single ConfigError without printing values', () => {
+    const issues = issuesOf(() =>
+      load({ POSTGRES__PORT: 'abc', HTTP__ACCESS_LOG: 'maybe', HTTP__NOPE: '1', ENVIRONMENT: 'moon', LANGUAGE: 'xx' }),
+    );
+
+    expect(issues).toContain('POSTGRES__PORT must be a number');
+    expect(issues).toContain('HTTP__ACCESS_LOG must be a boolean');
+    expect(issues).toContain('HTTP__NOPE does not match any config field');
+    expect(issues).toContain('ENVIRONMENT must be one of PRODUCTION, STAGING, BETA, ALPHA, TEST, DEV, LOCAL');
+    expect(issues).toContain('LANGUAGE must be one of FA, EN');
+    expect(JSON.stringify(issues)).not.toMatch(/abc|maybe|moon/);
   });
 
-  it('rejects assigning a value to a whole section or to a method', () => {
-    expect(() => buildConfig(TestConfig, { POSTGRES: 'x', HTTP__VALIDATE: 'x' })).toThrow(ConfigError);
-  });
-
-  it('rejects out of range ports', () => {
-    expect(() => buildConfig(TestConfig, { HTTP__SERVE_PORT: '70000' })).toThrow(/SERVE_PORT/);
-    expect(() => buildConfig(TestConfig, { POSTGRES__POOL_SIZE: '0' })).toThrow(/POOL_SIZE/);
+  it('rejects a method, a section without JSON and values out of range', () => {
+    expect(() => load({ HTTP__VALIDATE: 'x' })).toThrow(ConfigError);
+    expect(() => load({ HTTP__validate: 'x' })).toThrow(ConfigError);
+    expect(() => load({ HTTP__SERVE_PORT: '70000' })).toThrow(/SERVE_PORT/);
+    expect(() => load({ POSTGRES__POOL__SIZE: '0' })).toThrow(/POOL__SIZE/);
   });
 
   it('loads into a plain nested object with arbitrary depth', () => {
