@@ -11,12 +11,11 @@ import type {
   JsonDocumentUpsertDto,
   JsonValue,
   SearchQueryDto,
-  SearchResultDto,
 } from '@archinest/core';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
 import { aggregationArguments, collectAlias } from './aggregation-arguments.js';
-import { hybridArguments, parseHybridReply } from './hybrid.js';
+import { hybridArguments, parseHybridCursorReply, parseHybridReply } from './hybrid.js';
 import { searchArguments } from './query-arguments.js';
 import { createIndexArguments, fieldArguments } from './schema-arguments.js';
 import type { CommandArgument } from './schema-arguments.js';
@@ -31,6 +30,13 @@ import {
   textOf,
 } from './search-replies.js';
 import { RedisSearchHandlePort } from './search.port.js';
+import type {
+  HybridCursorOptions,
+  HybridCursorResult,
+  HybridSearchOptions,
+  SearchCommandOptions,
+  TimedSearchResult,
+} from './search.types.js';
 import { packVector } from './vectors.js';
 
 export async function searchCommand(
@@ -132,17 +138,43 @@ export class RedisSearchHandle extends RedisSearchHandlePort {
     return Number(await this.send('FT.DEL', this.indexName, docId));
   }
 
-  async search(query: SearchQueryDto): Promise<SearchResultDto> {
-    return parseSearchReply(await this.send('FT.SEARCH', ...searchArguments(this.indexName, query)));
+  async search(query: SearchQueryDto, options: SearchCommandOptions = {}): Promise<TimedSearchResult> {
+    const started = performance.now();
+    const reply = await this.rawSearch(query, options);
+    return { ...parseSearchReply(reply), durationMs: performance.now() - started };
   }
 
-  async hybridSearch(query: HybridQueryDto, params?: Record<string, string | number | Buffer>): Promise<HybridResult> {
-    return parseHybridReply(await this.send('FT.HYBRID', ...hybridArguments(this.indexName, query, params)));
+  async rawSearch(query: SearchQueryDto, options: SearchCommandOptions = {}): Promise<unknown> {
+    const extra = options.extraArguments ?? [];
+    return this.send('FT.SEARCH', ...searchArguments(this.indexName, query), ...extra);
   }
 
-  async aggregate(aggregation: AggregationDto): Promise<AggregationResult> {
-    const reply = await this.send('FT.AGGREGATE', ...aggregationArguments(this.indexName, aggregation));
-    return parseAggregateReply(reply, collectAlias(aggregation));
+  hybridSearch(
+    query: HybridQueryDto,
+    params: Record<string, string | number | Buffer> | undefined,
+    options: HybridSearchOptions & { cursor: HybridCursorOptions },
+  ): Promise<HybridCursorResult>;
+  hybridSearch(
+    query: HybridQueryDto,
+    params?: Record<string, string | number | Buffer>,
+    options?: HybridSearchOptions,
+  ): Promise<HybridResult>;
+  async hybridSearch(
+    query: HybridQueryDto,
+    params?: Record<string, string | number | Buffer>,
+    options: HybridSearchOptions = {},
+  ): Promise<HybridResult | HybridCursorResult> {
+    const reply = await this.send('FT.HYBRID', ...hybridArguments(this.indexName, query, params, options));
+    return options.cursor === undefined ? parseHybridReply(reply) : parseHybridCursorReply(reply);
+  }
+
+  async aggregate(aggregation: AggregationDto, options: SearchCommandOptions = {}): Promise<AggregationResult> {
+    return parseAggregateReply(await this.rawAggregate(aggregation, options), collectAlias(aggregation));
+  }
+
+  async rawAggregate(aggregation: AggregationDto, options: SearchCommandOptions = {}): Promise<unknown> {
+    const extra = options.extraArguments ?? [];
+    return this.send('FT.AGGREGATE', ...aggregationArguments(this.indexName, aggregation), ...extra);
   }
 
   async listAliases(): Promise<string[]> {
