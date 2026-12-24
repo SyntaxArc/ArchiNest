@@ -4,8 +4,10 @@ import {
   KeycloakUnavailableError,
 } from '@archinest/core';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:https';
+import { createServer as createHttpServer } from 'node:http';
+import { connect } from 'node:net';
 import type { Server } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -113,5 +115,43 @@ describe.skipIf(!opensslAvailable())('TLS options', () => {
     without.onModuleDestroy();
 
     expect(seenClientCerts).toEqual([true, false]);
+  });
+
+  it('takes one file that holds both the client certificate and its key', async () => {
+    seenClientCerts.length = 0;
+    const combined = join(directory, 'combined.pem');
+    writeFileSync(combined, `${readFileSync(clientMaterial.cert, 'utf8')}${readFileSync(clientMaterial.key, 'utf8')}`);
+    const adapter = new KeycloakAdapter(config({ VERIFY_SSL: serverMaterial.cert, CLIENT_CERT_FILE: combined }));
+
+    await adapter.oidc.getWellKnownConfiguration();
+    adapter.onModuleDestroy();
+
+    expect(seenClientCerts).toEqual([true]);
+  });
+
+  it('verifies the server and presents the certificate through a proxy tunnel', async () => {
+    seenClientCerts.length = 0;
+    const tunnels: string[] = [];
+    const proxy = createHttpServer().on('connect', (request, socket) => {
+      tunnels.push(request.url ?? '');
+      const [host = '', port = ''] = (request.url ?? '').split(':');
+      const upstream = connect(Number(port), host, () => {
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        upstream.pipe(socket).pipe(upstream);
+      });
+      upstream.on('error', () => socket.destroy());
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const section = config({ VERIFY_SSL: serverMaterial.cert, CLIENT_CERT_FILE: clientMaterial.cert, CLIENT_KEY_FILE: clientMaterial.key });
+    section.PROXIES = { https: `http://127.0.0.1:${(proxy.address() as AddressInfo).port}` };
+    const adapter = new KeycloakAdapter(section);
+
+    expect(await adapter.oidc.getWellKnownConfiguration()).toEqual({ issuer: 'https://tls-test' });
+    adapter.onModuleDestroy();
+    proxy.closeAllConnections();
+    proxy.close();
+
+    expect(tunnels).toEqual([new URL(url).host]);
+    expect(seenClientCerts).toEqual([true]);
   });
 });

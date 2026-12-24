@@ -1,4 +1,9 @@
-import { isOrganizationScope, KeycloakConfigSection, KeycloakMissingTokenError } from '@archinest/core';
+import {
+  isOrganizationScope,
+  KeycloakConfigSection,
+  KeycloakInvalidTokenError,
+  KeycloakMissingTokenError,
+} from '@archinest/core';
 import { Injectable, Logger } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -11,6 +16,8 @@ import { KeycloakRemoteCache } from './remote-cache.js';
 import { withOrganizationContext } from './resource-owner.js';
 import { KeycloakTokenExtractor } from './token-extractor.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class KeycloakAuthGuard implements CanActivate {
@@ -34,6 +41,7 @@ export class KeycloakAuthGuard implements CanActivate {
     const token = this.extractor.extract(request);
     if (token === undefined) throw new KeycloakMissingTokenError();
     const verified = (await this.oidc.verifyToken(token)).withSession({ token });
+    if (!UUID.test(verified.sub)) throw new KeycloakInvalidTokenError({ reason: 'invalid user UUID' });
     const required =
       this.reflector.getAllAndOverride(OrganizationRequirementMetadata, targets) ??
       this.config.TOKEN_VALIDATION.REQUIRE_ORGANIZATION;

@@ -119,6 +119,11 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
     this.connection.close();
   }
 
+  clearAllCaches(): void {
+    this.connection.clearCaches();
+    this.oidc.clearCaches();
+  }
+
   async check(): Promise<KeycloakHealth> {
     const started = Date.now();
     try {

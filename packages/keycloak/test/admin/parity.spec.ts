@@ -115,3 +115,17 @@ describe('the mock', () => {
     expect((await mock.roleComposites.listOfRealmRole('manager')).map((role) => role.name)).toEqual(['reader']);
   });
 });
+
+describe('clearAllCaches', () => {
+  it('forgets the admin token and the client ids', async () => {
+    admin('GET', '/clients', { body: [{ id: 'uuid-1', clientId: 'app' }] });
+    admin('GET', '/clients/uuid-1', { body: { id: 'uuid-1', clientId: 'app' } });
+    await adapter.clients.getByClientId('app');
+
+    adapter.clearAllCaches();
+    await adapter.clients.getByClientId('app');
+
+    expect(server.requests.filter((request) => request.path.endsWith('/token'))).toHaveLength(2);
+    expect(server.requests.filter((request) => request.path.endsWith('/clients'))).toHaveLength(2);
+  });
+});
