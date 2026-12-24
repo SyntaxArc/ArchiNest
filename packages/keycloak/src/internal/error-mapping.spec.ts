@@ -5,6 +5,12 @@ import {
   ConflictError,
   InternalError,
   InvalidArgumentError,
+  ClientAlreadyExistsError,
+  KeycloakConnectionTimeoutError,
+  PasswordPolicyError,
+  RealmAlreadyExistsError,
+  RoleAlreadyExistsError,
+  UserAlreadyExistsError,
   KeycloakBadRequestError,
   KeycloakConflictError,
   KeycloakInsufficientPermissionsError,
@@ -52,6 +58,37 @@ describe('mapKeycloakFailure', () => {
     expect(mapped).toBeInstanceOf(BaseError);
     expect(mapped.code).toBe(code);
     expect(mapped.cause).toBe(source);
+  });
+
+  it.each([
+    ['/admin/realms/r/users', UserAlreadyExistsError, 'USER_ALREADY_EXISTS'],
+    ['/admin/realms/r/clients', ClientAlreadyExistsError, 'CLIENT_ALREADY_EXISTS'],
+    ['/admin/realms/r/roles', RoleAlreadyExistsError, 'ROLE_ALREADY_EXISTS'],
+    ['/admin/realms/r/clients/c1/roles', RoleAlreadyExistsError, 'ROLE_ALREADY_EXISTS'],
+    ['/admin/realms', RealmAlreadyExistsError, 'REALM_ALREADY_EXISTS'],
+    ['/admin/realms/r/groups', KeycloakResourceExistsError, 'KEYCLOAK_RESOURCE_EXISTS'],
+    ['/admin/realms/r/clients/c1/protocol-mappers/models', KeycloakResourceExistsError, 'KEYCLOAK_RESOURCE_EXISTS'],
+  ])('names what exists already at %s', (path, Specific, code) => {
+    const mapped = mapKeycloakFailure(failure({ status: 409, method: 'POST', path, creating: true }));
+
+    expect(mapped).toBeInstanceOf(Specific);
+    expect(mapped).toBeInstanceOf(KeycloakResourceExistsError);
+    expect(mapped.code).toBe(code);
+  });
+
+  it('knows a duplicate user by the message', () => {
+    const body = { errorMessage: 'User exists with same email' };
+
+    expect(mapKeycloakFailure(failure({ status: 409, method: 'POST', body }))).toBeInstanceOf(UserAlreadyExistsError);
+  });
+
+  it('reports a refused password as a policy violation', () => {
+    const body = { error: 'invalidPasswordMinLengthMessage', error_description: 'Invalid password: minimum length 8.' };
+
+    const mapped = mapKeycloakFailure(failure({ status: 400, method: 'PUT', body }));
+
+    expect(mapped).toBeInstanceOf(PasswordPolicyError);
+    expect(mapped).toBeInstanceOf(KeycloakBadRequestError);
   });
 
   it('exposes the Keycloak message only for client errors', () => {
@@ -112,6 +149,8 @@ describe('mapKeycloakFailure', () => {
     expect(mappedNetwork.details).toEqual({ reason: 'network' });
     expect(mappedNetwork.cause).toBe(network);
     expect(network.cause).toBe(cause);
+    expect(mappedTimeout).toBeInstanceOf(KeycloakConnectionTimeoutError);
+    expect(mappedTimeout.httpStatus).toBe(504);
     expect(mappedTimeout.details).toEqual({ reason: 'timeout' });
   });
 

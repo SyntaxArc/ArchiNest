@@ -57,6 +57,12 @@ import {
   InvalidTokenError,
   InvalidUrlError,
   InvalidVerificationCodeError,
+  ClientAlreadyExistsError,
+  KeycloakConnectionTimeoutError,
+  PasswordPolicyError,
+  RealmAlreadyExistsError,
+  RoleAlreadyExistsError,
+  UserAlreadyExistsError,
   KeycloakBadRequestError,
   KeycloakConflictError,
   KeycloakInsufficientPermissionsError,
@@ -177,6 +183,12 @@ const taxonomy: Row[] = [
   [KeycloakRateLimitedError, 'KEYCLOAK_RATE_LIMITED', 429, RateLimitExceededError],
   [KeycloakUnavailableError, 'KEYCLOAK_UNAVAILABLE', 503, UnavailableError],
   [KeycloakInternalError, 'KEYCLOAK_ERROR', 500, InternalError],
+  [UserAlreadyExistsError, 'USER_ALREADY_EXISTS', 409, KeycloakResourceExistsError],
+  [ClientAlreadyExistsError, 'CLIENT_ALREADY_EXISTS', 409, KeycloakResourceExistsError],
+  [RoleAlreadyExistsError, 'ROLE_ALREADY_EXISTS', 409, KeycloakResourceExistsError],
+  [RealmAlreadyExistsError, 'REALM_ALREADY_EXISTS', 409, KeycloakResourceExistsError],
+  [PasswordPolicyError, 'PASSWORD_POLICY_VIOLATION', 400, KeycloakBadRequestError],
+  [KeycloakConnectionTimeoutError, 'KEYCLOAK_CONNECTION_TIMEOUT', 504, KeycloakUnavailableError],
 ];
 
 describe('error taxonomy', () => {
@@ -209,16 +221,16 @@ describe('error taxonomy', () => {
   });
 
   it('lets a domain error declare its own defaults', () => {
-    class UserAlreadyExistsError extends AlreadyExistsError {
+    class MemberAlreadyExistsError extends AlreadyExistsError {
       static override readonly code: string = 'USER_ALREADY_EXISTS';
     }
 
-    const error = new UserAlreadyExistsError({ email: 'a@b.c' });
+    const error = new MemberAlreadyExistsError({ email: 'a@b.c' });
 
     expect(error).toBeInstanceOf(AlreadyExistsError);
     expect(error.code).toBe('USER_ALREADY_EXISTS');
     expect(error.httpStatus).toBe(409);
-    expect(error.name).toBe('UserAlreadyExistsError');
+    expect(error.name).toBe('MemberAlreadyExistsError');
   });
 
   it('reads retryAfterSeconds from the details of a rate limit error', () => {

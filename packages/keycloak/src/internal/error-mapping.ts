@@ -1,5 +1,7 @@
 import {
+  ClientAlreadyExistsError,
   KeycloakBadRequestError,
+  KeycloakConnectionTimeoutError,
   KeycloakConflictError,
   KeycloakInsufficientPermissionsError,
   KeycloakInternalError,
@@ -9,6 +11,10 @@ import {
   KeycloakResourceExistsError,
   KeycloakResourceNotFoundError,
   KeycloakUnavailableError,
+  PasswordPolicyError,
+  RealmAlreadyExistsError,
+  RoleAlreadyExistsError,
+  UserAlreadyExistsError,
 } from '@archinest/core';
 import type { BaseError, ErrorOptions } from '@archinest/core';
 
@@ -56,11 +62,28 @@ export function describeFailure(body: unknown): string | undefined {
   return readString(body, 'error_description', 'errorMessage', 'error', 'message');
 }
 
+const PASSWORD_POLICY = /invalid password|password policy|minimum length|password must/i;
+const REALM = /^\/admin\/realms(\/[^/]+)?$/;
+const RESOURCES = [
+  [/\/roles(-by-id)?(\/[^/]+)?$/, RoleAlreadyExistsError],
+  [/\/clients(\/[^/]+)?$/, ClientAlreadyExistsError],
+  [/\/users(\/[^/]+)?$/, UserAlreadyExistsError],
+  [REALM, RealmAlreadyExistsError],
+] as const;
+
+function existsErrorFor(status: number, path: string, message: string) {
+  if (/user exists with same/i.test(message)) return UserAlreadyExistsError;
+  if (status !== 409 && !/already exists/i.test(message)) return undefined;
+  return RESOURCES.find(([pattern]) => pattern.test(path))?.[1];
+}
+
 export function mapKeycloakFailure(error: KeycloakHttpFailure | KeycloakNetworkFailure): BaseError {
   if (error instanceof KeycloakNetworkFailure) {
-    return new KeycloakUnavailableError({ reason: error.timedOut ? 'timeout' : 'network' }, { cause: error });
+    return error.timedOut
+      ? new KeycloakConnectionTimeoutError({ reason: 'timeout' }, { cause: error })
+      : new KeycloakUnavailableError({ reason: 'network' }, { cause: error });
   }
-  const { status, body, kind, creating } = error.failure;
+  const { status, body, kind, creating, method, path } = error.failure;
   const message = describeFailure(body);
   const oauthError = readString(body, 'error');
   const details: Record<string, unknown> = { status };
@@ -83,6 +106,12 @@ export function mapKeycloakFailure(error: KeycloakHttpFailure | KeycloakNetworkF
   }
   if (kind === 'admin' && status === 401) {
     return new KeycloakInternalError({ status, reason: 'admin credentials rejected' }, { ...options, message: 'Keycloak admin credentials rejected' });
+  }
+  if (kind === 'admin' && status < 500) {
+    const writes = method === 'POST' || method === 'PUT';
+    const ExistsError = writes ? existsErrorFor(status, path, message ?? '') : undefined;
+    if (ExistsError !== undefined) return new ExistsError(details, withMessage);
+    if (PASSWORD_POLICY.test(message ?? '')) return new PasswordPolicyError(details, withMessage);
   }
 
   switch (status) {

@@ -90,7 +90,9 @@ export {
 } from './validation.errors.js';
 export { TemporalError, WorkerConnectionError, WorkerShutdownError } from './temporal.errors.js';
 export {
+  ClientAlreadyExistsError,
   KeycloakBadRequestError,
+  KeycloakConnectionTimeoutError,
   KeycloakConflictError,
   KeycloakInsufficientPermissionsError,
   KeycloakInternalError,
@@ -102,4 +104,8 @@ export {
   KeycloakResourceNotFoundError,
   KeycloakTokenExpiredError,
   KeycloakUnavailableError,
+  PasswordPolicyError,
+  RealmAlreadyExistsError,
+  RoleAlreadyExistsError,
+  UserAlreadyExistsError,
 } from './keycloak.errors.js';
