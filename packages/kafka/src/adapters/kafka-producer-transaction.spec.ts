@@ -1,4 +1,4 @@
-import { KafkaConfigSection } from '@archinest/core';
+import { InternalError, KafkaConfigSection } from '@archinest/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { KafkaProducerAdapter } from './kafka-producer.adapter.js';
 
@@ -74,5 +74,25 @@ describe('KafkaProducerAdapter transactions', () => {
     await expect(adapter.commitTransaction()).rejects.toThrow();
     await expect(adapter.abortTransaction()).rejects.toThrow();
     expect(transaction.cancel).not.toHaveBeenCalled();
+  });
+
+  it('refuses to commit after a failed send and leaves the transaction open for abort', async () => {
+    transaction.send.mockRejectedValueOnce(new Error('broker refused'));
+    const adapter = producer();
+    await adapter.beginTransaction();
+    await adapter.produce('lost');
+    await adapter.produce('kept');
+
+    await expect(adapter.commitTransaction()).rejects.toThrow(InternalError);
+    await expect(adapter.commitTransaction()).rejects.toThrow(InternalError);
+    expect(transaction.commit).not.toHaveBeenCalled();
+
+    await adapter.abortTransaction();
+    expect(transaction.abort).toHaveBeenCalledOnce();
+
+    await adapter.beginTransaction();
+    await adapter.produce('next');
+    await adapter.commitTransaction();
+    expect(transaction.commit).toHaveBeenCalledOnce();
   });
 });

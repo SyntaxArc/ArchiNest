@@ -14,6 +14,8 @@ const HIGH_WATER_MARK = 1000;
 const MAX_FETCH_WAIT_MS = 500;
 const FALLBACK = { earliest: 'earliest', latest: 'latest', none: 'fail' } as const;
 
+export type PartitionOwnership = (topic: string, partition: number) => boolean;
+
 type Stream = MessagesStream<Buffer, Buffer, Buffer, Buffer>;
 
 export function toKafkaMessage(message: Message<Buffer, Buffer, Buffer, Buffer>): KafkaMessage {
@@ -42,14 +44,24 @@ export class GroupSource implements MessageSource {
     groupId: string,
     private readonly topics: readonly string[],
     callbacks: SubscribeCallbacks,
+    private readonly revoke: (isOwned: PartitionOwnership) => void,
   ) {
     this.consumer = new Consumer(consumerOptions(config, groupId));
     this.consumer.on('consumer:group:join', (payload) => {
+      this.purge(payload.assignments ?? []);
       this.notify(callbacks.onAssign, payload.assignments);
     });
     this.consumer.on('consumer:group:rebalance', () => {
+      this.queue.clear();
       this.notify(callbacks.onRevoke, this.consumer.assignments);
     });
+  }
+
+  private purge(assignments: readonly { topic: string; partitions: number[] }[]): void {
+    while (this.stream !== undefined && this.stream.read() !== null);
+    this.queue.clear();
+    const owned = new Set(assignments.flatMap(({ topic, partitions }) => partitions.map((partition) => `${topic}:${partition}`)));
+    this.revoke((topic, partition) => owned.has(`${topic}:${partition}`));
   }
 
   async start(): Promise<void> {
