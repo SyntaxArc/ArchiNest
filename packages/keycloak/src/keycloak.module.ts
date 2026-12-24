@@ -9,9 +9,10 @@ import type {
   Provider,
   Type,
 } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { KeycloakAdapter } from './adapters/keycloak.adapter.js';
 import { KeycloakMock } from './mocks/keycloak.mock.js';
+import { AuthContextInterceptor } from './nest/auth-context.js';
 import { KeycloakRemoteCache } from './nest/remote-cache.js';
 import { KeycloakAuthGuard } from './nest/keycloak-auth.guard.js';
 import { RolesGuard } from './nest/roles.guard.js';
@@ -150,6 +151,7 @@ function optionalProviders({ registerGuards, tokenExtractor }: Omit<KeycloakModu
     },
     ...resourceProviders(),
     { provide: KeycloakTokenExtractor, useClass: BearerTokenExtractor },
+    { provide: APP_INTERCEPTOR, useClass: AuthContextInterceptor },
     ...GUARDS,
   ],
   exports: EXPORTS,

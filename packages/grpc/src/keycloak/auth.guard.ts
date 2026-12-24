@@ -6,7 +6,7 @@ import {
   KeycloakInvalidTokenError,
   KeycloakMissingTokenError,
 } from '@archinest/core';
-import { assertResourceOwner, OidcPort, withOrganizationContext } from '@archinest/keycloak';
+import { assertResourceOwner, OidcPort, rememberCaller, withOrganizationContext } from '@archinest/keycloak';
 import type { AuthenticatedUser, KeycloakUserInfo, PermissionPair } from '@archinest/keycloak';
 import { Injectable, Optional } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
@@ -14,7 +14,6 @@ import { Reflector } from '@nestjs/core';
 import { grpcCallOf } from '../common/call.js';
 import { GrpcAuthMetadata } from './auth.metadata.js';
 import type { GrpcAuthOptions } from './auth.metadata.js';
-import { rememberAuthenticatedUser } from './caller.js';
 import { extractGrpcToken } from './token.js';
 import { TokenLookupCache } from './userinfo-cache.js';
 
@@ -44,7 +43,7 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
     this.authorize(verified, resource, options);
     await this.assertPermissions(token, options.requiredPermissions ?? []);
     const required = options.requireOrganization ?? this.config?.TOKEN_VALIDATION.REQUIRE_ORGANIZATION ?? false;
-    rememberAuthenticatedUser(call.call, withOrganizationContext(verified, { userInfo: info, required }));
+    rememberCaller(call.call, withOrganizationContext(verified, { userInfo: info, required }));
     return true;
   }
 

@@ -4,6 +4,7 @@ import type { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { OidcPort } from '../protocols/oidc/oidc.port.js';
 import type { KeycloakUserInfo } from '../protocols/oidc/oidc.types.js';
+import { rememberCaller } from './auth-context.js';
 import { OrganizationRequirementMetadata, PublicMetadata } from './auth.decorators.js';
 import type { AuthenticatedUser } from './authenticated-user.js';
 import { KeycloakRemoteCache } from './remote-cache.js';
@@ -38,6 +39,7 @@ export class KeycloakAuthGuard implements CanActivate {
       this.config.TOKEN_VALIDATION.REQUIRE_ORGANIZATION;
     const user = withOrganizationContext(verified, { userInfo: await this.userInfoOf(verified, token), required });
     request.user = user;
+    rememberCaller(request, user);
     if (user.isImpersonated) {
       const actors = user.actorChain.map((actor) => actor.id).join(', ');
       this.logger.log(`Impersonated request: subject=${user.sub} actors=${actors}`);

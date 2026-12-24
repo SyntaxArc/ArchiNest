@@ -18,6 +18,14 @@ export {
   Roles,
   Scopes,
 } from './nest/auth.decorators.js';
+export {
+  AuthContextManager,
+  callerOf,
+  getAuthenticatedActor,
+  getAuthenticatedActorAndOwner,
+  getAuthenticatedOwner,
+  rememberCaller,
+} from './nest/auth-context.js';
 export { authenticatedActor, authenticatedOwner, CurrentActor, CurrentOwner } from './nest/ownership.js';
 export { KeycloakRemoteCache } from './nest/remote-cache.js';
 export { assertResourceOwner, withOrganizationContext } from './nest/resource-owner.js';
