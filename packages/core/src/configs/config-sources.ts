@@ -25,7 +25,7 @@ function listOf(paths: string | readonly string[] | false | undefined): readonly
 
 function readOptional(path: string): string | undefined {
   try {
-    return readFileSync(path, 'utf8');
+    return readFileSync(resolve(path), 'utf8');
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
@@ -43,17 +43,18 @@ function withoutLocale(env: EnvSource): EnvSource {
   return isSupported ? env : rest;
 }
 
+function expand(text: string, values: EnvSource, env: EnvSource, visited: readonly string[]): string {
+  return text.replaceAll(REFERENCE, (_match, name: string, fallback?: string) => {
+    const own = visited.includes(name) ? undefined : values[name];
+    return own === undefined ? (env[name] ?? fallback ?? '') : expand(own, values, env, [...visited, name]);
+  });
+}
+
 function readEnvFiles(paths: readonly string[], env: EnvSource): EnvSource {
-  const values: Record<string, string> = {};
-  for (const path of paths) {
-    for (const [name, raw] of Object.entries(parseEnv(readOptional(path) ?? ''))) {
-      values[name] = (raw ?? '').replaceAll(
-        REFERENCE,
-        (_match, reference: string, fallback?: string) => values[reference] ?? env[reference] ?? fallback ?? '',
-      );
-    }
-  }
-  return withoutEmpty(values);
+  const values: EnvSource = Object.assign({}, ...paths.map((path) => parseEnv(readOptional(path) ?? '')));
+  return withoutEmpty(
+    Object.fromEntries(Object.entries(values).map(([name, text]) => [name, expand(text ?? '', values, env, [name])])),
+  );
 }
 
 function readSettingsFile(config: object, path: string): EnvSource {
