@@ -1,19 +1,13 @@
+import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { BaseConfig } from './base.config.js';
 import { configTemplate } from './config-template.js';
-import { buildConfig } from './env-loader.js';
 
 class TemplateConfig extends BaseConfig {}
 
 describe('configTemplate', () => {
   const template = configTemplate(TemplateConfig);
-  const env = Object.fromEntries(
-    template
-      .trim()
-      .split('\n')
-      .filter((line) => !line.startsWith('#'))
-      .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
-  );
+  const env = parseEnv(template) as Record<string, string>;
 
   it('lists nested settings and leaves secrets empty', () => {
     expect(template).toContain('HTTP__SERVE_PORT=3000\n');
@@ -21,11 +15,13 @@ describe('configTemplate', () => {
     expect(template).toContain('REDIS__PASSWORD=\n');
   });
 
-  it('comments out a list whose empty value means something else than unset', () => {
-    expect(template).toContain('# EMAIL__ATTACHMENTS__URL_ALLOWED_HOSTS=\n');
+  it('starts with the application settings and quotes values a shell would read differently', () => {
+    expect(template.startsWith('APP_NAME=\nENVIRONMENT=LOCAL\nLANGUAGE=FA\n')).toBe(true);
+    expect(template).toContain("AUTH__PASSWORD_POLICY__SPECIAL_CHARACTERS='!@#$%^&*()-_+='\n");
+    expect(template).toContain(`HTTP__SWAGGER_UI_PARAMS='{"docExpansion":"none"}'\n`);
   });
 
   it('loads back into the same configuration', () => {
-    expect(buildConfig(TemplateConfig, env)).toEqual(buildConfig(TemplateConfig, {}));
+    expect(TemplateConfig.load({ env })).toEqual(TemplateConfig.load({ env: {} }));
   });
 });

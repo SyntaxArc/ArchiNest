@@ -1,10 +1,9 @@
 import 'reflect-metadata';
 import { describe, expect, it, afterEach } from 'vitest';
-import { usePaginationSettings } from '../../adapters/base/sql/pagination.settings.js';
 import { validatePagination } from '../../adapters/base/sql/search.validation.js';
 import { BaseConfig } from '../../configs/base.config.js';
-import { buildConfig } from '../../configs/env-loader.js';
 import { InvalidArgumentError, OutOfRangeError } from '../errors/validation.errors.js';
+import { useRuntimeSettings } from '../runtime-settings.js';
 import { PaginationDto } from './pagination.dto.js';
 
 describe('PaginationDto', () => {
@@ -55,10 +54,10 @@ describe('PaginationDto', () => {
 });
 
 describe('PAGINATION settings', () => {
-  afterEach(() => usePaginationSettings(undefined));
+  afterEach(() => BaseConfig.clearGlobal());
 
   it('set the limit of the DTO and of validatePagination', () => {
-    usePaginationSettings({ MAX_ITEMS: 50 });
+    useRuntimeSettings({ PAGINATION: { MAX_ITEMS: 50 } });
 
     expect(PaginationDto.validate({ page: 5, pageSize: 10 }).offset).toBe(40);
     expect(() => PaginationDto.validate({ page: 6, pageSize: 10 })).toThrow(OutOfRangeError);
@@ -66,7 +65,7 @@ describe('PAGINATION settings', () => {
   });
 
   it('give way to the MAX_ITEMS of a subclass', () => {
-    usePaginationSettings({ MAX_ITEMS: 50 });
+    useRuntimeSettings({ PAGINATION: { MAX_ITEMS: 50 } });
     class Deeper extends PaginationDto {
       static override MAX_ITEMS = 100;
     }
@@ -74,13 +73,13 @@ describe('PAGINATION settings', () => {
     expect(Deeper.validate({ page: 10, pageSize: 10 }).page).toBe(10);
   });
 
-  it('are registered by buildConfig', () => {
+  it('come from the global configuration', () => {
     class Config extends BaseConfig {}
 
-    buildConfig(Config, { PAGINATION__MAX_ITEMS: '50' });
+    BaseConfig.setGlobal(Config.load({ env: { PAGINATION__MAX_ITEMS: '50' } }));
 
     expect(PaginationDto.maxItems()).toBe(50);
-    expect(() => buildConfig(Config, { PAGINATION__MAX_ITEMS: '0' })).toThrow('PAGINATION__MAX_ITEMS');
+    expect(() => Config.load({ env: { PAGINATION__MAX_ITEMS: '0' } })).toThrow('PAGINATION__MAX_ITEMS');
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BaseConfig } from '../base.config.js';
-import { ConfigError, buildConfig } from '../env-loader.js';
+import { ConfigError } from '../config-error.js';
 import { LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol, TracesSampler } from './otel.section.js';
 
 class AppConfig extends BaseConfig {}
@@ -21,7 +21,7 @@ describe('OtelConfigSection', () => {
   });
 
   it('loads from SECTION__FIELD environment variables as a field of BaseConfig', () => {
-    const config = buildConfig(AppConfig, {
+    const config = AppConfig.load({ env: {
       OTEL__IS_ENABLED: 'true',
       OTEL__SERVICE_NAME: 'orders',
       OTEL__PROTOCOL: 'http/protobuf',
@@ -30,12 +30,12 @@ describe('OtelConfigSection', () => {
       OTEL__TRACES_SAMPLE_RATIO: '0.5',
       OTEL__METRICS_ENABLED: 'false',
       OTEL__INSTRUMENTATIONS: 'http,pg',
-    });
+    } });
 
     expect(config.OTEL.IS_ENABLED).toBe(true);
     expect(config.OTEL.SERVICE_NAME).toBe('orders');
     expect(config.OTEL.PROTOCOL).toBe(OtlpProtocol.HttpProtobuf);
-    expect(config.OTEL.OTLP_HEADERS).toEqual(['x-team=core', 'x-env=prod']);
+    expect(config.OTEL.OTLP_HEADERS).toEqual({ 'x-team': 'core', 'x-env': 'prod' });
     expect(config.OTEL.TRACES_SAMPLE_RATIO).toBe(0.5);
     expect(config.OTEL.METRICS_ENABLED).toBe(false);
     expect(config.OTEL.INSTRUMENTATIONS).toEqual(['http', 'pg']);
@@ -43,12 +43,12 @@ describe('OtelConfigSection', () => {
 
   it('rejects invalid values at load time with every issue listed', () => {
     const load = (): AppConfig =>
-      buildConfig(AppConfig, {
+      AppConfig.load({ env: {
         OTEL__PROTOCOL: 'carrier-pigeon',
         OTEL__TRACES_SAMPLE_RATIO: '1.5',
         OTEL__OTLP_ENDPOINT: 'localhost:4317',
         OTEL__PROPAGATORS: 'tracecontext,zipkin',
-      });
+      } });
 
     expect(load).toThrow(ConfigError);
     try {
@@ -73,29 +73,36 @@ describe('OtelConfigSection', () => {
     ]);
   });
 
-  it('validates the Sentry DSN, header pairs, excluded URL patterns and numeric bounds', () => {
+  it('validates the Sentry DSN, excluded URL patterns and numeric bounds', () => {
     const section = new OtelConfigSection();
     section.SENTRY_DSN = 'not-a-dsn';
-    section.OTLP_HEADERS = ['broken'];
-    section.RESOURCE_ATTRIBUTES = ['=x'];
     section.EXCLUDED_URLS = ['('];
-    section.OTLP_TIMEOUT_MS = 0;
+    section.TIMEOUT = 0;
     section.METRICS_PULL_PORT = 70000;
-    section.METRICS_DURATION_BUCKETS_S = ['0.1', 'abc'];
+    section.METRICS_DURATION_BUCKETS_S = [0.5, 0.1];
 
     const issues = section.validate();
 
     expect(issues).toEqual(
       expect.arrayContaining([
         'OTEL__SENTRY_DSN must look like https://<key>@<host>/<project>',
-        'OTEL__OTLP_HEADERS entries must look like key=value',
-        'OTEL__RESOURCE_ATTRIBUTES entries must look like key=value',
         'OTEL__EXCLUDED_URLS entries must be valid regular expressions',
-        'OTEL__OTLP_TIMEOUT_MS must be a positive integer',
+        'OTEL__TIMEOUT must be at least 0.1 seconds',
         'OTEL__METRICS_PULL_PORT must be an integer between 0 and 65535',
-        'OTEL__METRICS_DURATION_BUCKETS_S must contain non-negative numbers',
+        'OTEL__METRICS_DURATION_BUCKETS_S must be positive and strictly increasing',
       ]),
     );
+  });
+
+  it('refuses to run with every signal off and a batch larger than its queue', () => {
+    const section = new OtelConfigSection();
+    Object.assign(section, { IS_ENABLED: true, TRACES_ENABLED: false, METRICS_ENABLED: false, LOGS_ENABLED: false });
+    section.SPAN_BATCH_MAX_QUEUE_SIZE = 10;
+
+    expect(section.validate()).toEqual([
+      'OTEL__IS_ENABLED is true but traces, metrics and logs are all disabled',
+      'OTEL__SPAN_BATCH_MAX_EXPORT_BATCH_SIZE must not exceed OTEL__SPAN_BATCH_MAX_QUEUE_SIZE',
+    ]);
   });
 
   it('requires some endpoint once enabled', () => {
