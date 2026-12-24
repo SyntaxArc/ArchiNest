@@ -19,19 +19,6 @@ description: Requirements, compiler settings and the npm packages of ArchiNest.
 npm install @archinest/core @nestjs/common @nestjs/core @nestjs/platform-express class-validator class-transformer reflect-metadata rxjs
 ```
 
-!!! note "Before version 0.1.0 is on npm"
-    If npm answers with `404 Not Found`, the first release is not published yet. Build the packages from source and
-    install them from the folder:
-
-    ```bash
-    git clone https://github.com/SyntaxArc/ArchiNest.git
-    cd ArchiNest && npm ci && npm run build
-    cd ../my-service && npm install --install-links ../ArchiNest/packages/core
-    ```
-
-    A package that depends on `@archinest/core` also needs an `overrides` entry in `package.json` that points to the same
-    folder. The [starter application](https://github.com/SyntaxArc/ArchiNest/tree/master/examples/starter) shows one.
-
 ## Compiler settings
 
 NestJS and TypeORM read decorator metadata, so both decorator options are needed:

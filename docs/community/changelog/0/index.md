@@ -9,4 +9,4 @@ description: "Release history of the ArchiNest 0.x series"
 
 | Version | Date | Summary |
 | --- | --- | --- |
-| [0.1.0](0.1.0.md) | Not released yet | The first release: 20 packages that bring ArchiPy's architecture to NestJS |
+| [0.1.0](0.1.0.md) | 2026-12-24 | The first release: 20 packages that bring ArchiPy's architecture to NestJS |
