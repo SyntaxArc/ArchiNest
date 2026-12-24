@@ -5,6 +5,8 @@ import type { ClusterNode, ClusterOptions, RedisOptions } from 'ioredis';
 import { CacheError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
 import { groupBySlot, keySlot } from '../resources/cluster/key-slot.js';
+import { guarded } from './error-mapping.js';
+import { defineScripts } from './scripts.js';
 
 export interface RedisClients {
   writer: Redis | Cluster;
@@ -138,6 +140,7 @@ export function createRedisClients(config: RedisConfigSection): RedisClients {
 export class RedisConnection {
   readonly subscribers = new Set<Redis | Cluster>();
   private readonly idleBlocking: Redis[] = [];
+  private readonly idleWatchers = new Map<Redis, Redis[]>();
 
   constructor(readonly clients: RedisClients) {}
 
@@ -174,7 +177,7 @@ export class RedisConnection {
     if (cluster.status !== 'ready') await cluster.ping();
     const [address] = cluster.slots[keySlot(key)] ?? [];
     const owner = this.masters().find((node) => `${node.options.host}:${node.options.port}` === address);
-    if (owner === undefined) throw new CacheError({ reason: 'no cluster node serves the channel slot' });
+    if (owner === undefined) throw new CacheError({ reason: 'no cluster node serves the slot' });
     return owner;
   }
 
@@ -197,8 +200,51 @@ export class RedisConnection {
     }
   }
 
+  async watching<T>(keys: string[], work: (client: Redis) => Promise<T>): Promise<T> {
+    const source = await guarded(() => this.nodeFor(keys));
+    const client = await guarded(() => this.watcherOf(source));
+    try {
+      await guarded(() => client.watch(...keys));
+      return await work(client);
+    } finally {
+      await this.releaseWatcher(source, client);
+    }
+  }
+
   forgetBlocking(): void {
     this.idleBlocking.length = 0;
+    this.idleWatchers.clear();
+  }
+
+  private async nodeFor(keys: string[]): Promise<Redis> {
+    const [first] = keys;
+    if (first === undefined) throw new CacheError({ reason: 'watch() needs at least one key' });
+    if (!this.isCluster) return this.writer;
+    if (new Set(keys.map(keySlot)).size > 1) {
+      throw new CacheError({ reason: 'watched keys must share one cluster slot' });
+    }
+    return (await this.shardOwner(first)) as Redis;
+  }
+
+  private async watcherOf(source: Redis): Promise<Redis> {
+    const idle = this.idleWatchers.get(source)?.pop();
+    if (idle?.status === 'ready') return idle;
+    const client = source.duplicate({ lazyConnect: true, retryStrategy: () => null });
+    client.on('error', () => undefined);
+    defineScripts(client);
+    this.subscribers.add(client);
+    await client.connect();
+    return client;
+  }
+
+  private async releaseWatcher(source: Redis, client: Redis): Promise<void> {
+    try {
+      await client.unwatch();
+      this.idleWatchers.set(source, [...(this.idleWatchers.get(source) ?? []), client]);
+    } catch {
+      this.subscribers.delete(client);
+      client.disconnect();
+    }
   }
 
   private blockingClient(): Redis {
@@ -217,5 +263,15 @@ export class RedisConnection {
     return this.isCluster
       ? (this.clients.writer as Cluster).duplicate([], { lazyConnect: false })
       : (this.clients.writer as Redis).duplicate({ lazyConnect: false });
+  }
+}
+
+export class PinnedConnection extends RedisConnection {
+  constructor(client: Redis) {
+    super({ writer: client, reader: client });
+  }
+
+  override blocking<T>(work: (client: Redis) => Promise<T>): Promise<T> {
+    return work(this.writer);
   }
 }

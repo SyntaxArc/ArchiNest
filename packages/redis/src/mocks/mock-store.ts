@@ -87,6 +87,8 @@ export class MockStore {
   readonly listeners = new Set<Listener>();
   readonly waiters = new Set<() => void>();
   private readonly memberDeadlines = new WeakMap<Set<string>, Map<string, number>>();
+  private readonly slotIds = new WeakMap<Slot, number>();
+  private lastSlotId = 0;
   private offsetMs = 0;
 
   constructor(private readonly clock: () => number) {}
@@ -106,6 +108,21 @@ export class MockStore {
 
   sweep(): void {
     for (const key of [...this.keyspace.keys()]) this.slotOf(key);
+  }
+
+  stateOf(key: string): string {
+    const slot = this.slotOf(key);
+    if (slot === undefined) return '';
+    const deadlines = slot.data.kind === 'set' ? this.memberDeadlines.get(slot.data.value) : undefined;
+    return JSON.stringify([this.idOf(slot), slot.expiresAt, slot.data.value, deadlines], (_, value: unknown) =>
+      value instanceof Map || value instanceof Set ? [...value] : value,
+    );
+  }
+
+  private idOf(slot: Slot): number {
+    const id = this.slotIds.get(slot) ?? (this.lastSlotId += 1);
+    this.slotIds.set(slot, id);
+    return id;
   }
 
   deadlinesOf(members: Set<string>): Map<string, number> {
