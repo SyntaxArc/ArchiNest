@@ -7,10 +7,12 @@ import {
   DatabaseQueryError,
   DatabaseResourceExhaustedError,
   DatabaseTimeoutError,
-  InvalidArgumentError,
+  DatabaseTransactionError,
   NETWORK_ERROR_CODES,
   NotFoundError,
+  classifyByMessage,
   classifySqlState,
+  logDriverError,
 } from '@archinest/core';
 import type { DatabaseErrorClass, ErrorDetails } from '@archinest/core';
 import { TypeORMError } from 'typeorm';
@@ -24,6 +26,7 @@ interface DriverFields {
   column?: unknown;
   detail?: unknown;
   message?: unknown;
+  query?: unknown;
 }
 
 const OTHER_CODES: Readonly<Record<string, DatabaseErrorClass>> = {
@@ -44,9 +47,9 @@ const OTHER_CODES: Readonly<Record<string, DatabaseErrorClass>> = {
   ER_CON_COUNT_ERROR: DatabaseResourceExhaustedError,
   ER_OUT_OF_RESOURCES: DatabaseResourceExhaustedError,
   PROTOCOL_CONNECTION_LOST: DatabaseConnectionError,
-  ER_DATA_TOO_LONG: InvalidArgumentError,
-  ER_TRUNCATED_WRONG_VALUE: InvalidArgumentError,
-  ER_OUT_OF_RANGE_VALUE: InvalidArgumentError,
+  ER_DATA_TOO_LONG: DatabaseQueryError,
+  ER_TRUNCATED_WRONG_VALUE: DatabaseQueryError,
+  ER_OUT_OF_RANGE_VALUE: DatabaseQueryError,
   SQLITE_CONSTRAINT: DatabaseConstraintError,
   SQLITE_CONSTRAINT_TRIGGER: DatabaseConstraintError,
   SQLITE_CANTOPEN: DatabaseConnectionError,
@@ -55,8 +58,8 @@ const OTHER_CODES: Readonly<Record<string, DatabaseErrorClass>> = {
   SQLITE_CONSTRAINT_FOREIGNKEY: DatabaseConstraintError,
   SQLITE_CONSTRAINT_NOTNULL: DatabaseIntegrityError,
   SQLITE_CONSTRAINT_CHECK: DatabaseIntegrityError,
-  SQLITE_BUSY: DatabaseTimeoutError,
-  SQLITE_LOCKED: DatabaseTimeoutError,
+  SQLITE_BUSY: DatabaseDeadlockError,
+  SQLITE_LOCKED: DatabaseDeadlockError,
 };
 
 const MSSQL_NUMBERS: Readonly<Record<number, DatabaseErrorClass>> = {
@@ -71,7 +74,13 @@ const MSSQL_NUMBERS: Readonly<Record<number, DatabaseErrorClass>> = {
 const MYSQL_MEMORY_MESSAGE = /mem(?:ory)?\b.*\bexceed(?:ed|s)?\b.*\blimit|memory limit exceeded|mem usage has exceed|out of memory/is;
 const MYSQL_SYNTAX_MESSAGE = /error in your sql syntax/i;
 
-const POOL_TIMEOUT = /timeout exceeded when trying to connect|connection terminated|Connection terminated/i;
+const POOL_TIMEOUT = /timeout exceeded when trying to connect/i;
+const CONNECTION_LOST = /connection terminated/i;
+
+const TRANSACTION_STATE_ERRORS: ReadonlySet<string> = new Set([
+  'TransactionAlreadyStartedError',
+  'TransactionNotStartedError',
+]);
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
@@ -94,7 +103,8 @@ function driverErrorOf(error: unknown, strict: boolean): DriverFields | undefine
     if (!strict && NETWORK_ERROR_CODES.has(code)) return record;
   }
   if (typeof record['number'] === 'number' && typeof record['class'] === 'number') return record;
-  if (!strict && POOL_TIMEOUT.test(messageOf(record['message']))) return record;
+  const message = messageOf(record['message']);
+  if (POOL_TIMEOUT.test(message) || (!strict && CONNECTION_LOST.test(message))) return record;
   return undefined;
 }
 
@@ -112,8 +122,7 @@ function classify(driver: DriverFields): DatabaseErrorClass | undefined {
     const mapped = MSSQL_NUMBERS[driver.number];
     if (mapped !== undefined) return mapped;
   }
-  if (POOL_TIMEOUT.test(messageOf(driver.message))) return DatabaseConnectionError;
-  return undefined;
+  return classifyByMessage(message);
 }
 
 function firstGroup(detail: unknown): string[] | undefined {
@@ -140,8 +149,32 @@ function build(errorClass: DatabaseErrorClass, driver: DriverFields, cause: unkn
   return new errorClass(bare ? undefined : describe(driver), { cause });
 }
 
+function textOf(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+function report(errorClass: DatabaseErrorClass, driver: DriverFields, error: unknown, database: string | undefined): void {
+  const code = textOf(driver.code) ?? (typeof driver.number === 'number' ? driver.number : undefined);
+  const statement = textOf(asRecord(error)?.['query']) ?? textOf(driver.query);
+  const message = textOf(driver.message) ?? textOf(asRecord(error)?.['message']);
+  const constraint = textOf(driver.constraint);
+  const table = textOf(driver.table);
+  logDriverError(errorClass as unknown as typeof BaseError, {
+    ...(database === undefined ? {} : { database }),
+    ...(code === undefined ? {} : { code }),
+    ...(message === undefined ? {} : { message }),
+    ...(constraint === undefined ? {} : { constraint }),
+    ...(table === undefined ? {} : { table }),
+    ...(statement === undefined ? {} : { statement }),
+  });
+}
+
+function nameOf(error: unknown): string {
+  return messageOf(asRecord(error)?.['name']);
+}
+
 function isEntityNotFound(error: unknown): boolean {
-  return asRecord(error)?.['name'] === 'EntityNotFoundError';
+  return nameOf(error) === 'EntityNotFoundError';
 }
 
 export function isDatabaseError(error: unknown): boolean {
@@ -149,13 +182,13 @@ export function isDatabaseError(error: unknown): boolean {
   return error instanceof TypeORMError || isEntityNotFound(error) || driverErrorOf(error, true) !== undefined;
 }
 
-export function mapTypeOrmError(error: unknown): BaseError {
+export function mapTypeOrmError(error: unknown, database?: string): BaseError {
   if (error instanceof BaseError) return error;
   if (isEntityNotFound(error)) return new NotFoundError(undefined, { cause: error });
+  if (TRANSACTION_STATE_ERRORS.has(nameOf(error))) return new DatabaseTransactionError(undefined, { cause: error });
   const driver = driverErrorOf(error, false);
-  if (driver !== undefined) {
-    const errorClass = classify(driver);
-    if (errorClass !== undefined) return build(errorClass, driver, error);
-  }
-  return new DatabaseQueryError(undefined, { cause: error });
+  if (driver === undefined) return new DatabaseQueryError(undefined, { cause: error });
+  const errorClass = classify(driver) ?? DatabaseQueryError;
+  report(errorClass, driver, error, database);
+  return build(errorClass, driver, error);
 }

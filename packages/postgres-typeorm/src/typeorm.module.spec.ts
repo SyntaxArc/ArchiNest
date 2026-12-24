@@ -1,13 +1,23 @@
 import 'reflect-metadata';
-import { Injectable, Module } from '@nestjs/common';
-import { TransactionRunner, ConfigurationError, TypeOrmConfigSection } from '@archinest/core';
+import { Inject, Injectable, Module } from '@nestjs/common';
+import type { DynamicModule } from '@nestjs/common';
+import {
+  BaseConfig,
+  ConfigModule,
+  ConfigurationError,
+  PostgresConfigSection,
+  TransactionRunner,
+  getTransactionRunnerToken,
+} from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 import { TypeOrmTransactionRunner } from './adapters/typeorm-transaction.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
-import { InMemoryTypeOrmAdapter } from './mocks/in-memory.adapter.js';
+import { getTypeOrmAdapterToken } from './data-source/tokens.js';
+import { InMemoryTransactionRunner, InMemoryTypeOrmAdapter } from './mocks/in-memory.adapter.js';
 import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 import { TypeOrmModule, createTypeOrmService } from './typeorm.module.js';
 
@@ -57,6 +67,7 @@ describe('createTypeOrmService', () => {
 
     expect(service.dataSource).toBe(dataSource);
     expect(service.settings).toEqual({ countThreshold: 50, maxItems: 200 });
+    expect(service.dataSource).toBe(dataSource);
     expect(dataSource.initialize).toHaveBeenCalledTimes(1);
   });
 
@@ -65,7 +76,7 @@ describe('createTypeOrmService', () => {
       return this;
     });
     try {
-      const config = new TypeOrmConfigSection();
+      const config = new PostgresConfigSection();
       const section = await createTypeOrmService({ config, isolationLevel: 'SERIALIZABLE' });
       const raw = await createTypeOrmService({ dataSource: { type: 'postgres' }, isolationLevel: 'REPEATABLE READ' });
 
@@ -83,7 +94,7 @@ describe('createTypeOrmService', () => {
   });
 
   it('fails startup when the database cannot be reached', async () => {
-    const config = Object.assign(new TypeOrmConfigSection(), { HOST: '127.0.0.1', PORT: 1, CONNECT_TIMEOUT_MS: 500 });
+    const config = Object.assign(new PostgresConfigSection(), { HOST: '127.0.0.1', PORT: 1, CONNECT_TIMEOUT: 1 });
 
     await expect(createTypeOrmService({ config })).rejects.toThrow();
   });
@@ -149,5 +160,93 @@ describe('TypeOrmModule', () => {
     expect(dataSource.initialize).toHaveBeenCalledTimes(1);
 
     await app.close();
+  });
+});
+
+describe('TypeOrmModule with the global config', () => {
+  class AppConfig extends BaseConfig {}
+
+  function isolated(env: Record<string, string> = {}): AppConfig {
+    return AppConfig.load({ env: { POSTGRES__HOST: 'db.test', POSTGRES__COUNT_THRESHOLD: '5', ...env } });
+  }
+
+  @Injectable()
+  class Both {
+    constructor(
+      readonly service: TypeOrmService,
+      @Inject(getTransactionRunnerToken('postgres')) readonly postgres: TransactionRunner,
+      readonly runner: TransactionRunner,
+    ) {}
+  }
+
+  async function boot(module: DynamicModule | typeof TypeOrmModule, extra: DynamicModule[] = []) {
+    const moduleRef = await Test.createTestingModule({
+      imports: [...extra, module],
+      providers: [Both],
+    }).compile();
+    return moduleRef;
+  }
+
+  beforeEach(() => {
+    vi.spyOn(DataSource.prototype, 'initialize').mockImplementation(async function (this: DataSource) {
+      return this;
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    BaseConfig.clearGlobal();
+  });
+
+  it('connects with the POSTGRES section on a plain import', async () => {
+    BaseConfig.setGlobal(isolated());
+
+    const app = await boot(TypeOrmModule);
+    const { service, postgres, runner } = app.get(Both);
+
+    expect(service.dataSource.options).toMatchObject({ type: 'postgres', host: 'db.test' });
+    expect(service.settings).toMatchObject({ countThreshold: 5, isolationLevel: 'REPEATABLE READ' });
+    expect(postgres).toBe(runner);
+  });
+
+  it('works beside ConfigModule.forRoot and with a second plain application', async () => {
+    const app = await boot(TypeOrmModule, [await ConfigModule.forRoot(isolated({ POSTGRES__DATABASE: 'billing' }))]);
+
+    expect(app.get(TypeOrmService).dataSource.options.database).toBe('billing');
+  });
+
+  it('prefers a config given to forRoot and reads the global one in forRootAsync', async () => {
+    BaseConfig.setGlobal(isolated());
+    const config = Object.assign(new PostgresConfigSection(), { HOST: 'other.test' });
+
+    const given = await boot(TypeOrmModule.forRoot({ config }));
+    const later = await boot(TypeOrmModule.forRootAsync({ useFactory: () => ({ entities: [] }) }));
+
+    expect(given.get(TypeOrmService).dataSource.options).toMatchObject({ host: 'other.test' });
+    expect(later.get(TypeOrmService).dataSource.options).toMatchObject({ host: 'db.test' });
+  });
+
+  it('caches totals when the section enables the count cache', async () => {
+    BaseConfig.setGlobal(isolated({ POSTGRES__COUNT_CACHE__IS_ENABLED: 'true' }));
+
+    const app = await boot(TypeOrmModule);
+
+    expect(app.get(TypeOrmService).settings.countCache).toBeDefined();
+  });
+
+  it('fails with a clear error without a global config', async () => {
+    await expect(boot(TypeOrmModule)).rejects.toThrow(/BaseConfig.setGlobal/);
+  });
+
+  it('replaces the database with the in-memory store, also under a name', async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [TypeOrmModule.forTesting(), TypeOrmModule.forTesting('reports')],
+    }).compile();
+
+    expect(moduleRef.get(TypeOrmAdapterPort)).toBeInstanceOf(InMemoryTypeOrmAdapter);
+    expect(moduleRef.get(getTransactionRunnerToken('postgres'))).toBe(moduleRef.get(TransactionRunner));
+    expect(moduleRef.get(getTypeOrmAdapterToken('reports'))).toBeInstanceOf(InMemoryTypeOrmAdapter);
+    expect(moduleRef.get(getTransactionRunnerToken('reports'))).toBeInstanceOf(InMemoryTransactionRunner);
+    expect(moduleRef.get(getTransactionRunnerToken('reports'))).not.toBe(moduleRef.get(TransactionRunner));
   });
 });

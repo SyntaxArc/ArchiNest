@@ -41,7 +41,7 @@ function build(): Fakes {
     query: vi.fn(async () => [{ ok: 1 }]),
     getRepository: vi.fn(() => repository),
   };
-  const dataSource = { createQueryRunner: vi.fn() };
+  const dataSource = { createQueryRunner: vi.fn(), options: { type: 'postgres' } };
   const state = { active: false };
   const connection = { driver: { isReturningSqlSupported: () => true } };
   const host = { tx: Object.assign(manager, { connection }), isTransactionActive: () => state.active } as unknown as TransactionHost;

@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TypeOrmConfigSection } from '@archinest/core';
+import { PostgresConfigSection } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,13 +11,13 @@ import {
   isPostgresSourceInput,
 } from './data-source.options.js';
 
-function config(patch: Partial<TypeOrmConfigSection> = {}): TypeOrmConfigSection {
-  return Object.assign(new TypeOrmConfigSection(), { HOST: 'db', PASSWORD: 'pw', DATABASE: 'orders' }, patch);
+function config(patch: Partial<PostgresConfigSection> = {}): PostgresConfigSection {
+  return Object.assign(new PostgresConfigSection(), { HOST: 'db', PASSWORD: 'pw', DATABASE: 'orders' }, patch);
 }
 
 describe('buildPostgresDataSourceOptions', () => {
   it('maps the postgres section onto TypeORM options', () => {
-    const options = buildPostgresDataSourceOptions({ config: config({ POOL_SIZE: 4, PORT: 5433 }) });
+    const options = buildPostgresDataSourceOptions({ config: config({ POOL: { SIZE: 4, MAX_OVERFLOW: 2, TIMEOUT: 5, RECYCLE_SECONDS: 60 }, PORT: 5433 }) });
 
     expect(options).toMatchObject({
       type: 'postgres',
@@ -27,7 +27,8 @@ describe('buildPostgresDataSourceOptions', () => {
       password: 'pw',
       database: 'orders',
       schema: 'public',
-      poolSize: 4,
+      poolSize: 6,
+      isolationLevel: 'REPEATABLE READ',
       ssl: false,
       uuidExtension: 'pgcrypto',
       synchronize: false,
@@ -35,15 +36,12 @@ describe('buildPostgresDataSourceOptions', () => {
       migrationsTableName: 'migrations',
       logging: false,
     });
-    expect(options.extra).toBeUndefined();
+    expect(options.extra).toEqual({ connectionTimeoutMillis: 5000, maxLifetimeSeconds: 60 });
     expect(options.applicationName).toBeUndefined();
   });
 
-  it('accepts a plain core PostgresConfigSection', () => {
-    const options = buildPostgresDataSourceOptions({ config: new PostgresConfigSectionLike() });
-
-    expect(options.host).toBe('localhost');
-    expect(options.ssl).toBe(false);
+  it('runs without an isolation level when the section has none', () => {
+    expect(buildPostgresDataSourceOptions({ config: config({ ISOLATION_LEVEL: '' }) }).isolationLevel).toBeUndefined();
   });
 
   it('turns timeouts and pool settings into driver options', () => {
@@ -52,14 +50,23 @@ describe('buildPostgresDataSourceOptions', () => {
         STATEMENT_TIMEOUT_MS: 5000,
         LOCK_TIMEOUT_MS: 1000,
         IDLE_TIMEOUT_MS: 30000,
-        CONNECT_TIMEOUT_MS: 2000,
+        CONNECT_TIMEOUT: 2,
         SLOW_QUERY_MS: 300,
         APPLICATION_NAME: 'billing',
+        ECHO: true,
       }),
     });
 
-    expect(options.extra).toEqual({ idleTimeoutMillis: 30000, statement_timeout: 5000, lock_timeout: 1000 });
-    expect(options.connectTimeoutMS).toBe(2000);
+    expect(options.extra).toMatchObject({
+      connectionTimeoutMillis: 30000,
+      maxLifetimeSeconds: 600,
+      idleTimeoutMillis: 30000,
+      statement_timeout: 5000,
+      lock_timeout: 1000,
+    });
+    expect((options.extra as { Client: unknown }).Client).toBeTypeOf('function');
+    expect(options.poolSize).toBe(21);
+    expect(options.logging).toBe(true);
     expect(options.maxQueryExecutionTime).toBe(300);
     expect(options.applicationName).toBe('billing');
   });
@@ -114,15 +121,6 @@ describe('buildPostgresDataSourceOptions', () => {
     expect(options.type).toBe('postgres');
   });
 });
-
-class PostgresConfigSectionLike {
-  HOST = 'localhost';
-  PORT = 5432;
-  USERNAME = 'postgres';
-  PASSWORD = '';
-  DATABASE = 'app';
-  POOL_SIZE = 10;
-}
 
 describe('createDataSource', () => {
   it('builds from a config input', () => {

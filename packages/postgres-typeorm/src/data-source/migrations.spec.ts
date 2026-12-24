@@ -1,4 +1,4 @@
-import { TypeOrmConfigSection } from '@archinest/core';
+import { PostgresConfigSection } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import { createCliDataSource, hasPendingMigrations, revertLastMigration, runMigrations } from './migrations.js';
@@ -38,7 +38,7 @@ function fake(initialized: boolean): Fake {
 
 describe('createCliDataSource', () => {
   it('never lets the cli synchronize or auto-run migrations', () => {
-    const config = Object.assign(new TypeOrmConfigSection(), { SYNCHRONIZE: true, MIGRATIONS_RUN: true });
+    const config = Object.assign(new PostgresConfigSection(), { SYNCHRONIZE: true, MIGRATIONS_RUN: true });
 
     const fromConfig = createCliDataSource({ config, migrations: ['m/*.js'], overrides: { synchronize: true } });
     const fromOptions = createCliDataSource({ type: 'postgres', synchronize: true, migrationsRun: true });

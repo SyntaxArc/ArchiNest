@@ -1,6 +1,5 @@
 import { DatabaseConstraintError, InternalError } from '@archinest/core';
 import { Propagation } from '@nestjs-cls/transactional';
-import type { TransactionHost } from '@nestjs-cls/transactional';
 import type { ClsService } from 'nestjs-cls';
 import { QueryFailedError } from 'typeorm';
 import { describe, expect, it } from 'vitest';
@@ -10,11 +9,12 @@ function build(active: boolean): { runner: TypeOrmTransactionRunner; propagation
   const propagations: unknown[] = [];
   const clsRuns: number[] = [];
   const host = {
+    isTransactionActive: () => false,
     withTransaction: (propagation: unknown, work: () => Promise<unknown>) => {
       propagations.push(propagation);
       return work();
     },
-  } as unknown as TransactionHost;
+  } as unknown as ConstructorParameters<typeof TypeOrmTransactionRunner>[0];
   const cls = {
     isActive: () => active,
     run: (fn: () => unknown) => {
@@ -26,6 +26,23 @@ function build(active: boolean): { runner: TypeOrmTransactionRunner; propagation
 }
 
 describe('TypeOrmTransactionRunner', () => {
+  it('asks the driver for an isolation level only when the caller gave one', async () => {
+    const calls: unknown[][] = [];
+    const host = {
+      isTransactionActive: () => false,
+      withTransaction: (...args: unknown[]) => {
+        calls.push(args.slice(0, -1));
+        return (args.at(-1) as () => Promise<unknown>)();
+      },
+    } as unknown as ConstructorParameters<typeof TypeOrmTransactionRunner>[0];
+    const runner = new TypeOrmTransactionRunner(host, { isActive: () => true } as unknown as ClsService);
+
+    await runner.run(async () => 1);
+    await runner.run(async () => 1, { isolationLevel: 'SERIALIZABLE' });
+
+    expect(calls).toEqual([[Propagation.Required], [Propagation.Required, { isolationLevel: 'SERIALIZABLE' }]]);
+  });
+
   it('defaults to Required propagation and returns the result', async () => {
     const { runner, propagations } = build(true);
 
@@ -80,10 +97,11 @@ describe('TypeOrmTransactionRunner', () => {
 
   it('maps errors raised at commit time', async () => {
     const host = {
+      isTransactionActive: () => false,
       withTransaction: async () => {
         throw Object.assign(new Error('deferred'), { code: '23503', severity: 'ERROR' });
       },
-    } as unknown as TransactionHost;
+    } as unknown as ConstructorParameters<typeof TypeOrmTransactionRunner>[0];
     const cls = { isActive: () => true } as unknown as ClsService;
 
     const failure = await new TypeOrmTransactionRunner(host, cls).run(async () => 1).catch((error: unknown) => error);

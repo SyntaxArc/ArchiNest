@@ -9,6 +9,7 @@ export interface TypeOrmSettings {
   countThreshold?: number;
   maxItems?: number;
   countCache?: CountCache;
+  isolationLevel?: string;
 }
 
 export class TypeOrmService implements OnApplicationShutdown {

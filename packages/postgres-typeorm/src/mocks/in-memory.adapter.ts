@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Module } from '@nestjs/common';
-import type { DynamicModule } from '@nestjs/common';
+import type { DynamicModule, Provider } from '@nestjs/common';
 import {
   TransactionRunner,
+  ScopedTransactionRunner,
   DatabaseConstraintError,
   DatabaseQueryError,
   DeletableEntity,
   UpdatableEntity,
+  getTransactionRunnerToken,
+  isDefaultDatabase,
   searchInMemory,
 } from '@archinest/core';
-import type { TransactionOptions, SearchQuery, SearchResult } from '@archinest/core';
+import type { DatabaseType, SearchQuery, SearchResult, TransactionRequest } from '@archinest/core';
+import { getTypeOrmAdapterToken } from '../data-source/tokens.js';
 import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
 import { assertMutableChanges } from '../ports/typeorm.types.js';
 import type {
@@ -187,49 +191,63 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
 }
 
 @Injectable()
-export class InMemoryTransactionRunner extends TransactionRunner {
-  private depth = 0;
-
+export class InMemoryTransactionRunner extends ScopedTransactionRunner {
   constructor(private readonly adapter: InMemoryTypeOrmAdapter) {
     super();
   }
 
-  async run<T>(work: () => Promise<T>, options?: TransactionOptions): Promise<T> {
-    const propagation = options?.propagation ?? 'required';
-    if (propagation === 'mandatory' && this.depth === 0) {
+  protected override async execute<T>(work: () => Promise<T>, request: TransactionRequest): Promise<T> {
+    const { propagation, opensTransaction } = request;
+    if (propagation === 'mandatory' && !this.isActive()) {
       throw new Error('No existing unit of work for mandatory propagation');
     }
-    if (propagation === 'never' && this.depth > 0) {
+    if (propagation === 'never' && this.isActive()) {
       throw new Error('Existing unit of work found for never propagation');
     }
-    const standalone = propagation === 'required' ? this.depth > 0 : ['mandatory', 'never', 'not-supported', 'supports'].includes(propagation);
-    if (standalone) return work();
+    if (!opensTransaction && propagation !== 'nested') return work();
     const snapshot = this.adapter.takeSnapshot();
-    this.depth += 1;
     try {
       return await work();
     } catch (error) {
       this.adapter.rollbackTo(snapshot);
       throw error;
-    } finally {
-      this.depth -= 1;
     }
   }
 }
 
+function defaultProviders(database: DatabaseType): Provider[] {
+  return [
+    InMemoryTypeOrmAdapter,
+    InMemoryTransactionRunner,
+    { provide: TypeOrmAdapterPort, useExisting: InMemoryTypeOrmAdapter },
+    { provide: TransactionRunner, useExisting: InMemoryTransactionRunner },
+    { provide: getTransactionRunnerToken(database), useExisting: InMemoryTransactionRunner },
+  ];
+}
+
+function namedProviders(name: string): Provider[] {
+  const adapterToken = getTypeOrmAdapterToken(name);
+  return [
+    { provide: adapterToken, useFactory: () => new InMemoryTypeOrmAdapter() },
+    {
+      provide: getTransactionRunnerToken(name),
+      useFactory: (adapter: InMemoryTypeOrmAdapter) => new InMemoryTransactionRunner(adapter),
+      inject: [adapterToken],
+    },
+  ];
+}
+
 @Module({})
 export class InMemoryTypeOrmModule {
-  static forRoot(): DynamicModule {
+  static forRoot(name?: string, database: DatabaseType = 'postgres'): DynamicModule {
+    const named = !isDefaultDatabase(name);
     return {
       module: InMemoryTypeOrmModule,
       global: true,
-      providers: [
-        InMemoryTypeOrmAdapter,
-        InMemoryTransactionRunner,
-        { provide: TypeOrmAdapterPort, useExisting: InMemoryTypeOrmAdapter },
-        { provide: TransactionRunner, useExisting: InMemoryTransactionRunner },
-      ],
-      exports: [InMemoryTypeOrmAdapter, TypeOrmAdapterPort, TransactionRunner],
+      providers: named ? namedProviders(name as string) : defaultProviders(database),
+      exports: named
+        ? [getTypeOrmAdapterToken(name), getTransactionRunnerToken(name)]
+        : [InMemoryTypeOrmAdapter, TypeOrmAdapterPort, TransactionRunner, getTransactionRunnerToken(database)],
     };
   }
 }

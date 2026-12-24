@@ -63,7 +63,7 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     try {
       return await operation();
     } catch (error) {
-      throw mapTypeOrmError(error);
+      throw mapTypeOrmError(error, this.dataSource.options.type);
     }
   }
 
