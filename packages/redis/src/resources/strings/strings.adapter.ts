@@ -1,4 +1,4 @@
-import { setArguments, stringify } from '../../internal/arguments.js';
+import { setArguments, wire, wireFields } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
 import { incrExArguments, parseIncrExResult, validateIncrEx } from '../../internal/increx.js';
@@ -17,17 +17,21 @@ export class StringsAdapter extends StringsPort {
     return guarded(() => this.connection.reader.get(key));
   }
 
+  async getBuffer(key: string): Promise<Buffer | null> {
+    return guarded(() => this.connection.reader.getBuffer(key));
+  }
+
   async set(key: string, value: RedisValue, options: SetOptions & { get: true }): Promise<string | null>;
   async set(key: string, value: RedisValue, options?: SetOptions): Promise<boolean>;
   async set(key: string, value: RedisValue, options: SetOptions = {}): Promise<boolean | string | null> {
     return guarded(async () => {
-      const reply = await this.connection.writer.call('SET', key, String(value), ...setArguments(options));
+      const reply = await this.connection.writer.call('SET', key, wire(value), ...setArguments(options));
       return options.get === true ? (reply as string | null) : reply === 'OK';
     });
   }
 
   async getSet(key: string, value: RedisValue): Promise<string | null> {
-    return guarded(async () => (await this.connection.writer.call('SET', key, String(value), 'GET')) as string | null);
+    return guarded(async () => (await this.connection.writer.call('SET', key, wire(value), 'GET')) as string | null);
   }
 
   async getDel(key: string): Promise<string | null> {
@@ -54,7 +58,7 @@ export class StringsAdapter extends StringsPort {
   }
 
   async mset(mapping: Record<string, RedisValue>): Promise<boolean> {
-    const entries = Object.entries(stringify(mapping));
+    const entries = Object.entries(wireFields(mapping));
     if (entries.length === 0) return true;
     return guarded(async () => {
       const groups = this.connection.isCluster ? [...groupBySlot(entries, ([key]) => key).values()] : [entries];
@@ -64,7 +68,7 @@ export class StringsAdapter extends StringsPort {
   }
 
   async append(key: string, value: RedisValue): Promise<number> {
-    return guarded(() => this.connection.writer.append(key, String(value)));
+    return guarded(() => this.connection.writer.append(key, wire(value)));
   }
 
   async incrBy(key: string, amount = 1): Promise<number> {

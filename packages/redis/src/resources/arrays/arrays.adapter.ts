@@ -1,3 +1,4 @@
+import { wire } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
 import type { RedisValue } from '../../ports/redis.types.js';
@@ -9,7 +10,7 @@ export class ArraysAdapter extends ArraysPort {
   }
 
   async arset(name: string, index: number, ...values: RedisValue[]): Promise<number> {
-    return guarded(async () => Number(await this.connection.writer.call('ARSET', name, index, ...values.map(String))));
+    return guarded(async () => Number(await this.connection.writer.call('ARSET', name, index, ...values.map(wire))));
   }
 
   async arget(name: string, index: number): Promise<string | null> {
@@ -25,6 +26,6 @@ export class ArraysAdapter extends ArraysPort {
   }
 
   async arring(name: string, size: number, ...values: RedisValue[]): Promise<number> {
-    return guarded(async () => Number(await this.connection.writer.call('ARRING', name, size, ...values.map(String))));
+    return guarded(async () => Number(await this.connection.writer.call('ARRING', name, size, ...values.map(wire))));
   }
 }

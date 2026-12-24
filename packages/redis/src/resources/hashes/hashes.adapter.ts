@@ -1,4 +1,4 @@
-import { stringify } from '../../internal/arguments.js';
+import { wire, wireFields } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded, toCacheError } from '../../internal/error-mapping.js';
 import type { RedisValue, ScanOptions } from '../../ports/redis.types.js';
@@ -14,13 +14,17 @@ export class HashesAdapter extends HashesPort {
   async hset(name: string, fieldOrMapping: string | Record<string, RedisValue>, value?: RedisValue): Promise<number> {
     return guarded(() =>
       typeof fieldOrMapping === 'string'
-        ? this.connection.writer.hset(name, fieldOrMapping, String(value))
-        : this.connection.writer.hset(name, stringify(fieldOrMapping)),
+        ? this.connection.writer.hset(name, fieldOrMapping, wire(value as RedisValue))
+        : this.connection.writer.hset(name, wireFields(fieldOrMapping)),
     );
   }
 
   async hget(name: string, field: string): Promise<string | null> {
     return guarded(() => this.connection.reader.hget(name, field));
+  }
+
+  async hgetBuffer(name: string, field: string): Promise<Buffer | null> {
+    return guarded(() => this.connection.reader.hgetBuffer(name, field));
   }
 
   async hmget(name: string, ...fields: string[]): Promise<(string | null)[]> {

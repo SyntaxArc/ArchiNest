@@ -1,5 +1,5 @@
 
-export type RedisValue = string | number;
+export type RedisValue = string | number | Buffer;
 
 export interface ScanOptions {
   match?: string;

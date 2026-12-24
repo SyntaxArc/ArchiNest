@@ -13,8 +13,12 @@ export function scanArguments(options: ScanOptions): string[] {
   return args;
 }
 
-export function stringify(mapping: Record<string, RedisValue>): Record<string, string> {
-  return Object.fromEntries(Object.entries(mapping).map(([field, value]) => [field, String(value)]));
+export function wire(value: RedisValue): string | Buffer {
+  return Buffer.isBuffer(value) ? value : String(value);
+}
+
+export function wireFields(mapping: Record<string, RedisValue>): Record<string, string | Buffer> {
+  return Object.fromEntries(Object.entries(mapping).map(([field, value]) => [field, wire(value)]));
 }
 
 export function setArguments(options: SetOptions): (string | number)[] {

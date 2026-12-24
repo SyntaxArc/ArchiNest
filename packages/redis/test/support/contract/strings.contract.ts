@@ -11,6 +11,17 @@ export function describeStringsContract(current: () => RedisPort): void {
       redis = current();
     });
 
+    it('keeps binary values byte for byte', async () => {
+      const bytes = Buffer.from([0x00, 0xff, 0xfe, 0x41]);
+      await redis.strings.set('bin', bytes);
+      await redis.hashes.hset('binhash', { field: bytes });
+      expect(await redis.strings.getBuffer('bin')).toEqual(bytes);
+      expect(await redis.hashes.hgetBuffer('binhash', 'field')).toEqual(bytes);
+      expect(await redis.strings.append('bin', Buffer.from([0x80]))).toBe(5);
+      expect(await redis.strings.getBuffer('bin')).toEqual(Buffer.from([0x00, 0xff, 0xfe, 0x41, 0x80]));
+      expect(await redis.strings.getBuffer('missing')).toBeNull();
+    });
+
     it('sets and gets values', async () => {
       expect(await redis.strings.get('missing')).toBeNull();
       expect(await redis.strings.set('a', 'one')).toBe(true);

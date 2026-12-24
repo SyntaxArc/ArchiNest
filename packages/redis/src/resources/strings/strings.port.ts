@@ -3,6 +3,7 @@ import type { BitRangeOptions, IncrExOptions, IncrExResult, SetOptions } from '.
 
 export abstract class StringsPort {
   abstract get(key: string): Promise<string | null>;
+  abstract getBuffer(key: string): Promise<Buffer | null>;
   abstract set(key: string, value: RedisValue, options: SetOptions & { get: true }): Promise<string | null>;
   abstract set(key: string, value: RedisValue, options?: SetOptions): Promise<boolean>;
   abstract getSet(key: string, value: RedisValue): Promise<string | null>;

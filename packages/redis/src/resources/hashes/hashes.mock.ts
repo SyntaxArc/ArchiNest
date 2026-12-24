@@ -20,7 +20,7 @@ export class HashesMock extends HashesPort {
     let created = 0;
     for (const [field, fieldValue] of entries) {
       if (!hash.has(field)) created += 1;
-      hash.set(field, String(fieldValue));
+      hash.set(field, this.store.keepBytes(hash, field, fieldValue));
     }
     this.store.dropIfEmpty(name);
     return created;
@@ -28,6 +28,12 @@ export class HashesMock extends HashesPort {
 
   async hget(name: string, field: string): Promise<string | null> {
     return this.store.read(name, 'hash', 'HGET')?.get(field) ?? null;
+  }
+
+  async hgetBuffer(name: string, field: string): Promise<Buffer | null> {
+    const hash = this.store.read(name, 'hash', 'HGET');
+    const text = hash?.get(field);
+    return hash === undefined || text === undefined ? null : this.store.bytesOf(hash, field, text);
   }
 
   async hmget(name: string, ...fields: string[]): Promise<(string | null)[]> {
