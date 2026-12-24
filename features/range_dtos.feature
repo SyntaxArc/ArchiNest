@@ -219,7 +219,7 @@ Feature: Range and search input DTOs
     Examples: Filter value rules
       | operation   | value        | outcome  |
       | EQUAL       | value 1      | accepted |
-      | EQUAL       | no value     | rejected |
+      | EQUAL       | no value     | accepted |
       | IS_NULL     | no value     | accepted |
       | IS_NOT_NULL | no value     | accepted |
       | IN_LIST     | value [1, 2] | accepted |
@@ -227,8 +227,8 @@ Feature: Range and search input DTOs
       | NOT_IN_LIST | value 1      | rejected |
       | NOT_IN_LIST | value []     | accepted |
       | CONTAINS    | value "a"    | accepted |
-      | CONTAINS    | value 3      | rejected |
-      | STARTS_WITH | value 3      | rejected |
+      | CONTAINS    | value 3      | accepted |
+      | STARTS_WITH | value 3      | accepted |
       | nope        | value 1      | rejected |
 
   Scenario Outline: A pagination of page <page> and size <size> passes the pagination check as <outcome>

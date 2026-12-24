@@ -146,7 +146,7 @@ function lastResult(world: ScenarioContext): SearchResult<SearchRow> {
 }
 
 function operationOf(word: string): FilterOperationType {
-  const operation = word.toLowerCase().replaceAll('_', '-') as FilterOperationType;
+  const operation = word as FilterOperationType;
   assert.ok(Object.values(FilterOperationType).includes(operation), `unknown operation ${word}`);
   return operation;
 }
