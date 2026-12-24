@@ -167,16 +167,13 @@ export class ScyllaDBAdapter extends ScyllaDBPort implements OnModuleDestroy {
       return { query: typeof statement === 'string' ? statement : statement.query, params: params as unknown[] };
     });
     const { client } = this.open();
-    try {
-      await client.batch(queries, {
-        prepare: queries.some((query) => 'params' in query),
-        logged: batchType === 'LOGGED',
-        counter: batchType === 'COUNTER',
-        consistency: consistencyOf(this.config.CONSISTENCY_LEVEL),
-      });
-    } catch (error) {
-      throw this.fail(error, 'batchExecute');
-    }
+    const settings = {
+      prepare: queries.some((query) => 'params' in query),
+      logged: batchType === 'LOGGED',
+      counter: batchType === 'COUNTER',
+      consistency: consistencyOf(this.config.CONSISTENCY_LEVEL),
+    };
+    await this.retried('batchExecute', false, () => client.batch(queries, settings));
   }
 
   async healthCheck(): Promise<Scylla.ScyllaDBHealth> {
@@ -223,12 +220,17 @@ export class ScyllaDBAdapter extends ScyllaDBPort implements OnModuleDestroy {
     params: Scylla.ScyllaDBParams | undefined,
     idempotent: boolean,
   ): Promise<Scylla.ScyllaDBResultSet> {
-    const { client, options } = this.open();
+    const { client } = this.open();
     const bound = params !== undefined && Object.keys(params).length > 0;
     const settings: QueryOptions = { prepare: bound, isIdempotent: idempotent };
+    return this.retried(operation, idempotent, () => client.execute(query, bound ? (params as unknown[]) : [], settings));
+  }
+
+  private async retried<T>(operation: string, idempotent: boolean, request: () => Promise<T>): Promise<T> {
+    const { options } = this.open();
     for (let retry = 0; ; retry += 1) {
       try {
-        return await client.execute(query, bound ? (params as unknown[]) : [], settings);
+        return await request();
       } catch (error) {
         const delay = options.policies.retry.delayFor(error, retry, idempotent);
         if (delay === undefined) throw this.fail(error, operation);

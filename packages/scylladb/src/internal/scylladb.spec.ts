@@ -90,7 +90,9 @@ describe('CQL statements', () => {
 
 describe('ScyllaDBRetryPolicy', () => {
   const retryConfig = (changes: Partial<ScyllaDBConfigSection['RETRY']> = {}) => Object.assign(new ScyllaDBConfigSection().RETRY, changes);
-  const timeout = responseError(types.responseErrorCodes.writeTimeout);
+  const timeout = responseError(types.responseErrorCodes.overloaded);
+  const retries = (error: unknown, idempotent: boolean) =>
+    new ScyllaDBRetryPolicy(retryConfig()).delayFor(error, 0, idempotent) !== undefined;
 
   it('backs off exponentially up to the maximum and then gives up', () => {
     const policy = new ScyllaDBRetryPolicy(retryConfig({ MAX_NUM_RETRIES: 3, MIN_INTERVAL: 1, MAX_INTERVAL: 3 }));
@@ -99,6 +101,30 @@ describe('ScyllaDBRetryPolicy', () => {
 
   it('does not replay a write that is not idempotent', () => {
     expect(new ScyllaDBRetryPolicy(retryConfig()).delayFor(timeout, 0, false)).toBeUndefined();
+  });
+
+  it('replays a write timeout only when the batch log failed', () => {
+    const writeTimeout = responseError(types.responseErrorCodes.writeTimeout);
+    expect(retries(Object.assign(writeTimeout, { writeType: 'SIMPLE' }), true)).toBe(false);
+    expect(retries(Object.assign(writeTimeout, { writeType: 'BATCH_LOG' }), false)).toBe(true);
+  });
+
+  it.each([
+    [2, 2, 0, true],
+    [1, 2, 0, false],
+    [2, 2, 1, false],
+  ])('retries a read timeout with %i of %i replies and data %i: %s', (received, blockFor, isDataPresent, expected) => {
+    const readTimeout = Object.assign(responseError(types.responseErrorCodes.readTimeout), { received, blockFor, isDataPresent });
+    expect(retries(readTimeout, true)).toBe(expected);
+  });
+
+  it('moves an idempotent request on after a lost connection or a bootstrapping node', () => {
+    const lost = Object.assign(new Error('socket closed'), { isSocketError: true });
+    for (const error of [lost, responseError(types.responseErrorCodes.isBootstrapping)]) {
+      expect(retries(error, true)).toBe(true);
+      expect(retries(error, false)).toBe(false);
+    }
+    expect(retries(responseError(types.responseErrorCodes.unavailableException), false)).toBe(true);
   });
 
   it('never retries with the fallthrough policy or on a syntax error', () => {
