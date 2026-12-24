@@ -4,11 +4,20 @@ import type {
   ZAddOptions,
   ZBound,
   ZCombineOptions,
+  ZEnd,
+  ZMoveMemberOptions,
+  ZMoveOptions,
   ZRangeOptions,
   ZRangeResult,
+  ZScoreRange,
 } from './sorted-sets.types.js';
 
 export abstract class SortedSetsPort {
+  abstract zadd(
+    name: string,
+    members: Record<string, number>,
+    options: ZAddOptions & { incr: true },
+  ): Promise<number | null>;
   abstract zadd(name: string, members: Record<string, number>, options?: ZAddOptions): Promise<number>;
   abstract zincrby(name: string, amount: number, member: string): Promise<number>;
   abstract zcard(name: string): Promise<number>;
@@ -45,4 +54,23 @@ export abstract class SortedSetsPort {
     options?: O,
   ): Promise<ZRangeResult<O>>;
   abstract zscanIter(name: string, options?: ScanOptions): AsyncIterable<ScoredMember>;
+  abstract zmove(
+    source: string,
+    destination: string,
+    selection: ZEnd | ZScoreRange,
+    options?: ZMoveOptions,
+  ): Promise<ScoredMember[] | null>;
+  abstract bzmove(
+    source: string,
+    destination: string,
+    end: ZEnd,
+    timeoutSeconds: number,
+    options?: ZMoveOptions,
+  ): Promise<ScoredMember[] | null>;
+  abstract zmovemember(
+    source: string,
+    destination: string,
+    members: string[],
+    options?: ZMoveMemberOptions,
+  ): Promise<ScoredMember[] | null>;
 }

@@ -5,6 +5,7 @@ import type { BaseOptions, ConsumerOptions, ProducerOptions, SASLOptions } from 
 import { ConfigurationError } from '@archinest/core';
 import type { KafkaConfigSection } from '@archinest/core';
 import { backoffDelay } from './coordinator-wait.js';
+import { consistentRandomPartitioner } from './partitioner.js';
 import { rangeAssigner } from './range-assigner.js';
 
 const DEFAULT_RETRY_BACKOFF_MS = 100;
@@ -101,7 +102,10 @@ export function producerOptions(config: KafkaConfigSection): ProducerOptions<Buf
     linger: config.LINGER_MS,
     batchMaxBytes: Math.max(1, config.BATCH_SIZE),
     idempotent: config.ENABLE_IDEMPOTENCE,
-    ...(config.TRANSACTIONAL_ID === '' ? {} : { transactionalId: config.TRANSACTIONAL_ID }),
+    partitioner: consistentRandomPartitioner,
+    ...(config.TRANSACTIONAL_ID === ''
+      ? {}
+      : { transactionalId: config.TRANSACTIONAL_ID, timeout: transactionTimeoutMs(config) }),
   };
 }
 

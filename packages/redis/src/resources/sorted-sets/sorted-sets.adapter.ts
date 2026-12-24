@@ -8,12 +8,24 @@ import type {
   ZAddOptions,
   ZBound,
   ZCombineOptions,
+  ZEnd,
+  ZMoveMemberOptions,
+  ZMoveOptions,
   ZRangeOptions,
   ZRangeResult,
+  ZScoreRange,
 } from './sorted-sets.types.js';
 
 function boundOf(value: ZBound): string {
   return String(value);
+}
+
+function countArguments(options: ZMoveOptions): string[] {
+  return options.count === undefined ? [] : ['COUNT', String(options.count)];
+}
+
+function movedMembers(reply: unknown): ScoredMember[] | null {
+  return reply === null ? null : parseScored(reply);
 }
 
 export class SortedSetsAdapter extends SortedSetsPort {
@@ -21,16 +33,22 @@ export class SortedSetsAdapter extends SortedSetsPort {
     super();
   }
 
-  async zadd(name: string, members: Record<string, number>, options: ZAddOptions = {}): Promise<number> {
+  async zadd(name: string, members: Record<string, number>, options: ZAddOptions & { incr: true }): Promise<number | null>;
+  async zadd(name: string, members: Record<string, number>, options?: ZAddOptions): Promise<number>;
+  async zadd(name: string, members: Record<string, number>, options: ZAddOptions = {}): Promise<number | null> {
     const flags: string[] = [];
     if (options.nx === true) flags.push('NX');
     if (options.xx === true) flags.push('XX');
     if (options.gt === true) flags.push('GT');
     if (options.lt === true) flags.push('LT');
     if (options.ch === true) flags.push('CH');
+    if (options.incr === true) flags.push('INCR');
     const pairs = Object.entries(members).flatMap(([member, score]) => [String(score), member]);
-    if (pairs.length === 0) return 0;
-    return guarded(async () => Number(await this.connection.writer.call('ZADD', name, ...flags, ...pairs)));
+    if (pairs.length === 0) return options.incr === true ? null : 0;
+    return guarded(async () => {
+      const reply = await this.connection.writer.call('ZADD', name, ...flags, ...pairs);
+      return reply === null ? null : Number(reply);
+    });
   }
 
   async zincrby(name: string, amount: number, member: string): Promise<number> {
@@ -156,5 +174,41 @@ export class SortedSetsAdapter extends SortedSetsPort {
     } catch (error) {
       throw toCacheError(error);
     }
+  }
+
+  async zmove(
+    source: string,
+    destination: string,
+    selection: ZEnd | ZScoreRange,
+    options: ZMoveOptions = {},
+  ): Promise<ScoredMember[] | null> {
+    const picked = typeof selection === 'string' ? [selection] : ['BYSCORE', boundOf(selection.min), boundOf(selection.max)];
+    const args = [source, destination, ...picked, ...countArguments(options)];
+    return guarded(async () => movedMembers(await this.connection.writer.call('ZMOVE', ...args)));
+  }
+
+  async bzmove(
+    source: string,
+    destination: string,
+    end: ZEnd,
+    timeoutSeconds: number,
+    options: ZMoveOptions = {},
+  ): Promise<ScoredMember[] | null> {
+    const args = [source, destination, end, String(timeoutSeconds), ...countArguments(options)];
+    return guarded(async () =>
+      this.connection.blocking(async (client) => movedMembers(await client.call('BZMOVE', ...args))),
+    );
+  }
+
+  async zmovemember(
+    source: string,
+    destination: string,
+    members: string[],
+    options: ZMoveMemberOptions = {},
+  ): Promise<ScoredMember[] | null> {
+    if (members.length === 0) return null;
+    const flags = [...(options.nx === true ? ['NX'] : []), ...(options.xx === true ? ['XX'] : [])];
+    const args = [source, destination, ...flags, 'MEMBERS', String(members.length), ...members];
+    return guarded(async () => movedMembers(await this.connection.writer.call('ZMOVEMEMBER', ...args)));
   }
 }

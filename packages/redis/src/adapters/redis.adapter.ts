@@ -2,16 +2,23 @@ import { Logger } from '@nestjs/common';
 import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
-import { ConfigurationError, RedisMode } from '@archinest/core';
+import { BaseConfig, ConfigurationError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
 import { RedisConnection, createRedisClients } from '../internal/connection.js';
 import type { RedisClients } from '../internal/connection.js';
 import { describeError, guarded, toCacheError } from '../internal/error-mapping.js';
+import {
+  failFastOnMissingSocket,
+  insecureSettings,
+  retryTimedOutCommands,
+  startHealthChecks,
+} from '../internal/resilience.js';
 import { defineScripts } from '../internal/scripts.js';
 import { RedisPort } from '../ports/redis.port.js';
-import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import type { ClientListOptions, RedisHealthResult, RedisPipeline, SketchOptions } from '../ports/redis.types.js';
 import { ArraysAdapter } from '../resources/arrays/arrays.adapter.js';
 import { backupCommand, backupStatusReply } from '../resources/backup/backup.js';
+import { parseClientList } from '../internal/replies.js';
 import { ClusterAdapter } from '../resources/cluster/cluster.adapter.js';
 import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
 import { KeysAdapter } from '../resources/keys/keys.adapter.js';
@@ -48,9 +55,10 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   private readonly connection: RedisConnection;
   private lastClientError: Error | undefined;
   private caches: ClientCacheHandle[] = [];
+  private readonly stopHealthChecks: () => void;
 
   constructor(
-    readonly config: RedisConfigSection,
+    readonly config: RedisConfigSection = BaseConfig.globalConfig().REDIS,
     clients: RedisClients = createRedisClients(config),
     options: RedisAdapterOptions = {},
   ) {
@@ -58,11 +66,14 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.connection = new RedisConnection(clients);
     for (const client of this.connection.uniqueClients()) {
       defineScripts(client);
+      this.harden(client);
       client.on('error', (error: Error) => {
         this.lastClientError = error;
         this.logger.warn(`Redis client error: ${describeError(error)}`);
       });
     }
+    this.stopHealthChecks = startHealthChecks(this.connection.uniqueClients(), config.HEALTH_CHECK_INTERVAL);
+    for (const warning of insecureSettings(config)) this.logger.warn(warning);
     if (options.clientCache !== undefined) this.caches = this.enableClientCache(options.clientCache);
     this.keys = new KeysAdapter(this.connection);
     this.strings = new StringsAdapter(this.connection);
@@ -74,6 +85,11 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.pubsub = new PubsubAdapter(this.connection, this.logger);
     this.cluster = new ClusterAdapter(this.connection);
     this.arrays = new ArraysAdapter(this.connection);
+  }
+
+  private harden(client: Redis | Cluster): void {
+    if (this.config.RETRY.ON_TIMEOUT) retryTimedOutCommands(client, this.config);
+    if (this.config.RETRY.FAIL_FAST_MISSING_SOCKET) failFastOnMissingSocket(client as Redis, this.config.UNIX_SOCKET_PATH);
   }
 
   private enableClientCache(options: RedisClientCacheOptions): ClientCacheHandle[] {
@@ -124,6 +140,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   }
 
   async close(): Promise<void> {
+    this.stopHealthChecks();
     for (const cache of this.caches) cache.close();
     const targets = [...this.connection.uniqueClients(), ...this.connection.subscribers];
     this.connection.subscribers.clear();
@@ -203,6 +220,26 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
       }
       return result;
     });
+  }
+
+  async clientList(options: ClientListOptions = {}): Promise<Record<string, string>[]> {
+    const args: string[] = ['LIST'];
+    if (options.type !== undefined) args.push('TYPE', options.type);
+    if (options.ids !== undefined) args.push('ID', ...options.ids.map(String));
+    return guarded(async () => parseClientList(String(await this.connection.writer.call('CLIENT', ...args))));
+  }
+
+  async cmsInitByDim(key: string, width: number, depth: number, options: SketchOptions = {}): Promise<boolean> {
+    return this.initSketch('CMS.INITBYDIM', [key, String(width), String(depth)], options);
+  }
+
+  async cmsInitByProb(key: string, error: number, probability: number, options: SketchOptions = {}): Promise<boolean> {
+    return this.initSketch('CMS.INITBYPROB', [key, String(error), String(probability)], options);
+  }
+
+  private async initSketch(command: string, args: string[], options: SketchOptions): Promise<boolean> {
+    const cell = options.cellSize === undefined ? [] : ['CELL_SIZE', String(options.cellSize)];
+    return guarded(async () => (await this.connection.writer.call(command, ...args, ...cell)) === 'OK');
   }
 
   searchIndex(name: string): RedisSearchHandlePort {

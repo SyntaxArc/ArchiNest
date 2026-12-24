@@ -108,7 +108,7 @@ describe('RedisMock cluster mode', () => {
   function clustered(): RedisMock {
     const config = new RedisConfigSection();
     config.MODE = RedisMode.Cluster;
-    config.CLUSTER_NODES = ['127.0.0.1:7000'];
+    config.CLUSTER.NODES = ['127.0.0.1:7000'];
     return new RedisMock({ config });
   }
 
@@ -135,10 +135,10 @@ describe('RedisMock cluster mode', () => {
 describe('RedisMock misc', () => {
   it('exposes its config and a healthy check', async () => {
     const config = new RedisConfigSection();
-    config.HOST = 'somewhere';
+    config.MASTER_HOST = 'somewhere';
     const mock = new RedisMock({ config });
 
-    expect(mock.config.HOST).toBe('somewhere');
+    expect(mock.config.MASTER_HOST).toBe('somewhere');
     expect(await mock.check()).toEqual({ redis: { status: 'up', mode: 'STANDALONE', latencyMs: 0 } });
   });
 

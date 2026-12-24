@@ -1,56 +1,50 @@
-import { Module } from '@nestjs/common';
-import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
-import type { ElasticsearchConfigSection } from '@archinest/core';
+import { Global, Module } from '@nestjs/common';
+import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency, Provider } from '@nestjs/common';
+import { GLOBAL_CONFIG, resolveConfig } from '@archinest/core';
+import type { BaseConfig, ElasticsearchConfigSection } from '@archinest/core';
 import { ElasticsearchAdapter } from './adapters/elasticsearch.adapter.js';
 import { ElasticsearchPort } from './ports/elasticsearch.port.js';
 
 export interface ElasticsearchModuleOptions {
-  config: ElasticsearchConfigSection;
+  config?: ElasticsearchConfigSection;
 }
 
 export interface ElasticsearchModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   useFactory: (...args: any[]) => ElasticsearchModuleOptions | Promise<ElasticsearchModuleOptions>;
-  isGlobal?: boolean;
 }
 
 export interface ElasticsearchTestingOptions {
   port: ElasticsearchPort;
-  isGlobal?: boolean;
 }
 
 const ELASTICSEARCH_OPTIONS = Symbol('ARCHINEST_ELASTICSEARCH_OPTIONS');
 
-@Module({})
+const adapterProvider: Provider = {
+  provide: ElasticsearchAdapter,
+  useFactory: (options: ElasticsearchModuleOptions, config?: BaseConfig): ElasticsearchAdapter => new ElasticsearchAdapter(options.config ?? resolveConfig(config).ELASTIC),
+  inject: [ELASTICSEARCH_OPTIONS, GLOBAL_CONFIG],
+};
+
+@Global()
+@Module({
+  providers: [{ provide: ELASTICSEARCH_OPTIONS, useValue: {} }, adapterProvider, { provide: ElasticsearchPort, useExisting: ElasticsearchAdapter }],
+  exports: [ElasticsearchAdapter, ElasticsearchPort],
+})
 export class ElasticsearchModule {
-  static forRoot(options: ElasticsearchModuleOptions & { isGlobal?: boolean }): DynamicModule {
-    return ElasticsearchModule.forRootAsync({ useFactory: () => options, isGlobal: options.isGlobal });
+  static forRoot(options: ElasticsearchModuleOptions = {}): DynamicModule {
+    return { module: ElasticsearchModule, providers: [{ provide: ELASTICSEARCH_OPTIONS, useValue: options }] };
   }
 
   static forRootAsync(options: ElasticsearchModuleAsyncOptions): DynamicModule {
     return {
       module: ElasticsearchModule,
-      global: options.isGlobal ?? true,
       imports: options.imports ?? [],
-      providers: [
-        { provide: ELASTICSEARCH_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
-        {
-          provide: ElasticsearchAdapter,
-          useFactory: (resolved: ElasticsearchModuleOptions) => new ElasticsearchAdapter(resolved.config),
-          inject: [ELASTICSEARCH_OPTIONS],
-        },
-        { provide: ElasticsearchPort, useExisting: ElasticsearchAdapter },
-      ],
-      exports: [ElasticsearchAdapter, ElasticsearchPort],
+      providers: [{ provide: ELASTICSEARCH_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] }],
     };
   }
 
   static forTesting(options: ElasticsearchTestingOptions): DynamicModule {
-    return {
-      module: ElasticsearchModule,
-      global: options.isGlobal ?? true,
-      providers: [{ provide: ElasticsearchPort, useValue: options.port }],
-      exports: [ElasticsearchPort],
-    };
+    return { module: ElasticsearchModule, providers: [{ provide: ElasticsearchAdapter, useValue: options.port }] };
   }
 }

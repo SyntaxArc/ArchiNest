@@ -15,7 +15,7 @@ const operations = {
   async redis({ host, port }) {
     const { RedisConfigSection } = await import('@archinest/core');
     const { RedisAdapter } = await import('@archinest/redis');
-    const adapter = new RedisAdapter(Object.assign(new RedisConfigSection(), { HOST: host, PORT: port }));
+    const adapter = new RedisAdapter(Object.assign(new RedisConfigSection(), { MASTER_HOST: host, PORT: port }));
     await adapter.connect();
     await adapter.strings.set('span-probe', 'value');
     await adapter.strings.get('span-probe');
@@ -24,7 +24,7 @@ const operations = {
   async redisSearch({ host, port }) {
     const { IndexSchemaDto, RedisConfigSection, SearchQueryDto } = await import('@archinest/core');
     const { RedisAdapter } = await import('@archinest/redis');
-    const adapter = new RedisAdapter(Object.assign(new RedisConfigSection(), { HOST: host, PORT: port }));
+    const adapter = new RedisAdapter(Object.assign(new RedisConfigSection(), { MASTER_HOST: host, PORT: port }));
     await adapter.connect();
     const index = adapter.searchIndex('otel-search');
     await index.createIndex(IndexSchemaDto.validate({ fields: [{ fieldType: 'text', name: 'title' }] }), 'otelsrch:');
@@ -91,7 +91,7 @@ const operations = {
     const producer = new KafkaProducerAdapter(topic, config);
     await producer.produce('apm-message');
     await producer.close();
-    const consumer = new KafkaConsumerAdapter(config, { groupId: `apm-${Date.now()}`, topicList: [topic] });
+    const consumer = new KafkaConsumerAdapter({ groupId: `apm-${Date.now()}`, topicList: [topic] }, config);
     const deadline = Date.now() + 45_000;
     let message;
     while (message === undefined && Date.now() < deadline) message = await consumer.poll(1);

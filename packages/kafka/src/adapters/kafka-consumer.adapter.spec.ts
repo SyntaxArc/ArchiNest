@@ -8,11 +8,11 @@ describe('KafkaConsumerAdapter construction', () => {
     ['both', { topicList: ['a'], partitionList: [{ topic: 'a', partition: 0 }] }],
     ['a topic pattern', { topicList: ['^('] }],
   ])('rejects %s', (_name, options) => {
-    expect(() => new KafkaConsumerAdapter(new KafkaConfigSection(), { groupId: 'g', ...options })).toThrow(InvalidArgumentError);
+    expect(() => new KafkaConsumerAdapter({ groupId: 'g', ...options }, new KafkaConfigSection())).toThrow(InvalidArgumentError);
   });
 
   it('refuses to poll once closed', async () => {
-    const consumer = new KafkaConsumerAdapter(new KafkaConfigSection(), { groupId: 'g', topicList: ['a'] });
+    const consumer = new KafkaConsumerAdapter({ groupId: 'g', topicList: ['a'] }, new KafkaConfigSection());
     await consumer.close();
     await expect(consumer.poll()).rejects.toThrow(InvalidArgumentError);
   });

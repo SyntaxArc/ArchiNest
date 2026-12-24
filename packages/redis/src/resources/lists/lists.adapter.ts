@@ -2,6 +2,12 @@ import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
 import type { RedisValue } from '../../ports/redis.types.js';
 import { ListsPort } from './lists.port.js';
+import type { ListBatch, ListSide } from './lists.types.js';
+
+function batchArguments(batch: ListBatch | undefined): string[] {
+  if (batch === undefined) return [];
+  return [batch.exactly === true ? 'EXACTLY' : 'COUNT', String(batch.count), batch.ordering];
+}
 
 export class ListsAdapter extends ListsPort {
   constructor(private readonly connection: RedisConnection) {
@@ -46,5 +52,24 @@ export class ListsAdapter extends ListsPort {
 
   async lset(name: string, index: number, value: RedisValue): Promise<boolean> {
     return guarded(async () => (await this.connection.writer.lset(name, index, String(value))) === 'OK');
+  }
+
+  async lmovem(source: string, destination: string, from: ListSide, to: ListSide, batch?: ListBatch): Promise<string[] | null> {
+    const args = [source, destination, from, to, ...batchArguments(batch)];
+    return guarded(async () => (await this.connection.writer.call('LMOVEM', ...args)) as string[] | null);
+  }
+
+  async blmovem(
+    source: string,
+    destination: string,
+    from: ListSide,
+    to: ListSide,
+    timeoutSeconds: number,
+    batch?: ListBatch,
+  ): Promise<string[] | null> {
+    const args = [source, destination, from, to, String(timeoutSeconds), ...batchArguments(batch)];
+    return guarded(async () =>
+      this.connection.blocking(async (client) => (await client.call('BLMOVEM', ...args)) as string[] | null),
+    );
   }
 }

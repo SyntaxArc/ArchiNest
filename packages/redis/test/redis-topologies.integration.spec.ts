@@ -21,7 +21,7 @@ describe.skipIf(clusterNodes === undefined)('RedisAdapter in cluster mode', () =
   beforeAll(async () => {
     const config = new RedisConfigSection();
     config.MODE = RedisMode.Cluster;
-    config.CLUSTER_NODES = (clusterNodes as string).split(',');
+    config.CLUSTER.NODES = (clusterNodes as string).split(',');
     holder.redis = new RedisAdapter(config);
     await holder.redis.connect();
     await holder.redis.flushDb();
@@ -110,8 +110,8 @@ describe.skipIf(sentinel === undefined)('RedisAdapter in sentinel mode', () => {
   beforeAll(async () => {
     const config = new RedisConfigSection();
     config.MODE = RedisMode.Sentinel;
-    config.SENTINEL_NODES = [sentinel as string];
-    config.SENTINEL_SERVICE_NAME = 'mymaster';
+    config.SENTINEL.NODES = [sentinel as string];
+    config.SENTINEL.SERVICE_NAME = 'mymaster';
     holder.redis = new RedisAdapter(config);
     await holder.redis.connect();
   });

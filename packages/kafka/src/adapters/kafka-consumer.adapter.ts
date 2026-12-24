@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
-import { InvalidArgumentError } from '@archinest/core';
+import { BaseConfig, InvalidArgumentError } from '@archinest/core';
 import type { KafkaConfigSection } from '@archinest/core';
 import { KafkaConsumerPort } from '../ports/kafka-consumer.port.js';
 import type {
@@ -14,6 +14,7 @@ import { AssignedSource } from '../internal/assigned-source.js';
 import { assertValidConfig } from '../internal/client-options.js';
 import { toKafkaConfigurationError, toKafkaError } from '../internal/error-mapping.js';
 import { GroupSource } from '../internal/group-source.js';
+import type { PartitionOwnership } from '../internal/group-source.js';
 import type { CommitOffset, MessageSource } from '../internal/message-source.js';
 import { ProcessingChannel } from '../internal/processing-channel.js';
 import { requireTopicNames } from '../internal/topic-names.js';
@@ -29,8 +30,8 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   private readonly processing: ProcessingChannel;
 
   constructor(
-    private readonly config: KafkaConfigSection,
     private readonly options: KafkaConsumerOptions,
+    private readonly config: KafkaConfigSection = BaseConfig.globalConfig().KAFKA,
   ) {
     super();
     const { topicList, partitionList } = options;
@@ -137,10 +138,14 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
     await previous?.close();
   }
 
+  private forgetRevoked(isOwned: PartitionOwnership): void {
+    for (const [key, { topic, partition }] of this.consumed) if (!isOwned(topic, partition)) this.consumed.delete(key);
+  }
+
   private groupSource(topicList: readonly string[], callbacks: SubscribeCallbacks): GroupSource {
     requireTopicNames(topicList, 'topicList');
     try {
-      return new GroupSource(this.config, this.options.groupId, topicList, callbacks);
+      return new GroupSource(this.config, this.options.groupId, topicList, callbacks, (isOwned) => this.forgetRevoked(isOwned));
     } catch (error) {
       throw toKafkaConfigurationError(error, 'KafkaConsumer_init');
     }

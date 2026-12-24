@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { Given, Then, When } from '@cucumber/cucumber';
 import {
   BaseConfig,
-  buildConfig,
   configTemplate,
   ConfigurationError,
   EnvironmentType,
@@ -21,7 +20,6 @@ import {
   createVaultClient,
   loadVaultSecrets,
   vaultConfigFromEnv,
-  withVaultSecrets,
 } from '@archinest/core';
 import type { VaultClient } from '@archinest/core';
 import { ContainerManager, VaultTestContainer } from '../test_containers.js';
@@ -116,7 +114,7 @@ async function adminClient(world: ScenarioContext): Promise<VaultClient> {
 async function initialize(world: ScenarioContext, extra: Record<string, string>): Promise<void> {
   const env = { ...process.env, ...extra };
   const error = await captureError(async () => {
-    world.store('vault-config', buildConfig(VaultTestConfig, await withVaultSecrets(env)));
+    world.store('vault-config', await VaultTestConfig.loadAsync({ env }));
   });
   world.store('vault-error', error);
 }
@@ -198,7 +196,7 @@ When(
 
 Given(/^Vault accepts (token file|approle|userpass) logins for a test identity$/, async function (this: ScenarioContext, method: string) {
   const vault = await fakeVault(this);
-  vault.secrets.set('myapp/config', { APP__NAME: 'from-vault' });
+  vault.secrets.set('myapp/config', { APP_NAME: 'from-vault' });
   const directory = await mkdtemp(join(tmpdir(), 'archinest-vault-'));
   this.onCleanup(() => rm(directory, { recursive: true, force: true }));
   const tokenFile = join(directory, 'token');
@@ -217,7 +215,7 @@ When('a Vault client is built for the test identity', async function (this: Scen
 
 Then('the Vault client should be authenticated', function (this: ScenarioContext) {
   assert.equal(this.get('vault-error'), undefined);
-  assert.equal(this.require<VaultTestConfig>('vault-config').APP.NAME, 'from-vault');
+  assert.equal(this.require<VaultTestConfig>('vault-config').APP_NAME, 'from-vault');
 });
 
 const ENVIRONMENTS: Record<string, EnvironmentType> = {
@@ -225,7 +223,7 @@ const ENVIRONMENTS: Record<string, EnvironmentType> = {
   BETA: EnvironmentType.Beta,
   ALPHA: EnvironmentType.Alpha,
   TEST: EnvironmentType.Test,
-  DEV: EnvironmentType.Development,
+  DEV: EnvironmentType.Dev,
   LOCAL: EnvironmentType.Local,
 };
 
@@ -258,5 +256,5 @@ Then('the template should contain the line {string}', function (this: ScenarioCo
 Then('loading the template should give the default configuration', function (this: ScenarioContext) {
   const lines = this.require<string>('template').trim().split('\n');
   const env = Object.fromEntries(lines.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
-  assert.deepEqual(buildConfig(VaultTestConfig, env), buildConfig(VaultTestConfig, {}));
+  assert.deepEqual(VaultTestConfig.load({ env }), VaultTestConfig.load({ env: {} }));
 });

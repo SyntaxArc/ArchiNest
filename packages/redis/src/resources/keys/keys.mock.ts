@@ -1,8 +1,9 @@
 import { globMatcher } from '../../internal/glob.js';
-import type { MockStore } from '../../mocks/mock-store.js';
+import { replyError } from '../../mocks/mock-store.js';
+import type { MockStore, Slot } from '../../mocks/mock-store.js';
 import type { ScanOptions, ScanPage } from '../../ports/redis.types.js';
 import { KeysPort } from './keys.port.js';
-import type { TypeName } from './keys.types.js';
+import type { BlessFlag, TypeName } from './keys.types.js';
 
 export class KeysMock extends KeysPort {
   constructor(private readonly store: MockStore) {
@@ -35,7 +36,8 @@ export class KeysMock extends KeysPort {
   }
 
   async type(key: string): Promise<TypeName> {
-    return this.store.slotOf(key)?.data.kind ?? 'none';
+    const kind = this.store.slotOf(key)?.data.kind ?? 'none';
+    return kind === 'cms' ? 'CMSk-TYPE' : kind;
   }
 
   async ttl(key: string): Promise<number> {
@@ -100,5 +102,35 @@ export class KeysMock extends KeysPort {
     const slot = this.store.slotOf(key);
     if (slot?.data.kind !== 'string' || slot.data.value !== value) return false;
     return this.pexpire(key, milliseconds);
+  }
+
+  private existing(key: string): Slot {
+    const slot = this.store.slotOf(key);
+    if (slot === undefined) throw replyError('BLESS', 'ERR no such key');
+    return slot;
+  }
+
+  async blessGet(key: string): Promise<string[]> {
+    return this.existing(key).noEvict === true ? ['NO-EVICT'] : [];
+  }
+
+  async blessSet(key: string, _flag: BlessFlag): Promise<number> {
+    const slot = this.existing(key);
+    if (slot.noEvict === true) return 0;
+    slot.noEvict = true;
+    return 1;
+  }
+
+  async blessClear(key: string, _flag: BlessFlag): Promise<number> {
+    const slot = this.existing(key);
+    if (slot.noEvict !== true) return 0;
+    slot.noEvict = false;
+    return 1;
+  }
+
+  async blessScan(cursor: string, _flag: BlessFlag, options: { count?: number } = {}): Promise<ScanPage> {
+    this.store.sweep();
+    const blessed = [...this.store.keyspace].filter(([, slot]) => slot.noEvict === true).map(([key]) => key);
+    return this.store.page(blessed, cursor, options);
   }
 }

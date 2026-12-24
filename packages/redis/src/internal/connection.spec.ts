@@ -57,9 +57,9 @@ describe('buildRedisOptions', () => {
 
   it('builds a capped exponential backoff when retries are configured', () => {
     const config = new RedisConfigSection();
-    config.RETRY_ATTEMPTS = 3;
-    config.RETRY_BACKOFF_BASE = 0.01;
-    config.RETRY_BACKOFF_CAP = 0.05;
+    config.RETRY.ATTEMPTS = 3;
+    config.RETRY.BACKOFF_BASE = 0.01;
+    config.RETRY.BACKOFF_CAP = 0.05;
 
     const options = buildRedisOptions(config);
     const strategy = buildRetryStrategy(config) as (times: number) => number;
@@ -85,11 +85,11 @@ describe('buildTlsOptions', () => {
       writeFileSync(join(directory, 'client.pem'), 'CERT');
       writeFileSync(join(directory, 'client.key'), 'KEY');
       const config = new RedisConfigSection();
-      config.SSL = true;
-      config.SSL_CA_CERTS = join(directory, 'ca.pem');
-      config.SSL_CERTFILE = join(directory, 'client.pem');
-      config.SSL_KEYFILE = join(directory, 'client.key');
-      config.SSL_CHECK_HOSTNAME = false;
+      config.TLS.IS_ENABLED = true;
+      config.TLS.CA_CERTS = join(directory, 'ca.pem');
+      config.TLS.CERTFILE = join(directory, 'client.pem');
+      config.TLS.KEYFILE = join(directory, 'client.key');
+      config.TLS.CHECK_HOSTNAME = false;
 
       const tls = buildTlsOptions(config);
 
@@ -105,7 +105,7 @@ describe('buildTlsOptions', () => {
 
   it('verifies the hostname by default', () => {
     const config = new RedisConfigSection();
-    config.SSL = true;
+    config.TLS.IS_ENABLED = true;
 
     expect(buildTlsOptions(config)?.checkServerIdentity).toBeUndefined();
   });
@@ -114,7 +114,7 @@ describe('buildTlsOptions', () => {
 describe('createRedisClients', () => {
   it('creates one lazy client for standalone mode', () => {
     const config = new RedisConfigSection();
-    config.HOST = 'cache.internal';
+    config.MASTER_HOST = 'cache.internal';
     config.PORT = 6390;
     config.DATABASE = 4;
 
@@ -128,7 +128,7 @@ describe('createRedisClients', () => {
 
   it('creates a separate reader when a replica host is set', () => {
     const config = new RedisConfigSection();
-    config.REPLICA_HOST = 'replica.internal';
+    config.SLAVE_HOST = 'replica.internal';
 
     const { writer, reader } = track(createRedisClients(config));
 
@@ -139,11 +139,11 @@ describe('createRedisClients', () => {
   it('creates master and replica clients through sentinel', () => {
     const config = new RedisConfigSection();
     config.MODE = RedisMode.Sentinel;
-    config.SENTINEL_NODES = ['s1:26379', 's2'];
-    config.SENTINEL_SERVICE_NAME = 'mymaster';
-    config.SENTINEL_PASSWORD = 'sp';
-    config.SENTINEL_USERNAME = 'su';
-    config.SENTINEL_SOCKET_TIMEOUT = 0.2;
+    config.SENTINEL.NODES = ['s1:26379', 's2'];
+    config.SENTINEL.SERVICE_NAME = 'mymaster';
+    config.SENTINEL.PASSWORD = 'sp';
+    config.SENTINEL.USERNAME = 'su';
+    config.SENTINEL.SOCKET_TIMEOUT = 0.2;
     config.DATABASE = 1;
 
     const { writer, reader } = track(createRedisClients(config));
@@ -166,7 +166,7 @@ describe('createRedisClients', () => {
   it('creates a cluster client with replica reads', () => {
     const config = new RedisConfigSection();
     config.MODE = RedisMode.Cluster;
-    config.CLUSTER_NODES = ['n1:7000', 'n2'];
+    config.CLUSTER.NODES = ['n1:7000', 'n2'];
     config.PORT = 7100;
     config.PASSWORD = 'pw';
     config.DATABASE = 3;
@@ -185,8 +185,8 @@ describe('createRedisClients', () => {
   it('can restrict a cluster to master reads', () => {
     const config = new RedisConfigSection();
     config.MODE = RedisMode.Cluster;
-    config.CLUSTER_NODES = ['n1:7000'];
-    config.CLUSTER_READ_FROM_REPLICAS = false;
+    config.CLUSTER.NODES = ['n1:7000'];
+    config.CLUSTER.READ_FROM_REPLICAS = false;
 
     const { writer } = track(createRedisClients(config));
 

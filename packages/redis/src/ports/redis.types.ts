@@ -25,6 +25,15 @@ export interface RedisHealthDetail {
 
 export type RedisHealthResult = Record<string, RedisHealthDetail>;
 
+export interface ClientListOptions {
+  type?: 'normal' | 'master' | 'replica' | 'pubsub';
+  ids?: (string | number)[];
+}
+
+export interface SketchOptions {
+  cellSize?: 1 | 2 | 4 | 8;
+}
+
 export interface RedisPipeline {
   set(key: string, value: RedisValue, options?: SetOptions): this;
   get(key: string): this;

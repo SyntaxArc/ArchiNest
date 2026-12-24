@@ -24,6 +24,10 @@ export class MessageQueue {
     this.wake?.();
   }
 
+  clear(): void {
+    this.items.length = 0;
+  }
+
   async waitFor(count: number, deadline: number): Promise<void> {
     while (this.items.length < count && this.failure === undefined) {
       const remaining = deadline - Date.now();

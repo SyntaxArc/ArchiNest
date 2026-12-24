@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency, Provider } from '@nestjs/common';
-import { RedisConfigSection } from '@archinest/core';
+import { GLOBAL_CONFIG, resolveConfig } from '@archinest/core';
+import type { BaseConfig, RedisConfigSection } from '@archinest/core';
 import { RedisAdapter } from './adapters/redis.adapter.js';
 import type { RedisClientCacheOptions } from './client-cache/client-cache.js';
 import { CACHE_OPTIONS, CacheService } from './cache/cache.service.js';
@@ -23,7 +24,7 @@ import { RATE_LIMITER_OPTIONS, RateLimiter } from './rate-limit/rate-limiter.js'
 import type { RateLimiterOptions } from './rate-limit/rate-limiter.js';
 
 export interface RedisModuleOptions {
-  config: RedisConfigSection;
+  config?: RedisConfigSection;
   clientCache?: RedisClientCacheOptions;
   cache?: CacheServiceOptions;
   lock?: DistributedLockOptions;
@@ -33,13 +34,10 @@ export interface RedisModuleOptions {
 export interface RedisModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   useFactory: (...args: any[]) => RedisModuleOptions | Promise<RedisModuleOptions>;
-  isGlobal?: boolean;
 }
 
-export interface RedisTestingOptions extends Omit<RedisModuleOptions, 'config'> {
+export interface RedisTestingOptions extends RedisModuleOptions {
   mock?: RedisMock;
-  config?: RedisConfigSection;
-  isGlobal?: boolean;
 }
 
 const REDIS_OPTIONS = Symbol('ARCHINEST_REDIS_OPTIONS');
@@ -93,55 +91,50 @@ function resourceProviders(): Provider[] {
 const SERVICES: Provider[] = [CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
 const EXPORTS = [RedisPort, ...RESOURCE_TOKENS, CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
 
-@Module({})
+const adapterProvider: Provider = {
+  provide: RedisAdapter,
+  useFactory: (options: RedisModuleOptions, config?: BaseConfig) =>
+    new RedisAdapter(options.config ?? resolveConfig(config).REDIS, undefined, {
+      ...(options.clientCache && { clientCache: options.clientCache }),
+    }),
+  inject: [REDIS_OPTIONS, GLOBAL_CONFIG],
+};
+
+@Global()
+@Module({
+  providers: [
+    { provide: REDIS_OPTIONS, useValue: {} },
+    adapterProvider,
+    { provide: RedisPort, useExisting: RedisAdapter },
+    ...resourceProviders(),
+    ...optionProviders(),
+    ...SERVICES,
+  ],
+  exports: [RedisAdapter, ...EXPORTS],
+})
 export class RedisModule {
-  static forRoot(options: RedisModuleOptions & { isGlobal?: boolean }): DynamicModule {
-    return RedisModule.forRootAsync({ useFactory: () => options, isGlobal: options.isGlobal });
+  static forRoot(options: RedisModuleOptions = {}): DynamicModule {
+    return { module: RedisModule, providers: [{ provide: REDIS_OPTIONS, useValue: options }] };
   }
 
   static forRootAsync(options: RedisModuleAsyncOptions): DynamicModule {
     return {
       module: RedisModule,
-      global: options.isGlobal ?? true,
       imports: options.imports ?? [],
-      providers: [
-        { provide: REDIS_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
-        {
-          provide: RedisAdapter,
-          useFactory: (resolved: RedisModuleOptions) => new RedisAdapter(resolved.config, undefined, {
-              ...(resolved.clientCache && { clientCache: resolved.clientCache }),
-            }),
-          inject: [REDIS_OPTIONS],
-        },
-        { provide: RedisPort, useExisting: RedisAdapter },
-        ...resourceProviders(),
-        ...optionProviders(),
-        ...SERVICES,
-      ],
-      exports: [RedisAdapter, ...EXPORTS],
+      providers: [{ provide: REDIS_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] }],
     };
   }
 
   static forTesting(options: RedisTestingOptions = {}): DynamicModule {
     const mock = options.mock ?? new RedisMock({ config: options.config });
-    const resolved: RedisModuleOptions = {
-      config: options.config ?? mock.config,
-      cache: options.cache,
-      lock: options.lock,
-      rateLimit: options.rateLimit,
-    };
     return {
       module: RedisModule,
-      global: options.isGlobal ?? true,
       providers: [
-        { provide: REDIS_OPTIONS, useValue: resolved },
-        { provide: RedisPort, useValue: mock },
+        { provide: REDIS_OPTIONS, useValue: options },
+        { provide: RedisAdapter, useValue: mock },
         { provide: RedisMock, useValue: mock },
-        ...resourceProviders(),
-        ...optionProviders(),
-        ...SERVICES,
       ],
-      exports: [RedisMock, ...EXPORTS],
+      exports: [RedisMock],
     };
   }
 }

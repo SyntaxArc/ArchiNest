@@ -1,7 +1,7 @@
 import { CacheError, RedisConfigSection } from '@archinest/core';
 import { globMatcher } from '../internal/glob.js';
 import { RedisPort } from '../ports/redis.port.js';
-import type { RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import type { ClientListOptions, RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
 import { ArraysMock } from '../resources/arrays/arrays.mock.js';
 import { ClusterMock } from '../resources/cluster/cluster.mock.js';
 import { HashesMock } from '../resources/hashes/hashes.mock.js';
@@ -14,7 +14,7 @@ import { SortedSetsMock } from '../resources/sorted-sets/sorted-sets.mock.js';
 import { StreamsMock } from '../resources/streams/streams.mock.js';
 import { StringsMock } from '../resources/strings/strings.mock.js';
 import { MockPipeline } from './mock-pipeline.js';
-import { MockStore } from './mock-store.js';
+import { MockStore, replyError } from './mock-store.js';
 
 export interface RedisMockOptions {
   config?: RedisConfigSection;
@@ -116,6 +116,32 @@ export class RedisMock extends RedisPort {
   async configGet(pattern = '*'): Promise<Record<string, string>> {
     const matches = globMatcher(pattern);
     return Object.fromEntries([...this.store.settings].filter(([name]) => matches(name)));
+  }
+
+  async clientList(options: ClientListOptions = {}): Promise<Record<string, string>[]> {
+    const own = { id: '1', name: this.config.CLIENT_NAME, db: String(this.config.DATABASE) };
+    const isListed = (options.type ?? 'normal') === 'normal' && (options.ids?.map(String).includes(own.id) ?? true);
+    return isListed ? [own] : [];
+  }
+
+  async cmsInitByDim(key: string, width: number, depth: number): Promise<boolean> {
+    if (!Number.isInteger(width) || !Number.isInteger(depth) || width <= 0 || depth <= 0) {
+      throw replyError('CMS.INITBYDIM', 'CMS: invalid init arguments');
+    }
+    return this.createSketch(key, width, depth);
+  }
+
+  async cmsInitByProb(key: string, error: number, probability: number): Promise<boolean> {
+    if (error <= 0 || error >= 1 || probability <= 0 || probability >= 1) {
+      throw replyError('CMS.INITBYPROB', 'CMS: invalid overestimation or probability value');
+    }
+    return this.createSketch(key, Math.ceil(2 / error), Math.ceil(Math.log10(probability) / Math.log10(0.5)));
+  }
+
+  private createSketch(key: string, width: number, depth: number): boolean {
+    if (this.store.slotOf(key) !== undefined) throw replyError('CMS.INITBYDIM', 'CMS: key already exists');
+    this.store.obtain(key, 'cms', 'CMS.INITBYDIM', () => ({ width, depth }));
+    return true;
   }
 
   searchIndex(name: string): RedisSearchHandlePort {

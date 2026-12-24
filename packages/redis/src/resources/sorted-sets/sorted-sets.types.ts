@@ -9,9 +9,26 @@ export interface ZAddOptions {
   gt?: boolean;
   lt?: boolean;
   ch?: boolean;
+  incr?: boolean;
 }
 
-export type ZAggregate = 'SUM' | 'MIN' | 'MAX';
+export type ZAggregate = 'SUM' | 'MIN' | 'MAX' | 'COUNT';
+
+export type ZEnd = 'MIN' | 'MAX';
+
+export interface ZScoreRange {
+  min: ZBound;
+  max: ZBound;
+}
+
+export interface ZMoveOptions {
+  count?: number;
+}
+
+export interface ZMoveMemberOptions {
+  nx?: boolean;
+  xx?: boolean;
+}
 
 export interface ZRangeOptions {
   desc?: boolean;

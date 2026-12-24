@@ -6,7 +6,7 @@ import { scriptsOf } from '../../internal/scripts.js';
 import type { RedisValue } from '../../ports/redis.types.js';
 import { groupBySlot } from '../cluster/key-slot.js';
 import { StringsPort } from './strings.port.js';
-import type { IncrExOptions, IncrExResult, SetOptions } from './strings.types.js';
+import type { BitRangeOptions, IncrExOptions, IncrExResult, SetOptions } from './strings.types.js';
 
 export class StringsAdapter extends StringsPort {
   constructor(private readonly connection: RedisConnection) {
@@ -17,10 +17,13 @@ export class StringsAdapter extends StringsPort {
     return guarded(() => this.connection.reader.get(key));
   }
 
-  async set(key: string, value: RedisValue, options: SetOptions = {}): Promise<boolean> {
-    return guarded(
-      async () => (await this.connection.writer.call('SET', key, String(value), ...setArguments(options))) === 'OK',
-    );
+  async set(key: string, value: RedisValue, options: SetOptions & { get: true }): Promise<string | null>;
+  async set(key: string, value: RedisValue, options?: SetOptions): Promise<boolean>;
+  async set(key: string, value: RedisValue, options: SetOptions = {}): Promise<boolean | string | null> {
+    return guarded(async () => {
+      const reply = await this.connection.writer.call('SET', key, String(value), ...setArguments(options));
+      return options.get === true ? (reply as string | null) : reply === 'OK';
+    });
   }
 
   async getSet(key: string, value: RedisValue): Promise<string | null> {
@@ -81,5 +84,13 @@ export class StringsAdapter extends StringsPort {
     return guarded(async () =>
       parseIncrExResult(await scriptsOf(this.connection.writer).archinestIncrex(key, ...incrExArguments(options))),
     );
+  }
+
+  async bitRangeIntArray(key: string, start: number, end: number, options: BitRangeOptions = {}): Promise<number[]> {
+    const args = [key, String(start), String(end)];
+    if (options.unit !== undefined) args.push(options.unit);
+    if (options.limit !== undefined) args.push('LIMIT', String(options.limit));
+    if (options.zeros === true) args.push('ZEROS');
+    return guarded(async () => ((await this.connection.reader.call('BITRANGEINTARRAY', ...args)) as number[]).map(Number));
   }
 }

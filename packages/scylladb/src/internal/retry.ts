@@ -13,12 +13,26 @@ export class ScyllaDBRetryPolicy extends driver.policies.retry.FallthroughRetryP
   }
 }
 
+interface TimeoutDetails {
+  received: number;
+  blockFor: number;
+  isDataPresent: number | boolean;
+  writeType: string;
+}
+
 function isRetryable(error: unknown, idempotent: boolean): boolean {
-  const codes = driver.types.responseErrorCodes;
   if (error instanceof driver.errors.OperationTimedOutError) return idempotent;
-  if (!(error instanceof driver.errors.ResponseError)) return false;
-  const code: number = error.code;
-  if (code === codes.unavailableException || code === codes.readTimeout) return true;
-  const requestErrors: number[] = [codes.writeTimeout, codes.overloaded, codes.serverError, codes.truncateError];
+  if (error instanceof driver.errors.ResponseError) return isRetryableResponse(error.code, error, idempotent);
+  const isConnectionLoss = (error as { isSocketError?: boolean } | undefined)?.isSocketError === true;
+  return isConnectionLoss && idempotent;
+}
+
+function isRetryableResponse(code: number, error: unknown, idempotent: boolean): boolean {
+  const codes = driver.types.responseErrorCodes;
+  const details = error as TimeoutDetails;
+  if (code === codes.unavailableException) return true;
+  if (code === codes.readTimeout) return details.received >= details.blockFor && !details.isDataPresent;
+  if (code === codes.writeTimeout) return details.writeType === 'BATCH_LOG';
+  const requestErrors: number[] = [codes.overloaded, codes.isBootstrapping, codes.serverError, codes.truncateError];
   return idempotent && requestErrors.includes(code);
 }

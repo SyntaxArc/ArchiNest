@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { Producer } from '@platformatic/kafka';
 import type { ProduceResult } from '@platformatic/kafka';
-import { FailedPreconditionError, InvalidArgumentError, ResourceExhaustedError, UnavailableError } from '@archinest/core';
+import { BaseConfig, FailedPreconditionError, InvalidArgumentError, ResourceExhaustedError, UnavailableError } from '@archinest/core';
 import type { BaseError, KafkaConfigSection } from '@archinest/core';
 import { KafkaProducerPort } from '../ports/kafka-producer.port.js';
 import type { KafkaClusterMetadata, KafkaProducedMessage, ListTopicsOptions, ProduceOptions } from '../ports/kafka.types.js';
@@ -22,12 +22,13 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
   private readonly pending = new Set<Promise<void>>();
   private transaction: Transaction | undefined;
   private producedInTransaction = false;
+  private transactionFailure: BaseError | undefined;
   private lister: KafkaAdminAdapter | undefined;
   private closed = false;
 
   constructor(
     private readonly topicName: string,
-    private readonly config: KafkaConfigSection,
+    private readonly config: KafkaConfigSection = BaseConfig.globalConfig().KAFKA,
   ) {
     super();
     try {
@@ -47,12 +48,17 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
       partition: undefined,
       offset: undefined,
     };
+    const transaction = this.transaction;
     const delivery = this.deliver(produced).then(
       (result) => {
         const [written] = result.offsets ?? [];
         this.report(options, null, { ...produced, partition: written?.partition, offset: written?.offset });
       },
-      (error: unknown) => this.report(options, toKafkaError(error, 'produce'), produced),
+      (error: unknown) => {
+        const mapped = toKafkaError(error, 'produce');
+        if (transaction !== undefined && transaction === this.transaction) this.transactionFailure = mapped;
+        this.report(options, mapped, produced);
+      },
     );
     this.pending.add(delivery);
     void delivery.finally(() => this.pending.delete(delivery));
@@ -74,13 +80,14 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
         abandoned: () => this.closed,
       });
       this.producedInTransaction = false;
+      this.transactionFailure = undefined;
     } catch (error) {
       throw toKafkaError(error, 'beginTransaction');
     }
   }
 
   async commitTransaction(timeout?: number): Promise<void> {
-    await this.endTransaction('commitTransaction', (transaction) => (this.producedInTransaction ? transaction.commit() : transaction.cancel()), timeout);
+    await this.endTransaction('commitTransaction', (transaction) => this.complete(transaction), timeout);
   }
 
   async abortTransaction(timeout?: number): Promise<void> {
@@ -131,6 +138,12 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
       if (before === undefined) await this.producer.transaction?.cancel();
       throw error;
     }
+  }
+
+  private async complete(transaction: Transaction): Promise<void> {
+    if (this.transactionFailure !== undefined) throw this.transactionFailure;
+    if (!this.producedInTransaction) return transaction.cancel();
+    await transaction.commit();
   }
 
   private async abandon(transaction: Transaction): Promise<void> {

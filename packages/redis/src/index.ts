@@ -3,6 +3,7 @@ export type { RedisModuleAsyncOptions, RedisModuleOptions, RedisTestingOptions }
 export { RedisAdapter } from './adapters/redis.adapter.js';
 export { RedisPort } from './ports/redis.port.js';
 export type {
+  ClientListOptions,
   RedisHealthDetail,
   RedisHealthResult,
   RedisHealthStatus,
@@ -10,6 +11,7 @@ export type {
   RedisValue,
   ScanOptions,
   ScanPage,
+  SketchOptions,
 } from './ports/redis.types.js';
 export { ArraysPort } from './resources/arrays/arrays.port.js';
 export { ClusterPort } from './resources/cluster/cluster.port.js';
@@ -18,9 +20,11 @@ export { HashesPort } from './resources/hashes/hashes.port.js';
 export { KeysPort } from './resources/keys/keys.port.js';
 export type * from './resources/keys/keys.types.js';
 export { ListsPort } from './resources/lists/lists.port.js';
+export type * from './resources/lists/lists.types.js';
 export { PubsubPort } from './resources/pubsub/pubsub.port.js';
 export type * from './resources/pubsub/pubsub.types.js';
 export { SetsPort } from './resources/sets/sets.port.js';
+export type * from './resources/sets/sets.types.js';
 export { SortedSetsPort } from './resources/sorted-sets/sorted-sets.port.js';
 export type * from './resources/sorted-sets/sorted-sets.types.js';
 export { StreamsPort } from './resources/streams/streams.port.js';

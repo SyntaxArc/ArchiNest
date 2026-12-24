@@ -24,6 +24,14 @@ describe('client options', () => {
     expect(transactionTimeoutMs(config)).toBe(60_000);
   });
 
+  it('sends the transaction timeout to the broker for a transactional producer', () => {
+    const config = Object.assign(new KafkaConfigSection(), { TRANSACTIONAL_ID: 'orders-1', ENABLE_IDEMPOTENCE: true });
+    expect(producerOptions(config).timeout).toBe(120_000);
+    config.TRANSACTION_TIMEOUT_MS = 900_000;
+    expect(producerOptions(config).timeout).toBe(900_000);
+    expect(producerOptions(new KafkaConfigSection()).timeout).toBeUndefined();
+  });
+
   it('rejects an unknown SASL mechanism', () => {
     const config = new KafkaConfigSection();
     config.SECURITY_PROTOCOL = 'SASL_SSL';
