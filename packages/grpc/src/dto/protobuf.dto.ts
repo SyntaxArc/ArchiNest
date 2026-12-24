@@ -1,6 +1,6 @@
 import { BaseDto, InternalError, InvalidArgumentError, InvalidEntityTypeError } from '@archinest/core';
 import type { ClassConstructor } from 'class-transformer';
-import { toWireValues } from './proto-values.js';
+import { fromWireValues, toWireValues } from './proto-values.js';
 
 export interface ProtobufMessageType {
   readonly name: string;
@@ -33,7 +33,7 @@ export abstract class BaseProtobufDto extends BaseDto {
       );
     }
     const plain = actual === undefined ? message : protoType.toObject(message as never, TO_OBJECT_OPTIONS);
-    return BaseDto.validate.call(this, plain) as T;
+    return BaseDto.validate.call(this, fromWireValues(protoType as object, plain as Record<string, unknown>)) as T;
   }
 
   toProto<M extends object = object>(): M {
