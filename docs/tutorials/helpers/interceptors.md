@@ -107,7 +107,9 @@ Pass it to `createGrpcApp` with `interceptors: [new CallLogInterceptor()]`.
 ## gRPC client interceptors
 
 [`GrpcClientInterceptor`](../../api_reference/grpc.md#grpc.GrpcClientInterceptor) can change the metadata, the
-deadline and the call credentials of every outgoing call. `asInterceptor()` turns it into an interceptor of
+deadline, the call credentials and `waitForReady` of every outgoing call, and `intercept` may be async. Override
+`interceptRequest`, `interceptResponse` and `interceptStatus` to see or replace each request, each response and the
+final status; an error thrown by one of them ends the call. `asInterceptor()` turns it into an interceptor of
 `@grpc/grpc-js`.
 
 ```ts

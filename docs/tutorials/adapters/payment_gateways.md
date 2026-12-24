@@ -42,27 +42,31 @@ SAMAN_SHAPARAK__TERMINAL_ID=1234
 | | `PAYMENT_URL`, `VERIFY_URL`, `REVERSE_URL` | Services on `sep.shaparak.ir` |
 | | `ALLOWED_IPG_HOSTS` | `shaparak.ir`, subdomains included |
 | Both | `TIMEOUT` | `30` seconds |
-| Both | `PROXIES` | `{ http, https }`, empty. `https` is used first |
+| Both | `PROXIES` | `https`, `http`, `socks5` and `socks5h`, empty. The first one set in this order is used |
+
+A proxy is an `http`, `https`, `socks5` or `socks5h` URL, with a user and password if it needs them. With `socks5h`
+the proxy resolves the gateway's name. When no proxy is configured, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and
+`NO_PROXY` apply.
 
 ## Module wiring
 
-```ts title="src/payment-setup.ts"
-import { BaseConfig, buildConfig } from '@archinest/core';
+Both modules read the global configuration:
+
+```ts
+import { Module } from '@nestjs/common';
 import { ParsianIpgModule } from '@archinest/parsian-ipg';
 import { SamanIpgModule } from '@archinest/saman-ipg';
 
-class AppConfig extends BaseConfig {}
-
-const config = buildConfig(AppConfig);
-
-export const paymentModules = [
-  ParsianIpgModule.forRoot({ config: config.PARSIAN_SHAPARAK }),
-  SamanIpgModule.forRoot({ config: config.SAMAN_SHAPARAK, neoPg: false }),
-];
+@Module({ imports: [ParsianIpgModule, SamanIpgModule] })
+export class PaymentModule {}
 ```
 
+`forRoot` takes `config`, a section that replaces the global one, and `SamanIpgModule.forRoot({ neoPg: true })` selects
+Neo-PG. `forRootAsync` takes a factory.
+
 The Parsian module downloads the three WSDL documents while it starts, so the application does not start if the
-gateway cannot be reached. A missing account or terminal id throws `InvalidArgumentError`.
+gateway cannot be reached. Operations are posted to the address each WSDL names. A missing account or terminal id
+throws `InvalidArgumentError`.
 
 ## Parsian
 

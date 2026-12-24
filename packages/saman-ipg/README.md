@@ -32,7 +32,10 @@ SAMAN_SHAPARAK__TERMINAL_ID=1234
 | `PAYMENT_URL`, `VERIFY_URL`, `REVERSE_URL` | Services on `sep.shaparak.ir` | Service addresses |
 | `ALLOWED_IPG_HOSTS` | `shaparak.ir`, subdomains included | Hosts that Neo-PG may send the customer to |
 | `TIMEOUT` | `30` | Seconds |
-| `PROXIES` | empty | `{ http, https }`. `https` is used first |
+| `PROXIES` | empty | `https`, `http`, `socks5` and `socks5h`. The first one set in this order is used |
+
+A proxy is an `http`, `https`, `socks5` or `socks5h` URL. When none is configured, `HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY` and `NO_PROXY` apply.
 
 ## Module wiring
 
@@ -40,19 +43,15 @@ SAMAN_SHAPARAK__TERMINAL_ID=1234
 
 ```ts
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
 import { SamanIpgModule } from '@archinest/saman-ipg';
 
-class AppConfig extends BaseConfig {}
-
-const config = buildConfig(AppConfig);
-
-@Module({ imports: [SamanIpgModule.forRoot({ config: config.SAMAN_SHAPARAK, neoPg: false })] })
+@Module({ imports: [SamanIpgModule] })
 export class AppModule {}
 ```
 
-The module is global. `forRootAsync` takes `inject` and `useFactory`. A missing terminal id throws
-`InvalidArgumentError`.
+The module reads the global configuration and is global. `forRoot` takes `config`, a section that replaces the global
+one, and `neoPg`. `forRootAsync` takes `inject` and `useFactory`. A missing terminal id
+throws `InvalidArgumentError`.
 
 ## Take a payment
 
