@@ -1,5 +1,8 @@
 export class VaultStatusError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly location?: string,
+  ) {
     super(`Vault answered with status ${status}`);
     this.name = 'VaultStatusError';
   }

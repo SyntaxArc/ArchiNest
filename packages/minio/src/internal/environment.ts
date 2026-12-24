@@ -1,4 +1,3 @@
-import { env } from 'node:process';
 import { loadSharedConfigFiles } from '@smithy/core/config';
 import type { MinioConfigSection, MinioProxies } from '@archinest/core';
 
@@ -6,7 +5,7 @@ const DEFAULT_REGION = 'us-east-1';
 const AWS_HOST = /(^|\.)amazonaws\.com(\.cn)?$/;
 
 function variable(...names: string[]): string {
-  return names.map((name) => env[name]).find((value) => value !== undefined && value !== '') ?? '';
+  return names.map((name) => process.env[name]).find((value) => value !== undefined && value !== '') ?? '';
 }
 
 function isBypassed(url: URL): boolean {

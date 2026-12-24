@@ -11,47 +11,47 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 The first comparison went by feature. This one went file by file through ArchiPy 6.2.10 (3b8e4ee, still its latest version) and compared defaults and failure behaviour too. Everything it found is listed here; an item is ticked when the code and its tests are in.
 
 ### Configuration
-- [ ] **CFG-1 P1** One global configuration, `BaseConfig.setGlobal()` and `BaseConfig.globalConfig()`, that every adapter and module reads when it is given no config. `buildConfig` goes away (`configs/base_config.py`)
-- [ ] **CFG-2 P1** Every module works as a plain import, `imports: [ElasticsearchModule]`. `forRoot` stays for real options such as entities, topics or guards
-- [ ] **CFG-3 P1** A global `ConfigModule` in the style of `@nestjs/config`, which it uses, so `ConfigService` reads the same values
-- [ ] **CFG-4 P1** Sources in ArchiPy's order: secret files, Vault, `package.json` (ArchiPy: `pyproject.toml`), a settings file (JSON, ArchiPy: TOML), environment, `.env`, values set in code, defaults
-- [ ] **CFG-5 P1** An environment variable that is set but empty counts as unset
-- [ ] **CFG-6 P1** `APP_NAME`, `ENVIRONMENT` and `LANGUAGE` at the top level instead of an `APP` section; `customize()` copies `APP_NAME` to the OTel service name, project name, JWT issuer and Temporal identity
-- [ ] **CFG-7 P1** ArchiPy's field names everywhere, so one `.env` serves a Python and a Node service: `AUTH.JWT`, `AUTH.TOTP`, `AUTH.PASSWORD_POLICY`, `AUTH.RATE_LIMITS`, `REDIS.MASTER_HOST`, `REDIS.TLS`, `REDIS.SENTINEL`, `REDIS.CLUSTER`, `REDIS.RETRY`, `KEYCLOAK.ADMIN`, `KEYCLOAK.TLS`, `KEYCLOAK.TOKEN_VALIDATION`, `POSTGRES.POOL`, `POSTGRES.COUNT_CACHE`, `OTEL.PUSHGATEWAY`
-- [ ] **CFG-8 P2** `POSTGRES.POSTGRES_DSN` fills host, port, user, password, database and the TLS options
-- [ ] **CFG-9 P2** Pool settings `SIZE` 20, `MAX_OVERFLOW` 1, `TIMEOUT` 30 s, `RECYCLE_SECONDS` 600
+- [x] **CFG-1 P1** One global configuration, `BaseConfig.setGlobal()` and `BaseConfig.globalConfig()`, that every adapter and module reads when it is given no config. `buildConfig` goes away (`configs/base_config.py`)
+- [x] **CFG-2 P1** Every module works as a plain import, `imports: [ElasticsearchModule]`. `forRoot` stays for real options such as entities, topics or guards. The Prisma module always needs it, because the generated client is the application's own
+- [x] **CFG-3 P1** A global `ConfigModule` in the style of `@nestjs/config`, which it uses, so `ConfigService` reads the same values
+- [x] **CFG-4 P1** Sources in ArchiPy's order: secret files, Vault, `package.json` (ArchiPy: `pyproject.toml`), a settings file (JSON, ArchiPy: TOML), environment, `.env`, values set in code, defaults
+- [x] **CFG-5 P1** An environment variable that is set but empty counts as unset
+- [x] **CFG-6 P1** `APP_NAME`, `ENVIRONMENT` and `LANGUAGE` at the top level instead of an `APP` section; `customize()` copies `APP_NAME` to the OTel service name, project name, JWT issuer and Temporal identity
+- [x] **CFG-7 P1** ArchiPy's field names everywhere, so one `.env` serves a Python and a Node service: `AUTH.JWT`, `AUTH.TOTP`, `AUTH.PASSWORD_POLICY`, `AUTH.RATE_LIMITS`, `REDIS.MASTER_HOST`, `REDIS.TLS`, `REDIS.SENTINEL`, `REDIS.CLUSTER`, `REDIS.RETRY`, `KEYCLOAK.ADMIN`, `KEYCLOAK.TLS`, `KEYCLOAK.TOKEN_VALIDATION`, `POSTGRES.POOL`, `POSTGRES.COUNT_CACHE`, `OTEL.PUSHGATEWAY`
+- [x] **CFG-8 P2** `POSTGRES.POSTGRES_DSN` fills host, port, user, password, database and the TLS options
+- [x] **CFG-9 P2** Pool settings `SIZE` 20, `MAX_OVERFLOW` 1, `TIMEOUT` 30 s, `RECYCLE_SECONDS` 600
 - [ ] **CFG-10 P2** OTel: headers and TLS files per signal, batch sizes and delays, attribute, event and link limits, the metric cardinality limit; an error when it is enabled with every signal off; strictly increasing buckets
-- [ ] **CFG-11 P2** HTTP: `API_PREFIX`, `OPENAPI_URL`, `DOCS_URL`, `SWAGGER_UI_PARAMS`, `ACCESS_LOG`, `DATE_HEADER`, `LIMITS`, `WEBSOCKET`
+- [x] **CFG-11 P2** HTTP: `API_PREFIX`, `OPENAPI_URL`, `DOCS_URL`, `SWAGGER_UI_PARAMS`, `ACCESS_LOG`, `DATE_HEADER`, `LIMITS`
 - [ ] **CFG-12 P2** Kafka, ScyllaDB, Temporal and Keycloak fields that the Node clients support, and ArchiPy's lower bounds for the Kafka numbers
 
 ### Core
-- [ ] **CORE-1 P1** Passwords hashed by ArchiPy (PBKDF2-SHA256, also the old format) verify in ArchiNest, and the other way round (`password_utils.py`)
-- [ ] **CORE-2 P1** `TtlCache` never returns the result of another call for class instances, sets of objects, `NaN` and `null` (`ttl_caching.py`)
-- [ ] **CORE-3 P1** OpenAPI and Swagger UI with the common error responses, switched on by `DOCS_URL` and `OPENAPI_URL` (`app_utils.py`)
-- [ ] **CORE-4 P2** TOTP accepts a UUID or free text as secret, reports its expiry and rejects empty input (`totp_utils.py`)
-- [ ] **CORE-5 P2** JWT with RS, PS and ES algorithms (`jwt_utils.py`)
-- [ ] **CORE-6 P2** Password policy: `SPECIAL_CHARACTERS`, Unicode letters and digits, the policy checked before the history
-- [ ] **CORE-7 P2** `SearchOutputDto.totalCountEstimated` follows the configured threshold (`search_output_dto.py`)
-- [ ] **CORE-8 P2** `FilterOperationType` accepts ArchiPy's values such as `IN_LIST` (`base_types.py`)
-- [ ] **CORE-9 P2** `BaseDto` trims strings and ignores unknown keys (`base_dtos.py`)
-- [ ] **CORE-10 P2** More date format directives, and an error for an unknown one (`datetime_utils.py`)
-- [ ] **CORE-11 P2** Helpers read the global configuration: file links, holiday lookup, JWT, TOTP, passwords
-- [ ] **CORE-12 P2** `retry`, `timeout`, `timing` and `ttlCache` for plain functions, next to the decorators
-- [ ] **CORE-13 P3** Error messages name the offending value as ArchiPy's do
+- [x] **CORE-1 P1** Passwords hashed by ArchiPy (PBKDF2-SHA256, also the old format) verify in ArchiNest, and the other way round (`password_utils.py`)
+- [x] **CORE-2 P1** `TtlCache` never returns the result of another call for class instances, sets of objects, `NaN` and `null` (`ttl_caching.py`)
+- [x] **CORE-3 P1** OpenAPI and Swagger UI with the common error responses, switched on by `DOCS_URL` and `OPENAPI_URL` (`app_utils.py`)
+- [x] **CORE-4 P2** TOTP accepts a UUID or free text as secret, reports its expiry and rejects empty input (`totp_utils.py`)
+- [x] **CORE-5 P2** JWT with RS, PS and ES algorithms (`jwt_utils.py`)
+- [x] **CORE-6 P2** Password policy: `SPECIAL_CHARACTERS`, Unicode letters and digits, the policy checked before the history
+- [x] **CORE-7 P2** `SearchOutputDto.totalCountEstimated` follows the configured threshold (`search_output_dto.py`)
+- [x] **CORE-8 P2** `FilterOperationType` accepts ArchiPy's values such as `IN_LIST` (`base_types.py`)
+- [x] **CORE-9 P2** `BaseDto` trims strings and ignores unknown keys (`base_dtos.py`)
+- [x] **CORE-10 P2** More date format directives, and an error for an unknown one (`datetime_utils.py`)
+- [x] **CORE-11 P2** Helpers read the global configuration: file links, holiday lookup, JWT, TOTP, passwords
+- [x] **CORE-12 P2** `retry`, `timeout`, `timing` and `ttlCache` for plain functions, next to the decorators
+- [x] **CORE-13 P3** Error messages name the offending value as ArchiPy's do
 
 ### SQL
-- [ ] **SQL-1 P1** A nested atomic call that fails rolls everything back, even when the outer method catches the error; a savepoint limits it to the nested call (`atomic.py`)
-- [ ] **SQL-2 P1** A filter whose value is `null` is skipped, except for `IS_NULL` and `IS_NOT_NULL` (`mixins.py`)
-- [ ] **SQL-3 P1** `CONTAINS` is case-sensitive; only `ILIKE` ignores case
-- [ ] **SQL-4 P1** Without a sort, results come newest first (`created_at` descending)
-- [ ] **SQL-5 P1** PostgreSQL transactions run at `REPEATABLE READ` by default, set by `ISOLATION_LEVEL`
-- [ ] **SQL-6 P1** The transaction decorator is named after the database it opens a transaction on, as ArchiPy's are, with a `savepoint` option
-- [ ] **SQL-7 P2** Concurrent SQLite transactions do not mix
-- [ ] **SQL-8 P2** Error classification: busy and locked SQLite, exhausted resources, unknown commit outcome, SQLSTATE classes 22 and 23, pool timeouts, transaction errors, and a fallback on the message (`driver_errors.py`)
-- [ ] **SQL-9 P2** Driver errors are logged where they are mapped
-- [ ] **SQL-10 P2** `COUNT_THRESHOLD` and the count cache apply to Prisma searches by default
-- [ ] **SQL-11 P3** Totals of grouped searches, sorting by a joined column, an error for an unknown sort order, numbers and dates in `LIKE` filters
-- [ ] **SQL-12 P3** `forTesting(name)` for named databases
+- [x] **SQL-1 P1** A nested transactional call that fails rolls everything back, even when the outer method catches the error; a savepoint limits it to the nested call (`atomic.py`)
+- [x] **SQL-2 P1** A filter whose value is `null` is skipped, except for `IS_NULL` and `IS_NOT_NULL` (`mixins.py`)
+- [x] **SQL-3 P1** `CONTAINS` is case-sensitive; only `ILIKE` ignores case
+- [x] **SQL-4 P1** Without a sort, results come newest first (`created_at` descending)
+- [x] **SQL-5 P1** PostgreSQL transactions run at `REPEATABLE READ` by default, set by `ISOLATION_LEVEL`
+- [x] **SQL-6 P1** The transaction decorator is named after the database it opens a transaction on, as ArchiPy's are, with a `savepoint` option
+- [x] **SQL-7 P2** Concurrent SQLite transactions do not mix
+- [x] **SQL-8 P2** Error classification: busy and locked SQLite, exhausted resources, unknown commit outcome, SQLSTATE classes 22 and 23, pool timeouts, transaction errors, and a fallback on the message (`driver_errors.py`)
+- [x] **SQL-9 P2** Driver errors are logged where they are mapped
+- [x] **SQL-10 P2** `COUNT_THRESHOLD` and the count cache apply to Prisma searches by default
+- [x] **SQL-11 P3** Totals of grouped searches, sorting by a joined column, an error for an unknown sort order, numbers and dates in `LIKE` filters
+- [x] **SQL-12 P3** `forTesting(name)` for named databases. With Prisma, `forRoot({ client, name })` takes the test client
 
 ### Observability
 - [ ] **OBS-1 P1** Decorators named as in ArchiPy: `TraceSpan`, `TraceRoot`, `TraceClass`, `MeasureDuration`, `CountCalls`
@@ -103,8 +103,8 @@ The first comparison went by feature. This one went file by file through ArchiPy
 - [ ] **EML-1 P3** Email attachments from a stream
 
 ### Documentation
-- [ ] **DOC-1** The layers page follows ArchiPy's
-- [ ] **DOC-2** Why ArchiNest
+- [x] **DOC-1** The layers page follows ArchiPy's
+- [x] **DOC-2** Why ArchiNest
 - [ ] **DOC-3** Advice against gRPC server reflection
 
 ### Cannot be done in Node

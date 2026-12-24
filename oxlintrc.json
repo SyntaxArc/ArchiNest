@@ -16,7 +16,10 @@
         "**/configs/config-sources.ts",
         "**/internal/proxy-env.ts",
         "**/observability/src/register.ts",
-        "**/observability/src/sdk/load-config.ts"
+        "**/observability/src/sdk/load-config.ts",
+        "**/minio/src/internal/environment.ts",
+        "**/configs/vault/vault.http.ts",
+        "**/configs/vault/vault.proxy.ts"
       ],
       "rules": { "node/no-process-env": "off" }
     },

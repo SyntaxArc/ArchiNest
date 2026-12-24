@@ -275,7 +275,8 @@ null
 | Package | Replacement |
 | --- | --- |
 | `redis` | `RedisModule.forTesting()`, `RedisMock` |
-| `postgres-typeorm` | `InMemoryTypeOrmModule.forRoot()` |
+| `postgres-typeorm` | `TypeOrmModule.forTesting()`, `TypeOrmModule.forTesting('reporting')` for a named database |
+| `postgres-prisma` | `PostgresModule.forRoot({ client })` with a client object of your own |
 | `keycloak` | `KeycloakModule.forTesting()`, `KeycloakMock` |
 | `sqlite`, `mysql`, `starrocks` | `SQLiteModule.forTesting()` and the same for the others |
 | `kafka`, `minio`, `email`, `elasticsearch`, `scylladb`, `temporal`, `vault`, payment gateways | `forTesting()` on the module, see its tutorial |
