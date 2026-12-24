@@ -1,3 +1,4 @@
+import { wire } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
 import type { RedisValue } from '../../ports/redis.types.js';
@@ -19,11 +20,11 @@ export class ListsAdapter extends ListsPort {
   }
 
   async lpush(name: string, ...values: RedisValue[]): Promise<number> {
-    return guarded(() => this.connection.writer.lpush(name, ...values.map(String)));
+    return guarded(() => this.connection.writer.lpush(name, ...values.map(wire)));
   }
 
   async rpush(name: string, ...values: RedisValue[]): Promise<number> {
-    return guarded(() => this.connection.writer.rpush(name, ...values.map(String)));
+    return guarded(() => this.connection.writer.rpush(name, ...values.map(wire)));
   }
 
   async lpop(name: string): Promise<string | null>;
@@ -47,11 +48,11 @@ export class ListsAdapter extends ListsPort {
   }
 
   async lrem(name: string, count: number, value: RedisValue): Promise<number> {
-    return guarded(() => this.connection.writer.lrem(name, count, String(value)));
+    return guarded(() => this.connection.writer.lrem(name, count, wire(value)));
   }
 
   async lset(name: string, index: number, value: RedisValue): Promise<boolean> {
-    return guarded(async () => (await this.connection.writer.lset(name, index, String(value))) === 'OK');
+    return guarded(async () => (await this.connection.writer.lset(name, index, wire(value))) === 'OK');
   }
 
   async lmovem(source: string, destination: string, from: ListSide, to: ListSide, batch?: ListBatch): Promise<string[] | null> {

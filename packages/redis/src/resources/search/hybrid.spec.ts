@@ -1,6 +1,6 @@
 import { HybridQueryDto } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { hybridArguments, parseHybridReply } from './hybrid.js';
+import { hybridArguments, parseHybridCursorReply, parseHybridReply } from './hybrid.js';
 
 const vector = Buffer.from([1, 2, 3, 4]);
 
@@ -32,6 +32,34 @@ describe('hybridArguments', () => {
       'COMBINE', 'LINEAR', 4, 'ALPHA', 0.7, 'BETA', 0.3, 'YIELD_SCORE_AS', 'fused',
       'LOAD', 1, '@title', 'LIMIT', 2, 5, 'SORTBY', 2, '@fused', 'DESC', 'TIMEOUT', 100,
     ]);
+  });
+});
+
+describe('hybrid post processing and cursor', () => {
+  const query = HybridQueryDto.validate({ search: { query: 'redis' }, vsim: { field: 'vector', k: 1 }, limit: 3 });
+
+  it('groups, applies, filters and asks for a cursor', () => {
+    const args = hybridArguments('idx', query, undefined, {
+      postProcessing: {
+        groupBy: { fields: ['brand'], reducers: [{ name: 'COUNT', as: 'items' }, { name: 'SUM', args: ['1', '@price'] }] },
+        apply: { doubled: '@items * 2' },
+        filter: '@items > 1',
+      },
+      cursor: { count: 10, maxIdleMs: 500 },
+    });
+
+    expect(args.slice(args.indexOf('GROUPBY'))).toEqual([
+      'GROUPBY', 1, '@brand', 'REDUCE', 'COUNT', 0, 'AS', 'items', 'REDUCE', 'SUM', 2, '1', '@price',
+      'APPLY', '@items * 2', 'AS', 'doubled', 'FILTER', '@items > 1', 'LIMIT', 0, 3, 'WITHCURSOR', 'COUNT', 10,
+      'MAXIDLE', 500,
+    ]);
+  });
+
+  it('reads the two cursor ids', () => {
+    expect(parseHybridCursorReply([Buffer.from('SEARCH'), 7, Buffer.from('VSIM'), 9])).toEqual({
+      searchCursorId: 7,
+      vsimCursorId: 9,
+    });
   });
 });
 

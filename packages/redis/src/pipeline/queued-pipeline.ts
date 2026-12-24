@@ -1,3 +1,4 @@
+import { wire } from '../internal/arguments.js';
 import { toCacheError } from '../internal/error-mapping.js';
 import type { RedisCommandResources, RedisPipeline } from '../ports/pipeline.types.js';
 import type { RedisValue } from '../ports/redis.types.js';
@@ -8,7 +9,7 @@ type Invocation = () => Promise<unknown>;
 export interface PipelineTransport {
   readonly resources: RedisCommandResources;
   submit(invoke: Invocation): Promise<unknown>;
-  call(command: string, args: string[]): Promise<unknown>;
+  call(command: string, args: (string | Buffer)[]): Promise<unknown>;
   flush(): Promise<void>;
 }
 
@@ -123,7 +124,7 @@ export class QueuedPipeline implements RedisPipeline {
   }
 
   call(command: string, ...args: RedisValue[]): this {
-    return this.queued(this.track(this.transport.call(command, args.map(String))));
+    return this.queued(this.track(this.transport.call(command, args.map(wire))));
   }
 
   async exec(): Promise<unknown[]> {

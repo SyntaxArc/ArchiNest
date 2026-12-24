@@ -1,3 +1,4 @@
+import { wire } from '../../internal/arguments.js';
 import { validateIncrEx } from '../../internal/increx.js';
 import { INTEGER, formatFloat, replyError, wrongType } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
@@ -14,15 +15,19 @@ export class StringsMock extends StringsPort {
     return this.store.read(key, 'string', 'GET') ?? null;
   }
 
+  async getBuffer(key: string): Promise<Buffer | null> {
+    return this.store.stringBytes(key, 'GET') ?? null;
+  }
+
   async set(key: string, value: RedisValue, options: SetOptions & { get: true }): Promise<string | null>;
   async set(key: string, value: RedisValue, options?: SetOptions): Promise<boolean>;
   async set(key: string, value: RedisValue, options: SetOptions = {}): Promise<boolean | string | null> {
     const previous = options.get === true ? (this.store.read(key, 'string', 'SET') ?? null) : null;
-    const isWritten = this.write(key, String(value), options);
+    const isWritten = this.write(key, value, options);
     return options.get === true ? previous : isWritten;
   }
 
-  private write(key: string, value: string, options: SetOptions): boolean {
+  private write(key: string, value: RedisValue, options: SetOptions): boolean {
     const existing = this.store.slotOf(key);
     if (options.nx === true && existing !== undefined) return false;
     if (options.xx === true && existing === undefined) return false;
@@ -35,7 +40,7 @@ export class StringsMock extends StringsPort {
     for (const amount of [options.ex, options.px]) {
       if (amount !== undefined && amount <= 0) throw replyError('SET', 'ERR invalid expire time in set');
     }
-    this.store.writeString(key, value, expiresAt);
+    this.store.writeValue(key, value, expiresAt);
     return true;
   }
 
@@ -64,9 +69,9 @@ export class StringsMock extends StringsPort {
   }
 
   async append(key: string, value: RedisValue): Promise<number> {
-    const current = this.store.read(key, 'string', 'APPEND') ?? '';
-    const next = current + String(value);
-    this.store.writeKeepTtl(key, next);
+    const current = this.store.stringBytes(key, 'APPEND') ?? Buffer.alloc(0);
+    const next = Buffer.concat([current, Buffer.from(wire(value))]);
+    this.store.writeValue(key, next, this.store.slotOf(key)?.expiresAt ?? null);
     return next.length;
   }
 
@@ -137,7 +142,7 @@ export class StringsMock extends StringsPort {
   async bitRangeIntArray(key: string, start: number, end: number, options: BitRangeOptions = {}): Promise<number[]> {
     const limit = options.limit;
     if (limit !== undefined && limit < 0) throw replyError('BITRANGEINTARRAY', "ERR LIMIT can't be negative");
-    const bytes = Buffer.from(this.store.read(key, 'string', 'BITRANGEINTARRAY') ?? '');
+    const bytes = this.store.stringBytes(key, 'BITRANGEINTARRAY') ?? Buffer.alloc(0);
     const width = options.unit === 'BIT' ? 1 : 8;
     const length = (bytes.length * 8) / width;
     const from = Math.max(start < 0 ? length + start : start, 0);

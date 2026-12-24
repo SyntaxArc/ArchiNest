@@ -1,12 +1,12 @@
-import { scanArguments } from '../../internal/arguments.js';
+import { scanArguments, wire } from '../../internal/arguments.js';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded, toCacheError } from '../../internal/error-mapping.js';
 import type { RedisValue, ScanOptions, ScanPage } from '../../ports/redis.types.js';
 import { SetsPort } from './sets.port.js';
 import type { MemberExpireOptions, SetAddExpiryOptions, SetCardOptions, SetUnionCardOptions } from './sets.types.js';
 
-function memberArguments(members: RedisValue[]): string[] {
-  return ['MEMBERS', String(members.length), ...members.map(String)];
+function memberArguments(members: RedisValue[]): (string | Buffer)[] {
+  return ['MEMBERS', String(members.length), ...members.map(wire)];
 }
 
 function addArguments(options: SetAddExpiryOptions): string[] {
@@ -38,12 +38,12 @@ export class SetsAdapter extends SetsPort {
 
   async sadd(name: string, ...values: RedisValue[]): Promise<number> {
     if (values.length === 0) return 0;
-    return guarded(() => this.connection.writer.sadd(name, ...values.map(String)));
+    return guarded(() => this.connection.writer.sadd(name, ...values.map(wire)));
   }
 
   async srem(name: string, ...values: RedisValue[]): Promise<number> {
     if (values.length === 0) return 0;
-    return guarded(() => this.connection.writer.srem(name, ...values.map(String)));
+    return guarded(() => this.connection.writer.srem(name, ...values.map(wire)));
   }
 
   async scard(name: string): Promise<number> {
@@ -51,7 +51,7 @@ export class SetsAdapter extends SetsPort {
   }
 
   async sismember(name: string, value: RedisValue): Promise<boolean> {
-    return guarded(async () => (await this.connection.reader.sismember(name, String(value))) === 1);
+    return guarded(async () => (await this.connection.reader.sismember(name, wire(value))) === 1);
   }
 
   async smembers(name: string): Promise<Set<string>> {

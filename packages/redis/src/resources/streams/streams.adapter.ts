@@ -1,3 +1,4 @@
+import { wire } from '../../internal/arguments.js';
 import type { Redis } from 'ioredis';
 import type { RedisConnection } from '../../internal/connection.js';
 import { guarded } from '../../internal/error-mapping.js';
@@ -37,8 +38,8 @@ export class StreamsAdapter extends StreamsPort {
     super();
   }
 
-  private send(client: Redis, command: string, args: (string | number)[]): Promise<unknown> {
-    return client.call(command, ...args.map(String));
+  private send(client: Redis, command: string, args: RedisValue[]): Promise<unknown> {
+    return client.call(command, ...args.map(wire));
   }
 
   private read(command: string, args: (string | number)[], block: number | undefined): Promise<StreamBatch[]> {
@@ -49,9 +50,9 @@ export class StreamsAdapter extends StreamsPort {
   }
 
   async xadd(stream: string, fields: Record<string, RedisValue>, options: XAddOptions = {}): Promise<string> {
-    const args: (string | number)[] = [stream];
+    const args: RedisValue[] = [stream];
     if (options.maxLen !== undefined) args.push('MAXLEN', options.approximate === true ? '~' : '=', options.maxLen);
-    args.push(options.id ?? '*', ...Object.entries(fields).flatMap(([field, value]) => [field, String(value)]));
+    args.push(options.id ?? '*', ...Object.entries(fields).flatMap(([field, value]) => [field, wire(value)]));
     return guarded(async () => String(await this.send(this.connection.writer, 'XADD', args)));
   }
 

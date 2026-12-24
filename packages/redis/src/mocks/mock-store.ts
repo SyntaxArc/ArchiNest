@@ -1,6 +1,6 @@
 import { CacheError, CacheWrongTypeError } from '@archinest/core';
 import { globMatcher } from '../internal/glob.js';
-import type { ScanOptions, ScanPage } from '../ports/redis.types.js';
+import type { RedisValue, ScanOptions, ScanPage } from '../ports/redis.types.js';
 import type { PubSubHandler } from '../resources/pubsub/pubsub.types.js';
 
 export interface PendingEntry {
@@ -89,6 +89,7 @@ export class MockStore {
   private readonly memberDeadlines = new WeakMap<Set<string>, Map<string, number>>();
   private readonly slotIds = new WeakMap<Slot, number>();
   private lastSlotId = 0;
+  private readonly binary = new WeakMap<object, Map<string, Buffer>>();
   private offsetMs = 0;
 
   constructor(private readonly clock: () => number) {}
@@ -123,6 +124,30 @@ export class MockStore {
     const id = this.slotIds.get(slot) ?? (this.lastSlotId += 1);
     this.slotIds.set(slot, id);
     return id;
+  }
+
+  keepBytes(container: object, field: string, value: RedisValue): string {
+    const text = String(value);
+    if (!Buffer.isBuffer(value)) return text;
+    const fields = this.binary.get(container) ?? new Map<string, Buffer>();
+    this.binary.set(container, fields.set(field, value));
+    return text;
+  }
+
+  bytesOf(container: object, field: string, text: string): Buffer {
+    const kept = this.binary.get(container)?.get(field);
+    return kept !== undefined && kept.toString() === text ? kept : Buffer.from(text);
+  }
+
+  stringBytes(key: string, command: string): Buffer | undefined {
+    const text = this.read(key, 'string', command);
+    const slot = this.keyspace.get(key);
+    return text === undefined || slot === undefined ? undefined : this.bytesOf(slot, '', text);
+  }
+
+  writeValue(key: string, value: RedisValue, expiresAt: number | null): void {
+    this.writeString(key, String(value), expiresAt);
+    this.keepBytes(this.keyspace.get(key) as Slot, '', value);
   }
 
   deadlinesOf(members: Set<string>): Map<string, number> {
