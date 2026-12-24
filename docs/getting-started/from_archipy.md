@@ -41,6 +41,7 @@ a Python service to a NestJS one.
 | `@trace_span`, `@trace_root`, `@trace_class` | `@TraceSpan()`, `@TraceRoot()`, `@TraceClass()` |
 | `@measure_duration`, `@count_calls` | `@MeasureDuration()`, `@CountCalls()` |
 | `@activity.defn`, `@workflow.defn` of the Temporal SDK | `@Activity()`, `@Workflow()` |
+| `AtomicActivity` | `TransactionalActivity` |
 
 A Python decorator works on a function too. A TypeScript decorator works on classes and methods only, so ArchiNest has
 functions for the rest: `retry(fn)`, `timeout(fn, seconds)`, `timing(fn)`, `ttlCache(fn)`, `traceSpan(fn)`.

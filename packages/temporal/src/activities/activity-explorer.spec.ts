@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
 import { Activity } from './activity.decorator.js';
 import { ActivityExplorer } from './activity-explorer.js';
-import { AtomicActivity, BaseActivity } from './base-activity.js';
+import { BaseActivity, TransactionalActivity } from './base-activity.js';
 
 @Injectable()
 class Prices {
@@ -40,7 +40,7 @@ class Ship extends BaseActivity<string, string> {
 
 @Activity()
 @Injectable()
-class Settle extends AtomicActivity<number, number> {
+class Settle extends TransactionalActivity<number, number> {
   static opened = 0;
 
   constructor() {
@@ -70,10 +70,10 @@ describe('ActivityExplorer', () => {
     await expect((activities['price'] as (quantity: number) => Promise<number>)(3)).resolves.toBe(30);
   });
 
-  it('registers a marked BaseActivity class under its name and keeps the atomic wrapper', async () => {
+  it('registers a marked BaseActivity class under its name and keeps the transaction', async () => {
     const activities = await explore([Ship, Settle]);
 
-    expect(Object.keys(activities).sort()).toEqual(['execute_atomic', 'ship']);
+    expect(Object.keys(activities).sort()).toEqual(['execute_transactional', 'ship']);
   });
 
   it('rejects two activities with one name', async () => {

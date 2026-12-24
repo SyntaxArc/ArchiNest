@@ -20,9 +20,9 @@ The first comparison went by feature. This one went file by file through ArchiPy
 - [x] **CFG-7 P1** ArchiPy's field names everywhere, so one `.env` serves a Python and a Node service: `AUTH.JWT`, `AUTH.TOTP`, `AUTH.PASSWORD_POLICY`, `AUTH.RATE_LIMITS`, `REDIS.MASTER_HOST`, `REDIS.TLS`, `REDIS.SENTINEL`, `REDIS.CLUSTER`, `REDIS.RETRY`, `KEYCLOAK.ADMIN`, `KEYCLOAK.TLS`, `KEYCLOAK.TOKEN_VALIDATION`, `POSTGRES.POOL`, `POSTGRES.COUNT_CACHE`, `OTEL.PUSHGATEWAY`
 - [x] **CFG-8 P2** `POSTGRES.POSTGRES_DSN` fills host, port, user, password, database and the TLS options
 - [x] **CFG-9 P2** Pool settings `SIZE` 20, `MAX_OVERFLOW` 1, `TIMEOUT` 30 s, `RECYCLE_SECONDS` 600
-- [ ] **CFG-10 P2** OTel: headers and TLS files per signal, batch sizes and delays, attribute, event and link limits, the metric cardinality limit; an error when it is enabled with every signal off; strictly increasing buckets
+- [x] **CFG-10 P2** OTel: headers and TLS files per signal, batch sizes and delays, attribute, event and link limits, the metric cardinality limit; an error when it is enabled with every signal off; strictly increasing buckets
 - [x] **CFG-11 P2** HTTP: `API_PREFIX`, `OPENAPI_URL`, `DOCS_URL`, `SWAGGER_UI_PARAMS`, `ACCESS_LOG`, `DATE_HEADER`, `LIMITS`
-- [ ] **CFG-12 P2** Kafka, ScyllaDB, Temporal and Keycloak fields that the Node clients support, and ArchiPy's lower bounds for the Kafka numbers
+- [x] **CFG-12 P2** Kafka, ScyllaDB, Temporal and Keycloak fields that the Node clients support, and ArchiPy's lower bounds for the Kafka numbers
 
 ### Core
 - [x] **CORE-1 P1** Passwords hashed by ArchiPy (PBKDF2-SHA256, also the old format) verify in ArchiNest, and the other way round (`password_utils.py`)
@@ -54,25 +54,25 @@ The first comparison went by feature. This one went file by file through ArchiPy
 - [x] **SQL-12 P3** `forTesting(name)` for named databases. With Prisma, `forRoot({ client, name })` takes the test client
 
 ### Observability
-- [ ] **OBS-1 P1** Decorators named as in ArchiPy: `TraceSpan`, `TraceRoot`, `TraceClass`, `MeasureDuration`, `CountCalls`
-- [ ] **OBS-2 P1** Captured arguments: `session`, `csrf` and camelCase keys are redacted, also inside class instances
-- [ ] **OBS-3 P2** `traceSpan`, `measureDuration` and `countCalls` for plain functions; `unit`, a `cancelled` status, `exclude` for classes, static methods, the configured buckets
-- [ ] **OBS-4 P2** A telemetry start that fails is logged and does not stop the application
-- [ ] **OBS-5 P2** Process and host metrics (`SYSTEM_METRICS_ENABLED`)
+- [x] **OBS-1 P1** Decorators named as in ArchiPy: `TraceSpan`, `TraceRoot`, `TraceClass`, `MeasureDuration`, `CountCalls`
+- [x] **OBS-2 P1** Captured arguments: `session`, `csrf` and camelCase keys are redacted, also inside class instances
+- [x] **OBS-3 P2** `traceSpan`, `measureDuration` and `countCalls` for plain functions; `unit`, a `cancelled` status, `exclude` for classes, static methods, the configured buckets
+- [x] **OBS-4 P2** A telemetry start that fails is logged and does not stop the application
+- [x] **OBS-5 P2** Process and host metrics (`SYSTEM_METRICS_ENABLED`)
 
 ### Temporal
-- [ ] **TMP-1 P1** Decorators for workflows and activities. ArchiPy uses the ones of the Python SDK; the TypeScript SDK has none
-- [ ] **TMP-2 P2** The `ACTIVITY`, `RETRY` and `WORKFLOW` settings reach workers that use a prebuilt bundle
-- [ ] **TMP-3 P3** `AtomicActivity` can choose the database by name (`with_db_type`)
-- [ ] **TMP-4 P3** The worker connection uses the same connection settings as the client
+- [x] **TMP-1 P1** Decorators for workflows and activities. ArchiPy uses the ones of the Python SDK; the TypeScript SDK has none
+- [x] **TMP-2 P2** The `ACTIVITY`, `RETRY` and `WORKFLOW` settings reach workers that use a prebuilt bundle
+- [x] **TMP-3 P3** `TransactionalActivity` (ArchiPy: `AtomicActivity`) can choose the database by name (`with_db_type`)
+- [x] **TMP-4 P3** The worker connection uses the same connection settings as the client
 
 ### Redis
 - [x] **RED-1 P2** Unix socket connections, keepalive, health check, `RETRY.ATTEMPTS` 0 and `RETRY.ON_TIMEOUT`, warnings for credentials without TLS
 - [x] **RED-2 P2** `ZUNION`/`ZINTER` with `COUNT`, `ZADD INCR`, `SET GET`
 - [ ] **RED-3 P2** Newer commands: set members with an expiry, `SDIFFCARD`, `SUNIONCARD`, `ZMOVE`, `BZMOVE`, `ZMOVEMEMBER`, `LMOVEM`, `BLMOVEM`, `BITRANGEINTARRAY`, `BLESS`, client list iteration, count-min sketch
 - [x] **RED-4 P2** Pipelines with every command, and `WATCH`
-- [ ] **RED-5 P3** Search: raw results, extra options, durations, `FT.HYBRID` with grouping and a cursor
-- [ ] **RED-6 P3** Binary values
+- [x] **RED-5 P3** Search: raw results, extra options, durations, `FT.HYBRID` with grouping and a cursor
+- [x] **RED-6 P3** Binary values
 - [ ] **RED-7 P3** Routing metadata for custom cluster commands, and a slot refresh when slots migrate
 
 ### Kafka
@@ -167,7 +167,7 @@ The reason is the client library or the language:
 - [x] **P3** `COUNT_THRESHOLD` of the SQL sections is filled from `PAGINATION__MAX_ITEMS` when it is unset (`base_config.py`)
 
 ### SQL (`@archinest/postgres-prisma`, `@archinest/postgres-typeorm`, `sqlite`, `mysql`, `starrocks`)
-- [x] **P1** Several databases in one app: named Nest providers, and `@Atomic('reports')` choosing the database (`session_manager_registry.py`) [sqlalchemy_multiple_databases.feature]
+- [x] **P1** Several databases in one app: named Nest providers, and `@Transactional('reports')` choosing the database (`session_manager_registry.py`) [sqlalchemy_multiple_databases.feature]
 - [x] **P1** Statement, lock and connect timeouts and TLS settings (sslmode, CA, client cert) in `PostgresConfigSection`, for Prisma and TypeORM (`sqlalchemy_timeout_steps`, `sqlalchemy_tls_steps`)
 - [x] **P2** `execute` / `scalars` raw-query helpers on the TypeORM adapter port (`adapters/base/sqlalchemy/ports.py`)
 - [x] **P2** `execute` / `scalars` on the Prisma `PostgresAdapter`, with bound parameters
@@ -180,7 +180,7 @@ The reason is the client library or the language:
 - [x] **P1** Streams: XADD/XREAD/XRANGE/XTRIM, consumer groups, pending entries, claim (`adapter_mixins/streams.py`)
 - [x] **P2** RediSearch: index schema DTOs, create/alter/drop index, upsert documents, text/KNN/vector-range/hybrid search, aggregate, aliases, query escaping (`search.py`, `models/dtos/redis/search/*`, `models/types/redis_search_types.py`)
 - [x] **P2** Spans for Redis commands and search, from the `ioredis` instrumentation (`redis_adapter_apm.feature`)
-- [ ] **P3** `FT.HYBRID` with a cursor
+- [x] **P3** `FT.HYBRID` with a cursor
 - [ ] **P3** Custom command metadata for cluster routing (`redis_capability_steps`)
 - [x] **P2** Client-side caching (tracking modes and invalidation) (`redis_capability_steps`)
 - [x] **P3** Array commands (`adapter_mixins/arrays.py`)

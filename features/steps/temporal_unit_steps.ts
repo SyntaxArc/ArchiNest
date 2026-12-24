@@ -7,7 +7,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import * as core from '@archinest/core';
 import { TemporalConfigSection } from '@archinest/core';
 import type { TransactionRunner } from '@archinest/core';
-import { AtomicActivity, BaseActivity, TemporalAdapter, TemporalRuntimeManager } from '@archinest/temporal';
+import { TransactionalActivity, BaseActivity, TemporalAdapter, TemporalRuntimeManager } from '@archinest/temporal';
 import type { ScenarioContext } from '../scenario_context.js';
 import { captureError, errorName } from '../test_helpers.js';
 import {
@@ -110,7 +110,7 @@ class FirstPlainActivity extends BaseActivity<string, string> {
 
 class SecondPlainActivity extends FirstPlainActivity {}
 
-class FirstAtomicActivity extends AtomicActivity<string, string> {
+class FirstAtomicActivity extends TransactionalActivity<string, string> {
   protected doExecute(input: string): Promise<string> {
     return Promise.resolve(input);
   }

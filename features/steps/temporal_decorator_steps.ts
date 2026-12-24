@@ -5,7 +5,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { TransactionRunner } from '@archinest/core';
-import { Activity, AtomicActivity, TemporalAdapter, TemporalModule, TemporalWorkerManager, workflowBundlerOptions } from '@archinest/temporal';
+import { Activity, TemporalAdapter, TemporalModule, TemporalWorkerManager, TransactionalActivity, workflowBundlerOptions } from '@archinest/temporal';
 import { bundleWorkflowCode } from '@temporalio/worker';
 import { OrderWorkflow } from '../test_workflows/temporal_decorated_workflows.js';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -43,7 +43,7 @@ When('I run the OrderWorkflow for order {string} with items {string}', async fun
   this.store('temporal_result', await handle.result());
 });
 
-When('an atomic activity is run on the {string} database with withTransactionRunner', async function (this: ScenarioContext, database: string) {
+When('a transactional activity is run on the {string} database with withTransactionRunner', async function (this: ScenarioContext, database: string) {
   const used: string[] = [];
   const runner = (name: string): TransactionRunner => ({
     run: (operation) => {
@@ -51,14 +51,14 @@ When('an atomic activity is run on the {string} database with withTransactionRun
       return operation();
     },
   });
-  class Total extends AtomicActivity<number, number> {
+  class Total extends TransactionalActivity<number, number> {
     protected override logActivityEvent(): void {}
 
     protected doExecute(input: number): Promise<number> {
       return Promise.resolve(input);
     }
   }
-  await new Total(runner('default')).withTransactionRunner(runner(database)).executeAtomic(1);
+  await new Total(runner('default')).withTransactionRunner(runner(database)).executeInTransaction(1);
   this.store('temporal_transactions', used);
 });
 

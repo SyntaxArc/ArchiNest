@@ -274,7 +274,7 @@ export class ReserveStockActivity extends LogicIntegratedActivity<string, string
 A domain error with a 4xx status is not retried, except for transient ones such as 429, timeouts and database
 deadlocks. Override `isNonRetryable` to change that.
 
-`AtomicActivity` also takes a `TransactionRunner` and runs the whole activity inside one transaction. Inject the
+`TransactionalActivity` also takes a `TransactionRunner` and runs the whole activity inside one transaction. Inject the
 runner of a database by name with `getTransactionRunnerToken('reporting')`. `withTransactionRunner` returns a copy of
 an activity that uses another runner.
 

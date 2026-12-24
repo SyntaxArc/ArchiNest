@@ -125,7 +125,7 @@ export abstract class LogicIntegratedActivity<T, R, Logic = unknown> extends Bas
   }
 }
 
-export abstract class AtomicActivity<T, R, Logic = unknown> extends LogicIntegratedActivity<T, R, Logic> {
+export abstract class TransactionalActivity<T, R, Logic = unknown> extends LogicIntegratedActivity<T, R, Logic> {
   protected override readonly method: string = 'execute_atomic';
 
   constructor(
@@ -136,14 +136,14 @@ export abstract class AtomicActivity<T, R, Logic = unknown> extends LogicIntegra
   }
 
   override asActivity(): (input: T) => Promise<R> {
-    return (input) => this.executeAtomic(input);
+    return (input) => this.executeInTransaction(input);
   }
 
-  executeAtomic(input: T): Promise<R> {
+  executeInTransaction(input: T): Promise<R> {
     return this.transaction.run(() => this.execute(input));
   }
 
-  executeCustomAtomicOperation<Result>(operation: () => Promise<Result>): Promise<Result> {
+  runInTransaction<Result>(operation: () => Promise<Result>): Promise<Result> {
     return this.transaction.run(operation);
   }
 

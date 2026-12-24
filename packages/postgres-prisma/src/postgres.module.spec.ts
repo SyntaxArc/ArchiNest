@@ -132,6 +132,13 @@ describe('PostgresModule', () => {
     await moduleRef.close();
   });
 
+  it('needs no config for a ready client', async () => {
+    const app = await boot(PostgresModule.forRoot({ client: new FakeClient() }));
+
+    expect(app.get(PrismaService).settings).toMatchObject({ isolationLevel: 'REPEATABLE READ', countThreshold: 10_000 });
+    await app.close();
+  });
+
   it('fails with a clear error without a global config', async () => {
     await expect(boot(PostgresModule.forRoot({ client: FakeClient }))).rejects.toThrow(/BaseConfig.setGlobal/);
   });

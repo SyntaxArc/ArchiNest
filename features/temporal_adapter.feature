@@ -6,7 +6,7 @@ Feature: Temporal Adapter Operations
   workflowFailureErrorTypes entry, so the ValueError scenario uses RangeError;
   payloads are JSON, so the Pydantic scenario sends a plain object. Not ported:
   the Python span-hook scenario, the environment-info outline, the
-  AtomicActivity.with_db_type outline (withTransactionRunner takes the runner of
+  TransactionalActivity.with_db_type outline (withTransactionRunner takes the runner of
   the other database), and the payload warning size rows of the client option
   outline.
 
@@ -367,8 +367,8 @@ Feature: Temporal Adapter Operations
     When I execute workflow "order.parent" with argument "o-2"
     Then the workflow result should be "child o-2"
 
-  Scenario: An atomic activity runs in the transaction of the runner it is given
-    When an atomic activity is run on the "reporting" database with withTransactionRunner
+  Scenario: A transactional activity runs in the transaction of the runner it is given
+    When a transactional activity is run on the "reporting" database with withTransactionRunner
     Then only the "reporting" runner should have been used
 
   Scenario: A prebuilt bundle keeps the workflow settings it was built with

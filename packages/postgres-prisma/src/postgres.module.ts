@@ -9,13 +9,14 @@ import type {
 import {
   CountCache,
   GLOBAL_CONFIG,
+  PostgresConfigSection,
   TransactionRunner,
   getTransactionRunnerToken,
   isDefaultDatabase,
   normalizeIsolationLevel,
   readyConfig,
 } from '@archinest/core';
-import type { BaseConfig, CountCacheOptions, IsolationLevel, PostgresConfigSection } from '@archinest/core';
+import type { BaseConfig, CountCacheOptions, IsolationLevel } from '@archinest/core';
 import { ClsPluginTransactional, getTransactionHostToken } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
@@ -65,8 +66,15 @@ function settingsOf(options: PostgresModuleOptions, section: PostgresConfigSecti
   };
 }
 
+async function sectionOf(options: PostgresModuleOptions, config?: BaseConfig): Promise<PostgresConfigSection> {
+  if (options.config !== undefined) return options.config;
+  if (typeof options.client === 'function') return (await readyConfig(config)).POSTGRES;
+  const available = await readyConfig(config).catch(() => undefined);
+  return available?.POSTGRES ?? new PostgresConfigSection();
+}
+
 async function createPrismaService(options: PostgresModuleOptions, config?: BaseConfig): Promise<PrismaService> {
-  const section = options.config ?? (await readyConfig(config)).POSTGRES;
+  const section = await sectionOf(options, config);
   return new PrismaService(createPrismaClient(options.client, section), settingsOf(options, section));
 }
 

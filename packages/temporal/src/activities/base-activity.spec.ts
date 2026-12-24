@@ -3,7 +3,7 @@ import { MockActivityEnvironment } from '@temporalio/testing';
 import { describe, expect, it } from 'vitest';
 import { ConnectionTimeoutError, NotFoundError } from '@archinest/core';
 import type { TransactionRunner } from '@archinest/core';
-import { AtomicActivity, BaseActivity } from './base-activity.js';
+import { BaseActivity, TransactionalActivity } from './base-activity.js';
 import { stableJson } from './stable-json.js';
 
 class FailingActivity extends BaseActivity<Error, never> {
@@ -34,7 +34,7 @@ class CountingActivity extends BaseActivity<{ id: string }, number> {
   }
 }
 
-class TransactionalActivity extends AtomicActivity<string, string> {
+class Notify extends TransactionalActivity<string, string> {
   protected doExecute(value: string): Promise<string> {
     return Promise.resolve(value);
   }
@@ -66,9 +66,9 @@ describe('BaseActivity', () => {
     expect(activity.calls).toBe(1);
   });
 
-  it('runs an atomic activity inside the transaction', async () => {
+  it('runs a transactional activity inside the transaction', async () => {
     const steps: string[] = [];
-    const activity = new TransactionalActivity({
+    const activity = new Notify({
       run: async (operation) => {
         steps.push('begin');
         const result = await operation();
@@ -87,7 +87,7 @@ describe('stableJson', () => {
     expect(stableJson({ b: 1, a: [null, new Date(0)] })).toBe('{"a": [null, "1970-01-01T00:00:00.000Z"], "b": 1}');
   });
 
-  it('copies an atomic activity onto another transaction runner', async () => {
+  it('copies a transactional activity onto another transaction runner', async () => {
     const used: string[] = [];
     const runner = (name: string): TransactionRunner => ({
       run: (operation) => {
@@ -95,13 +95,13 @@ describe('stableJson', () => {
         return operation();
       },
     });
-    const original = new TransactionalActivity(runner('default'));
+    const original = new Notify(runner('default'));
     const copy = original.withTransactionRunner(runner('reports'));
 
     await run(copy, 'a');
     await run(original, 'b');
 
-    expect(copy).toBeInstanceOf(TransactionalActivity);
+    expect(copy).toBeInstanceOf(Notify);
     expect(used).toEqual(['reports', 'default']);
   });
 });
