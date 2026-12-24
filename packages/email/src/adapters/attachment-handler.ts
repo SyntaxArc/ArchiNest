@@ -20,11 +20,19 @@ function invalidSource(attachmentType: string, source: unknown): InvalidArgument
   return new InvalidArgumentError({ argumentName: 'source', attachmentType, got: typeof source });
 }
 
+export function exceedsMaxSize(maxSize: number): InvalidArgumentError {
+  return new InvalidArgumentError({
+    argumentName: 'attachment',
+    reason: 'validation_failed',
+    detail: `Attachment size exceeds maximum allowed size of ${maxSize} bytes`,
+  });
+}
+
 function tooLarge(maxSize: number): InvalidArgumentError {
   return new InvalidArgumentError({ argumentName: 'attachment', reason: 'url_content_too_large', maxSize });
 }
 
-async function collect(chunks: AsyncIterable<Uint8Array | string>, limit: number, exceeded: () => Error): Promise<Buffer> {
+export async function collect(chunks: AsyncIterable<Uint8Array | string>, limit: number, exceeded: () => Error): Promise<Buffer> {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const chunk of chunks) {
@@ -69,13 +77,7 @@ export class AttachmentHandler {
       case EmailAttachmentType.Binary:
         if (source instanceof Uint8Array) return source;
         if (typeof source === 'object' && Symbol.asyncIterator in source) {
-          return collect(source, maxSize, () =>
-            new InvalidArgumentError({
-              argumentName: 'attachment',
-              reason: 'validation_failed',
-              detail: `Attachment size exceeds maximum allowed size of ${maxSize} bytes`,
-            }),
-          );
+          return collect(source, maxSize, () => exceedsMaxSize(maxSize));
         }
         throw invalidSource(type, source);
       default:

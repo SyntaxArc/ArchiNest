@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises';
+import { connect } from 'node:net';
+import type { Socket } from 'node:net';
 import SMTPConnection from 'nodemailer/lib/smtp-connection';
 import { ConfigurationError } from '@archinest/core';
 import type { EmailConfigSection, EmailTlsMode } from '@archinest/core';
@@ -15,6 +17,25 @@ async function certificateAuthority(path: string): Promise<Buffer | undefined> {
   } catch (error) {
     throw new ConfigurationError({ operation: 'email_tls', reason: 'unreadable_ca_file' }, { cause: error });
   }
+}
+
+function connectFromPort(config: EmailConfigSection, timeoutMs: number): Promise<Socket> {
+  const { SMTP_SERVER, SMTP_PORT, SOURCE_ADDRESS, SOURCE_PORT } = config;
+  const socket = connect({
+    host: SMTP_SERVER,
+    port: SMTP_PORT,
+    localPort: SOURCE_PORT,
+    ...(SOURCE_ADDRESS === '' ? {} : { localAddress: SOURCE_ADDRESS }),
+  });
+  socket.setTimeout(timeoutMs, () => socket.destroy(Object.assign(new Error('The SMTP connection timed out'), { code: 'ETIMEDOUT' })));
+  return new Promise((resolve, reject) => {
+    socket.once('error', reject);
+    socket.once('connect', () => {
+      socket.off('error', reject);
+      socket.setTimeout(0);
+      resolve(socket);
+    });
+  });
 }
 
 export class SmtpSession {
@@ -34,7 +55,9 @@ export class SmtpSession {
     const { MODE, CA_FILE } = config.TLS;
     const ca = await certificateAuthority(CA_FILE);
     const timeout = config.POOL.CONNECTION_TIMEOUT * 1000;
+    const socket = config.SOURCE_PORT === 0 ? undefined : await connectFromPort(config, timeout);
     const connection = new SMTPConnection({
+      ...(socket === undefined ? {} : { connection: socket }),
       host: config.SMTP_SERVER,
       port: config.SMTP_PORT,
       secure: MODE === 'implicit',

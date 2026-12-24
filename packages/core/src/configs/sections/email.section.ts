@@ -36,6 +36,7 @@ export class EmailConfigSection {
   FROM_ADDRESS = '';
   LOCAL_HOSTNAME = '';
   SOURCE_ADDRESS = '';
+  SOURCE_PORT = 0;
   MAX_RETRIES = 3;
   TLS = new EmailTlsConfigSection();
   POOL = new EmailPoolConfigSection();
@@ -47,6 +48,7 @@ export class EmailConfigSection {
 
   validate(): string[] {
     const issues: string[] = [];
+    if (!atLeast(this.SOURCE_PORT, 0) || this.SOURCE_PORT > 65535) issues.push('EMAIL__SOURCE_PORT must be between 0 and 65535');
     if (!TLS_MODES.includes(this.TLS.MODE)) issues.push('EMAIL__TLS__MODE must be none, starttls or implicit');
     for (const field of Object.keys(this.TLS)) {
       if (!TLS_FIELDS.includes(field)) issues.push(`EMAIL__TLS__${field} is not a setting`);

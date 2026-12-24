@@ -19,7 +19,9 @@ export function textField(data: JsonObject, name: string): string | undefined {
 }
 
 export function integerField(data: JsonObject, name: string): number | undefined {
-  return field(data, name, (value): value is number => Number.isSafeInteger(value));
+  const value = data[name];
+  const sent = typeof value === 'string' && /^-?\d+$/.test(value) ? { [name]: Number(value) } : data;
+  return field(sent, name, (entry): entry is number => Number.isSafeInteger(entry));
 }
 
 export function booleanField(data: JsonObject, name: string): boolean | undefined {
