@@ -24,6 +24,11 @@ export class RoleCompositesMock extends RoleCompositesPort {
     this.store.requireRealmRole(name).composite = true;
   }
 
+  async addToRealmRoleByName(name: string, roleNames: string[]): Promise<void> {
+    const roles = roleNames.flatMap((roleName) => this.store.realmRoles.get(roleName) ?? []);
+    if (roles.length > 0) await this.addToRealmRole(name, roles);
+  }
+
   async removeFromRealmRole(name: string, roles: KeycloakRole[]): Promise<void> {
     this.remove(this.realmKey(name), roles);
     this.store.requireRealmRole(name).composite = (this.store.role.composites.get(this.realmKey(name))?.size ?? 0) > 0;
@@ -43,6 +48,11 @@ export class RoleCompositesMock extends RoleCompositesPort {
 
   async addToClientRole(clientId: string, name: string, roles: KeycloakRole[]): Promise<void> {
     this.add(this.clientKey(clientId, name), roles);
+  }
+
+  async addToClientRoleByName(clientId: string, name: string, roleNames: string[]): Promise<void> {
+    const known = this.store.clientByClientId(clientId).roles;
+    await this.addToClientRole(clientId, name, roleNames.flatMap((roleName) => known.get(roleName) ?? []));
   }
 
   async removeFromClientRole(clientId: string, name: string, roles: KeycloakRole[]): Promise<void> {

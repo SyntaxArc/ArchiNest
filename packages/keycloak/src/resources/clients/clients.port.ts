@@ -13,7 +13,7 @@ export abstract class ClientsPort {
   abstract list(query?: ClientSearchQuery): Promise<KeycloakClient[]>;
   abstract get(id: string): Promise<KeycloakClient>;
   abstract getByClientId(clientId: string): Promise<KeycloakClient>;
-  abstract create(input: CreateClientInput, skipExists?: boolean): Promise<string>;
+  abstract create(input: CreateClientInput, skipExists?: boolean, realm?: string): Promise<string>;
   abstract update(id: string, input: Partial<CreateClientInput>): Promise<void>;
   abstract delete(id: string): Promise<void>;
   abstract getSecret(id: string): Promise<string>;

@@ -5,6 +5,7 @@ import type { MockStore } from '../../mocks/mock-store.js';
 import type { KeycloakSession } from '../sessions/sessions.types.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
 import type { KeycloakUser } from '../users/users.types.js';
+import { withClientDefaults } from './client-defaults.js';
 import { ClientsPort } from './clients.port.js';
 import type {
   ClientSearchQuery,
@@ -46,7 +47,7 @@ export class ClientsMock extends ClientsPort {
       if (skipExists) return existing[0];
       throw new KeycloakResourceExistsError({ clientId: input.clientId });
     }
-    const { secret, ...representation } = input;
+    const { secret, ...representation } = withClientDefaults(input);
     return this.store.registerClient(representation, typeof secret === 'string' ? secret : undefined);
   }
 

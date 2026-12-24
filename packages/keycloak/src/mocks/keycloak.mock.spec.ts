@@ -375,7 +375,7 @@ describe('KeycloakMock roles, groups and clients', () => {
     expect((await mock.clients.get(id)).description).toBe('d');
     expect((await mock.clients.getServiceAccountUser(id)).username).toBe('service-account-web');
 
-    const plain = await mock.clients.create({ clientId: 'plain' });
+    const plain = await mock.clients.create({ clientId: 'plain', serviceAccountsEnabled: false });
     await expect(mock.clients.getServiceAccountUser(plain)).rejects.toBeInstanceOf(KeycloakResourceNotFoundError);
 
     await mock.clients.delete(id);

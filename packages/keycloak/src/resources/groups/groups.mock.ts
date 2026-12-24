@@ -5,30 +5,41 @@ import type { MockStore } from '../../mocks/mock-store.js';
 import type { ManagementPermission } from '../shared/management-permission.types.js';
 import type { KeycloakUser } from '../users/users.types.js';
 import { GroupsPort } from './groups.port.js';
-import type { GroupSearchQuery, KeycloakGroup, UpdateGroupInput } from './groups.types.js';
+import type {
+  CreateGroupInput,
+  GroupSearchQuery,
+  KeycloakGroup,
+  UpdateGroupInput,
+  UserGroupsQuery,
+} from './groups.types.js';
 
 export class GroupsMock extends GroupsPort {
   constructor(private readonly store: MockStore) {
     super();
   }
 
-  async list(query?: GroupSearchQuery): Promise<KeycloakGroup[]> {
+  async list(query?: GroupSearchQuery, fullHierarchy = false): Promise<KeycloakGroup[]> {
     const groups = [...this.store.groups.values()]
       .filter((group) => group.parentId === undefined && matches(group.name, query?.search, query?.exact ?? false))
-      .map((group) => this.store.toGroup(group));
+      .map((group) => this.view(group.id, fullHierarchy));
     return page(groups, query?.first, query?.max);
   }
 
-  async get(groupId: string): Promise<KeycloakGroup> {
-    return this.store.toGroup(this.store.requireGroup(groupId));
+  async get(groupId: string, fullHierarchy = false): Promise<KeycloakGroup> {
+    return this.view(this.store.requireGroup(groupId).id, fullHierarchy);
   }
 
-  async create(name: string, parentId?: string): Promise<string> {
+  async create(group: string | CreateGroupInput, parentId?: string, skipExists = false): Promise<string> {
+    const { name, attributes = {} } = typeof group === 'string' ? { name: group } : group;
     const parent = parentId === undefined ? undefined : this.store.requireGroup(parentId);
     const path = `${parent?.path ?? ''}/${name}`;
-    if ([...this.store.groups.values()].some((group) => group.path === path)) throw new KeycloakResourceExistsError({ name });
+    const existing = [...this.store.groups.values()].find((candidate) => candidate.path === path);
+    if (existing !== undefined) {
+      if (skipExists) return existing.id;
+      throw new KeycloakResourceExistsError({ name });
+    }
     const id = randomUUID();
-    this.store.groups.set(id, { id, name, path, parentId, attributes: {}, realmRoles: new Set(), clientRoles: new Map() });
+    this.store.groups.set(id, { id, name, path, parentId, attributes, realmRoles: new Set(), clientRoles: new Map() });
     this.store.realmState.recordAdminEvent('CREATE', 'GROUP', `groups/${id}`);
     return id;
   }
@@ -75,9 +86,13 @@ export class GroupsMock extends GroupsPort {
     user.groups.delete(groupId);
   }
 
-  async listForUser(userId: string): Promise<KeycloakGroup[]> {
+  async listForUser(userId: string, query?: UserGroupsQuery): Promise<KeycloakGroup[]> {
     const user = this.store.requireUser(userId);
-    return [...user.groups].map((id) => this.store.toGroup(this.store.requireGroup(id)));
+    const groups = [...user.groups]
+      .map((id) => this.store.requireGroup(id))
+      .filter((group) => matches(group.name, query?.search, false))
+      .map((group) => this.store.toGroup(group));
+    return page(groups, query?.first, query?.max);
   }
 
   async getByPath(path: string): Promise<KeycloakGroup> {
@@ -87,11 +102,11 @@ export class GroupsMock extends GroupsPort {
     return this.store.toGroup(group);
   }
 
-  async listChildren(groupId: string, query?: GroupSearchQuery): Promise<KeycloakGroup[]> {
+  async listChildren(groupId: string, query?: GroupSearchQuery, fullHierarchy = false): Promise<KeycloakGroup[]> {
     this.store.requireGroup(groupId);
     const children = [...this.store.groups.values()]
       .filter((group) => group.parentId === groupId && matches(group.name, query?.search, query?.exact ?? false))
-      .map((group) => this.store.toGroup(group));
+      .map((group) => this.view(group.id, fullHierarchy));
     return page(children, query?.first, query?.max);
   }
 
@@ -108,5 +123,12 @@ export class GroupsMock extends GroupsPort {
   async updateManagementPermissions(groupId: string, input: ManagementPermission): Promise<ManagementPermission> {
     this.store.requireGroup(groupId);
     return this.store.role.setPermission(`group:${groupId}`, input);
+  }
+
+  private view(groupId: string, fullHierarchy: boolean): KeycloakGroup {
+    const group = this.store.toGroup(this.store.requireGroup(groupId));
+    if (!fullHierarchy) return group;
+    const children = [...this.store.groups.values()].filter((candidate) => candidate.parentId === groupId);
+    return { ...group, subGroups: children.map((child) => this.view(child.id, true)) };
   }
 }
