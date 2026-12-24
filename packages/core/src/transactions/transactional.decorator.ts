@@ -1,29 +1,29 @@
 import { Inject } from '@nestjs/common';
 import { InternalError } from '../models/errors/index.js';
-import { getAtomicRunnerToken, isDefaultDatabase } from './atomic-runner.js';
-import type { AtomicOptions, AtomicRunner } from './atomic-runner.js';
+import { getTransactionRunnerToken, isDefaultDatabase } from './transaction-runner.js';
+import type { TransactionOptions, TransactionRunner } from './transaction-runner.js';
 
-export const ATOMIC_RUNNER_PROPERTY = '__archinestAtomicRunner';
+export const TRANSACTION_RUNNER_PROPERTY = '__archinestTransactionRunner';
 
-type RunnerHolder = Record<string, AtomicRunner | undefined>;
+type RunnerHolder = Record<string, TransactionRunner | undefined>;
 
-export function Atomic(database?: string | AtomicOptions, settings?: AtomicOptions): MethodDecorator {
+export function Transactional(database?: string | TransactionOptions, settings?: TransactionOptions): MethodDecorator {
   const name = typeof database === 'string' ? database : undefined;
   const options = typeof database === 'string' ? settings : database;
-  const property = isDefaultDatabase(name) ? ATOMIC_RUNNER_PROPERTY : `${ATOMIC_RUNNER_PROPERTY}:${name}`;
+  const property = isDefaultDatabase(name) ? TRANSACTION_RUNNER_PROPERTY : `${TRANSACTION_RUNNER_PROPERTY}:${name}`;
   return (target, propertyKey, descriptor) => {
     const original = descriptor.value;
     if (typeof original !== 'function') {
-      throw new TypeError(`@Atomic() can only decorate methods, got ${String(propertyKey)}`);
+      throw new TypeError(`@Transactional() can only decorate methods, got ${String(propertyKey)}`);
     }
-    Inject(getAtomicRunnerToken(name))(target, property);
+    Inject(getTransactionRunnerToken(name))(target, property);
     const wrapped = function (this: RunnerHolder, ...args: unknown[]): Promise<unknown> {
       const runner = this[property];
       if (runner === undefined) {
         throw new InternalError(
             { method: String(propertyKey), ...(name === undefined ? {} : { database: name }) },
             {
-              message: `@Atomic() on ${String(propertyKey)} found no AtomicRunner${name === undefined ? '' : ` for database "${name}"`}; provide one, for example by importing PostgresModule`,
+              message: `@Transactional() on ${String(propertyKey)} found no TransactionRunner${name === undefined ? '' : ` for database "${name}"`}; provide one, for example by importing PostgresModule`,
           },
         );
       }

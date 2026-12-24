@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import {
-  Atomic,
-  AtomicRunner,
+  Transactional,
+  TransactionRunner,
   DatabaseConstraintError,
   DatabaseIntegrityError,
   FilterOperationType,
@@ -104,13 +104,13 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       private readonly db: TypeOrmAdapter,
     ) {}
 
-    @Atomic()
+    @Transactional()
     async addNested(email: string): Promise<boolean> {
       await this.repository.add(email);
       return this.db.isInTransaction;
     }
 
-    @Atomic()
+    @Transactional()
     async addTwo(fail: boolean): Promise<boolean> {
       await this.repository.add('a@x.io');
       const outer = this.db.isInTransaction;
@@ -119,73 +119,73 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       return outer;
     }
 
-    @Atomic({ propagation: 'requires-new' })
+    @Transactional({ propagation: 'requires-new' })
     async addIndependent(email: string): Promise<void> {
       await this.repository.add(email);
     }
 
-    @Atomic()
+    @Transactional()
     async outerWithIndependent(): Promise<void> {
       await this.repository.add('outer@x.io');
       await this.addIndependent('independent@x.io');
       throw new Error('outer failed');
     }
 
-    @Atomic({ propagation: 'nested' })
+    @Transactional({ propagation: 'nested' })
     async addSavepoint(email: string): Promise<void> {
       await this.repository.add(email);
       throw new Error('savepoint failed');
     }
 
-    @Atomic()
+    @Transactional()
     async outerWithSavepoint(): Promise<void> {
       await this.repository.add('kept@x.io');
       await this.addSavepoint('discarded@x.io').catch(() => undefined);
     }
 
-    @Atomic({ propagation: 'mandatory' })
+    @Transactional({ propagation: 'mandatory' })
     async needsTransaction(): Promise<void> {
       await this.repository.add('never@x.io');
     }
 
-    @Atomic({ propagation: 'never' })
+    @Transactional({ propagation: 'never' })
     async forbidsTransaction(): Promise<void> {
       await this.repository.add('forbidden@x.io');
     }
 
-    @Atomic()
+    @Transactional()
     async callForbidden(): Promise<void> {
       await this.forbidsTransaction();
     }
 
-    @Atomic()
+    @Transactional()
     async duplicate(): Promise<void> {
       await this.repository.add('dup@x.io');
       await this.repository.add('dup@x.io');
     }
 
-    @Atomic()
+    @Transactional()
     async duplicateThroughRepository(): Promise<void> {
       await this.repository.rawAdd('raw@x.io');
       await this.repository.rawAdd('raw@x.io');
     }
 
-    @Atomic()
+    @Transactional()
     async transactionIds(): Promise<string[]> {
       return [await this.currentTransaction(), await this.innerTransaction()];
     }
 
-    @Atomic()
+    @Transactional()
     async transactionIdsWithIndependent(): Promise<string[]> {
       return [await this.currentTransaction(), await this.independentTransaction()];
     }
 
-    @Atomic()
+    @Transactional()
     async innerTransaction(): Promise<string> {
       return this.currentTransaction();
     }
 
-    @Atomic({ propagation: 'requires-new' })
+    @Transactional({ propagation: 'requires-new' })
     async independentTransaction(): Promise<string> {
       return this.currentTransaction();
     }
@@ -195,7 +195,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       return rows[0]?.id as string;
     }
 
-    @Atomic()
+    @Transactional()
     async insideOutside(): Promise<boolean[]> {
       const inside = this.db.isInTransaction;
       return [inside];
@@ -247,7 +247,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       expect(dataSource.isInitialized).toBe(true);
       expect(app.get(TypeOrmService).dataSource).toBe(dataSource);
       expect(app.get(TypeOrmAdapterPort)).toBe(adapter);
-      expect(app.get(AtomicRunner)).toBeDefined();
+      expect(app.get(TransactionRunner)).toBeDefined();
       expect(adapter.dataSource).toBe(dataSource);
     });
 
@@ -268,7 +268,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
     });
   });
 
-  describe('@Atomic()', () => {
+  describe('@Transactional()', () => {
     it('commits a nested unit of work as one transaction', async () => {
       expect(await accounts.addTwo(false)).toBe(true);
       expect(await count()).toBe(2);

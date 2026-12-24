@@ -1,26 +1,7 @@
-import { usePaginationSettings } from '../adapters/base/sql/pagination.settings.js';
-import { fillCountThresholds } from './sections/count-threshold.js';
-import { PaginationConfigSection } from './sections/pagination.section.js';
-
-export const ENV_DELIMITER = '__';
-
-export type EnvSource = Readonly<Record<string, string | undefined>>;
-
-export class ConfigError extends Error {
-  readonly issues: readonly string[];
-
-  constructor(issues: readonly string[]) {
-    super(`Invalid configuration:\n- ${issues.join('\n- ')}`);
-    this.name = 'ConfigError';
-    this.issues = issues;
-  }
-}
-
-type Node = Record<string, unknown>;
-
-function isNode(value: unknown): value is Node {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
-}
+import { ConfigError } from './config-error.js';
+import { ENV_DELIMITER, flattenTree, isNode, isRecord, parseObject, parsePairs } from './config-tree.js';
+import type { ConfigNode, EnvSource } from './config-tree.js';
+import { acceptsText } from './sections/section-fields.js';
 
 function listOf(raw: string, path: string, issues: string[], current: unknown): unknown {
   const text = raw.trim();
@@ -39,25 +20,16 @@ function listOf(raw: string, path: string, issues: string[], current: unknown): 
 }
 
 function recordOf(raw: string, path: string, issues: string[], current: unknown): unknown {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = undefined;
-  }
-  if (isNode(parsed)) return parsed;
-  issues.push(`${path} must be a JSON object`);
+  const parsed = parseObject(raw) ?? parsePairs(raw);
+  if (parsed !== undefined) return parsed;
+  issues.push(`${path} must be a JSON object or a list of key=value pairs`);
   return current;
-}
-
-function isRecord(value: unknown): boolean {
-  return isNode(value) && Object.getPrototypeOf(value) === Object.prototype;
 }
 
 function coerce(raw: string, current: unknown, path: string, issues: string[]): unknown {
   switch (typeof current) {
     case 'number': {
-      const parsed = raw.trim() === '' ? Number.NaN : Number(raw);
+      const parsed = Number(raw);
       if (Number.isNaN(parsed)) {
         issues.push(`${path} must be a number`);
         return current;
@@ -82,7 +54,7 @@ function coerce(raw: string, current: unknown, path: string, issues: string[]): 
   }
 }
 
-function assign(root: Node, segments: readonly string[], raw: string, path: string, issues: string[]): void {
+function assign(root: ConfigNode, segments: readonly string[], raw: string, path: string, issues: string[]): void {
   let cursor = root;
   for (const segment of segments.slice(0, -1)) {
     const next = cursor[segment];
@@ -97,43 +69,46 @@ function assign(root: Node, segments: readonly string[], raw: string, path: stri
     issues.push(`${path} does not match any config field`);
     return;
   }
-  cursor[field] = coerce(raw, cursor[field], path, issues);
+  cursor[field] = acceptsText(cursor, field) ? raw : coerce(raw, cursor[field], path, issues);
 }
 
-function collectIssues(node: Node, prefix: string, issues: string[]): void {
-  for (const [key, value] of Object.entries(node)) {
-    if (!isNode(value)) continue;
-    const validate = (value as { validate?: unknown }).validate;
-    if (typeof validate === 'function') issues.push(...(validate.call(value) as string[]));
-    collectIssues(value, `${prefix}${key}${ENV_DELIMITER}`, issues);
+function collectIssues(node: ConfigNode, issues: string[]): void {
+  const { validate } = node as { validate?: unknown };
+  if (typeof validate === 'function') issues.push(...(validate.call(node) as string[]));
+  for (const value of Object.values(node)) {
+    if (isNode(value)) collectIssues(value, issues);
+  }
+}
+
+function settingsOf(root: ConfigNode, env: EnvSource): [string, string][] {
+  const settings: [string, string][] = [];
+  for (const [name, raw] of Object.entries(env)) {
+    if (raw === undefined || raw.trim() === '') continue;
+    const [first, ...rest] = name.split(ENV_DELIMITER) as [string, ...string[]];
+    if (!Object.hasOwn(root, first) || rest.includes('')) continue;
+    if (rest.length > 0 || !isNode(root[first]) || isRecord(root[first])) {
+      settings.push([name, raw]);
+      continue;
+    }
+    settings.push(...flattenTree(root, { [first]: parseObject(raw) }));
+  }
+  return settings.sort(([a], [b]) => a.localeCompare(b));
+}
+
+function resolveSections(root: ConfigNode, assigned: ReadonlySet<string>): void {
+  for (const [key, section] of Object.entries(root)) {
+    if (!isNode(section) || typeof section['resolve'] !== 'function') continue;
+    section['resolve']((field: string) => assigned.has(`${key}${ENV_DELIMITER}${field}`));
   }
 }
 
 export function loadEnv<T extends object>(target: T, env: EnvSource): T {
   const issues: string[] = [];
-  const root = target as Node;
-  const sections = new Set(Object.keys(root).filter((key) => isNode(root[key])));
-  for (const [name, raw] of Object.entries(env).sort(([a], [b]) => a.localeCompare(b))) {
-    if (raw === undefined || !name.includes(ENV_DELIMITER)) continue;
-    const segments = name.split(ENV_DELIMITER);
-    if (segments.some((segment) => segment === '')) continue;
-    if (!sections.has(segments[0] as string)) continue;
-    assign(root, segments, raw, name, issues);
-  }
-  collectIssues(root, '', issues);
+  const root = target as ConfigNode;
+  const settings = settingsOf(root, env);
+  for (const [name, raw] of settings) assign(root, name.split(ENV_DELIMITER), raw, name, issues);
+  resolveSections(root, new Set(settings.map(([name]) => name)));
+  collectIssues(root, issues);
   if (issues.length > 0) throw new ConfigError(issues);
   return target;
-}
-
-export function buildConfig<T extends { customize(): void }>(
-  ConfigClass: new () => T,
-  env: EnvSource = process.env,
-): T {
-  const config = loadEnv(new ConfigClass(), env);
-  config.customize();
-  if ('PAGINATION' in config && config.PAGINATION instanceof PaginationConfigSection) {
-    usePaginationSettings(config.PAGINATION);
-    fillCountThresholds(config, config.PAGINATION.MAX_ITEMS);
-  }
-  return config;
 }

@@ -1,3 +1,5 @@
+import { atLeast, defineOptionalNumber } from './section-fields.js';
+
 export type GrpcCompression = '' | 'none' | 'deflate' | 'gzip';
 
 export type GrpcChannelSettings = Record<string, number | string>;
@@ -80,11 +82,16 @@ export class GrpcConfigSection {
   };
   STUB_COMPRESSION: GrpcCompression = '';
   SHUTDOWN_GRACE_SECONDS = 0;
+  declare MAX_CONCURRENT_RPCS: number | undefined;
   TLS = new GrpcTlsConfigSection();
   STUB_TLS = new GrpcStubTlsConfigSection();
 
+  constructor() {
+    defineOptionalNumber(this, 'MAX_CONCURRENT_RPCS');
+  }
+
   validate(): string[] {
-    const issues: string[] = [];
+    const issues = atLeast('GRPC', this, { MAX_CONCURRENT_RPCS: 1 });
     if (!Number.isInteger(this.SERVE_PORT) || this.SERVE_PORT < 0 || this.SERVE_PORT > 65535) {
       issues.push('GRPC__SERVE_PORT must be an integer between 0 and 65535');
     }

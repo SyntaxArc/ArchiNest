@@ -8,7 +8,7 @@ export {
   PortableUpdatableEntity as SQLiteUpdatableEntity,
   TypeOrmAdapter,
   TypeOrmAdapterPort,
-  TypeOrmAtomicRunner,
+  TypeOrmTransactionRunner,
   getDataSourceToken,
   getTypeOrmAdapterToken,
   getTypeOrmServiceToken,

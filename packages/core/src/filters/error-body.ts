@@ -1,6 +1,7 @@
 import { HttpStatus } from '@nestjs/common';
 import { errorMessageFor, localizeError } from '../helpers/errors/localization.js';
 import type { BaseError } from '../models/errors/base.error.js';
+import { runtimeSettings } from '../models/runtime-settings.js';
 import { LanguageType } from '../models/types/language.type.js';
 
 export interface ErrorResponseBody {
@@ -31,6 +32,6 @@ export function toErrorBody(error: BaseError, language: LanguageType = LanguageT
 }
 
 export function resolveLanguage(options: ExceptionFilterOptions, request: unknown): LanguageType {
-  const { language = LanguageType.En } = options;
+  const { language = runtimeSettings()?.LANGUAGE ?? LanguageType.En } = options;
   return typeof language === 'function' ? language(request) : language;
 }

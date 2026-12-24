@@ -1,12 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { AtomicRunner, InvalidArgumentError } from '@archinest/core';
-import type { AtomicOptions, AtomicPropagation } from '@archinest/core';
+import { TransactionRunner, InvalidArgumentError } from '@archinest/core';
+import type { TransactionOptions, TransactionPropagation } from '@archinest/core';
 import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
 import { ClsService } from 'nestjs-cls';
 import { isDatabaseError, mapTypeOrmError } from './typeorm-error.mapper.js';
 import { TypeOrmService } from './typeorm.service.js';
 
-const PROPAGATION: Record<AtomicPropagation, Propagation> = {
+const PROPAGATION: Record<TransactionPropagation, Propagation> = {
   required: Propagation.Required,
   'requires-new': Propagation.RequiresNew,
   'not-supported': Propagation.NotSupported,
@@ -17,7 +17,7 @@ const PROPAGATION: Record<AtomicPropagation, Propagation> = {
 };
 
 @Injectable()
-export class TypeOrmAtomicRunner extends AtomicRunner {
+export class TypeOrmTransactionRunner extends TransactionRunner {
   constructor(
     private readonly transactionHost: TransactionHost,
     private readonly cls: ClsService,
@@ -26,7 +26,7 @@ export class TypeOrmAtomicRunner extends AtomicRunner {
     super();
   }
 
-  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+  async run<T>(work: () => Promise<T>, options?: TransactionOptions): Promise<T> {
     if (options?.propagation === 'nested' && this.service?.settings.dialect === 'starrocks') {
       throw new InvalidArgumentError(
         { reason: 'savepoint_not_supported' },

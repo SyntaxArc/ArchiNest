@@ -1,37 +1,73 @@
-export class KeycloakConfigSection {
-  SERVER_URL = 'http://localhost:8080';
-  REALM = 'master';
-  CLIENT_ID = '';
-  CLIENT_SECRET = '';
+import { above, atLeast, defineBooleanOrText, defineOptionalNumber, hideFields } from './section-fields.js';
 
-  ADMIN_REALM = 'master';
-  ADMIN_CLIENT_ID = 'admin-cli';
-  ADMIN_CLIENT_SECRET = '';
-  ADMIN_USERNAME = '';
-  ADMIN_PASSWORD = '';
+export class KeycloakAdminConfigSection {
+  IS_ENABLED = false;
+  USERNAME = '';
+  PASSWORD = '';
+  REALM_NAME = 'master';
+  CLIENT_ID = 'admin-cli';
+  CLIENT_SECRET_KEY = '';
 
-  VERIFY_SSL = true;
-  CA_FILE = '';
+  constructor() {
+    hideFields(this, ['PASSWORD', 'CLIENT_SECRET_KEY']);
+  }
+}
+
+export class KeycloakTlsConfigSection {
+  VERIFY_SSL: boolean | string = true;
   CLIENT_CERT_FILE = '';
   CLIENT_KEY_FILE = '';
 
-  TIMEOUT_SECONDS = 10;
-  MAX_RETRIES = 1;
+  constructor() {
+    defineBooleanOrText(this, 'VERIFY_SSL');
+  }
 
-  JWKS_CACHE_TTL_SECONDS = 3600;
-  JWKS_MIN_REFETCH_SECONDS = 10;
+  validate(): string[] {
+    return this.CLIENT_KEY_FILE !== '' && this.CLIENT_CERT_FILE === ''
+      ? ['KEYCLOAK__TLS__CLIENT_KEY_FILE requires KEYCLOAK__TLS__CLIENT_CERT_FILE']
+      : [];
+  }
+}
 
-  TOKEN_LEEWAY_SECONDS = 0;
+export class KeycloakTokenValidationConfigSection {
+  IS_REMOTE_ENABLED = true;
+  LEEWAY_SECONDS = 0;
   VERIFY_ISSUER = true;
   EXPECTED_ISSUER = '';
   EXPECTED_AUDIENCE = '';
-
-  REMOTE_INTROSPECTION = false;
-  REMOTE_CACHE_TTL_SECONDS = 0;
   REQUIRE_ORGANIZATION = false;
 
+  validate(): string[] {
+    return atLeast('KEYCLOAK__TOKEN_VALIDATION', this, { LEEWAY_SECONDS: 0 });
+  }
+}
+
+export class KeycloakConfigSection {
+  SERVER_URL = 'http://localhost:8080';
+  REALM_NAME = 'master';
+  CLIENT_ID = '';
+  CLIENT_SECRET_KEY = '';
+  TIMEOUT = 10;
+  MAX_RETRIES = 1;
+  declare POOL_MAXSIZE: number | undefined;
+  PROXIES: Record<string, string> = {};
+  CUSTOM_HEADERS: Record<string, string> = {};
+  REMOTE_CACHE_TTL_SECONDS = 0;
+  JWKS_CACHE_TTL_SECONDS = 3600;
+  JWKS_MIN_REFETCH_SECONDS = 10;
+
+  ADMIN = new KeycloakAdminConfigSection();
+  TLS = new KeycloakTlsConfigSection();
+  TOKEN_VALIDATION = new KeycloakTokenValidationConfigSection();
+
+  constructor() {
+    defineOptionalNumber(this, 'POOL_MAXSIZE');
+    hideFields(this, ['CLIENT_SECRET_KEY', 'CUSTOM_HEADERS']);
+  }
+
   get issuer(): string {
-    return this.EXPECTED_ISSUER !== '' ? this.EXPECTED_ISSUER : `${this.baseUrl}/realms/${this.REALM}`;
+    const { EXPECTED_ISSUER } = this.TOKEN_VALIDATION;
+    return EXPECTED_ISSUER !== '' ? EXPECTED_ISSUER : `${this.baseUrl}/realms/${this.REALM_NAME}`;
   }
 
   get baseUrl(): string {
@@ -39,26 +75,19 @@ export class KeycloakConfigSection {
   }
 
   validate(): string[] {
-    const issues: string[] = [];
+    const issues = [
+      ...above('KEYCLOAK', this, ['TIMEOUT']),
+      ...atLeast('KEYCLOAK', this, { MAX_RETRIES: 0, POOL_MAXSIZE: 1 }),
+    ];
     try {
       const url = new URL(this.SERVER_URL);
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        issues.push('KEYCLOAK__SERVER_URL must use http or https');
-      }
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') issues.push('KEYCLOAK__SERVER_URL must use http or https');
     } catch {
       issues.push('KEYCLOAK__SERVER_URL must be a valid URL');
     }
-    if (this.REALM.trim() === '') issues.push('KEYCLOAK__REALM must not be empty');
-    if (!(this.TIMEOUT_SECONDS > 0)) issues.push('KEYCLOAK__TIMEOUT_SECONDS must be greater than 0');
-    if (!Number.isInteger(this.MAX_RETRIES) || this.MAX_RETRIES < 0) {
-      issues.push('KEYCLOAK__MAX_RETRIES must be a non-negative integer');
-    }
-    if (this.JWKS_CACHE_TTL_SECONDS < 0) issues.push('KEYCLOAK__JWKS_CACHE_TTL_SECONDS must not be negative');
-    if (this.JWKS_MIN_REFETCH_SECONDS < 0) issues.push('KEYCLOAK__JWKS_MIN_REFETCH_SECONDS must not be negative');
-    if (this.TOKEN_LEEWAY_SECONDS < 0) issues.push('KEYCLOAK__TOKEN_LEEWAY_SECONDS must not be negative');
-    if (this.REMOTE_CACHE_TTL_SECONDS < 0) issues.push('KEYCLOAK__REMOTE_CACHE_TTL_SECONDS must not be negative');
-    if ((this.CLIENT_CERT_FILE === '') !== (this.CLIENT_KEY_FILE === '')) {
-      issues.push('KEYCLOAK__CLIENT_CERT_FILE and KEYCLOAK__CLIENT_KEY_FILE must be set together');
+    if (this.REALM_NAME.trim() === '') issues.push('KEYCLOAK__REALM_NAME must not be empty');
+    for (const field of ['REMOTE_CACHE_TTL_SECONDS', 'JWKS_CACHE_TTL_SECONDS', 'JWKS_MIN_REFETCH_SECONDS'] as const) {
+      if (!(this[field] >= 0)) issues.push(`KEYCLOAK__${field} must not be negative`);
     }
     return issues;
   }

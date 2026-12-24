@@ -1,3 +1,5 @@
+import { hideFields } from './section-fields.js';
+
 export class DatetimeConfigSection {
   TIME_IR_API_KEY = '';
   TIME_IR_API_ENDPOINT = 'https://api.time.ir/v1/event/fa/events/calendar';
@@ -7,12 +9,7 @@ export class DatetimeConfigSection {
   HISTORICAL_CACHE_TTL = 604_800;
 
   constructor() {
-    Object.defineProperty(this, 'TIME_IR_API_KEY', {
-      value: this.TIME_IR_API_KEY,
-      writable: true,
-      enumerable: false,
-      configurable: true,
-    });
+    hideFields(this, ['TIME_IR_API_KEY']);
   }
 
   validate(): string[] {

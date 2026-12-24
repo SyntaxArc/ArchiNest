@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import * as core from '@archinest/core';
-import { BaseConfig, BaseError, TypeOrmConfigSection } from '@archinest/core';
+import { BaseConfig, BaseError } from '@archinest/core';
 import type { ErrorDetails, ErrorOptions } from '@archinest/core';
 
 export function uniqueName(prefix: string): string {
@@ -89,7 +89,7 @@ export class FeatureConfig extends BaseConfig {}
 
 export class DerivedConfig extends BaseConfig {
   override customize(): void {
-    this.APP.NAME = `${this.POSTGRES.DATABASE}-service`;
+    this.APP_NAME = `${this.POSTGRES.DATABASE}-service`;
   }
 }
 
@@ -97,18 +97,12 @@ export class BillingConfig extends BaseConfig {
   BILLING = new BillingSection();
 }
 
-export class TypeOrmFeatureConfig extends BaseConfig {
-  override POSTGRES = new TypeOrmConfigSection();
-}
-
-export type ConfigConstructor = new () => BaseConfig;
 
 export const CONFIG_CLASSES = {
   plain: FeatureConfig,
   derived: DerivedConfig,
   billing: BillingConfig,
-  typeorm: TypeOrmFeatureConfig,
-} as const satisfies Record<string, ConfigConstructor>;
+} as const;
 
 export type ConfigKind = keyof typeof CONFIG_CLASSES;
 

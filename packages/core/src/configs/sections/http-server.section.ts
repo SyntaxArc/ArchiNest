@@ -1,3 +1,5 @@
+import { atLeast, defineOptionalNumber } from './section-fields.js';
+
 export class CorsConfigSection {
   ALLOW_CREDENTIALS = false;
   ALLOW_HEADERS: string[] = ['*'];
@@ -37,13 +39,13 @@ export class CorsConfigSection {
 export class GzipConfigSection {
   IS_ENABLED = false;
   MINIMUM_SIZE = 500;
-  COMPRESS_LEVEL = 6;
+  COMPRESSLEVEL = 6;
 
   validate(): string[] {
     const issues: string[] = [];
     if (this.MINIMUM_SIZE < 0) issues.push('HTTP__GZIP__MINIMUM_SIZE must not be negative');
-    if (!Number.isInteger(this.COMPRESS_LEVEL) || this.COMPRESS_LEVEL < 1 || this.COMPRESS_LEVEL > 9) {
-      issues.push('HTTP__GZIP__COMPRESS_LEVEL must be an integer between 1 and 9');
+    if (!Number.isInteger(this.COMPRESSLEVEL) || this.COMPRESSLEVEL < 1 || this.COMPRESSLEVEL > 9) {
+      issues.push('HTTP__GZIP__COMPRESSLEVEL must be an integer between 1 and 9');
     }
     return issues;
   }
@@ -65,15 +67,29 @@ export class HttpsRedirectConfigSection {
 }
 
 export class FormLimitsConfigSection {
-  MAX_FIELDS = -1;
-  MAX_FILES = -1;
-  MAX_PART_SIZE = -1;
+  declare MAX_FIELDS: number | undefined;
+  declare MAX_FILES: number | undefined;
+  declare MAX_PART_SIZE: number | undefined;
+
+  constructor() {
+    for (const field of ['MAX_FIELDS', 'MAX_FILES', 'MAX_PART_SIZE'] as const) defineOptionalNumber(this, field);
+  }
 
   validate(): string[] {
-    const values = [this.MAX_FIELDS, this.MAX_FILES, this.MAX_PART_SIZE];
-    return values.every((value) => Number.isInteger(value) && value >= -1)
-      ? []
-      : ['HTTP__FORM_LIMITS values must be non-negative integers, or -1 to leave them unset'];
+    return atLeast('HTTP__FORM_LIMITS', this, { MAX_FIELDS: 0, MAX_FILES: 0, MAX_PART_SIZE: 0 });
+  }
+}
+
+export class HttpLimitsConfigSection {
+  BACKLOG = 2048;
+  declare CONCURRENCY: number | undefined;
+
+  constructor() {
+    defineOptionalNumber(this, 'CONCURRENCY');
+  }
+
+  validate(): string[] {
+    return atLeast('HTTP__LIMITS', this, { BACKLOG: 1, CONCURRENCY: 1 });
   }
 }
 

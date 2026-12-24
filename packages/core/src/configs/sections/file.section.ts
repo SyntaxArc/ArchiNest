@@ -1,15 +1,12 @@
+import { hideFields } from './section-fields.js';
+
 export class FileConfigSection {
   SECRET_KEY = '';
   DEFAULT_EXPIRY_MINUTES = 60;
   ALLOWED_EXTENSIONS: string[] = ['jpg', 'jpeg', 'png'];
 
   constructor() {
-    Object.defineProperty(this, 'SECRET_KEY', {
-      value: this.SECRET_KEY,
-      writable: true,
-      enumerable: false,
-      configurable: true,
-    });
+    hideFields(this, ['SECRET_KEY']);
   }
 
   validate(): string[] {

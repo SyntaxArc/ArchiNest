@@ -19,7 +19,7 @@ from a Python service to a NestJS one.
 | `config.FASTAPI`, `config.UVICORN` | `config.HTTP` |
 | `AppUtils.create_fastapi_app` | `AppUtils.createHttpApp` |
 | `AppUtils.create_async_grpc_app` | `createGrpcApp` from `@archinest/grpc` |
-| `@postgres_sqlalchemy_atomic` and its variants | `@Atomic()`, with a name for a further database |
+| `@postgres_sqlalchemy_atomic` and its variants | `@Transactional()`, with a name for a further database |
 | `@ttl_cache`, `@retry`, `@timeout`, `@timing` | `@TtlCache()`, `@Retry()`, `@Timeout()`, `@Timing()` |
 | `SingletonMeta` | A Nest provider, or the `@Singleton()` decorator outside the container |
 | `ports.py`, `adapters.py`, `mocks.py` | `RedisPort`, `RedisAdapter`, `RedisMock` |

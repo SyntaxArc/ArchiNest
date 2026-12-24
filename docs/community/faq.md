@@ -32,7 +32,7 @@ port in the constructor, and the module decides which implementation they get. S
 
 ### Can I use Fastify?
 
-`AppUtils.createHttpApp` builds an Express application. The adapters, `@Atomic()`, the configuration and the errors do not
+`AppUtils.createHttpApp` builds an Express application. The adapters, `@Transactional()`, the configuration and the errors do not
 depend on the HTTP platform.
 
 ### Can I use it from a CommonJS project?
@@ -44,13 +44,13 @@ NestJS 12, and the guides use ES modules throughout.
 
 ### Prisma or TypeORM?
 
-Both work with the same logic code, the same `@Atomic()` and the same search contract. Prisma gives you a generated client
+Both work with the same logic code, the same `@Transactional()` and the same search contract. Prisma gives you a generated client
 and its own migrations, for PostgreSQL. TypeORM uses entity classes, has an in-memory adapter for unit tests, and also
 covers MySQL, SQLite and StarRocks.
 
 ### How do I use two databases?
 
-Register the second one with a name and choose it with `@Atomic('reports')`. The guides for
+Register the second one with a name and choose it with `@Transactional('reports')`. The guides for
 [Prisma](../tutorials/adapters/postgres_prisma.md) and [TypeORM](../tutorials/adapters/postgres_typeorm.md) show the
 wiring. A transaction covers one database.
 

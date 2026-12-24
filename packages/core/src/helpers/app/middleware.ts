@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Logger } from '@nestjs/common';
 import type { TrustedHostConfigSection } from '../../configs/sections/http-server.section.js';
 
-export type HttpRequest = IncomingMessage & { originalUrl?: string; secure?: boolean };
+export type HttpRequest = IncomingMessage & { originalUrl?: string; secure?: boolean; ip?: string };
 
 export type HttpMiddleware = (request: HttpRequest, response: ServerResponse, next: () => void) => void;
 
@@ -49,5 +50,39 @@ export function httpsRedirectMiddleware(): HttpMiddleware {
     }
     const authority = (request.headers.host ?? '').replace(/:(?:80|443)$/, '');
     redirect(response, `https://${authority}${request.originalUrl ?? request.url ?? '/'}`);
+  };
+}
+
+export function accessLogMiddleware(logger = new Logger('AccessLog')): HttpMiddleware {
+  return (request, response, next) => {
+    const path = (request.originalUrl ?? request.url ?? '/').split('?')[0];
+    const client = request.ip ?? request.socket.remoteAddress ?? '-';
+    response.once('finish', () => {
+      logger.log(`${client} - "${request.method} ${path} HTTP/${request.httpVersion}" ${response.statusCode}`);
+    });
+    next();
+  };
+}
+
+export function dateHeaderMiddleware(isSent: boolean): HttpMiddleware {
+  return (_request, response, next) => {
+    response.sendDate = isSent;
+    next();
+  };
+}
+
+export function concurrencyMiddleware(limit: number): HttpMiddleware {
+  let active = 0;
+  return (_request, response, next) => {
+    if (active >= limit) {
+      response.writeHead(503, { 'content-type': 'text/plain; charset=utf-8', connection: 'close' });
+      response.end('Service Unavailable');
+      return;
+    }
+    active += 1;
+    response.once('close', () => {
+      active -= 1;
+    });
+    next();
   };
 }

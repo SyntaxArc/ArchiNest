@@ -84,7 +84,7 @@ An application built on ArchiNest has the same vocabulary, with the domain as a 
 flowchart TD
     Client["Client (HTTP or gRPC)"]
     Controller["controllers/ (versioned transport)"]
-    Logic["logics/ (business rules, @Atomic)"]
+    Logic["logics/ (business rules, @Transactional)"]
     Repository["repositories/ (data access)"]
     Adapter["repositories/*/adapters/ (infrastructure)"]
     External["Database, cache, queue"]
@@ -154,13 +154,13 @@ In a full application the port is used by an adapter below a repository, not by 
 
 ## The unit of work
 
-`@Atomic()` on a logic method runs the method in one transaction. When it returns, the transaction commits. When it
+`@Transactional()` on a logic method runs the method in one transaction. When it returns, the transaction commits. When it
 throws, everything it wrote is rolled back.
 
-- A nested call to another `@Atomic()` method joins the open transaction. It never opens a second one by accident.
+- A nested call to another `@Transactional()` method joins the open transaction. It never opens a second one by accident.
 - Repositories need no session parameter. The adapter finds the open transaction of the current call.
 - The decorator belongs on logic methods only. The lint preset rejects it elsewhere.
-- With several databases, `@Atomic('reports')` picks one by name.
+- With several databases, `@Transactional('reports')` picks one by name.
 
 The decorator does not know which database is behind it. Prisma and TypeORM each provide their own runner, so the logic
 does not change when the ORM does. See [Atomic transactions](../tutorials/helpers/decorators.md#atomic).

@@ -1,12 +1,11 @@
-import { DatabaseConstraintError, InternalError } from '@archinest/core';
+import { DatabaseConstraintError, NotFoundError } from '@archinest/core';
 import { Propagation } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import type { ClsService } from 'nestjs-cls';
-import { QueryFailedError } from 'typeorm';
 import { describe, expect, it } from 'vitest';
-import { TypeOrmAtomicRunner } from './typeorm-atomic.runner.js';
+import { PostgresTransactionRunner } from './postgres-transaction.runner.js';
 
-function build(active: boolean): { runner: TypeOrmAtomicRunner; propagations: unknown[]; clsRuns: number[] } {
+function build(active: boolean): { runner: PostgresTransactionRunner; propagations: unknown[]; clsRuns: number[] } {
   const propagations: unknown[] = [];
   const clsRuns: number[] = [];
   const host = {
@@ -22,14 +21,16 @@ function build(active: boolean): { runner: TypeOrmAtomicRunner; propagations: un
       return fn();
     },
   } as unknown as ClsService;
-  return { runner: new TypeOrmAtomicRunner(host, cls), propagations, clsRuns };
+  return { runner: new PostgresTransactionRunner(host, cls), propagations, clsRuns };
 }
 
-describe('TypeOrmAtomicRunner', () => {
+describe('PostgresTransactionRunner', () => {
   it('defaults to Required propagation and returns the result', async () => {
     const { runner, propagations } = build(true);
 
-    expect(await runner.run(async () => 7)).toBe(7);
+    const result = await runner.run(async () => 7);
+
+    expect(result).toBe(7);
     expect(propagations).toEqual([Propagation.Required]);
   });
 
@@ -65,36 +66,24 @@ describe('TypeOrmAtomicRunner', () => {
     expect(clsRuns).toHaveLength(0);
   });
 
-  it('maps driver errors escaping the unit of work', async () => {
+  it('maps Prisma errors that escape the unit of work and keeps the original as cause', async () => {
     const { runner } = build(true);
-    const driver = Object.assign(new Error('dup'), { code: '23505' });
+    const original = Object.assign(new Error('boom'), { name: 'PrismaClientKnownRequestError', code: 'P2002' });
 
     const failure = await runner
       .run(async () => {
-        throw new QueryFailedError('INSERT', [], driver);
+        throw original;
       })
       .catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(DatabaseConstraintError);
+    expect((failure as DatabaseConstraintError).cause).toBe(original);
   });
 
-  it('maps errors raised at commit time', async () => {
-    const host = {
-      withTransaction: async () => {
-        throw Object.assign(new Error('deferred'), { code: '23503', severity: 'ERROR' });
-      },
-    } as unknown as TransactionHost;
-    const cls = { isActive: () => true } as unknown as ClsService;
-
-    const failure = await new TypeOrmAtomicRunner(host, cls).run(async () => 1).catch((error: unknown) => error);
-
-    expect((failure as Error).name).toBe('DatabaseConstraintError');
-  });
-
-  it('does not touch domain or unrelated errors', async () => {
+  it('passes domain errors and unrelated errors through untouched', async () => {
     const { runner } = build(true);
-    const domain = new InternalError();
-    const plain = new Error('boom');
+    const domain = new NotFoundError();
+    const plain = new Error('plain');
 
     await expect(runner.run(async () => Promise.reject(domain))).rejects.toBe(domain);
     await expect(runner.run(async () => Promise.reject(plain))).rejects.toBe(plain);

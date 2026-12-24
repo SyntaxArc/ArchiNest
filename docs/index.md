@@ -54,7 +54,7 @@ npm install @archinest/core
 - Install one package for each integration. The core package needs no driver.
 - Validate every setting at startup from environment variables named `SECTION__FIELD`.
 - Depend on ports in business logic, and test it with in-memory implementations or real services in containers.
-- Open a transaction with `@Atomic()` on a logic method. Prisma and TypeORM work the same way.
+- Open a transaction with `@Transactional()` on a logic method. Prisma and TypeORM work the same way.
 - Let the linter reject an import that crosses the layers.
 
 ArchiNest adds more structure than a plain NestJS application needs. It pays off with several domains, more than one

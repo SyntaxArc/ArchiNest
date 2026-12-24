@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
-import { Atomic, TypeOrmConfigSection, buildConfig } from '@archinest/core';
+import { Transactional, TypeOrmConfigSection, buildConfig } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { TypeOrmAdapter, TypeOrmModule } from '@archinest/postgres-typeorm';
 import { Widget } from './widget.entity.js';
@@ -14,14 +14,14 @@ class AppConfig {
 class WidgetLogic {
   constructor(private readonly db: TypeOrmAdapter) {}
 
-  @Atomic()
+  @Transactional()
   async addTwo(fail: boolean): Promise<void> {
     await this.db.create(Object.assign(new Widget(), { label: 'one' }));
     await this.inner();
     if (fail) throw new Error('rolled back');
   }
 
-  @Atomic()
+  @Transactional()
   async inner(): Promise<void> {
     await this.db.create(Object.assign(new Widget(), { label: 'two' }));
   }

@@ -280,9 +280,13 @@
           {
             "name": "@archinest/core",
             "importNames": [
-              "Atomic"
+              "Transactional",
+              "PostgresTransactional",
+              "MySQLTransactional",
+              "SQLiteTransactional",
+              "StarRocksTransactional"
             ],
-            "message": "R9: @Atomic() belongs on logics only."
+            "message": "R9: @Transactional() belongs on logics only."
           },
           {
             "name": "@nestjs/core",
@@ -395,9 +399,13 @@
               {
                 "name": "@archinest/core",
                 "importNames": [
-                  "Atomic"
+                  "Transactional",
+                  "PostgresTransactional",
+                  "MySQLTransactional",
+                  "SQLiteTransactional",
+                  "StarRocksTransactional"
                 ],
-                "message": "R9: @Atomic() belongs on logics only."
+                "message": "R9: @Transactional() belongs on logics only."
               },
               {
                 "name": "@nestjs/core",
@@ -510,9 +518,13 @@
               {
                 "name": "@archinest/core",
                 "importNames": [
-                  "Atomic"
+                  "Transactional",
+                  "PostgresTransactional",
+                  "MySQLTransactional",
+                  "SQLiteTransactional",
+                  "StarRocksTransactional"
                 ],
-                "message": "R9: @Atomic() belongs on logics only."
+                "message": "R9: @Transactional() belongs on logics only."
               },
               {
                 "name": "@nestjs/core",
@@ -610,9 +622,13 @@
               {
                 "name": "@archinest/core",
                 "importNames": [
-                  "Atomic"
+                  "Transactional",
+                  "PostgresTransactional",
+                  "MySQLTransactional",
+                  "SQLiteTransactional",
+                  "StarRocksTransactional"
                 ],
-                "message": "R9: @Atomic() belongs on logics only."
+                "message": "R9: @Transactional() belongs on logics only."
               }
             ]
           }

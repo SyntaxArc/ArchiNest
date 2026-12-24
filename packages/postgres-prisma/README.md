@@ -1,6 +1,6 @@
 # @archinest/postgres-prisma
 
-Prisma for NestJS on PostgreSQL: transactions through `@Atomic()`, Prisma errors mapped to the errors of `@archinest/core`, and a search helper. Queries stay plain Prisma. The client is generated in your application, so the package never imports `@prisma/client`. [`@archinest/postgres-typeorm`](https://www.npmjs.com/package/@archinest/postgres-typeorm) is the TypeORM alternative. Both accept the same search query and raise the same errors.
+Prisma for NestJS on PostgreSQL: transactions through `@Transactional()`, Prisma errors mapped to the errors of `@archinest/core`, and a search helper. Queries stay plain Prisma. The client is generated in your application, so the package never imports `@prisma/client`. [`@archinest/postgres-typeorm`](https://www.npmjs.com/package/@archinest/postgres-typeorm) is the TypeORM alternative. Both accept the same search query and raise the same errors.
 
 [Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_prisma/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/postgres_prisma/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
@@ -121,9 +121,9 @@ export class AppModule {}
 
 `forRootAsync` takes `inject` and a `useFactory` that returns `{ client }`.
 
-The module is global and registers `ClsModule` with the transactional plugin. It exports `PostgresAdapter`, `AtomicRunner`, `PrismaService` and the `PrismaClientRef` token. It calls `$connect()` on the client at startup and `$disconnect()` on shutdown, which needs `app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
+The module is global and registers `ClsModule` with the transactional plugin. It exports `PostgresAdapter`, `TransactionRunner`, `PrismaService` and the `PrismaClientRef` token. It calls `$connect()` on the client at startup and `$disconnect()` on shutdown, which needs `app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
 
-For a second database, pass `name`, inject the adapter with `getPostgresAdapterToken(name)` and use `@Atomic(name)`.
+For a second database, pass `name`, inject the adapter with `getPostgresAdapterToken(name)` and use `@Transactional(name)`.
 
 ### Connection check
 
@@ -152,7 +152,7 @@ export class DatabaseCheck {
 
 ### Create, read, update and delete
 
-Inject `PostgresAdapter` into a repository. Its `client` is the open transaction client inside `@Atomic()`, and the plain client otherwise, so always go through it. Wrap calls in `mapPrismaError` when a caller outside a transaction must see ArchiNest errors.
+Inject `PostgresAdapter` into a repository. Its `client` is the open transaction client inside `@Transactional()`, and the plain client otherwise, so always go through it. Wrap calls in `mapPrismaError` when a caller outside a transaction must see ArchiNest errors.
 
 `src/repositories/user/user.repository.ts`
 
@@ -187,19 +187,19 @@ Prisma has no soft delete of its own, so the repository filters deleted rows.
 
 ### Transactions
 
-Put `@Atomic()` on the logic method.
+Put `@Transactional()` on the logic method.
 
 `src/logics/user/user.logic.ts`
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Atomic, NotFoundError } from '@archinest/core';
+import { Transactional, NotFoundError } from '@archinest/core';
 
 @Injectable()
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async remove(uuid: string): Promise<void> {
     if ((await this.users.findByUuid(uuid)) === null) throw new NotFoundError({ uuid });
     await this.users.softDelete(uuid);
@@ -207,7 +207,7 @@ export class UserLogic {
 }
 ```
 
-Nested `@Atomic()` calls join the open transaction, and only the outermost one commits. All seven propagation modes of `@Atomic()` map onto `@nestjs-cls/transactional`; for example `requires-new` opens an independent transaction and `nested` uses a savepoint. Prisma errors that leave the method are mapped. Other errors pass through unchanged.
+Nested `@Transactional()` calls join the open transaction, and only the outermost one commits. All seven propagation modes of `@Transactional()` map onto `@nestjs-cls/transactional`; for example `requires-new` opens an independent transaction and `nested` uses a savepoint. Prisma errors that leave the method are mapped. Other errors pass through unchanged.
 
 ### Search
 
@@ -326,18 +326,18 @@ export class UserReportRepository {
 
 ## Testing
 
-Replace the repository to test a logic without a database. `@Atomic()` needs an `AtomicRunner`, and one that only calls the work is enough. Install `@nestjs/testing` as a development dependency.
+Replace the repository to test a logic without a database. `@Transactional()` needs an `TransactionRunner`, and one that only calls the work is enough. Install `@nestjs/testing` as a development dependency.
 
 ```ts
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
-import { AtomicRunner } from '@archinest/core';
+import { TransactionRunner } from '@archinest/core';
 
 const app = await Test.createTestingModule({
   providers: [
     UserLogic,
     { provide: UserRepository, useValue: { findByUuid: async () => null } },
-    { provide: AtomicRunner, useValue: { run: (work: () => Promise<unknown>) => work() } },
+    { provide: TransactionRunner, useValue: { run: (work: () => Promise<unknown>) => work() } },
   ],
 }).compile();
 

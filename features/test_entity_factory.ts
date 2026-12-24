@@ -7,7 +7,7 @@ import { Inject, Injectable, Module } from '@nestjs/common';
 import type { DynamicModule, INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Atomic, AtomicRunner, CountCache, MySQLConfigSection, SQLiteConfigSection, StarRocksConfigSection, TypeOrmConfigSection } from '@archinest/core';
+import { Transactional, TransactionRunner, CountCache, MySQLConfigSection, SQLiteConfigSection, StarRocksConfigSection, TypeOrmConfigSection } from '@archinest/core';
 import { MySQLModule } from '@archinest/mysql';
 import { StarRocksModule } from '@archinest/starrocks';
 import { SQLiteModule } from '@archinest/sqlite';
@@ -82,24 +82,24 @@ export class PrismaUnitOfWork {
 
   constructor(@Inject(PrismaRepository) private readonly repository: PrismaRepository) {}
 
-  @Atomic()
+  @Transactional()
   async createAccount(email: string, rank = 0): Promise<AccountRow> {
     return this.repository.addAccount(email, rank);
   }
 
-  @Atomic()
+  @Transactional()
   async createAndFail(email: string): Promise<void> {
     await this.repository.addAccount(email);
     throw new Error('boom');
   }
 
-  @Atomic()
+  @Transactional()
   async addNested(email: string): Promise<boolean> {
     await this.repository.addAccount(email);
     return this.repository.inTransaction;
   }
 
-  @Atomic()
+  @Transactional()
   async addTwo(fail: boolean): Promise<boolean> {
     await this.repository.addAccount('outer@bdd.test');
     const outer = this.repository.inTransaction;
@@ -108,139 +108,139 @@ export class PrismaUnitOfWork {
     return outer;
   }
 
-  @Atomic()
+  @Transactional()
   async nestedFailure(): Promise<void> {
     await this.repository.addAccount('outer@bdd.test');
     await this.createAndFail('inner@bdd.test');
   }
 
-  @Atomic({ propagation: 'requires-new' })
+  @Transactional({ propagation: 'requires-new' })
   async addIndependent(email: string): Promise<void> {
     await this.repository.addAccount(email);
   }
 
-  @Atomic()
+  @Transactional()
   async outerWithIndependent(): Promise<void> {
     await this.repository.addAccount('outer@bdd.test');
     await this.addIndependent('independent@bdd.test');
     throw new Error('outer failed');
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async addSavepoint(email: string): Promise<void> {
     await this.repository.addAccount(email);
     throw new Error('savepoint failed');
   }
 
-  @Atomic()
+  @Transactional()
   async outerWithSavepoint(): Promise<void> {
     await this.repository.addAccount('kept@bdd.test');
     await this.addSavepoint('discarded@bdd.test').catch(() => undefined);
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async levelTwo(): Promise<void> {
     await this.repository.addAccount('level-two@bdd.test');
     throw new Error('level two failed');
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async levelOne(): Promise<void> {
     await this.repository.addAccount('level-one@bdd.test');
     await this.levelTwo().catch(() => undefined);
   }
 
-  @Atomic()
+  @Transactional()
   async multilevel(): Promise<void> {
     await this.repository.addAccount('outer@bdd.test');
     await this.levelOne();
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async savepointAroundDefault(): Promise<void> {
     await this.repository.addAccount('savepoint@bdd.test');
     await this.createAndFail('default-inner@bdd.test');
   }
 
-  @Atomic()
+  @Transactional()
   async outerAroundMixedModes(): Promise<void> {
     await this.repository.addAccount('outer@bdd.test');
     await this.savepointAroundDefault();
   }
 
-  @Atomic({ propagation: 'mandatory' })
+  @Transactional({ propagation: 'mandatory' })
   async needsTransaction(): Promise<void> {
     await this.repository.addAccount('mandatory@bdd.test');
   }
 
-  @Atomic({ propagation: 'never' })
+  @Transactional({ propagation: 'never' })
   async forbidsTransaction(): Promise<void> {
     await this.repository.addAccount('never@bdd.test');
   }
 
-  @Atomic()
+  @Transactional()
   async callForbidden(): Promise<void> {
     await this.forbidsTransaction();
   }
 
-  @Atomic()
+  @Transactional()
   async duplicate(email: string): Promise<void> {
     await this.repository.addAccount(email);
     await this.repository.addAccount(email);
   }
 
-  @Atomic()
+  @Transactional()
   async orphanPost(): Promise<void> {
     await this.repository.client.post.create({ data: { title: 'orphan', authorUuid: 'missing' } });
   }
 
-  @Atomic()
+  @Transactional()
   async updateRank(uuid: string, rank: number): Promise<void> {
     await this.repository.client.account.update({ where: { uuid }, data: { rank } });
   }
 
-  @Atomic()
+  @Transactional()
   async createWithPosts(email: string, titles: string[]): Promise<AccountRow> {
     const account = await this.repository.addAccount(email);
     for (const title of titles) await this.repository.client.post.create({ data: { title, authorUuid: account.uuid } });
     return account;
   }
 
-  @Atomic()
+  @Transactional()
   async createMixed(): Promise<void> {
     const account = await this.repository.addAccount('mixed@bdd.test');
     await this.repository.client.post.create({ data: { title: 'mixed post', authorUuid: account.uuid } });
     await this.repository.client.item.create({ data: { name: `item-${account.uuid}` } });
   }
 
-  @Atomic()
+  @Transactional()
   async transactionIds(): Promise<[string, string]> {
     return [await this.repository.transactionId(), await this.innerTransactionId()];
   }
 
-  @Atomic()
+  @Transactional()
   async innerTransactionId(): Promise<string> {
     return this.repository.transactionId();
   }
 
-  @Atomic({ propagation: 'requires-new' })
+  @Transactional({ propagation: 'requires-new' })
   async independentTransactionId(): Promise<string> {
     return this.repository.transactionId();
   }
 
-  @Atomic()
+  @Transactional()
   async transactionIdsWithIndependent(): Promise<[string, string]> {
     return [await this.repository.transactionId(), await this.independentTransactionId()];
   }
 
-  @Atomic()
+  @Transactional()
   async observeTransaction(): Promise<void> {
     this.observed.push(this.repository.inTransaction);
     await this.nestedObserve();
     this.observed.push(this.repository.inTransaction);
   }
 
-  @Atomic()
+  @Transactional()
   async nestedObserve(): Promise<void> {
     this.observed.push(this.repository.inTransaction);
   }
@@ -258,7 +258,7 @@ export interface PrismaHarness {
   client: BddPrismaClient;
   unitOfWork: PrismaUnitOfWork;
   repository: PrismaRepository;
-  runner: AtomicRunner;
+  runner: TransactionRunner;
   postgres: PostgresAdapter;
   clientRef: unknown;
 }
@@ -284,7 +284,7 @@ export async function bootPrismaHarness(style: PrismaModuleStyle = 'forRoot'): P
     client,
     unitOfWork: app.get(PrismaUnitOfWork),
     repository: app.get(PrismaRepository),
-    runner: app.get(AtomicRunner),
+    runner: app.get(TransactionRunner),
     postgres: app.get(PostgresAdapter),
     clientRef: app.get(PrismaClientRef),
   };
@@ -319,24 +319,24 @@ export class TypeOrmUnitOfWork {
 
   constructor(@Inject(TypeOrmRepository) private readonly repository: TypeOrmRepository) {}
 
-  @Atomic()
+  @Transactional()
   async createAccount(email: string, rank = 0): Promise<BddAccount> {
     return this.repository.add(email, rank);
   }
 
-  @Atomic()
+  @Transactional()
   async createAndFail(email: string): Promise<void> {
     await this.repository.add(email);
     throw new Error('boom');
   }
 
-  @Atomic()
+  @Transactional()
   async addNested(email: string): Promise<boolean> {
     await this.repository.add(email);
     return this.repository.db.isInTransaction;
   }
 
-  @Atomic()
+  @Transactional()
   async addTwo(fail: boolean): Promise<boolean> {
     await this.repository.add('outer@bdd.test');
     const outer = this.repository.db.isInTransaction;
@@ -345,94 +345,94 @@ export class TypeOrmUnitOfWork {
     return outer;
   }
 
-  @Atomic()
+  @Transactional()
   async nestedFailure(): Promise<void> {
     await this.repository.add('outer@bdd.test');
     await this.createAndFail('inner@bdd.test');
   }
 
-  @Atomic({ propagation: 'requires-new' })
+  @Transactional({ propagation: 'requires-new' })
   async addIndependent(email: string): Promise<void> {
     await this.repository.add(email);
   }
 
-  @Atomic()
+  @Transactional()
   async outerWithIndependent(): Promise<void> {
     await this.repository.add('outer@bdd.test');
     await this.addIndependent('independent@bdd.test');
     throw new Error('outer failed');
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async addSavepoint(email: string): Promise<void> {
     await this.repository.add(email);
     throw new Error('savepoint failed');
   }
 
-  @Atomic()
+  @Transactional()
   async outerWithSavepoint(): Promise<void> {
     await this.repository.add('kept@bdd.test');
     await this.addSavepoint('discarded@bdd.test').catch(() => undefined);
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async levelTwo(): Promise<void> {
     await this.repository.add('level-two@bdd.test');
     throw new Error('level two failed');
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async levelOne(): Promise<void> {
     await this.repository.add('level-one@bdd.test');
     await this.levelTwo().catch(() => undefined);
   }
 
-  @Atomic()
+  @Transactional()
   async multilevel(): Promise<void> {
     await this.repository.add('outer@bdd.test');
     await this.levelOne();
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async savepointAroundDefault(): Promise<void> {
     await this.repository.add('savepoint@bdd.test');
     await this.createAndFail('default-inner@bdd.test');
   }
 
-  @Atomic()
+  @Transactional()
   async outerAroundMixedModes(): Promise<void> {
     await this.repository.add('outer@bdd.test');
     await this.savepointAroundDefault();
   }
 
-  @Atomic({ propagation: 'mandatory' })
+  @Transactional({ propagation: 'mandatory' })
   async needsTransaction(): Promise<void> {
     await this.repository.add('mandatory@bdd.test');
   }
 
-  @Atomic({ propagation: 'never' })
+  @Transactional({ propagation: 'never' })
   async forbidsTransaction(): Promise<void> {
     await this.repository.add('never@bdd.test');
   }
 
-  @Atomic()
+  @Transactional()
   async callForbidden(): Promise<void> {
     await this.forbidsTransaction();
   }
 
-  @Atomic()
+  @Transactional()
   async duplicate(email: string): Promise<void> {
     await this.repository.add(email);
     await this.repository.add(email);
   }
 
-  @Atomic()
+  @Transactional()
   async duplicateThroughRepository(email: string): Promise<void> {
     await this.repository.addRaw(email);
     await this.repository.addRaw(email);
   }
 
-  @Atomic()
+  @Transactional()
   async orphanPost(): Promise<void> {
     const { driver } = this.repository.db.dataSource;
     const columns = ['uuid', 'title', 'authorUuid'].map((name) => driver.escape(name));
@@ -443,52 +443,52 @@ export class TypeOrmUnitOfWork {
     );
   }
 
-  @Atomic()
+  @Transactional()
   async updateRank(uuid: string, rank: number): Promise<void> {
     await this.repository.db.update(this.repository.entities.Account, uuid, { rank });
   }
 
-  @Atomic()
+  @Transactional()
   async createWithPosts(email: string, titles: string[]): Promise<BddAccount> {
     const author = await this.repository.add(email);
     await this.repository.db.bulkCreate(titles.map((title) => Object.assign(new this.repository.entities.Post(), { title, author })));
     return author;
   }
 
-  @Atomic()
+  @Transactional()
   async createMixed(): Promise<void> {
     const author = await this.repository.add('mixed@bdd.test');
     await this.repository.db.create(Object.assign(new this.repository.entities.Post(), { title: 'mixed post', author }));
   }
 
-  @Atomic()
+  @Transactional()
   async transactionIds(): Promise<[string, string]> {
     return [await this.repository.transactionId(), await this.innerTransactionId()];
   }
 
-  @Atomic()
+  @Transactional()
   async innerTransactionId(): Promise<string> {
     return this.repository.transactionId();
   }
 
-  @Atomic({ propagation: 'requires-new' })
+  @Transactional({ propagation: 'requires-new' })
   async independentTransactionId(): Promise<string> {
     return this.repository.transactionId();
   }
 
-  @Atomic()
+  @Transactional()
   async transactionIdsWithIndependent(): Promise<[string, string]> {
     return [await this.repository.transactionId(), await this.independentTransactionId()];
   }
 
-  @Atomic()
+  @Transactional()
   async observeTransaction(): Promise<void> {
     this.observed.push(this.repository.db.isInTransaction);
     await this.nestedObserve();
     this.observed.push(this.repository.db.isInTransaction);
   }
 
-  @Atomic()
+  @Transactional()
   async nestedObserve(): Promise<void> {
     this.observed.push(this.repository.db.isInTransaction);
   }
@@ -541,7 +541,7 @@ export interface TypeOrmHarness {
   db: TypeOrmAdapter;
   unitOfWork: TypeOrmUnitOfWork;
   repository: TypeOrmRepository;
-  runner: AtomicRunner;
+  runner: TransactionRunner;
   service: TypeOrmService;
   port: TypeOrmAdapterPort;
   recorder: QueryRecorder;
@@ -698,7 +698,7 @@ export async function bootTypeOrmHarness(boot: TypeOrmBootOptions = {}): Promise
     db: app.get(TypeOrmAdapter),
     unitOfWork: app.get(TypeOrmUnitOfWork),
     repository: app.get(TypeOrmRepository),
-    runner: app.get(AtomicRunner),
+    runner: app.get(TransactionRunner),
     service: app.get(TypeOrmService),
     port: app.get(TypeOrmAdapterPort),
     recorder,

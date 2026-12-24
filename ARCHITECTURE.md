@@ -40,7 +40,7 @@ Nothing points upward. The single permitted cross-domain edge is logic to logic.
 | R6 | `logics/` import no HTTP exceptions or transport types | `no-restricted-imports` |
 | R7 | `helpers/` construct no adapters and perform no I/O | boundaries policy and `no-restricted-imports` |
 | R8 | No `process.env` outside `configs/` | `node/no-process-env` |
-| R9 | `@Atomic()` appears only in `logics/` | `no-restricted-imports` on the name `Atomic` |
+| R9 | `@Transactional()` appears only in `logics/` | `no-restricted-imports` on the name `Transactional` |
 | R10 | No circular dependencies, including type-only cycles | `import/no-cycle` with `ignoreTypes: false` |
 | R11 | No string or symbol DI tokens and no `ModuleRef` outside adapters | local `archinest/no-string-di-token` rule and `no-restricted-imports` |
 
@@ -58,17 +58,17 @@ Silent-failure traps the fixtures guard against: oxlint `plugins` overwriting de
 
 ## The unit of work
 
-`@Atomic()` and the `AtomicRunner` abstract class live in `@archinest/core`. They know nothing about databases.
+`@Transactional()` and the `TransactionRunner` abstract class live in `@archinest/core`. They know nothing about databases.
 
 ```
-@Atomic()  ->  AtomicRunner.run(work, options)  ->  PostgresAtomicRunner  ->  TransactionHost.withTransaction
+@Transactional()  ->  TransactionRunner.run(work, options)  ->  PostgresTransactionRunner  ->  TransactionHost.withTransaction
 ```
 
-The decorator is a legacy method decorator. It adds a property injection for `AtomicRunner` on the class prototype and wraps the method, so any provider class with a decorated method receives the runner from the container without a constructor parameter. When no runner is provided it throws a clear error at call time.
+The decorator is a legacy method decorator. It adds a property injection for `TransactionRunner` on the class prototype and wraps the method, so any provider class with a decorated method receives the runner from the container without a constructor parameter. When no runner is provided it throws a clear error at call time.
 
-`PostgresAtomicRunner` and `TypeOrmAtomicRunner` map the seven propagation modes onto `@nestjs-cls/transactional`. The default is `required`: reuse the open transaction, create one only if none exists. A logic calling another logic therefore never opens a second transaction. Repositories resolve the ambient client through `PostgresAdapter.client`, which returns the open transaction client or the plain client when none is open.
+`PostgresTransactionRunner` and `TypeOrmTransactionRunner` map the seven propagation modes onto `@nestjs-cls/transactional`. The default is `required`: reuse the open transaction, create one only if none exists. A logic calling another logic therefore never opens a second transaction. Repositories resolve the ambient client through `PostgresAdapter.client`, which returns the open transaction client or the plain client when none is open.
 
-Several databases are told apart by name. A module registered with `name: 'reports'` provides its own adapter and runner under tokens derived from the name, and `@Atomic('reports')` asks for that runner. Without a name, `@Atomic()` uses the default database.
+Several databases are told apart by name. A module registered with `name: 'reports'` provides its own adapter and runner under tokens derived from the name, and `@Transactional('reports')` asks for that runner. Without a name, `@Transactional()` uses the default database.
 
 The transactional wrapper is confined to the SQL packages, so a change in the upstream package or in an ORM only touches them.
 
@@ -110,7 +110,7 @@ The application tree above is what a service built on ArchiNest looks like. This
 
 | Package | Owns | ArchiPy |
 | --- | --- | --- |
-| `@archinest/core` | Everything that needs no driver: config sections and the Vault settings source, the error taxonomy and message catalogue, entity and DTO bases, the SQL search contract, pure helpers, `AppUtils`, `@Atomic()`, the exception filters | `archipy` |
+| `@archinest/core` | Everything that needs no driver: config sections and the Vault settings source, the error taxonomy and message catalogue, entity and DTO bases, the SQL search contract, pure helpers, `AppUtils`, `@Transactional()`, the exception filters | `archipy` |
 | `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and atomic runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping | `packages/postgres` |
 | `@archinest/sqlite`, `@archinest/mysql`, `@archinest/starrocks` | One SQL variant each: data source options and a module over the TypeORM adapter | `packages/sqlite`, `packages/mysql`, `packages/starrocks` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |

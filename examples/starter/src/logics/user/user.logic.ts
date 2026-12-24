@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { hashPassword } from '@/helpers/utils/password.js';
 import {
   CreateUserCommandDto,
@@ -24,7 +24,7 @@ import { UserRepository } from '@/repositories/user/user.repository.js';
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async createUser(input: CreateUserInputDto): Promise<CreateUserOutputDto> {
     if (await this.users.existsByEmail(ExistsUserByEmailQueryDto.from({ email: input.email }))) {
       throw new UserAlreadyExistsError({ email: input.email });
@@ -45,7 +45,7 @@ export class UserLogic {
     return GetUserOutputDto.from(user);
   }
 
-  @Atomic()
+  @Transactional()
   async deleteUser(input: DeleteUserInputDto): Promise<void> {
     const deleted = await this.users.delete(DeleteUserCommandDto.from({ uuid: input.uuid }));
     if (deleted === null) throw new UserNotFoundError({ uuid: input.uuid });

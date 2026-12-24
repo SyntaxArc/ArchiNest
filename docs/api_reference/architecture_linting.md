@@ -38,7 +38,7 @@ Any other file under `src/` is reported by `boundaries/no-unknown-files`.
 | R6 | Logics import no HTTP exceptions, transport decorators, `express`, `fastify` or `@nestjs/platform-*` | `no-restricted-imports` |
 | R7 | Helpers import no repository, adapter, logic or controller, and no I/O module | `boundaries/dependencies`, `no-restricted-imports` |
 | R8 | `process.env` is used only under `src/configs/` | `node/no-process-env` |
-| R9 | `Atomic` from `@archinest/core` is imported only by logics | `no-restricted-imports` |
+| R9 | `Transactional` from `@archinest/core` is imported only by logics | `no-restricted-imports` |
 | R10 | There are no circular imports, type imports included | `import/no-cycle` |
 | R11 | No string or symbol injection tokens and no `ModuleRef` outside adapters | `archinest/no-string-di-token`, `no-restricted-imports` |
 

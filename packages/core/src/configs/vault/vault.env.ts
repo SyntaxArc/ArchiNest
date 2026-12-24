@@ -1,5 +1,7 @@
-import { ConfigError, ENV_DELIMITER, loadEnv } from '../env-loader.js';
-import type { EnvSource } from '../env-loader.js';
+import { ConfigError } from '../config-error.js';
+import { ENV_DELIMITER } from '../config-tree.js';
+import type { EnvSource } from '../config-tree.js';
+import { loadEnv } from '../env-loader.js';
 import { VaultConfigSection } from '../sections/vault.section.js';
 import { vaultError } from './vault.auth.js';
 

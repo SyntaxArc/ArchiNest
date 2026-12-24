@@ -75,7 +75,7 @@ export class ArticleLogic {
 }
 ```
 
-`@Atomic()` does not apply here: Elasticsearch has no transactions across requests. The counter is changed by a
+`@Transactional()` does not apply here: Elasticsearch has no transactions across requests. The counter is changed by a
 script on the server, so concurrent readers do not overwrite each other.
 
 ```ts title="src/demo.ts"

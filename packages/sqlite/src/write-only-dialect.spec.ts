@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { AtomicRunner, InvalidArgumentError, SQLiteConfigSection } from '@archinest/core';
+import { TransactionRunner, InvalidArgumentError, SQLiteConfigSection } from '@archinest/core';
 import { TypeOrmModule } from '@archinest/postgres-typeorm';
 import { Test } from '@nestjs/testing';
 import { Column, Entity } from 'typeorm';
@@ -30,7 +30,7 @@ function thing(name: string): Thing {
 
 describe('the StarRocks write path, run on SQLite', () => {
   let db: TypeOrmAdapter;
-  let runner: AtomicRunner;
+  let runner: TransactionRunner;
   let close: () => Promise<void>;
 
   beforeAll(async () => {
@@ -41,7 +41,7 @@ describe('the StarRocks write path, run on SQLite', () => {
     }).compile();
     await app.init();
     db = app.get(TypeOrmAdapter);
-    runner = app.get(AtomicRunner);
+    runner = app.get(TransactionRunner);
     close = () => app.close();
   });
 

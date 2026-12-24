@@ -68,7 +68,7 @@ Nothing points upward. The only edge between domains is from one logic to anothe
 | `models/` | Data only: DTOs, entities, errors, types, schema and migrations |
 | `repositories/{domain}/` | Combines adapters, applies caching and maps results to repository DTOs |
 | `repositories/{domain}/adapters/` | Domain-specific wrappers around ArchiNest adapters; queries and driver errors |
-| `logics/{domain}/` | Business rules and the unit of work (`@Atomic()`) |
+| `logics/{domain}/` | Business rules and the unit of work (`@Transactional()`) |
 | `controllers/{domain}/v{n}/` | Thin, versioned HTTP or gRPC transport |
 | `helpers/` | Pure code: no I/O and no adapters |
 | `features/` | Acceptance tests, outside `src/` |
@@ -109,7 +109,7 @@ A DTO file holds a family of classes, not one class. Adapters are named after th
 6. Logics import no HTTP exceptions or transport decorators. They throw domain errors.
 7. Helpers are pure.
 8. `process.env` is read through `buildConfig`.
-9. `@Atomic()` belongs on logic methods, on every method that writes.
+9. `@Transactional()` belongs on logic methods, on every method that writes.
 10. There are no circular imports.
 11. There are no string or symbol injection tokens and no `ModuleRef` outside adapters.
 
@@ -136,7 +136,7 @@ export class UserModule {}
 ```
 
 To share data across domains, add a method to the logic and call it from the other logic. Both calls join one
-transaction when the caller is `@Atomic()`.
+transaction when the caller is `@Transactional()`.
 
 ## Adding a domain
 

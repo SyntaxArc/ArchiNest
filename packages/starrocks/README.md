@@ -110,21 +110,21 @@ export class EventRepository {
 
 ### Transactions
 
-`@Atomic()` works as on the other databases, with one exception: StarRocks has no savepoints, so `nested`
+`@Transactional()` works as on the other databases, with one exception: StarRocks has no savepoints, so `nested`
 propagation throws `InvalidArgumentError`.
 
 `src/logics/event.logic.ts`
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { EventRepository } from '../repositories/event.repository.js';
 
 @Injectable()
 export class EventLogic {
   constructor(private readonly events: EventRepository) {}
 
-  @Atomic()
+  @Transactional()
   async importBatch(names: readonly string[]): Promise<void> {
     await this.events.record(names.map((name) => ({ name, amount: 1 })));
   }

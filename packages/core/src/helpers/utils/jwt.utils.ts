@@ -3,7 +3,9 @@ import { errors, jwtVerify, SignJWT } from 'jose';
 import type { JWTPayload } from 'jose';
 import { InvalidTokenError, TokenExpiredError } from '../../models/errors/auth.errors.js';
 import { InvalidArgumentError } from '../../models/errors/validation.errors.js';
+import { BaseConfig } from '../../configs/base.config.js';
 import type { AuthConfigSection } from '../../configs/sections/auth.section.js';
+import { jwtKey } from './jwt-key.js';
 
 export type JwtTokenType = 'access' | 'refresh';
 
@@ -13,7 +15,6 @@ export interface CreateTokenOptions {
   claims?: Record<string, unknown>;
 }
 
-const MIN_KEY_BYTES: Readonly<Record<string, number>> = { HS256: 32, HS384: 48, HS512: 64 };
 const RESERVED_CLAIMS: readonly string[] = ['iss', 'aud', 'jti', 'sub', 'type', 'token_version'];
 const REQUIRED_CLAIMS: readonly string[] = ['exp', 'iat', 'nbf', 'aud', 'iss', 'sub', 'type', 'token_version'];
 const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
@@ -23,17 +24,8 @@ function refused(argumentName: string, details: Record<string, unknown> = {}): I
 }
 
 export class JwtUtils {
-  constructor(private readonly config: AuthConfigSection) {
-    if (config.JWT_SECRET_KEY === '') throw refused('AUTH__JWT_SECRET_KEY');
-  }
-
-  private signing(): { algorithm: string; key: Uint8Array } {
-    const algorithm = this.config.JWT_ALGORITHM;
-    const minimum = MIN_KEY_BYTES[algorithm];
-    if (minimum === undefined) throw refused('AUTH__JWT_ALGORITHM');
-    const key = new TextEncoder().encode(this.config.JWT_SECRET_KEY);
-    if (key.length < minimum) throw refused('AUTH__JWT_SECRET_KEY', { minimumBytes: minimum });
-    return { algorithm, key };
+  constructor(private readonly config: AuthConfigSection = BaseConfig.globalConfig().AUTH) {
+    if (config.SECRET_KEY === '') throw refused('AUTH__SECRET_KEY');
   }
 
   async createToken(subject: string, options: CreateTokenOptions): Promise<string> {
@@ -42,18 +34,18 @@ export class JwtUtils {
     const claims = options.claims ?? {};
     const reservedClaims = RESERVED_CLAIMS.filter((claim) => Object.hasOwn(claims, claim)).sort();
     if (reservedClaims.length > 0) throw refused('claims', { reservedClaims });
-    const { algorithm, key } = this.signing();
+    const { algorithm, key } = jwtKey(this.config, 'sign');
     const now = Math.floor(Date.now() / 1000);
     return new SignJWT({
       sub: subject,
       type: options.type,
-      token_version: this.config.JWT_TOKEN_VERSION,
-      iss: this.config.JWT_ISSUER,
-      aud: this.config.JWT_AUDIENCE,
+      token_version: this.config.JWT.TOKEN_VERSION,
+      iss: this.config.JWT.ISSUER,
+      aud: this.config.JWT.AUDIENCE,
       iat: now,
       nbf: now,
       exp: now + options.expiresInSeconds,
-      ...(this.config.JWT_ENABLE_JTI_CLAIM ? { jti: randomUUID() } : {}),
+      ...(this.config.JWT.ENABLE_JTI_CLAIM ? { jti: randomUUID() } : {}),
       ...claims,
     })
       .setProtectedHeader({ alg: algorithm, typ: 'JWT' })
@@ -63,7 +55,7 @@ export class JwtUtils {
   createAccessToken(userId: string, additionalClaims?: Record<string, unknown>): Promise<string> {
     return this.createToken(userId, {
       type: 'access',
-      expiresInSeconds: this.config.ACCESS_TOKEN_EXPIRES_IN_SECONDS,
+      expiresInSeconds: this.config.JWT.ACCESS_TOKEN_EXPIRES_IN,
       ...(additionalClaims === undefined ? {} : { claims: additionalClaims }),
     });
   }
@@ -71,22 +63,22 @@ export class JwtUtils {
   createRefreshToken(userId: string, additionalClaims?: Record<string, unknown>): Promise<string> {
     return this.createToken(userId, {
       type: 'refresh',
-      expiresInSeconds: this.config.REFRESH_TOKEN_EXPIRES_IN_SECONDS,
+      expiresInSeconds: this.config.JWT.REFRESH_TOKEN_EXPIRES_IN,
       ...(additionalClaims === undefined ? {} : { claims: additionalClaims }),
     });
   }
 
   async decodeToken(token: string, expectedType?: JwtTokenType): Promise<JWTPayload> {
-    const { algorithm, key } = this.signing();
-    const leeway = this.config.JWT_LEEWAY_SECONDS;
+    const { algorithm, key } = jwtKey(this.config, 'verify');
+    const leeway = this.config.JWT.LEEWAY;
     let payload: JWTPayload;
     try {
       ({ payload } = await jwtVerify(token, key, {
         algorithms: [algorithm],
-        issuer: this.config.JWT_ISSUER,
-        audience: this.config.JWT_AUDIENCE,
+        issuer: this.config.JWT.ISSUER,
+        audience: this.config.JWT.AUDIENCE,
         clockTolerance: leeway,
-        requiredClaims: [...REQUIRED_CLAIMS, ...(this.config.JWT_ENABLE_JTI_CLAIM ? ['jti'] : [])],
+        requiredClaims: [...REQUIRED_CLAIMS, ...(this.config.JWT.ENABLE_JTI_CLAIM ? ['jti'] : [])],
       }));
     } catch (error) {
       if (error instanceof errors.JWTExpired) throw new TokenExpiredError(undefined, { cause: error });
@@ -98,7 +90,7 @@ export class JwtUtils {
     if (expectedType !== undefined && payload['type'] !== expectedType) {
       throw new InvalidTokenError({ reason: `expected a ${expectedType} token` });
     }
-    if (payload['token_version'] !== this.config.JWT_TOKEN_VERSION) {
+    if (payload['token_version'] !== this.config.JWT.TOKEN_VERSION) {
       throw new InvalidTokenError({ reason: 'token version is no longer accepted' });
     }
     return payload;

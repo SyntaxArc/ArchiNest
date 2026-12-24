@@ -10,7 +10,7 @@ Read this before copying the structure.
 
 ## What is in it
 
-- A complete `user` domain: entity with a co-located `.prisma` model, the three DTO families, domain errors, adapter, repository, a logic with `@Atomic()` on its write paths, and a versioned controller.
+- A complete `user` domain: entity with a co-located `.prisma` model, the three DTO families, domain errors, adapter, repository, a logic with `@Transactional()` on its write paths, and a versioned controller.
 - A minimal `order` domain that reads user data only through `UserLogic`. `UserModule` exports `UserLogic` and nothing else, so `OrderLogic` cannot inject `UserRepository` at runtime, and the linter rejects the import statically.
 - Prisma 7 wiring: `prisma.config.ts` with `schema: "src/models"`, model files next to their entities, a driver adapter, an initial SQL migration.
 - Enforcement: the lint preset installed and passing, plus `fixtures/violations/`, which must fail. `npm run lint:violations` asserts that, file by file.

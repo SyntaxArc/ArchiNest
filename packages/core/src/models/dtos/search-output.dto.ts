@@ -1,10 +1,11 @@
 import 'reflect-metadata';
 import { Expose, Type } from 'class-transformer';
 import { IsInt, Min } from 'class-validator';
+import { runtimeSettings } from '../runtime-settings.js';
 import { BaseDto } from './base.dto.js';
 
 export class SearchOutputDto extends BaseDto {
-  static countThreshold: number | undefined;
+  static readonly countThresholdConfig: string = 'POSTGRES';
 
   @Type(() => Number)
   @IsInt()
@@ -13,7 +14,9 @@ export class SearchOutputDto extends BaseDto {
 
   @Expose({ toPlainOnly: true })
   get totalCountEstimated(): boolean {
-    const threshold = (this.constructor as typeof SearchOutputDto).countThreshold;
+    const { countThresholdConfig } = this.constructor as typeof SearchOutputDto;
+    const settings = runtimeSettings() as Record<string, { COUNT_THRESHOLD?: number } | undefined> | undefined;
+    const threshold = settings?.[countThresholdConfig]?.COUNT_THRESHOLD;
     return threshold !== undefined && this.totalCount > threshold;
   }
 }

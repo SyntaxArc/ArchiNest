@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import {
   CreateOrderCommandDto,
   GetOrderByUuidQueryDto,
@@ -18,7 +18,7 @@ export class OrderLogic {
     private readonly users: UserLogic,
   ) {}
 
-  @Atomic()
+  @Transactional()
   async createOrder(input: CreateOrderInputDto): Promise<OrderOutputDto> {
     const user = await this.users.getUser(GetUserInputDto.from({ uuid: input.userUuid }));
     const order = await this.orders.create(

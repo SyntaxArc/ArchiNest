@@ -7,11 +7,11 @@ import type {
   Provider,
 } from '@nestjs/common';
 import {
-  AtomicRunner,
+  TransactionRunner,
   ConfigurationError,
   CountCache,
   DatabaseConnectionError,
-  getAtomicRunnerToken,
+  getTransactionRunnerToken,
   isDefaultDatabase,
 } from '@archinest/core';
 import type { CountCacheOptions } from '@archinest/core';
@@ -23,7 +23,7 @@ import { DataSource } from 'typeorm';
 import type { DataSourceOptions } from 'typeorm';
 import type { IsolationLevel } from 'typeorm/driver/types/IsolationLevel.js';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
-import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
+import { TypeOrmTransactionRunner } from './adapters/typeorm-transaction.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
 import type { TypeOrmDialect } from './adapters/typeorm.service.js';
 import { createDataSource, isDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
@@ -138,9 +138,9 @@ function providersFor(name: string | undefined): Provider[] {
   if (isDefaultDatabase(name)) {
     return [
       TypeOrmAdapter,
-      TypeOrmAtomicRunner,
+      TypeOrmTransactionRunner,
       { provide: TypeOrmAdapterPort, useExisting: TypeOrmAdapter },
-      { provide: AtomicRunner, useExisting: TypeOrmAtomicRunner },
+      { provide: TransactionRunner, useExisting: TypeOrmTransactionRunner },
     ];
   }
   const hostToken = getTransactionHostToken(name);
@@ -152,8 +152,8 @@ function providersFor(name: string | undefined): Provider[] {
       inject: [hostToken, getTypeOrmServiceToken(name)],
     },
     {
-      provide: getAtomicRunnerToken(name),
-      useFactory: (host: TransactionHost, cls: ClsService, service: TypeOrmService) => new TypeOrmAtomicRunner(host, cls, service),
+      provide: getTransactionRunnerToken(name),
+      useFactory: (host: TransactionHost, cls: ClsService, service: TypeOrmService) => new TypeOrmTransactionRunner(host, cls, service),
       inject: [hostToken, ClsService, getTypeOrmServiceToken(name)],
     },
   ];
@@ -174,8 +174,8 @@ export class TypeOrmModule {
     const plugin = connectionPlugin(clientModule, name);
     const providers = providersFor(name);
     const exported = isDefaultDatabase(name)
-      ? [TypeOrmAdapter, TypeOrmAdapterPort, AtomicRunner]
-      : [getTypeOrmAdapterToken(name), getAtomicRunnerToken(name)];
+      ? [TypeOrmAdapter, TypeOrmAdapterPort, TransactionRunner]
+      : [getTypeOrmAdapterToken(name), getTransactionRunnerToken(name)];
     return {
       module: TypeOrmModule,
       global: true,

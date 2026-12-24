@@ -92,6 +92,8 @@ export class TemporalConfigSection {
   RPC_METADATA: Record<string, string> = {};
   declare CONNECT_TIMEOUT: number | undefined;
   GRPC_COMPRESSION: TemporalGrpcCompression = '';
+  declare PAYLOADS_WARN_SIZE: number | undefined;
+  declare MEMO_WARN_SIZE: number | undefined;
   TLS = new TemporalTlsConfigSection();
   WORKER = new TemporalWorkerConfigSection();
   CLIENT_RETRY = new TemporalClientRetryConfigSection();
@@ -101,7 +103,7 @@ export class TemporalConfigSection {
   RETRY = new TemporalRetryConfigSection();
 
   constructor() {
-    defineOptionalNumber(this, 'CONNECT_TIMEOUT');
+    for (const field of ['CONNECT_TIMEOUT', 'PAYLOADS_WARN_SIZE', 'MEMO_WARN_SIZE'] as const) defineOptionalNumber(this, field);
     hideFields(this, ['API_KEY', 'RPC_METADATA']);
   }
 
@@ -110,6 +112,8 @@ export class TemporalConfigSection {
     const integers: [string, number | undefined, number][] = [
       ['PORT', this.PORT, 1],
       ['METRICS_PULL_PORT', this.METRICS_PULL_PORT, 1],
+      ['PAYLOADS_WARN_SIZE', this.PAYLOADS_WARN_SIZE, 1],
+      ['MEMO_WARN_SIZE', this.MEMO_WARN_SIZE, 1],
       ['WORKER__GRACEFUL_SHUTDOWN_SECONDS', this.WORKER.GRACEFUL_SHUTDOWN_SECONDS, 0],
       ['WORKER__MAX_CACHED_WORKFLOWS', this.WORKER.MAX_CACHED_WORKFLOWS, 0],
       ['WORKER__MAX_CONCURRENT_LOCAL_ACTIVITIES', this.WORKER.MAX_CONCURRENT_LOCAL_ACTIVITIES, 1],

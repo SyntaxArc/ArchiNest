@@ -5,7 +5,7 @@ description: "Use the ArchiNest Prisma module for PostgreSQL: the client, CRUD, 
 
 # PostgreSQL with Prisma
 
-`@archinest/postgres-prisma` wires a Prisma client into NestJS. It provides transactions through `@Atomic()`, maps
+`@archinest/postgres-prisma` wires a Prisma client into NestJS. It provides transactions through `@Transactional()`, maps
 Prisma errors to the errors of `@archinest/core`, and adds a search helper. Queries stay plain Prisma. The client is
 generated in your application, so the package never imports `@prisma/client`. To use TypeORM instead, see
 [PostgreSQL with TypeORM](postgres_typeorm.md).
@@ -98,14 +98,14 @@ export class AppModule {}
 ```
 
 `forRootAsync` takes `inject` and `useFactory` that returns `{ client }`. The module is global and exports
-`PostgresAdapter` and `AtomicRunner`. It connects the client at startup and disconnects it on shutdown, which needs
+`PostgresAdapter` and `TransactionRunner`. It connects the client at startup and disconnects it on shutdown, which needs
 `app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
 
 ## Usage
 
 ### Create, read, update and delete
 
-Inject `PostgresAdapter` into a repository. Its `client` is the open transaction client inside `@Atomic()`, and the
+Inject `PostgresAdapter` into a repository. Its `client` is the open transaction client inside `@Transactional()`, and the
 plain client otherwise, so always go through it. Wrap calls in `mapPrismaError` when a caller outside a transaction
 must see ArchiNest errors.
 
@@ -140,19 +140,19 @@ Prisma has no soft delete of its own, so the repository filters deleted rows.
 
 ### Transactions
 
-Put `@Atomic()` on the logic method. Nested calls join the open transaction, and only the outermost one commits.
+Put `@Transactional()` on the logic method. Nested calls join the open transaction, and only the outermost one commits.
 Prisma errors that leave the method are mapped.
 
 ```ts title="src/logics/user/user.logic.ts"
 import { Injectable } from '@nestjs/common';
-import { Atomic, NotFoundError } from '@archinest/core';
+import { Transactional, NotFoundError } from '@archinest/core';
 import { UserRepository } from '../../repositories/user/user.repository.js';
 
 @Injectable()
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async remove(uuid: string): Promise<void> {
     if ((await this.users.findByUuid(uuid)) === null) throw new NotFoundError({ uuid });
     await this.users.softDelete(uuid);
@@ -160,7 +160,7 @@ export class UserLogic {
 }
 ```
 
-`@Atomic({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
+`@Transactional({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
 [Atomic transactions](../helpers/decorators.md#atomic).
 
 ### Search
@@ -245,13 +245,13 @@ export class UserReportRepository {
 
 ## Testing
 
-Replace the repository to test a logic without a database. `@Atomic()` needs an `AtomicRunner`, and one that only
+Replace the repository to test a logic without a database. `@Transactional()` needs an `TransactionRunner`, and one that only
 calls the work is enough.
 
 ```ts title="src/demo.ts"
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
-import { AtomicRunner } from '@archinest/core';
+import { TransactionRunner } from '@archinest/core';
 import { UserLogic } from './logics/user/user.logic.js';
 import { UserRepository } from './repositories/user/user.repository.js';
 
@@ -259,7 +259,7 @@ const app = await Test.createTestingModule({
   providers: [
     UserLogic,
     { provide: UserRepository, useValue: { findByUuid: async () => null } },
-    { provide: AtomicRunner, useValue: { run: (work: () => Promise<unknown>) => work() } },
+    { provide: TransactionRunner, useValue: { run: (work: () => Promise<unknown>) => work() } },
   ],
 }).compile();
 

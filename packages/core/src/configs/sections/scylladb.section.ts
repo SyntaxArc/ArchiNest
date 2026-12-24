@@ -1,4 +1,4 @@
-import { defineOptionalNumber, hideFields } from './section-fields.js';
+import { atLeast, defineOptionalNumber, hideFields } from './section-fields.js';
 
 const CONSISTENCY_LEVELS = ['ONE', 'TWO', 'THREE', 'QUORUM', 'ALL', 'LOCAL_QUORUM', 'EACH_QUORUM', 'LOCAL_ONE', 'ANY'];
 
@@ -23,6 +23,15 @@ export class ScyllaDBReconnectionConfigSection {
   POLICY = '';
   BASE_DELAY = 1;
   MAX_DELAY = 600;
+  declare MAX_ATTEMPTS: number | undefined;
+
+  constructor() {
+    defineOptionalNumber(this, 'MAX_ATTEMPTS');
+  }
+
+  validate(): string[] {
+    return atLeast('SCYLLADB__RECONNECTION', this, { MAX_ATTEMPTS: 1 });
+  }
 }
 
 export class ScyllaDBSpeculativeExecutionConfigSection {

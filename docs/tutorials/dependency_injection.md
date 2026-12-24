@@ -201,10 +201,10 @@ its connection when the application shuts down.
 | --- | --- |
 | `Nest can't resolve dependencies of` | A provider is missing, or its module does not export it |
 | `?` or `Object` as the unresolved parameter | The class was imported with `import type`, or the port is an interface |
-| `@Atomic() on ... found no AtomicRunner` | No database module that provides an `AtomicRunner` is imported |
+| `@Transactional() on ... found no TransactionRunner` | No database module that provides an `TransactionRunner` is imported |
 
-A unit of work is injected the same way as everything else: a database module provides `AtomicRunner`, and
-`@Atomic()` asks for it. See [Decorators](helpers/decorators.md#atomic).
+A unit of work is injected the same way as everything else: a database module provides `TransactionRunner`, and
+`@Transactional()` asks for it. See [Decorators](helpers/decorators.md#atomic).
 
 ## See also
 

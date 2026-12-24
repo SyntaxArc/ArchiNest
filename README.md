@@ -8,9 +8,9 @@ This repository is the library. It is an npm workspaces monorepo.
 
 | Package | Role |
 | --- | --- |
-| `@archinest/core` | Config sections, entity bases, error taxonomy and localisation, exception filters, `AppUtils`, DTOs, helpers, the Vault settings source and the `@Atomic()` contract. No ORM or driver dependency. |
-| `@archinest/postgres-prisma` | `PrismaService`, `PostgresAdapter`, `PostgresModule` and the `AtomicRunner` implementation, built on `@nestjs-cls/transactional`. |
-| `@archinest/postgres-typeorm` | The TypeORM alternative to `@archinest/postgres-prisma`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmAtomicRunner`, entity bases, error mapping and migration helpers. |
+| `@archinest/core` | Config sections, entity bases, error taxonomy and localisation, exception filters, `AppUtils`, DTOs, helpers, the Vault settings source and the `@Transactional()` contract. No ORM or driver dependency. |
+| `@archinest/postgres-prisma` | `PrismaService`, `PostgresAdapter`, `PostgresModule` and the `TransactionRunner` implementation, built on `@nestjs-cls/transactional`. |
+| `@archinest/postgres-typeorm` | The TypeORM alternative to `@archinest/postgres-prisma`: `TypeOrmModule`, `TypeOrmAdapter`, `TypeOrmTransactionRunner`, entity bases, error mapping and migration helpers. |
 | `@archinest/sqlite` | SQLite on the TypeORM adapter and `node:sqlite`. |
 | `@archinest/mysql` | MySQL on the TypeORM adapter and `mysql2`. |
 | `@archinest/starrocks` | StarRocks on the TypeORM adapter and the MySQL protocol. |
@@ -46,7 +46,7 @@ Node 22 or newer. NestJS 12, TypeScript 6, Prisma 7.10.x. The exact versions are
 ## Quick tour
 
 ```ts
-import { Atomic, AlreadyExistsError, DeletableEntity, buildConfig, BaseConfig } from '@archinest/core';
+import { Transactional, AlreadyExistsError, DeletableEntity, buildConfig, BaseConfig } from '@archinest/core';
 import { PostgresAdapter, PostgresModule } from '@archinest/postgres-prisma';
 ```
 
@@ -104,7 +104,7 @@ The unit of work lives on logics. Nested calls reuse the open transaction.
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async createUser(input: CreateUserInputDto): Promise<CreateUserOutputDto> {
     if (await this.users.existsByEmail(input.email)) {
       throw new UserAlreadyExistsError({ email: input.email });
@@ -140,9 +140,9 @@ PostgresModule.forRootAsync({
 })
 ```
 
-An application with several databases registers each further one with a `name`, and picks it in the unit of work with `@Atomic('reports')`.
+An application with several databases registers each further one with a `name`, and picks it in the unit of work with `@Transactional('reports')`.
 
-`PostgresModule` is global and registers `ClsModule` with the transactional plugin, so `AtomicRunner` is injectable everywhere. Do not register a second `ClsModule.forRoot` with its own transactional plugin for the same connection.
+`PostgresModule` is global and registers `ClsModule` with the transactional plugin, so `TransactionRunner` is injectable everywhere. Do not register a second `ClsModule.forRoot` with its own transactional plugin for the same connection.
 
 ## Architecture enforcement
 

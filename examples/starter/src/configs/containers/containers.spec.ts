@@ -3,7 +3,7 @@ import { Global, Injectable, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
-import { AtomicRunner } from '@archinest/core';
+import { TransactionRunner } from '@archinest/core';
 import { RedisModule } from '@archinest/redis';
 import { UserLogic } from '@/logics/user/user.logic.js';
 import { OrderPersistencePort } from '@/repositories/order/adapters/order-persistence.port.js';
@@ -29,10 +29,10 @@ class WellBehavedLogic {
 
 @Global()
 @Module({
-  providers: [{ provide: AtomicRunner, useValue: { run: <T>(work: () => Promise<T>) => work() } }],
-  exports: [AtomicRunner],
+  providers: [{ provide: TransactionRunner, useValue: { run: <T>(work: () => Promise<T>) => work() } }],
+  exports: [TransactionRunner],
 })
-class FakeAtomicModule {}
+class FakeTransactionModule {}
 
 function consumerOf(driver: PersistenceDriver, consumer: new (...args: never[]) => unknown): DynamicModule {
   @Module({ imports: [UserModule.register(driver)], providers: [consumer as never] })
@@ -41,7 +41,7 @@ function consumerOf(driver: PersistenceDriver, consumer: new (...args: never[]) 
 }
 
 function compile(imports: DynamicModule[]) {
-  return Test.createTestingModule({ imports: [FakeAtomicModule, RedisModule.forTesting(), ...imports] })
+  return Test.createTestingModule({ imports: [FakeTransactionModule, RedisModule.forTesting(), ...imports] })
     .overrideProvider(UserPersistencePort)
     .useValue({})
     .compile();

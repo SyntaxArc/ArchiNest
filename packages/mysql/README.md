@@ -2,7 +2,7 @@
 
 # @archinest/mysql
 
-`@archinest/mysql` runs the TypeORM adapter on MySQL with the `mysql2` driver. The adapter methods, `@Atomic()`,
+`@archinest/mysql` runs the TypeORM adapter on MySQL with the `mysql2` driver. The adapter methods, `@Transactional()`,
 search and error mapping are the ones described in [PostgreSQL with TypeORM](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/). This page covers
 what differs.
 
@@ -113,7 +113,7 @@ The logic runs in one transaction, so both users are stored or neither is.
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Atomic, FilterOperationType, type SearchResult } from '@archinest/core';
+import { Transactional, FilterOperationType, type SearchResult } from '@archinest/core';
 import { TypeOrmAdapterPort } from '@archinest/mysql';
 import { User } from '../models/entities/user.entity.js';
 
@@ -137,7 +137,7 @@ export class UserRepository {
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async registerPair(first: string, second: string): Promise<void> {
     await this.users.create(first);
     await this.users.create(second);

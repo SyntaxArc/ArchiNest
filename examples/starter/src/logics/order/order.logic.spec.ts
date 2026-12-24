@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { AtomicRunner } from '@archinest/core';
+import { TransactionRunner } from '@archinest/core';
 import { UserLogic } from '@/logics/user/user.logic.js';
 import { OrderResponseDto } from '@/models/dtos/order/order-repository.dto.js';
 import { CreateOrderInputDto, GetOrderInputDto } from '@/models/dtos/order/v1/order-domain.dto.js';
@@ -32,7 +32,7 @@ async function build(users: Partial<Record<keyof UserLogic, unknown>>, orders: P
       OrderLogic,
       { provide: UserLogic, useValue: users },
       { provide: OrderRepository, useValue: orders },
-      { provide: AtomicRunner, useValue: { run: <T>(work: () => Promise<T>) => work() } },
+      { provide: TransactionRunner, useValue: { run: <T>(work: () => Promise<T>) => work() } },
     ],
   }).compile();
   return moduleRef.get(OrderLogic);

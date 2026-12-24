@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
-import { ENV_DELIMITER } from '../env-loader.js';
-import type { EnvSource } from '../env-loader.js';
+import { ENV_DELIMITER } from '../config-tree.js';
+import type { EnvSource } from '../config-tree.js';
 import type { VaultConfigSection } from '../sections/vault.section.js';
 import { vaultError } from './vault.auth.js';
 import { createVaultClient } from './vault.client.js';
@@ -13,7 +13,7 @@ const TRUTHY = ['1', 'true', 'yes', 'on'];
 
 function flatten(key: string, value: unknown): [string, string][] {
   if (value === null || value === undefined) return [];
-  if (Array.isArray(value)) return [[key, value.map(String).join(',')]];
+  if (Array.isArray(value)) return [[key, JSON.stringify(value.map(String))]];
   if (typeof value === 'object') {
     return Object.entries(value).flatMap(([child, entry]) => flatten(`${key}${ENV_DELIMITER}${child}`, entry));
   }
@@ -35,8 +35,12 @@ async function readSecret(client: VaultClient, config: VaultConfigSection, path:
   return data as Record<string, unknown>;
 }
 
+export function isVaultEnabled(env: EnvSource): boolean {
+  return TRUTHY.includes((env['VAULT__ENABLED'] ?? '').trim().toLowerCase());
+}
+
 export async function loadVaultSecrets(env: EnvSource): Promise<Record<string, string>> {
-  if (!TRUTHY.includes((env['VAULT__ENABLED'] ?? '').trim().toLowerCase())) return {};
+  if (!isVaultEnabled(env)) return {};
   const config = vaultConfigFromEnv(env);
   if (config.SECRET_PATHS.length === 0) {
     logger.warn('VAULT__ENABLED is true but VAULT__SECRET_PATHS is empty; skipping Vault load');
@@ -53,8 +57,4 @@ export async function loadVaultSecrets(env: EnvSource): Promise<Record<string, s
   } finally {
     client.close();
   }
-}
-
-export async function withVaultSecrets(env: EnvSource): Promise<EnvSource> {
-  return { ...env, ...(await loadVaultSecrets(env)) };
 }

@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { Injectable } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import {
-  Atomic,
-  AtomicRunner,
+  Transactional,
+  TransactionRunner,
   DatabaseConstraintError,
   DeletableEntity,
   FilterOperationType,
@@ -13,7 +13,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { TypeOrmDeletableEntity } from '../entities/typeorm.entities.js';
 import { TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
-import { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './in-memory.adapter.js';
+import { InMemoryTransactionRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './in-memory.adapter.js';
 
 class Member extends TypeOrmDeletableEntity {
   email!: string;
@@ -160,10 +160,10 @@ describe('InMemoryTypeOrmAdapter', () => {
   });
 });
 
-describe('InMemoryAtomicRunner', () => {
+describe('InMemoryTransactionRunner', () => {
   it('rolls the store back when the work fails and keeps it on success', async () => {
     const adapter = new InMemoryTypeOrmAdapter();
-    const runner = new InMemoryAtomicRunner(adapter);
+    const runner = new InMemoryTransactionRunner(adapter);
 
     await runner.run(() => adapter.create(member('kept@x.io')));
     await expect(
@@ -178,7 +178,7 @@ describe('InMemoryAtomicRunner', () => {
 
   it('lets a nested required call join the outer unit', async () => {
     const adapter = new InMemoryTypeOrmAdapter();
-    const runner = new InMemoryAtomicRunner(adapter);
+    const runner = new InMemoryTransactionRunner(adapter);
 
     await expect(
       runner.run(async () => {
@@ -193,7 +193,7 @@ describe('InMemoryAtomicRunner', () => {
 
   it('rolls back only a nested savepoint', async () => {
     const adapter = new InMemoryTypeOrmAdapter();
-    const runner = new InMemoryAtomicRunner(adapter);
+    const runner = new InMemoryTransactionRunner(adapter);
 
     await runner.run(async () => {
       await adapter.create(member('kept@x.io'));
@@ -212,7 +212,7 @@ describe('InMemoryAtomicRunner', () => {
   });
 
   it('enforces mandatory and never propagation', async () => {
-    const runner = new InMemoryAtomicRunner(new InMemoryTypeOrmAdapter());
+    const runner = new InMemoryTransactionRunner(new InMemoryTypeOrmAdapter());
 
     await expect(runner.run(async () => 1, { propagation: 'mandatory' })).rejects.toThrow(/mandatory/);
     await expect(runner.run(() => runner.run(async () => 1, { propagation: 'never' }))).rejects.toThrow(/never/);
@@ -228,7 +228,7 @@ describe('InMemoryTypeOrmModule', () => {
   class MemberLogic {
     constructor(private readonly db: TypeOrmAdapterPort) {}
 
-    @Atomic()
+    @Transactional()
     async addBoth(fail: boolean): Promise<void> {
       await this.db.create(member('one@x.io'));
       await this.db.create(member('two@x.io'));
@@ -240,7 +240,7 @@ describe('InMemoryTypeOrmModule', () => {
     }
   }
 
-  it('lets a logic run @Atomic() against the in-memory store', async () => {
+  it('lets a logic run @Transactional() against the in-memory store', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [InMemoryTypeOrmModule.forRoot()],
       providers: [MemberLogic],
@@ -252,7 +252,7 @@ describe('InMemoryTypeOrmModule', () => {
     moduleRef.get(InMemoryTypeOrmAdapter).clear();
     await expect(logic.addBoth(true)).rejects.toThrow('boom');
     expect(await logic.count()).toBe(0);
-    expect(moduleRef.get(AtomicRunner)).toBeInstanceOf(InMemoryAtomicRunner);
+    expect(moduleRef.get(TransactionRunner)).toBeInstanceOf(InMemoryTransactionRunner);
     expect(moduleRef.get(TypeOrmAdapterPort)).toBe(moduleRef.get(InMemoryTypeOrmAdapter));
   });
 });

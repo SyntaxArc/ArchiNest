@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import {
-  Atomic,
-  AtomicRunner,
+  Transactional,
+  TransactionRunner,
   DatabaseConstraintError,
   FilterOperationType,
   InvalidArgumentError,
@@ -77,13 +77,13 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
   class ItemService {
     constructor(private readonly repository: ItemRepository, private readonly postgres: PostgresAdapter) {}
 
-    @Atomic()
+    @Transactional()
     async addNested(name: string): Promise<boolean> {
       await this.repository.create(name);
       return this.postgres.isInTransaction;
     }
 
-    @Atomic()
+    @Transactional()
     async addTwo(fail: boolean): Promise<boolean> {
       await this.repository.create('a');
       const outer = this.postgres.isInTransaction;
@@ -287,7 +287,7 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
     });
 
     it('maps errors that escape a unit of work', async () => {
-      const runner = app.get(AtomicRunner);
+      const runner = app.get(TransactionRunner);
       const adapter = app.get(PostgresAdapter<ItemClient>);
       await prisma.account.create({ data: { email: 'dup@x.io', rank: 1 } });
 

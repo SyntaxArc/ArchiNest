@@ -3,7 +3,7 @@ import { Then, When } from '@cucumber/cucumber';
 import { InvalidArgumentError } from '@archinest/core';
 import type { MySQLConfigSection, MySQLSslMode } from '@archinest/core';
 import { buildMySQLDataSourceOptions } from '@archinest/mysql';
-import { TypeOrmAtomicRunner } from '@archinest/postgres-typeorm';
+import { TypeOrmTransactionRunner } from '@archinest/postgres-typeorm';
 import { ClsService } from 'nestjs-cls';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { DataSource } from 'typeorm';
@@ -91,7 +91,7 @@ Then('a StarRocks transaction limitation error should be raised', function (this
 });
 
 When('a savepoint atomic decorator is requested for StarRocks', async function (this: ScenarioContext) {
-  const runner = new TypeOrmAtomicRunner(
+  const runner = new TypeOrmTransactionRunner(
     undefined as never,
     new ClsService(new AsyncLocalStorage()),
     { settings: { dialect: 'starrocks' } } as never,

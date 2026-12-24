@@ -2,17 +2,17 @@ import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
-import { ATOMIC_RUNNER_PROPERTY, Atomic } from './atomic.decorator.js';
-import { AtomicRunner, getAtomicRunnerToken } from './atomic-runner.js';
-import type { AtomicOptions } from './atomic-runner.js';
+import { TRANSACTION_RUNNER_PROPERTY, Transactional } from './transactional.decorator.js';
+import { TransactionRunner, getTransactionRunnerToken } from './transaction-runner.js';
+import type { TransactionOptions } from './transaction-runner.js';
 
-class FakeRunner extends AtomicRunner {
+class FakeRunner extends TransactionRunner {
   depth = 0;
   opened = 0;
-  readonly seen: (AtomicOptions | undefined)[] = [];
+  readonly seen: (TransactionOptions | undefined)[] = [];
   readonly events: string[] = [];
 
-  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+  async run<T>(work: () => Promise<T>, options?: TransactionOptions): Promise<T> {
     this.seen.push(options);
     if (this.depth > 0) return work();
     this.depth += 1;
@@ -33,7 +33,7 @@ class FakeRunner extends AtomicRunner {
 
 @Injectable()
 class Inner {
-  @Atomic()
+  @Transactional()
   async add(value: number): Promise<number> {
     return value + 1;
   }
@@ -43,7 +43,7 @@ class Inner {
 class Outer {
   constructor(private readonly inner: Inner) {}
 
-  @Atomic({ propagation: 'requires-new' })
+  @Transactional({ propagation: 'requires-new' })
   async compute(value: number, fail = false): Promise<number> {
     const result = await this.inner.add(value);
     if (fail) throw new Error('boom');
@@ -55,12 +55,12 @@ class Outer {
   }
 }
 
-function attach<T extends object>(target: T, runner: AtomicRunner): T {
-  (target as Record<string, unknown>)[ATOMIC_RUNNER_PROPERTY] = runner;
+function attach<T extends object>(target: T, runner: TransactionRunner): T {
+  (target as Record<string, unknown>)[TRANSACTION_RUNNER_PROPERTY] = runner;
   return target;
 }
 
-describe('@Atomic()', () => {
+describe('@Transactional()', () => {
   it('runs the method inside the runner and passes arguments and result through', async () => {
     const runner = new FakeRunner();
     const inner = attach(new Inner(), runner);
@@ -107,18 +107,18 @@ describe('@Atomic()', () => {
   });
 
   it('fails loudly when no runner is available', () => {
-    expect(() => new Inner().add(1)).toThrow(/AtomicRunner/);
+    expect(() => new Inner().add(1)).toThrow(/TransactionRunner/);
   });
 
   it('keeps the method name', () => {
     expect(Inner.prototype.add.name).toBe('add');
   });
 
-  it('is wired by Nest through the AtomicRunner token', async () => {
+  it('is wired by Nest through the TransactionRunner token', async () => {
     const runner = new FakeRunner();
 
     @Module({
-      providers: [Inner, Outer, { provide: AtomicRunner, useValue: runner }],
+      providers: [Inner, Outer, { provide: TransactionRunner, useValue: runner }],
     })
     class TestModule {}
 
@@ -131,16 +131,16 @@ describe('@Atomic()', () => {
 
   it('rejects being applied to something that is not a method', () => {
     expect(() => {
-      Atomic()({}, 'field', { value: 1 } as unknown as PropertyDescriptor);
+      Transactional()({}, 'field', { value: 1 } as unknown as PropertyDescriptor);
     }).toThrow(TypeError);
   });
 });
 
 describe('named databases', () => {
   it('resolves a distinct token per database and the class for the default', () => {
-    expect(getAtomicRunnerToken()).toBe(AtomicRunner);
-    expect(getAtomicRunnerToken('default')).toBe(AtomicRunner);
-    expect(getAtomicRunnerToken('reports')).not.toBe(getAtomicRunnerToken('billing'));
+    expect(getTransactionRunnerToken()).toBe(TransactionRunner);
+    expect(getTransactionRunnerToken('default')).toBe(TransactionRunner);
+    expect(getTransactionRunnerToken('reports')).not.toBe(getTransactionRunnerToken('billing'));
   });
 
   it('wires each method to the runner of its database', async () => {
@@ -149,12 +149,12 @@ describe('named databases', () => {
 
     @Injectable()
     class Both {
-      @Atomic()
+      @Transactional()
       async onMain(): Promise<string> {
         return 'main';
       }
 
-      @Atomic('reports')
+      @Transactional('reports')
       async onReports(): Promise<string> {
         return 'reports';
       }
@@ -163,8 +163,8 @@ describe('named databases', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         Both,
-        { provide: AtomicRunner, useValue: main },
-        { provide: getAtomicRunnerToken('reports'), useValue: reports },
+        { provide: TransactionRunner, useValue: main },
+        { provide: getTransactionRunnerToken('reports'), useValue: reports },
       ],
     }).compile();
     const both = moduleRef.get(Both);
@@ -186,7 +186,7 @@ describe('named databases', () => {
 
   it('names the database when no runner was provided', () => {
     class Lonely {
-      @Atomic('reports')
+      @Transactional('reports')
       async run(): Promise<void> {}
     }
 

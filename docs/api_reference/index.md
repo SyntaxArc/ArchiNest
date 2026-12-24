@@ -17,7 +17,7 @@ Search for a class such as `RedisAdapter` or a method such as `getOrSet`.
 | Symbol | Related |
 | --- | --- |
 | [`BaseConfig`](configs.md#core.BaseConfig) | [`buildConfig`](configs.md#core.buildConfig) and [all sections](configs.md#sections) |
-| [`Atomic`](adapters/base.md#core.Atomic) | [`AtomicRunner`](adapters/base.md#core.AtomicRunner) and [propagation](adapters/base.md#core.AtomicPropagation) |
+| [`Transactional`](adapters/base.md#core.Atomic) | [`TransactionRunner`](adapters/base.md#core.TransactionRunner) and [propagation](adapters/base.md#core.TransactionPropagation) |
 | [`RedisPort`](adapters/redis.md#redis.RedisPort) | [Resources](adapters/redis.md#resources) and [`RedisMock`](adapters/redis.md#redis.RedisMock) |
 | [`TypeOrmAdapterPort`](adapters/postgres_typeorm.md#postgres-typeorm.TypeOrmAdapterPort) | [Entities](adapters/postgres_typeorm.md#entities) and [`SearchQuery`](adapters/base.md#core.SearchQuery) |
 | [`AppUtils`](helpers/utils.md#core.AppUtils) | [`HttpConfigSection`](configs.md#core.HttpConfigSection) |

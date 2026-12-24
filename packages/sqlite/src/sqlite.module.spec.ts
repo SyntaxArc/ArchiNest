@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import {
-  AtomicRunner,
+  TransactionRunner,
   DatabaseConstraintError,
   DatabaseIntegrityError,
   FilterOperationType,
@@ -24,7 +24,7 @@ function widget(name: string): Widget {
 async function boot() {
   const app = await Test.createTestingModule({ imports: [SQLiteModule.forTesting({ entities: [Widget] })] }).compile();
   await app.init();
-  return { app, db: app.get(TypeOrmAdapter), runner: app.get(AtomicRunner) };
+  return { app, db: app.get(TypeOrmAdapter), runner: app.get(TransactionRunner) };
 }
 
 describe('SQLiteModule', () => {

@@ -207,7 +207,7 @@ Remove an entry when its source changes.
 
 !!! warning "Evict after the commit"
     Inside a transaction, another request can read the old row and cache it again before the commit. Put
-    `@CacheEvict` above `@Atomic()` on the logic method, so that eviction runs after the transaction has ended.
+    `@CacheEvict` above `@Transactional()` on the logic method, so that eviction runs after the transaction has ended.
 
 ## Error handling
 

@@ -17,6 +17,6 @@ Shared by every relational adapter.
 
 ## Unit of work
 
-`@Atomic()` opens a transaction or joins the one already open. See [Atomic transactions](../../tutorials/helpers/decorators.md#atomic).
+`@Transactional()` opens a transaction or joins the one already open. See [Atomic transactions](../../tutorials/helpers/decorators.md#atomic).
 
 --8<-- "core/atomic.md"

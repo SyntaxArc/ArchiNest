@@ -1,7 +1,7 @@
 {
   "name": "@archinest/postgres-typeorm",
   "version": "0.1.1",
-  "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmAtomicRunner, entity bases and error mapping.",
+  "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmTransactionRunner, entity bases and error mapping.",
   "keywords": [
     "nestjs",
     "archinest",

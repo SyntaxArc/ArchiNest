@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { AtomicRunner } from '@archinest/core';
-import type { AtomicOptions, AtomicPropagation } from '@archinest/core';
+import { TransactionRunner } from '@archinest/core';
+import type { TransactionOptions, TransactionPropagation } from '@archinest/core';
 import { Propagation, TransactionHost } from '@nestjs-cls/transactional';
 import { ClsService } from 'nestjs-cls';
 import { isPrismaError, mapPrismaError } from './prisma-error.mapper.js';
 
-const PROPAGATION: Record<AtomicPropagation, Propagation> = {
+const PROPAGATION: Record<TransactionPropagation, Propagation> = {
   required: Propagation.Required,
   'requires-new': Propagation.RequiresNew,
   'not-supported': Propagation.NotSupported,
@@ -16,7 +16,7 @@ const PROPAGATION: Record<AtomicPropagation, Propagation> = {
 };
 
 @Injectable()
-export class PostgresAtomicRunner extends AtomicRunner {
+export class PostgresTransactionRunner extends TransactionRunner {
   constructor(
     private readonly transactionHost: TransactionHost,
     private readonly cls: ClsService,
@@ -24,7 +24,7 @@ export class PostgresAtomicRunner extends AtomicRunner {
     super();
   }
 
-  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+  async run<T>(work: () => Promise<T>, options?: TransactionOptions): Promise<T> {
     const propagation = PROPAGATION[options?.propagation ?? 'required'];
     const execute = (): Promise<T> => this.transactionHost.withTransaction(propagation, work);
     try {

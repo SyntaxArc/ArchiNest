@@ -24,7 +24,7 @@ export POSTGRES__SYNCHRONIZE=false
 the adapter sends commands over one connection, plus one for each subscription.
 
 A transaction holds a connection from its first statement until it commits. Do not call a slow external API inside an
-`@Atomic()` method.
+`@Transactional()` method.
 
 ## Set timeouts
 
@@ -70,7 +70,7 @@ export class UserReader {
 }
 ```
 
-Put a retry outside `@Atomic()`, so that each attempt runs in a new transaction. Avoid stacking retries in the driver
+Put a retry outside `@Transactional()`, so that each attempt runs in a new transaction. Avoid stacking retries in the driver
 and in the application. `@Timeout` stops waiting but does not cancel the query, so set the statement timeout too. A
 write that timed out may have committed: use an idempotency key before you retry writes.
 
@@ -108,7 +108,7 @@ Keep `SYNCHRONIZE` off and run migrations as a separate step before the new vers
 | `relation "users" does not exist` | Database name and schema | Run the migrations against that database |
 | Startup fails with `CacheUnavailableError` | `REDIS__HOST` and `REDIS__PORT` | Start Redis, or point at the right host |
 | `Nest can't resolve dependencies of` | The provider named in the message | Provide it, export it, and import its class as a value |
-| `found no AtomicRunner` | Module imports | Import the database module |
+| `found no TransactionRunner` | Module imports | Import the database module |
 | 408 `DATABASE_TIMEOUT_ERROR` | Slow statements and locks | Shorten transactions and check indexes |
 | 503 `DATABASE_CONNECTION_ERROR` | Server limits, network and pool size | Shorten transactions before adding connections |
 | 409 `USER_ALREADY_EXISTS` | The email, including soft-deleted rows | Use another email |

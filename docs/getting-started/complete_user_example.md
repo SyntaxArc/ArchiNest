@@ -331,11 +331,11 @@ export class UserRepository {
 
 ## Logic layer
 
-The logic holds the rules and the unit of work. `@Atomic()` runs a method in one transaction.
+The logic holds the rules and the unit of work. `@Transactional()` runs a method in one transaction.
 
 ```ts title="src/logics/user/user.logic.ts"
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { CreateUserCommandDto } from '../../models/dtos/user/user-repository.dto.js';
 import { UserOutputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
 import type { CreateUserInputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
@@ -346,7 +346,7 @@ import { UserRepository } from '../../repositories/user/user.repository.js';
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async createUser({ email, username }: CreateUserInputDto): Promise<UserOutputDto> {
     if (await this.users.existsByEmail(email)) throw new UserAlreadyExistsError({ email });
     const user = await this.users.create(CreateUserCommandDto.from({ email, username }));
@@ -359,7 +359,7 @@ export class UserLogic {
     return UserOutputDto.from(user);
   }
 
-  @Atomic()
+  @Transactional()
   async deleteUser(uuid: string): Promise<void> {
     if (!(await this.users.delete(uuid))) throw new UserNotFoundError({ uuid });
   }
@@ -483,7 +483,7 @@ curl -X POST localhost:3000/v1/users -H 'content-type: application/json' \
 
 ## Test without infrastructure
 
-`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `AtomicRunner` that rolls back on failure.
+`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `TransactionRunner` that rolls back on failure.
 `RedisModule.forTesting()` provides an in-memory Redis. The adapters, repository and logic are the production classes.
 
 ```ts title="test/user-logic.ts"

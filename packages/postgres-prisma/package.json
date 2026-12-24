@@ -1,7 +1,7 @@
 {
   "name": "@archinest/postgres-prisma",
   "version": "0.1.1",
-  "description": "Postgres extra for ArchiNest: PrismaService, PostgresAdapter, PostgresModule and the AtomicRunner implementation.",
+  "description": "Postgres extra for ArchiNest: PrismaService, PostgresAdapter, PostgresModule and the TransactionRunner implementation.",
   "keywords": [
     "nestjs",
     "archinest",

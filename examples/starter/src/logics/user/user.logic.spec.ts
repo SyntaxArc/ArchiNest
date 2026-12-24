@@ -1,18 +1,18 @@
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { AtomicRunner } from '@archinest/core';
-import type { AtomicOptions } from '@archinest/core';
+import { TransactionRunner } from '@archinest/core';
+import type { TransactionOptions } from '@archinest/core';
 import { UserResponseDto } from '@/models/dtos/user/user-repository.dto.js';
 import { CreateUserInputDto, DeleteUserInputDto, GetUserInputDto } from '@/models/dtos/user/v1/user-domain.dto.js';
 import { UserAlreadyExistsError, UserNotFoundError } from '@/models/errors/user.errors.js';
 import { UserRepository } from '@/repositories/user/user.repository.js';
 import { UserLogic } from './user.logic.js';
 
-class RecordingRunner extends AtomicRunner {
+class RecordingRunner extends TransactionRunner {
   runs = 0;
 
-  run<T>(work: () => Promise<T>, _options?: AtomicOptions): Promise<T> {
+  run<T>(work: () => Promise<T>, _options?: TransactionOptions): Promise<T> {
     this.runs += 1;
     return work();
   }
@@ -35,7 +35,7 @@ const input = CreateUserInputDto.from({
 async function build(repository: Partial<Record<keyof UserRepository, unknown>>) {
   const runner = new RecordingRunner();
   const moduleRef = await Test.createTestingModule({
-    providers: [UserLogic, { provide: UserRepository, useValue: repository }, { provide: AtomicRunner, useValue: runner }],
+    providers: [UserLogic, { provide: UserRepository, useValue: repository }, { provide: TransactionRunner, useValue: runner }],
   }).compile();
   return { logic: moduleRef.get(UserLogic), runner };
 }

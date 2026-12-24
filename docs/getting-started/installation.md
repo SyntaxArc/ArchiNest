@@ -51,7 +51,7 @@ to the package itself, apart from NestJS.
 
 | Package | Purpose | Also install |
 | --- | --- | --- |
-| `@archinest/core` | Configuration, errors, entities, DTOs, helpers, `@Atomic()` | `compression` for gzip responses |
+| `@archinest/core` | Configuration, errors, entities, DTOs, helpers, `@Transactional()` | `compression` for gzip responses |
 | `@archinest/postgres-prisma` | [PostgreSQL with Prisma](../tutorials/adapters/postgres_prisma.md) | `prisma`, `@prisma/client`, `@prisma/adapter-pg` |
 | `@archinest/postgres-typeorm` | [PostgreSQL with TypeORM](../tutorials/adapters/postgres_typeorm.md) | `typeorm`, `pg` |
 | `@archinest/mysql` | [MySQL](../tutorials/adapters/mysql.md) | `typeorm` |

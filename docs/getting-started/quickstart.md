@@ -147,12 +147,12 @@ export class UserRepository {
 }
 ```
 
-The logic holds the business rule. `@Atomic()` runs the method in one transaction, so a failure rolls back everything
+The logic holds the business rule. `@Transactional()` runs the method in one transaction, so a failure rolls back everything
 it wrote.
 
 ```ts title="src/logics/user/user.logic.ts"
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { CreateUserInputDto, UserOutputDto } from '../../models/dtos/user.dto.js';
 import { UserAlreadyExistsError } from '../../models/errors/user.errors.js';
 import { UserRepository } from '../../repositories/user/user.repository.js';
@@ -161,7 +161,7 @@ import { UserRepository } from '../../repositories/user/user.repository.js';
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async register({ email }: CreateUserInputDto): Promise<UserOutputDto> {
     if (await this.users.existsByEmail(email)) throw new UserAlreadyExistsError(email);
     const user = await this.users.create(email);

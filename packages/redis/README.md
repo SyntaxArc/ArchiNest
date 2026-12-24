@@ -247,7 +247,7 @@ export class UserRepository {
 | `@CachePut` | Same as `@Cacheable`. Always runs the method, then stores the result |
 | `@CacheEvict` | `namespace`, `key(...args)`, `resultKey(result)`, `pattern` (string or function), `allEntries`, `beforeInvocation`, `condition` |
 
-Without a `key`, the arguments form the key. A matching `namespace` and `key` on a read and a write method is how they find the same entry. Eviction runs after the call unless `beforeInvocation` is set, so a failed write keeps the cached value. Inside a transaction, put `@CacheEvict` above `@Atomic()` so that eviction runs after the transaction has ended.
+Without a `key`, the arguments form the key. A matching `namespace` and `key` on a read and a write method is how they find the same entry. Eviction runs after the call unless `beforeInvocation` is set, so a failed write keeps the cached value. Inside a transaction, put `@CacheEvict` above `@Transactional()` so that eviction runs after the transaction has ended.
 
 For an in-process cache without Redis, `@archinest/core` exports `@TtlCache({ ttlSeconds, maxSize, perInstance, copyResults })`, an LRU with TTL that mirrors ArchiPy's `ttl_cache`. Exceptions are not cached, `undefined` is, arguments that cannot be keyed bypass the cache, and async methods cache the awaited value. `clearTtlCache(instance, 'method')` empties it.
 

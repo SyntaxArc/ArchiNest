@@ -21,15 +21,15 @@
 
 ## Smoke-test spike
 
-Run first, against a real Postgres 17 container, before any package code. A throwaway project with a generated Prisma client (`prisma-client` generator, ESM output, `importFileExtension = "js"`), the `@prisma/adapter-pg` driver adapter, `ClsModule` with `ClsPluginTransactional` and `TransactionalAdapterPrisma`, and a hand-written legacy `@Atomic()` decorator over an abstract runner token.
+Run first, against a real Postgres 17 container, before any package code. A throwaway project with a generated Prisma client (`prisma-client` generator, ESM output, `importFileExtension = "js"`), the `@prisma/adapter-pg` driver adapter, `ClsModule` with `ClsPluginTransactional` and `TransactionalAdapterPrisma`, and a hand-written legacy `@Transactional()` decorator over an abstract runner token.
 
 | Question | Result |
 | --- | --- |
 | TypeScript 6.0.3 compiles Nest 12.5, Prisma 7.10.1 generated client and the transactional packages with `nodenext`, `strict`, `verbatimModuleSyntax` | Yes, zero errors |
 | Compiled output runs as native ESM on Node 22 | Yes |
-| Legacy method decorator with `experimentalDecorators` and `emitDecoratorMetadata` works for a custom `@Atomic()` | Yes. Property injection of the runner token on the prototype resolves through Nest DI |
-| Nested `@Atomic()` reuses the outer transaction | Yes. An inner write was rolled back when the outer method threw; count was 0 afterwards, 2 after a successful commit |
-| Transactional context outside an HTTP request | Works when wrapped in `ClsService.run`; `PostgresAtomicRunner` does this itself when no context is active |
+| Legacy method decorator with `experimentalDecorators` and `emitDecoratorMetadata` works for a custom `@Transactional()` | Yes. Property injection of the runner token on the prototype resolves through Nest DI |
+| Nested `@Transactional()` reuses the outer transaction | Yes. An inner write was rolled back when the outer method threw; count was 0 afterwards, 2 after a successful commit |
+| Transactional context outside an HTTP request | Works when wrapped in `ClsService.run`; `PostgresTransactionRunner` does this itself when no context is active |
 | `oxlint --type-aware` with TypeScript 6 | Works with `oxlint-tsgolint` 7.0.2007; floating promises are reported |
 
 The spike was removed once the same assertions existed as `packages/postgres-prisma/test/postgres.integration.spec.ts`.
@@ -40,16 +40,16 @@ The spike was removed once the same assertions existed as `packages/postgres-pri
 2. **`PrismaService` is a wrapper, not a subclass of `PrismaClient`.** In Prisma 7 the generated client lives in the application, so a library cannot extend it. `PrismaService<TClient>` holds the client the application constructs and owns the connect and disconnect lifecycle (`OnModuleInit`, `OnApplicationShutdown`). `PostgresModule.forRoot` and `forRootAsync` take that client.
 3. **`PostgresAdapter` exposes the ambient client.** It is the analogue of ArchiPy's session registry lookup: `.client` returns the open transaction client, or the plain client outside a transaction.
 4. **`PrismaClientRef` abstract class** is the class token handed to the transactional adapter, so no string or symbol token is exposed. It resolves to the same client as `PrismaService.client`.
-5. **`PostgresModule` is global and registers `ClsModule`.** `AtomicRunner` has to be visible to every logic, and the transactional plugin is a child of `ClsModule`. An application with its own `ClsModule.forRoot` must reuse the transactional plugin instead of registering two.
+5. **`PostgresModule` is global and registers `ClsModule`.** `TransactionRunner` has to be visible to every logic, and the transactional plugin is a child of `ClsModule`. An application with its own `ClsModule.forRoot` must reuse the transactional plugin instead of registering two.
 6. **Config loader lives in core without `@nestjs/config`.** `buildConfig` is a plain function so core carries no extra dependency. Applications pass it to `ConfigModule.forRoot({ load })` and register the class as a provider as in section 9c. `.env` loading stays with `@nestjs/config`.
-7. **Propagation option on `@Atomic()`.** The proposal only required the decorator and token. `AtomicOptions.propagation` is a thin string union mapped onto the seven `@nestjs-cls/transactional` modes. It adds no new behaviour.
+7. **Propagation option on `@Transactional()`.** The proposal only required the decorator and token. `TransactionOptions.propagation` is a thin string union mapped onto the seven `@nestjs-cls/transactional` modes. It adds no new behaviour.
 8. **Errors take `details` first.** `new UserAlreadyExistsError({ email })`, matching the proposal's example. The code override and cause go in the second argument.
 9. **Preset settings are not inherited by oxlint `extends`.** oxlint 1.93 inherits `rules`, `jsPlugins` and `overrides` through `extends` but drops `settings`. The preset therefore works two ways: pass it directly with `-c`, or run `archinest-lint-config` to write an extending config with the boundaries settings copied in. Verified by execution.
 10. **Override globs in the preset are `**/src/...`.** oxlint resolves `overrides[].files` relative to the config file, so a bare `src/...` glob in a preset inside `node_modules` never matched. This was a silent failure found while building the fixtures.
 11. **Adapter element is listed first with `exclusive`.** In `eslint-plugin-boundaries` 7.2 descriptor matches accumulate and the adapter path also matches the repository pattern. Listing the adapter first with `exclusive: true` stops evaluation. The proposal's ordering (non-domain elements first) is kept, and adapter is added to it.
 12. **Element `mode` is not used.** It is deprecated in 7.x. `partialMatch: false` is used instead and patterns carry the capture groups as `(*)`. Entry files (`src/*.ts`) are a `boundaries/files` category rather than an element.
 13. **R5 uses `no-restricted-imports` instead of a boundaries module policy.** The module selector (`origin: external`, `dependency: { kind: value }`) did not fire in 7.2.0 under oxlint, tried with several shapes. `no-restricted-imports` with `allowTypeImports` gives the intended value-only restriction. `configs/` is exempt because the application wires the client there, and `@archinest/postgres-prisma` is imported by `app.module` and container modules.
-14. **R9 and R11 are import-based.** `@Atomic` is blocked by import name outside logics, `ModuleRef` by import name outside adapters. Both can be defeated by aliasing through a re-export; the fixtures document the covered cases.
+14. **R9 and R11 are import-based.** `@Transactional` is blocked by import name outside logics, `ModuleRef` by import name outside adapters. Both can be defeated by aliasing through a re-export; the fixtures document the covered cases.
 15. **`typescript/consistent-type-imports` is not enabled.** With `emitDecoratorMetadata`, constructor parameter types must be value imports and that rule reports them. `verbatimModuleSyntax` plus `import-order/consistent-type-specifier-style` cover the intent.
 16. **No rule enforces explicit return types or relative-within-layer imports.** Both are listed in section 11. oxlint 1.93 has no rule for the first that is usable without false positives on Nest classes, and the second has no reliable static definition of a layer boundary beyond what boundaries already checks. They remain conventions.
 17. **Violations fixture lives in `packages/lint-config/fixtures/violations`** as in the library tree, alongside a `clean` fixture that must pass.
@@ -120,7 +120,7 @@ Added with the shared SQL base (`adapters/base/sql/` in core). Verified against 
 
 ## @archinest/postgres-typeorm
 
-TypeORM alternative to `@archinest/postgres-prisma`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `AtomicRunner`.
+TypeORM alternative to `@archinest/postgres-prisma`, built from the same pieces: `@nestjs-cls/transactional` with its TypeORM adapter beneath core's `TransactionRunner`.
 ## Observability (`@archinest/observability`)
 
 Built from ArchiPy's observability and health-check tutorials. OpenTelemetry providers come from the `OTEL__*` config section (`OtelConfigSection` in `@archinest/core`, the `OTEL` field of `BaseConfig`), not from SDK environment auto-configuration. The SDK's own `OTEL_*` variables are honoured only with `OTEL__USE_STANDARD_ENV=true`, and only for settings still at their defaults.
@@ -139,7 +139,7 @@ Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:es
 
 | Question | Result |
 | --- | --- |
-| Nested `@Atomic()` reuses the outer transaction | Yes. Outer and inner read the same `pg_current_xact_id()`; `requires-new` reads a different one |
+| Nested `@Transactional()` reuses the outer transaction | Yes. Outer and inner read the same `pg_current_xact_id()`; `requires-new` reads a different one |
 | Rollback of the outer method undoes the nested write | Yes. Count 0 after failure, 2 after success |
 | Propagation modes against a real database | `requires-new` survives an outer rollback, `nested` rolls back only its savepoint, `mandatory` and `never` throw |
 | ESM works | Yes. A small app compiled by `tsc` (nodenext, legacy decorators) boots under plain Node 22 ESM, and TypeORM's own CLI (`migration:run`, `migration:revert`) loads its compiled ES module data source with entity and migration globs |
@@ -158,7 +158,7 @@ Integration suite against `postgres:17-alpine` (32 tests), plus `npm run test:es
 8. **`TypeOrmAdapterPort` is the narrow contract,** not the whole adapter. Query builders, raw SQL and the manager stay on `TypeOrmAdapter`, because an in-memory fake of a query builder would be a second ORM.
 9. **The runner maps errors** that escape the unit of work, which is the only place a deferred constraint violation at `COMMIT` can be caught. Only errors recognised as database errors are converted. Network codes without a driver marker (`ECONNRESET`, `EPERM`) are left alone there but mapped inside `guard`.
 10. **Health `check()` returns `{ [key]: { status, latencyMs, code?, message? } }` and never throws.** It is shaped for a `@nestjs/terminus` indicator but does not depend on terminus. It runs on its own query runner. Messages are fixed strings so a failed health endpoint cannot leak host names or credentials.
-11. **`TypeOrmModule` is global and registers `ClsModule`,** for the same reason as `PostgresModule` (deviation 5 above). An application cannot import both modules; they both provide `AtomicRunner`.
+11. **`TypeOrmModule` is global and registers `ClsModule`,** for the same reason as `PostgresModule` (deviation 5 above). An application cannot import both modules; they both provide `TransactionRunner`.
 12. **The data source is initialized in the provider factory,** not in `onModuleInit`, so providers that use the database in their own init hooks cannot run before the connection exists. The service still destroys it in `onApplicationShutdown`.
 13. **Root workspace edits** were limited to adding `packages/postgres-typeorm` to `workspaces`, the lint and no-comments targets, and a `test:integration:typeorm` script.
 ## @archinest/redis

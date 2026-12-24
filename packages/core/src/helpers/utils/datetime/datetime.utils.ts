@@ -1,4 +1,5 @@
-import { DatetimeConfigSection } from '../../../configs/sections/datetime.section.js';
+import { BaseConfig } from '../../../configs/base.config.js';
+import type { DatetimeConfigSection } from '../../../configs/sections/datetime.section.js';
 import { UnknownError } from '../../../models/errors/system.errors.js';
 import { DEFAULT_DATETIME_FORMAT, formatDate, parseIso, parseWithFormat } from './format.js';
 import { fetchHolidayStatus } from './holiday-api.js';
@@ -30,7 +31,7 @@ export class DatetimeUtils {
     return toJalali(DatetimeUtils.ensureTimezoneAware(targetDate));
   }
 
-  static async isHolidayInIran(targetDate: Date | string, config = new DatetimeConfigSection()): Promise<boolean> {
+  static async isHolidayInIran(targetDate: Date | string, config: DatetimeConfigSection = BaseConfig.globalConfig().DATETIME): Promise<boolean> {
     const target = DatetimeUtils.ensureTimezoneAware(targetDate);
     const key = calendarDay(target);
     const now = DatetimeUtils.getDatetimeUtcNow();

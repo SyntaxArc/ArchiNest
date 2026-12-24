@@ -1,14 +1,13 @@
-import { LanguageType } from '../../models/types/language.type.js';
-import { LogLevel } from './logging.section.js';
+import { LogLevel } from './sections/logging.section.js';
 
 export enum EnvironmentType {
-  Local = 'local',
-  Test = 'test',
-  Alpha = 'alpha',
-  Beta = 'beta',
-  Development = 'development',
-  Staging = 'staging',
-  Production = 'production',
+  Production = 'PRODUCTION',
+  Staging = 'STAGING',
+  Beta = 'BETA',
+  Alpha = 'ALPHA',
+  Test = 'TEST',
+  Dev = 'DEV',
+  Local = 'LOCAL',
 }
 
 export function isLocalEnvironment(environment: EnvironmentType): boolean {
@@ -16,7 +15,7 @@ export function isLocalEnvironment(environment: EnvironmentType): boolean {
 }
 
 export function isDevEnvironment(environment: EnvironmentType): boolean {
-  return environment === EnvironmentType.Development;
+  return environment === EnvironmentType.Dev;
 }
 
 export function isTestEnvironment(environment: EnvironmentType): boolean {
@@ -30,22 +29,4 @@ export function isProductionEnvironment(environment: EnvironmentType): boolean {
 export function environmentLogLevel(environment: EnvironmentType): LogLevel {
   if (isProductionEnvironment(environment)) return LogLevel.Warn;
   return isTestEnvironment(environment) ? LogLevel.Info : LogLevel.Debug;
-}
-
-export class AppConfigSection {
-  NAME = 'app';
-  VERSION = '0.0.0';
-  ENVIRONMENT: EnvironmentType = EnvironmentType.Local;
-  LANGUAGE: LanguageType = LanguageType.Fa;
-
-  validate(): string[] {
-    const issues: string[] = [];
-    const environments: string[] = Object.values(EnvironmentType);
-    if (!environments.includes(this.ENVIRONMENT)) {
-      issues.push(`APP__ENVIRONMENT must be one of ${environments.join(', ')}`);
-    }
-    const languages: string[] = Object.values(LanguageType);
-    if (!languages.includes(this.LANGUAGE)) issues.push(`APP__LANGUAGE must be one of ${languages.join(', ')}`);
-    return issues;
-  }
 }

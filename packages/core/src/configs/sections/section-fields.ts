@@ -75,14 +75,7 @@ function parseStringList(value: string): unknown {
   }
 }
 
-const optionalLists = new WeakMap<object, Set<string>>();
-
-export function isOptionalStringList(target: object, field: string): boolean {
-  return optionalLists.get(target)?.has(field) ?? false;
-}
-
 export function defineOptionalStringList<T extends object>(target: T, field: keyof T & string): void {
-  optionalLists.set(target, (optionalLists.get(target) ?? new Set<string>()).add(field));
   let current: unknown = target[field];
   Object.defineProperty(target, field, {
     get: () => current,
@@ -92,4 +85,44 @@ export function defineOptionalStringList<T extends object>(target: T, field: key
     enumerable: true,
     configurable: true,
   });
+}
+
+const textFields = new WeakMap<object, Set<string>>();
+
+export function acceptsText(target: object, field: string): boolean {
+  return textFields.get(target)?.has(field) ?? false;
+}
+
+export function defineBooleanOrText<T extends object>(target: T, field: keyof T & string): void {
+  textFields.set(target, (textFields.get(target) ?? new Set<string>()).add(field));
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      const parsed = parseBoolean(value);
+      current = parsed === undefined ? current : parsed;
+    },
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+export function atLeast(prefix: string, section: object, minimums: Readonly<Record<string, number>>): string[] {
+  return Object.entries(minimums).flatMap(([field, minimum]) => {
+    const value = (section as Record<string, unknown>)[field];
+    if (value === undefined || (Number.isInteger(value) && (value as number) >= minimum)) return [];
+    return [`${prefix}__${field} must be an integer of at least ${minimum}`];
+  });
+}
+
+export function above(prefix: string, section: object, fields: readonly string[], minimum = 0): string[] {
+  return fields.flatMap((field) => {
+    const value = (section as Record<string, unknown>)[field];
+    return value === undefined || (typeof value === 'number' && value > minimum) ? [] : [`${prefix}__${field} must be greater than ${minimum}`];
+  });
+}
+
+export function setTogether(prefix: string, section: object, first: string, second: string): string[] {
+  const values = section as Record<string, unknown>;
+  return (values[first] === '') === (values[second] === '') ? [] : [`${prefix}__${first} and ${prefix}__${second} must be set together`];
 }

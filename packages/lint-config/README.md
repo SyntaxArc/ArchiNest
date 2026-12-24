@@ -128,12 +128,12 @@ import { NotFoundError } from '@archinest/core';
 
 ```typescript
 // src/controllers/user/v1/user.controller.ts
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 ```
 
 ```typescript
 // src/logics/user/user.logic.ts
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 ```
 
 ### Dependencies are visible (R11)

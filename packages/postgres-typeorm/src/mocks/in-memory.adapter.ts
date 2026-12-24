@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import {
-  AtomicRunner,
+  TransactionRunner,
   DatabaseConstraintError,
   DatabaseQueryError,
   DeletableEntity,
   UpdatableEntity,
   searchInMemory,
 } from '@archinest/core';
-import type { AtomicOptions, SearchQuery, SearchResult } from '@archinest/core';
+import type { TransactionOptions, SearchQuery, SearchResult } from '@archinest/core';
 import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
 import { assertMutableChanges } from '../ports/typeorm.types.js';
 import type {
@@ -187,14 +187,14 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
 }
 
 @Injectable()
-export class InMemoryAtomicRunner extends AtomicRunner {
+export class InMemoryTransactionRunner extends TransactionRunner {
   private depth = 0;
 
   constructor(private readonly adapter: InMemoryTypeOrmAdapter) {
     super();
   }
 
-  async run<T>(work: () => Promise<T>, options?: AtomicOptions): Promise<T> {
+  async run<T>(work: () => Promise<T>, options?: TransactionOptions): Promise<T> {
     const propagation = options?.propagation ?? 'required';
     if (propagation === 'mandatory' && this.depth === 0) {
       throw new Error('No existing unit of work for mandatory propagation');
@@ -225,11 +225,11 @@ export class InMemoryTypeOrmModule {
       global: true,
       providers: [
         InMemoryTypeOrmAdapter,
-        InMemoryAtomicRunner,
+        InMemoryTransactionRunner,
         { provide: TypeOrmAdapterPort, useExisting: InMemoryTypeOrmAdapter },
-        { provide: AtomicRunner, useExisting: InMemoryAtomicRunner },
+        { provide: TransactionRunner, useExisting: InMemoryTransactionRunner },
       ],
-      exports: [InMemoryTypeOrmAdapter, TypeOrmAdapterPort, AtomicRunner],
+      exports: [InMemoryTypeOrmAdapter, TypeOrmAdapterPort, TransactionRunner],
     };
   }
 }

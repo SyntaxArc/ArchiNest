@@ -1,7 +1,7 @@
 # @archinest/core
 
 The base of every ArchiNest package: typed configuration, domain errors with HTTP and gRPC statuses, DTOs and entities,
-the `@Atomic()` unit of work and a set of utilities. It has no ORM or database driver.
+the `@Transactional()` unit of work and a set of utilities. It has no ORM or database driver.
 
 [Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
@@ -148,13 +148,13 @@ yourself, register `ApplicationExceptionFilter`, or `DomainExceptionFilter` to h
 
 ## Unit of work
 
-`@Atomic()` runs a method in one transaction. It commits when the method returns and rolls back when it throws. A nested
+`@Transactional()` runs a method in one transaction. It commits when the method returns and rolls back when it throws. A nested
 call joins the open transaction. The runner comes from the database package that you install, so the logic does not
 depend on an ORM.
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 
 abstract class AccountRepository {
   abstract add(accountId: string, amount: number): Promise<void>;
@@ -164,7 +164,7 @@ abstract class AccountRepository {
 export class TransferLogic {
   constructor(private readonly accounts: AccountRepository) {}
 
-  @Atomic()
+  @Transactional()
   async transfer(from: string, to: string, amount: number): Promise<void> {
     await this.accounts.add(from, -amount);
     await this.accounts.add(to, amount);
@@ -172,7 +172,7 @@ export class TransferLogic {
 }
 ```
 
-`@Atomic({ propagation: 'requires-new' })` opens a transaction of its own. The database packages also share the search
+`@Transactional({ propagation: 'requires-new' })` opens a transaction of its own. The database packages also share the search
 types `SearchQuery`, `FilterOperationType` and `SortOrderType`, and the entity bases `BaseEntity`, `UpdatableEntity` and
 `DeletableEntity`.
 

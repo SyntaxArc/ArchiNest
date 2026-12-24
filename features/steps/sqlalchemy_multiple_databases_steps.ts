@@ -8,7 +8,7 @@ import { Given, Then, When } from '@cucumber/cucumber';
 import { Inject, Injectable, Module } from '@nestjs/common';
 import type { INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { Atomic, SQLiteConfigSection, getAtomicRunnerToken } from '@archinest/core';
+import { Transactional, SQLiteConfigSection, getTransactionRunnerToken } from '@archinest/core';
 import { SQLiteModule, getDataSourceToken, getTypeOrmAdapterToken } from '@archinest/sqlite';
 import type { TypeOrmAdapter } from '@archinest/sqlite';
 import { captureError } from '../test_helpers.js';
@@ -30,18 +30,18 @@ class Items {
     return this.add(database, name);
   }
 
-  @Atomic('first')
+  @Transactional('first')
   async onFirst(name: string, fail = false): Promise<void> {
     await this.add('first', name);
     if (fail) throw new Error('fail after write');
   }
 
-  @Atomic('second')
+  @Transactional('second')
   async onSecond(name: string): Promise<void> {
     await this.add('second', name);
   }
 
-  @Atomic('first')
+  @Transactional('first')
   async nested(first: string, second: string): Promise<void> {
     await this.add('first', first);
     await this.onSecond(second);
@@ -101,7 +101,7 @@ Then(
 Then('the session managers of {string} and {string} are different', function (this: ScenarioContext, first: string, second: string) {
   const { app } = databases(this);
   assert.notEqual(app.get(getDataSourceToken(first)), app.get(getDataSourceToken(second)));
-  assert.notEqual(app.get(getAtomicRunnerToken(first)), app.get(getAtomicRunnerToken(second)));
+  assert.notEqual(app.get(getTransactionRunnerToken(first)), app.get(getTransactionRunnerToken(second)));
 });
 
 When('an item {string} is added through the adapter of {string}', async function (this: ScenarioContext, value: string, name: string) {
@@ -151,7 +151,7 @@ Then('the database {string} holds {int} items', function (this: ScenarioContext,
 
 When('a unit of work of a database is called outside the container', async function (this: ScenarioContext) {
   class Outside {
-    @Atomic('first')
+    @Transactional('first')
     async write(): Promise<void> {}
   }
 

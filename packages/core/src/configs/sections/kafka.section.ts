@@ -1,10 +1,31 @@
-import { defineNormalized, defineOptionalNumber, hideFields } from './section-fields.js';
+import { atLeast, defineNormalized, defineOptionalNumber, hideFields } from './section-fields.js';
 
 export type KafkaSecurityProtocol = 'PLAINTEXT' | 'SSL' | 'SASL_PLAINTEXT' | 'SASL_SSL';
 export type KafkaCompressionType = '' | 'none' | 'gzip' | 'snappy' | 'lz4' | 'zstd';
 
 const SECURITY_PROTOCOLS: readonly string[] = ['PLAINTEXT', 'SSL', 'SASL_PLAINTEXT', 'SASL_SSL'];
 const MECHANISMS_WITH_CREDENTIALS: readonly string[] = ['PLAIN', 'SCRAM-SHA-256', 'SCRAM-SHA-512'];
+const MINIMUMS = {
+  FETCH_MIN_BYTES: 1,
+  SESSION_TIMEOUT_MS: 1000,
+  HEARTBEAT_INTERVAL_MS: 100,
+  REQUEST_TIMEOUT_MS: 1000,
+  DELIVERY_TIMEOUT_MS: 1000,
+  LINGER_MS: 0,
+  BATCH_SIZE: 1,
+  MAX_IN_FLIGHT_REQUESTS: 1,
+  RETRIES: 0,
+  LIST_TOPICS_TIMEOUT_MS: 1000,
+  CONNECTIONS_MAX_IDLE_MS: 0,
+  SOCKET_TIMEOUT_MS: 10,
+  RETRY_BACKOFF_MS: 1,
+  MESSAGE_TIMEOUT_MS: 1,
+  TRANSACTION_TIMEOUT_MS: 1000,
+  MAX_POLL_INTERVAL_MS: 1000,
+  FETCH_MAX_BYTES: 1,
+  MAX_PARTITION_FETCH_BYTES: 1,
+  QUEUE_BUFFERING_MAX_MESSAGES: 0,
+};
 const upper = (value: string): string => value.trim().toUpperCase();
 
 export class KafkaSaslConfigSection {
@@ -68,7 +89,13 @@ export class KafkaConfigSection {
   }
 
   validate(): string[] {
-    return [...this.validateChoices(), ...this.validateSecurity(), ...this.validateConsumer(), ...this.validateProducer()];
+    return [
+      ...atLeast('KAFKA', this, MINIMUMS),
+      ...this.validateChoices(),
+      ...this.validateSecurity(),
+      ...this.validateConsumer(),
+      ...this.validateProducer(),
+    ];
   }
 
   private validateChoices(): string[] {

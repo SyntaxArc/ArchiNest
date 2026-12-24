@@ -6,7 +6,7 @@ description: Use the ArchiNest SQLite module for files and in-memory databases, 
 # SQLite
 
 `@archinest/sqlite` runs the TypeORM adapter on Node's built-in `node:sqlite`, so there is no native module to build
-and no server to start. It suits local development, tools and tests. The adapter methods, `@Atomic()`, search and
+and no server to start. It suits local development, tools and tests. The adapter methods, `@Transactional()`, search and
 error mapping are the ones described in [PostgreSQL with TypeORM](postgres_typeorm.md).
 
 ## Installation
@@ -79,19 +79,19 @@ export class AppModule {}
 ```
 
 Use `forRootAsync({ inject, useFactory })` when the configuration comes from a provider. The module is global and
-exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `AtomicRunner`.
+exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `TransactionRunner`.
 
 ## Usage
 
 ### Commit and roll back
 
-The repository owns the queries and the logic owns the transaction. `@Atomic()` commits when the method returns and
+The repository owns the queries and the logic owns the transaction. `@Transactional()` commits when the method returns and
 rolls back when it throws. A duplicate `username` raises `DatabaseConstraintError`, and the first insert of the same
 method is rolled back with it.
 
 ```ts title="src/logics/user.logic.ts"
 import { Injectable } from '@nestjs/common';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { TypeOrmAdapterPort } from '@archinest/sqlite';
 import { User } from '../models/entities/user.entity.js';
 
@@ -112,7 +112,7 @@ export class UserRepository {
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async register(...usernames: string[]): Promise<void> {
     for (const username of usernames) {
       await this.users.create(username, `${username}@example.com`);

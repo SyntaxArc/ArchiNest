@@ -6,13 +6,13 @@ import type {
   OptionalFactoryDependency,
   Provider,
 } from '@nestjs/common';
-import { AtomicRunner, getAtomicRunnerToken, isDefaultDatabase } from '@archinest/core';
+import { TransactionRunner, getTransactionRunnerToken, isDefaultDatabase } from '@archinest/core';
 import { ClsPluginTransactional, getTransactionHostToken } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { ClsModule, ClsService } from 'nestjs-cls';
 import { PostgresAdapter } from './adapters/postgres.adapter.js';
-import { PostgresAtomicRunner } from './adapters/postgres-atomic.runner.js';
+import { PostgresTransactionRunner } from './adapters/postgres-transaction.runner.js';
 import { PrismaService } from './adapters/prisma.service.js';
 import { getPostgresAdapterToken, getPrismaClientToken, getPrismaServiceToken } from './ports/tokens.js';
 import type { PrismaClientLike } from './ports/prisma-client.port.js';
@@ -59,7 +59,7 @@ class PostgresClientModule {
 
 function providersFor(name: string | undefined): Provider[] {
   if (isDefaultDatabase(name)) {
-    return [PostgresAdapter, PostgresAtomicRunner, { provide: AtomicRunner, useExisting: PostgresAtomicRunner }];
+    return [PostgresAdapter, PostgresTransactionRunner, { provide: TransactionRunner, useExisting: PostgresTransactionRunner }];
   }
   const hostToken = getTransactionHostToken(name);
   return [
@@ -69,8 +69,8 @@ function providersFor(name: string | undefined): Provider[] {
       inject: [hostToken],
     },
     {
-      provide: getAtomicRunnerToken(name),
-      useFactory: (host: TransactionHost, cls: ClsService) => new PostgresAtomicRunner(host, cls),
+      provide: getTransactionRunnerToken(name),
+      useFactory: (host: TransactionHost, cls: ClsService) => new PostgresTransactionRunner(host, cls),
       inject: [hostToken, ClsService],
     },
   ];
@@ -97,8 +97,8 @@ export class PostgresModule {
       }),
     });
     const exported = isDefaultDatabase(name)
-      ? [PostgresAdapter, AtomicRunner]
-      : [getPostgresAdapterToken(name), getAtomicRunnerToken(name)];
+      ? [PostgresAdapter, TransactionRunner]
+      : [getPostgresAdapterToken(name), getTransactionRunnerToken(name)];
     return {
       module: PostgresModule,
       global: true,

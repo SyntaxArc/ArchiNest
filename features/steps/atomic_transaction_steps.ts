@@ -5,7 +5,7 @@ import type { DataTable } from '@cucumber/cucumber';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import {
-  AtomicRunner,
+  TransactionRunner,
   DatabaseConstraintError,
   DatabaseIntegrityError,
   FilterOperationType,
@@ -758,7 +758,7 @@ Then('the module providers should be exposed', function (this: ScenarioContext) 
   assert.equal(harness.app.get(TypeOrmService).dataSource, harness.dataSource);
   assert.equal(harness.app.get(TypeOrmAdapterPort), harness.db);
   assert.equal(harness.app.get(TypeOrmAdapter), harness.db);
-  assert.equal(harness.app.get(AtomicRunner), harness.runner);
+  assert.equal(harness.app.get(TransactionRunner), harness.runner);
   assert.equal(harness.db.dataSource, harness.dataSource);
   assert.equal(harness.app.get(DataSource), harness.dataSource);
 });

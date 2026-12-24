@@ -27,7 +27,7 @@ The DTO suffix is `Dto`, not `DTO`. DTO files hold a whole family, not one class
 6. Logics import no HTTP exceptions, transport decorators or platform packages. They throw domain errors.
 7. Helpers are pure: no I/O and no adapters.
 8. `process.env` is read only through `buildConfig`.
-9. `@Atomic()` appears only on logic methods. Put it on every method that writes. Reads that should join a caller's transaction need no decorator.
+9. `@Transactional()` appears only on logic methods. Put it on every method that writes. Reads that should join a caller's transaction need no decorator.
 10. No circular imports, including type-only ones.
 11. No string or symbol DI tokens and no `ModuleRef` outside adapters.
 

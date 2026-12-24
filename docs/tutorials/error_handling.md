@@ -239,12 +239,12 @@ transaction so that every attempt starts a new one.
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Atomic, DatabaseDeadlockError, DatabaseSerializationError, Retry } from '@archinest/core';
+import { Transactional, DatabaseDeadlockError, DatabaseSerializationError, Retry } from '@archinest/core';
 
 @Injectable()
 export class TransferLogic {
   @Retry({ maxRetries: 3, delay: 0.1, backoff: 2, retryOn: [DatabaseDeadlockError, DatabaseSerializationError] })
-  @Atomic()
+  @Transactional()
   async transfer(from: string, to: string): Promise<void> {
     await Promise.resolve([from, to]);
   }

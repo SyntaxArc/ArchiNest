@@ -1,5 +1,5 @@
 export { PostgresAdapter } from './adapters/postgres.adapter.js';
-export { PostgresAtomicRunner } from './adapters/postgres-atomic.runner.js';
+export { PostgresTransactionRunner } from './adapters/postgres-transaction.runner.js';
 export { PostgresModule } from './postgres.module.js';
 export type { PostgresModuleAsyncOptions, PostgresModuleOptions } from './postgres.module.js';
 export { PrismaClientRef } from './ports/prisma-client.port.js';

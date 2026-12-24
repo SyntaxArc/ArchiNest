@@ -5,7 +5,7 @@ description: "Use the ArchiNest TypeORM module for PostgreSQL: entities, CRUD, t
 
 # PostgreSQL with TypeORM
 
-`@archinest/postgres-typeorm` wires TypeORM into NestJS. It provides transactions through `@Atomic()`, maps database
+`@archinest/postgres-typeorm` wires TypeORM into NestJS. It provides transactions through `@Transactional()`, maps database
 errors to the errors of `@archinest/core`, and adds CRUD and search helpers. To use Prisma instead, see
 [PostgreSQL with Prisma](postgres_prisma.md). Both accept the same search query and raise the same errors.
 
@@ -95,7 +95,7 @@ import { User } from './models/entities/user.entity.js';
 export class AppModule {}
 ```
 
-The module is global and exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `AtomicRunner`. The connection is opened
+The module is global and exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `TransactionRunner`. The connection is opened
 before dependent providers are created. Call `app.enableShutdownHooks()`, or use `AppUtils.createHttpApp`, so that
 it is closed on shutdown. `forRootAsync` takes `inject` and `useFactory`.
 
@@ -152,12 +152,12 @@ skip soft-deleted rows unless you pass `{ withDeleted: true }`.
 
 ### Transactions
 
-Put `@Atomic()` on the logic method. A decorated method that calls another one joins the outer transaction, and only
+Put `@Transactional()` on the logic method. A decorated method that calls another one joins the outer transaction, and only
 the outermost method commits. Errors raised by your own code pass through unchanged.
 
 ```ts title="src/logics/user/user.logic.ts"
 import { Injectable } from '@nestjs/common';
-import { Atomic, NotFoundError } from '@archinest/core';
+import { Transactional, NotFoundError } from '@archinest/core';
 import { User } from '../../models/entities/user.entity.js';
 import { UserRepository } from '../../repositories/user/user.repository.js';
 
@@ -165,12 +165,12 @@ import { UserRepository } from '../../repositories/user/user.repository.js';
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async register(email: string): Promise<User> {
     return this.users.create(email);
   }
 
-  @Atomic()
+  @Transactional()
   async promote(uuid: string): Promise<User> {
     const user = await this.users.findByUuid(uuid);
     if (user === null) throw new NotFoundError({ uuid });
@@ -179,7 +179,7 @@ export class UserLogic {
 }
 ```
 
-`@Atomic({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
+`@Transactional({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
 [Atomic transactions](../helpers/decorators.md#atomic).
 
 ### Search
@@ -274,18 +274,18 @@ if (await hasPendingMigrations(dataSource)) {
 ## Named databases
 
 Give a second connection a `name`. Inject its adapter with `getTypeOrmAdapterToken(name)` and pass the name to
-`@Atomic()`.
+`@Transactional()`.
 
 ```ts title="src/logics/report.logic.ts"
 import { Inject, Injectable, Module } from '@nestjs/common';
-import { Atomic, TypeOrmConfigSection } from '@archinest/core';
+import { Transactional, TypeOrmConfigSection } from '@archinest/core';
 import { TypeOrmAdapter, TypeOrmModule, getTypeOrmAdapterToken } from '@archinest/postgres-typeorm';
 
 @Injectable()
 export class ReportLogic {
   constructor(@Inject(getTypeOrmAdapterToken('reporting')) private readonly database: TypeOrmAdapter) {}
 
-  @Atomic('reporting')
+  @Transactional('reporting')
   refresh(): Promise<unknown> {
     return this.database.execute('REFRESH MATERIALIZED VIEW daily_totals');
   }
@@ -300,7 +300,7 @@ export class ReportModule {}
 
 ## Error handling
 
-Every adapter method maps driver errors, and so does `@Atomic()` for errors that leave it, including constraint
+Every adapter method maps driver errors, and so does `@Transactional()` for errors that leave it, including constraint
 violations found at commit. Constraint, table and column names go into `details`, row values never do.
 
 | Cause | Error |
@@ -319,7 +319,7 @@ violations found at commit. Constraint, table and column names go into `details`
 
 ## Testing
 
-`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `AtomicRunner` without a database. It keeps soft delete,
+`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `TransactionRunner` without a database. It keeps soft delete,
 search and rollback. Register unique fields to test conflicts.
 
 ```ts title="src/demo.ts"

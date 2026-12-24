@@ -1,75 +1,45 @@
-import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
-import { promisify } from 'node:util';
-import { InvalidPasswordError } from '../../models/errors/validation.errors.js';
+import { randomInt } from 'node:crypto';
+import { BaseConfig } from '../../configs/base.config.js';
 import type { AuthConfigSection } from '../../configs/sections/auth.section.js';
+import { InvalidPasswordError } from '../../models/errors/validation.errors.js';
+import { hashPbkdf2, verifyHash } from './password-hash.js';
+import type { Pbkdf2Settings } from './password-hash.js';
 
-const scryptAsync = promisify(scrypt) as (
-  password: string,
-  salt: Buffer,
-  keylen: number,
-  options: { N: number; r: number; p: number; maxmem: number },
-) => Promise<Buffer>;
-
-const KEY_LENGTH = 64;
-const BLOCK_SIZE = 8;
-const PARALLELISM = 1;
 const LOWERCASE = 'abcdefghijklmnopqrstuvwxyz';
 const UPPERCASE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const DIGITS = '0123456789';
-const SPECIAL = '!@#$%^&*()-_=+[]{}<>?';
 
-function maxMemory(cost: number): number {
-  return 256 * cost * BLOCK_SIZE;
+function pick(characters: string): string {
+  return characters.charAt(randomInt(characters.length));
 }
 
 export class PasswordUtils {
-  constructor(private readonly config: AuthConfigSection) {}
+  constructor(private readonly config: AuthConfigSection = BaseConfig.globalConfig().AUTH) {}
 
-  async hashPassword(password: string): Promise<string> {
-    const cost = this.config.PASSWORD_HASH_COST;
-    const salt = randomBytes(16);
-    const derived = await scryptAsync(password, salt, KEY_LENGTH, {
-      N: cost,
-      r: BLOCK_SIZE,
-      p: PARALLELISM,
-      maxmem: maxMemory(cost),
-    });
-    return ['scrypt', cost, BLOCK_SIZE, PARALLELISM, salt.toString('base64'), derived.toString('base64')].join('$');
+  private get hashing(): Pbkdf2Settings {
+    const { HASH_ITERATIONS, SALT_LENGTH } = this.config.PASSWORD_POLICY;
+    return { iterations: HASH_ITERATIONS, saltLength: SALT_LENGTH };
   }
 
-  async verifyPassword(password: string, hashed: string): Promise<boolean> {
-    const parts = hashed.split('$');
-    if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
-    const [, rawCost, rawBlock, rawParallel, rawSalt, rawHash] = parts as [string, string, string, string, string, string];
-    const cost = Number(rawCost);
-    const block = Number(rawBlock);
-    const parallel = Number(rawParallel);
-    if (![cost, block, parallel].every((value) => Number.isInteger(value) && value > 0)) return false;
-    const expected = Buffer.from(rawHash, 'base64');
-    if (expected.length === 0) return false;
-    try {
-      const actual = await scryptAsync(password, Buffer.from(rawSalt, 'base64'), expected.length, {
-        N: cost,
-        r: block,
-        p: parallel,
-        maxmem: 256 * cost * block,
-      });
-      return actual.length === expected.length && timingSafeEqual(actual, expected);
-    } catch {
-      return false;
-    }
+  hashPassword(password: string): Promise<string> {
+    return hashPbkdf2(password, this.hashing);
+  }
+
+  verifyPassword(password: string, storedPassword: string): Promise<boolean> {
+    return verifyHash(password, storedPassword, this.hashing);
   }
 
   unmetRequirements(password: string): string[] {
-    const { config } = this;
+    const policy = this.config.PASSWORD_POLICY;
+    const special = policy.SPECIAL_CHARACTERS;
     const unmet: string[] = [];
-    if (password.length < config.PASSWORD_MIN_LENGTH) {
-      unmet.push(`at least ${config.PASSWORD_MIN_LENGTH} characters`);
+    if (Array.from(password).length < policy.MIN_LENGTH) unmet.push(`Password must be at least ${policy.MIN_LENGTH} characters long.`);
+    if (policy.REQUIRE_DIGIT && !/\p{Nd}/u.test(password)) unmet.push('Password must contain at least one digit.');
+    if (policy.REQUIRE_LOWERCASE && !/\p{Ll}/u.test(password)) unmet.push('Password must contain at least one lowercase letter.');
+    if (policy.REQUIRE_UPPERCASE && !/\p{Lu}/u.test(password)) unmet.push('Password must contain at least one uppercase letter.');
+    if (policy.REQUIRE_SPECIAL && !Array.from(password).some((character) => special.includes(character))) {
+      unmet.push(`Password must contain at least one special character: ${special}`);
     }
-    if (config.PASSWORD_REQUIRE_LOWERCASE && !/[a-z]/.test(password)) unmet.push('a lowercase letter');
-    if (config.PASSWORD_REQUIRE_UPPERCASE && !/[A-Z]/.test(password)) unmet.push('an uppercase letter');
-    if (config.PASSWORD_REQUIRE_DIGIT && !/[0-9]/.test(password)) unmet.push('a digit');
-    if (config.PASSWORD_REQUIRE_SPECIAL && !/[^A-Za-z0-9]/.test(password)) unmet.push('a special character');
     return unmet;
   }
 
@@ -78,24 +48,24 @@ export class PasswordUtils {
     if (unmet.length > 0) throw new InvalidPasswordError(unmet);
   }
 
-  async validatePasswordHistory(password: string, history: readonly string[]): Promise<void> {
-    const recent = this.config.PASSWORD_HISTORY_COUNT === 0 ? [] : history.slice(-this.config.PASSWORD_HISTORY_COUNT);
-    for (const previous of recent) {
-      if (await this.verifyPassword(password, previous)) {
-        throw new InvalidPasswordError(['not matching a recently used password']);
-      }
+  async validatePasswordHistory(newPassword: string, passwordHistory: readonly string[]): Promise<void> {
+    this.validatePassword(newPassword);
+    const size = this.config.PASSWORD_POLICY.HISTORY_SIZE;
+    for (const previous of size === 0 ? [] : passwordHistory.slice(-size)) {
+      if (await this.verifyPassword(newPassword, previous)) throw new InvalidPasswordError(['Password has been used recently']);
     }
   }
 
-  generatePassword(length = Math.max(this.config.PASSWORD_MIN_LENGTH, 16)): string {
-    const { config } = this;
-    const pools = [LOWERCASE, UPPERCASE, DIGITS, SPECIAL].filter((_, index) =>
-      [config.PASSWORD_REQUIRE_LOWERCASE, config.PASSWORD_REQUIRE_UPPERCASE, config.PASSWORD_REQUIRE_DIGIT, config.PASSWORD_REQUIRE_SPECIAL][index] ?? false,
-    );
-    const alphabet = (pools.length === 0 ? [LOWERCASE, UPPERCASE, DIGITS] : pools).join('');
-    const size = Math.max(length, config.PASSWORD_MIN_LENGTH, pools.length);
-    const characters = pools.map((pool) => pool[randomInt(pool.length)] as string);
-    while (characters.length < size) characters.push(alphabet[randomInt(alphabet.length)] as string);
+  generatePassword(length = 0): string {
+    const policy = this.config.PASSWORD_POLICY;
+    const special = policy.SPECIAL_CHARACTERS;
+    const characters: string[] = [];
+    if (policy.REQUIRE_LOWERCASE) characters.push(pick(LOWERCASE));
+    if (policy.REQUIRE_UPPERCASE) characters.push(pick(UPPERCASE));
+    if (policy.REQUIRE_DIGIT) characters.push(pick(DIGITS));
+    if (policy.REQUIRE_SPECIAL) characters.push(pick(special));
+    const size = Math.max(length, policy.MIN_LENGTH);
+    while (characters.length < size) characters.push(pick(LOWERCASE + UPPERCASE + DIGITS + special));
     for (let index = characters.length - 1; index > 0; index -= 1) {
       const swap = randomInt(index + 1);
       [characters[index], characters[swap]] = [characters[swap] as string, characters[index] as string];

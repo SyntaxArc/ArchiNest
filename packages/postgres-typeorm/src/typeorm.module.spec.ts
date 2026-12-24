@@ -1,11 +1,11 @@
 import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
-import { AtomicRunner, ConfigurationError, TypeOrmConfigSection } from '@archinest/core';
+import { TransactionRunner, ConfigurationError, TypeOrmConfigSection } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
-import { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
+import { TypeOrmTransactionRunner } from './adapters/typeorm-transaction.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
 import { InMemoryTypeOrmAdapter } from './mocks/in-memory.adapter.js';
 import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
@@ -97,7 +97,7 @@ describe('TypeOrmModule', () => {
       readonly port: TypeOrmAdapterPort,
       readonly dataSource: DataSource,
       readonly service: TypeOrmService,
-      readonly runner: AtomicRunner,
+      readonly runner: TransactionRunner,
     ) {}
   }
 
@@ -116,7 +116,7 @@ describe('TypeOrmModule', () => {
     expect(consumer.port).toBe(consumer.adapter);
     expect(consumer.dataSource).toBe(dataSource);
     expect(consumer.service.settings.countThreshold).toBe(7);
-    expect(consumer.runner).toBeInstanceOf(TypeOrmAtomicRunner);
+    expect(consumer.runner).toBeInstanceOf(TypeOrmTransactionRunner);
     expect(consumer.port).not.toBeInstanceOf(InMemoryTypeOrmAdapter);
 
     await app.close();

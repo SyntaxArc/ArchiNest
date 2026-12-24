@@ -1,13 +1,17 @@
-import { ENV_DELIMITER } from './env-loader.js';
-import { isOptionalStringList } from './sections/section-fields.js';
+import { ENV_DELIMITER, isRecord } from './config-tree.js';
 
 function isSection(value: unknown): value is object {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date);
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof Date) && !isRecord(value);
 }
 
 function textOf(value: unknown): string {
   if (Array.isArray(value)) return value.join(',');
+  if (isRecord(value)) return Object.keys(value).length === 0 ? '' : JSON.stringify(value);
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : '';
+}
+
+function quoted(text: string): string {
+  return /[#'"`$\\]|^\s|\s$/.test(text) ? `'${text}'` : text;
 }
 
 function linesOf(section: object, prefix: string): string[] {
@@ -17,15 +21,10 @@ function linesOf(section: object, prefix: string): string[] {
     if (typeof value === 'function') return [];
     if (isSection(value)) return linesOf(value, `${name}${ENV_DELIMITER}`);
     if (!Object.prototype.propertyIsEnumerable.call(section, key)) return [`${name}=`];
-    if (value === undefined && isOptionalStringList(section, key)) return [`# ${name}=`];
-    return [`${name}=${textOf(value)}`];
+    return [`${name}=${quoted(textOf(value))}`];
   });
 }
 
 export function configTemplate(ConfigClass: new () => object): string {
-  const config = new ConfigClass() as Record<string, unknown>;
-  const lines = Object.entries(config).flatMap(([name, section]) =>
-    isSection(section) ? linesOf(section, `${name}${ENV_DELIMITER}`) : [],
-  );
-  return `${lines.join('\n')}\n`;
+  return `${linesOf(new ConfigClass(), '').join('\n')}\n`;
 }

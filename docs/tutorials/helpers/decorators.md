@@ -214,7 +214,7 @@ DeprecationWarning list() is replaced by search()
 
 ## Atomic { #atomic }
 
-`@Atomic()` runs a method in one unit of work: the transaction commits when the method returns and rolls back when it
+`@Transactional()` runs a method in one unit of work: the transaction commits when the method returns and rolls back when it
 throws. Every repository that uses the adapter inside the method joins that transaction without passing it around.
 Put it on logic methods, not on repositories or controllers.
 
@@ -228,7 +228,7 @@ import 'reflect-metadata';
 import { Injectable, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Column, Entity } from 'typeorm';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { SQLiteBaseEntity, SQLiteModule, TypeOrmAdapterPort } from '@archinest/sqlite';
 
 @Entity('audit_entries')
@@ -241,19 +241,19 @@ class AuditEntry extends SQLiteBaseEntity {
 class AuditLogic {
   constructor(private readonly database: TypeOrmAdapterPort) {}
 
-  @Atomic()
+  @Transactional()
   async record(action: string, fail = false): Promise<void> {
     await this.database.create(Object.assign(new AuditEntry(), { action }));
     if (fail) throw new Error('rejected');
   }
 
-  @Atomic({ propagation: 'nested' })
+  @Transactional({ propagation: 'nested' })
   async tryNotify(): Promise<void> {
     await this.record('notified');
     throw new Error('mail server down');
   }
 
-  @Atomic()
+  @Transactional()
   async ship(): Promise<void> {
     await this.record('shipped');
     await this.tryNotify().catch(() => undefined);
@@ -304,13 +304,13 @@ in-memory adapter for tests does not isolate or roll back every mode as a databa
 
 ### Named databases
 
-Register a second database with a `name`, and pass the same name to `@Atomic`. The adapter of a named database is
+Register a second database with a `name`, and pass the same name to `@Transactional`. The adapter of a named database is
 injected by its token. Keep one default database as well.
 
 ```ts
 import { Inject, Injectable } from '@nestjs/common';
 import { TypeOrmModule, TypeOrmAdapter, getTypeOrmAdapterToken } from '@archinest/postgres-typeorm';
-import { Atomic, PostgresConfigSection } from '@archinest/core';
+import { Transactional, PostgresConfigSection } from '@archinest/core';
 
 export const databases = [
   TypeOrmModule.forRoot({ config: new PostgresConfigSection() }),
@@ -321,19 +321,19 @@ export const databases = [
 export class ReportLogic {
   constructor(@Inject(getTypeOrmAdapterToken('reports')) private readonly reports: TypeOrmAdapter) {}
 
-  @Atomic('reports', { propagation: 'requires-new' })
+  @Transactional('reports', { propagation: 'requires-new' })
   async publish(action: string): Promise<void> {
     await this.reports.create(Object.assign(new AuditEntry(), { action }));
   }
 }
 ```
 
-A transaction covers one database. An `@Atomic()` method that calls an `@Atomic('reports')` method does not commit
+A transaction covers one database. An `@Transactional()` method that calls an `@Transactional('reports')` method does not commit
 both together.
 
 ### Isolation
 
-`@Atomic` has no isolation option. Isolation is a setting of the connection:
+`@Transactional` has no isolation option. Isolation is a setting of the connection:
 
 | Database | Where to set it | Default |
 | --- | --- | --- |
@@ -356,7 +356,7 @@ With `SERIALIZABLE`, retry serialization failures as shown in [Error handling](.
 
 ## Testing
 
-A decorated class works outside Nest, except for `@Atomic`, which needs a runner from a module. Test it with
+A decorated class works outside Nest, except for `@Transactional`, which needs a runner from a module. Test it with
 `forTesting()` of the database module.
 
 ## See also

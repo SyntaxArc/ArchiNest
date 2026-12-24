@@ -11,7 +11,7 @@
       "R2"
     ]
   ],
-  "src/controllers/user/v1/controller-uses-atomic.ts": [
+  "src/controllers/user/v1/controller-uses-transactional.ts": [
     [
       "eslint(no-restricted-imports)",
       "R9"
@@ -71,7 +71,7 @@
       "R5"
     ]
   ],
-  "src/repositories/user/adapters/adapter-uses-atomic.ts": [
+  "src/repositories/user/adapters/adapter-uses-transactional.ts": [
     [
       "eslint(no-restricted-imports)",
       "R9"

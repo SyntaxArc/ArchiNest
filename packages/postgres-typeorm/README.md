@@ -1,6 +1,6 @@
 # @archinest/postgres-typeorm
 
-TypeORM for NestJS on PostgreSQL: transactions through `@Atomic()`, database errors mapped to the errors of `@archinest/core`, CRUD and search helpers, migration helpers and an in-memory replacement for tests. Transactions are `@nestjs-cls/transactional` with its TypeORM adapter, and queries are plain TypeORM. [`@archinest/postgres-prisma`](https://www.npmjs.com/package/@archinest/postgres-prisma) is the Prisma alternative. Both accept the same search query and raise the same errors.
+TypeORM for NestJS on PostgreSQL: transactions through `@Transactional()`, database errors mapped to the errors of `@archinest/core`, CRUD and search helpers, migration helpers and an in-memory replacement for tests. Transactions are `@nestjs-cls/transactional` with its TypeORM adapter, and queries are plain TypeORM. [`@archinest/postgres-prisma`](https://www.npmjs.com/package/@archinest/postgres-prisma) is the Prisma alternative. Both accept the same search query and raise the same errors.
 
 [Documentation](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/) · [API reference](https://syntaxarc.github.io/ArchiNest/api_reference/adapters/postgres_typeorm/) · [Changelog](https://syntaxarc.github.io/ArchiNest/community/changelog/) · [Issues](https://github.com/SyntaxArc/ArchiNest/issues)
 
@@ -97,7 +97,7 @@ export class AppModule {}
 
 `forRootAsync` takes `inject` and `useFactory`.
 
-The module is global. It exports `TypeOrmAdapter`, `TypeOrmAdapterPort`, `AtomicRunner`, `TypeOrmService` and the `DataSource` class token. The data source is initialized before dependent providers are created and destroyed on application shutdown. Call `app.enableShutdownHooks()`, or use `AppUtils.createHttpApp`, so that shutdown closes it.
+The module is global. It exports `TypeOrmAdapter`, `TypeOrmAdapterPort`, `TransactionRunner`, `TypeOrmService` and the `DataSource` class token. The data source is initialized before dependent providers are created and destroyed on application shutdown. Call `app.enableShutdownHooks()`, or use `AppUtils.createHttpApp`, so that shutdown closes it.
 
 The module registers `ClsModule` with the transactional plugin, so an application with its own `ClsModule.forRoot` must reuse that plugin instead of registering two.
 
@@ -173,24 +173,24 @@ export class UserRepository {
 
 ### Transactions
 
-Put `@Atomic()` on the logic method.
+Put `@Transactional()` on the logic method.
 
 `src/logics/user/user.logic.ts`
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Atomic, NotFoundError } from '@archinest/core';
+import { Transactional, NotFoundError } from '@archinest/core';
 
 @Injectable()
 export class UserLogic {
   constructor(private readonly users: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async register(email: string): Promise<User> {
     return this.users.create(email);
   }
 
-  @Atomic()
+  @Transactional()
   async promote(uuid: string): Promise<User> {
     const user = await this.users.findByUuid(uuid);
     if (user === null) throw new NotFoundError({ uuid });
@@ -199,7 +199,7 @@ export class UserLogic {
 }
 ```
 
-Nested `@Atomic()` calls join the open transaction, and only the outermost one commits. All seven propagation modes of `@Atomic()` map onto `@nestjs-cls/transactional`: `requires-new` opens an independent transaction, `nested` uses a savepoint, `mandatory` and `never` throw when violated. Outside an HTTP request the runner opens its own CLS context. Database errors that leave the method, including constraint violations raised at commit, are mapped. Other errors pass through unchanged.
+Nested `@Transactional()` calls join the open transaction, and only the outermost one commits. All seven propagation modes of `@Transactional()` map onto `@nestjs-cls/transactional`: `requires-new` opens an independent transaction, `nested` uses a savepoint, `mandatory` and `never` throw when violated. Outside an HTTP request the runner opens its own CLS context. Database errors that leave the method, including constraint violations raised at commit, are mapped. Other errors pass through unchanged.
 
 ### Adapter
 
@@ -221,7 +221,7 @@ Nested `@Atomic()` calls join the open transaction, and only the outermost one c
 | `guard(fn)` | Runs any TypeORM code and maps its errors |
 | `check(key, timeoutMs)` | Health, see [Health check](#health-check) |
 
-Direct use of `manager` and `repository()` is not wrapped. Use `guard`, or `@Atomic()`, to map their errors.
+Direct use of `manager` and `repository()` is not wrapped. Use `guard`, or `@Transactional()`, to map their errors.
 
 `src/repositories/user/user-report.repository.ts`
 
@@ -284,18 +284,18 @@ It resolves to `{ database: { status: 'up', latencyMs } }`, or to `status: 'down
 
 ### Named databases
 
-Give a second connection a `name`. Inject its adapter with `getTypeOrmAdapterToken(name)` and pass the name to `@Atomic()`.
+Give a second connection a `name`. Inject its adapter with `getTypeOrmAdapterToken(name)` and pass the name to `@Transactional()`.
 
 ```ts
 import { Inject, Injectable, Module } from '@nestjs/common';
-import { Atomic, TypeOrmConfigSection } from '@archinest/core';
+import { Transactional, TypeOrmConfigSection } from '@archinest/core';
 import { TypeOrmAdapter, TypeOrmModule, getTypeOrmAdapterToken } from '@archinest/postgres-typeorm';
 
 @Injectable()
 export class ReportLogic {
   constructor(@Inject(getTypeOrmAdapterToken('reporting')) private readonly database: TypeOrmAdapter) {}
 
-  @Atomic('reporting')
+  @Transactional('reporting')
   refresh(): Promise<unknown> {
     return this.database.execute('REFRESH MATERIALIZED VIEW daily_totals');
   }
@@ -364,7 +364,7 @@ if (await hasPendingMigrations(dataSource)) {
 
 ## Testing
 
-`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `AtomicRunner` without a database. It keeps soft delete, search and rollback. Install `@nestjs/testing` as a development dependency.
+`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `TransactionRunner` without a database. It keeps soft delete, search and rollback. Install `@nestjs/testing` as a development dependency.
 
 ```ts
 import 'reflect-metadata';

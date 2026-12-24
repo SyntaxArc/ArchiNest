@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
-import { Atomic } from '@archinest/core';
+import { Transactional } from '@archinest/core';
 import { UserNotFoundError } from '@/models/errors/user.errors.js';
 import { UserRepository } from '@/repositories/user/user.repository.js';
 
@@ -8,7 +8,7 @@ import { UserRepository } from '@/repositories/user/user.repository.js';
 export class UserLogic {
   constructor(private readonly repository: UserRepository) {}
 
-  @Atomic()
+  @Transactional()
   async find(): Promise<UserNotFoundError> {
     void this.repository;
     return new UserNotFoundError();

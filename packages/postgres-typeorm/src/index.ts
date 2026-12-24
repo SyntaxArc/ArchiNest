@@ -20,8 +20,8 @@ export type {
   HealthStatus,
   TypeOrmSearchOptions,
 } from './ports/typeorm.types.js';
-export { TypeOrmAtomicRunner } from './adapters/typeorm-atomic.runner.js';
-export { InMemoryAtomicRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './mocks/in-memory.adapter.js';
+export { TypeOrmTransactionRunner } from './adapters/typeorm-transaction.runner.js';
+export { InMemoryTransactionRunner, InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from './mocks/in-memory.adapter.js';
 export {
   TypeOrmAdminEntity,
   TypeOrmManagerEntity,

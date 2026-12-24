@@ -33,7 +33,7 @@ Nothing points upward. The only cross-domain edge is logic to logic: `OrderLogic
 | Step | File |
 | --- | --- |
 | Controller | `controllers/user/v1/user.controller.ts` (`UserV1Controller`, `@Controller({ path: 'users', version: '1' })`) |
-| Logic | `logics/user/user.logic.ts` (`@Atomic()` on `createUser` and `deleteUser`) |
+| Logic | `logics/user/user.logic.ts` (`@Transactional()` on `createUser` and `deleteUser`) |
 | Repository | `repositories/user/user.repository.ts` |
 | Adapter | `repositories/user/adapters/user-postgres.adapter.ts` |
 | Entity and mapping | `models/entities/user/user.entity.ts` and `user.prisma` |
@@ -52,7 +52,7 @@ Both gaps that remain are the DI escape hatches: `@Inject('TOKEN')`, `ModuleRef`
 
 ## Unit of work
 
-`@Atomic()` appears on logic methods that write. `PostgresModule` supplies the `AtomicRunner`, and a nested call reuses the open transaction. A logic calling another logic therefore never opens a second one. Adapters reach the ambient client through `PostgresAdapter.client`, which is the transaction client inside `@Atomic()` and the plain client outside it.
+`@Transactional()` appears on logic methods that write. `PostgresModule` supplies the `TransactionRunner`, and a nested call reuses the open transaction. A logic calling another logic therefore never opens a second one. Adapters reach the ambient client through `PostgresAdapter.client`, which is the transaction client inside `@Transactional()` and the plain client outside it.
 
 Read paths such as `UserLogic.getUser` carry no decorator. They run on the plain client, or on the caller's transaction when called from one.
 
