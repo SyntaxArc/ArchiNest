@@ -7,7 +7,7 @@ import { APP_FILTER, HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { ApplicationExceptionFilter, DomainExceptionFilter, LanguageType, requestValidationError } from '@archinest/core';
 import { IsInt, IsString, Max } from 'class-validator';
-import { AllRoles, BearerTokenExtractor, CurrentUser, KeycloakAuthGuard, Public, Roles, RolesGuard, Scopes } from '@archinest/keycloak';
+import { AllRoles, BearerTokenExtractor, CurrentUser, KeycloakAuthGuard, Public, Roles, RolesGuard, Scopes, getAuthenticatedActor } from '@archinest/keycloak';
 import type { AuthenticatedUser, KeycloakRequestLike } from '@archinest/keycloak';
 import type { ScenarioContext } from './scenario_context.js';
 import { createDomainError } from './test_helpers.js';
@@ -71,6 +71,11 @@ export class FakeKeycloakServer {
 
 @Controller('demo')
 export class DemoController {
+  @Get('context')
+  context(): { id: string } {
+    return { id: getAuthenticatedActor().id };
+  }
+
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser): { sub: string; username: string | undefined } {
     return { sub: user.sub, username: user.username };

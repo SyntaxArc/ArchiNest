@@ -7,7 +7,7 @@ Feature: Keycloak Auth Guards Caching, Headers and Envoy Testing
   Mirrors the caching scenarios of ArchiPy keycloak_auth_guards_cache_envoy.feature. ArchiPy caches the remote UserInfo and permission lookups of its guards; ArchiNest caches the remote token introspection that verifyToken runs with the remote option, for REMOTE_CACHE_TTL_SECONDS. Active results only are cached, per token.
   The guard also caches its permission lookups, and the UserInfo lookup it makes for organization scopes, under a digest of the token.
   The gateway scenarios run against the Envoy gateway with ArchiPy's routing: a public host that hides the master realm and the admin paths, and an admin host.
-  Not applicable: the FastAPI UserInfo rejection scenarios (2) because the Nest guard verifies the access token locally; and the Keycloak adapter HTTP span scenario, which is in keycloak_adapter_apm.feature.
+  Not applicable: the FastAPI UserInfo rejection scenarios (2) because the Nest guard reads UserInfo and is covered by the logged out session scenarios of keycloak_auth_guards.feature; and the Keycloak adapter HTTP span scenario, which is in keycloak_adapter_apm.feature.
 
   @tokens
   Scenario Outline: Auth remote introspection lookups are cached for the configured TTL

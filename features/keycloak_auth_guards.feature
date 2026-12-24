@@ -663,3 +663,21 @@ Feature: Keycloak Auth Guards Testing
     And the missing all of roles should be "admin,user"
     When I call GET "/demo/missing-scope" with the access token
     Then the missing scopes should be "reports:write"
+
+  @guards
+  Scenario: Auth NestJS guards registered for the mock refuse a subject that is not a UUID
+    Given a configured mock Keycloak adapter
+    And a Nest application protected by the Keycloak mock guards
+    And a mock access token with the defect "text-subject"
+    When I call GET "/demo/me" with the access token
+    Then the response status should be 401
+    And the response field "code" should be "KEYCLOAK_INVALID_TOKEN"
+
+  @guards
+  Scenario: Auth code behind a guard reads the caller without a parameter
+    Given a configured mock Keycloak adapter
+    And a Nest application protected by the Keycloak mock guards
+    And a mock access token with the realm roles "auditor", the client roles "reports:read" and the scopes "openid"
+    When I call GET "/demo/context" with the access token
+    Then the response status should be 200
+    And the response field "id" should equal the subject of the token

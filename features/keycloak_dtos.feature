@@ -151,8 +151,21 @@ Feature: Keycloak DTOs
     Given a Keycloak mock
     And a Keycloak user "dup" exists in the mock
     When the Keycloak user "dup" is created again in the mock
-    Then the operation should fail with KeycloakResourceExistsError
+    Then the operation should fail with UserAlreadyExistsError
     And the error status should be 409
+
+  Scenario: Secrets are left out when the Keycloak configuration is printed
+    Given the Keycloak environment variables:
+      | name                           | value      |
+      | KEYCLOAK__CLIENT_SECRET_KEY    | top-secret |
+      | KEYCLOAK__ADMIN__PASSWORD      | admin-pass |
+    When the Keycloak configuration is loaded from the environment
+    Then printing the Keycloak configuration shows neither "top-secret" nor "admin-pass"
+
+  Scenario: Admin calls are refused until they are switched on
+    Given a Keycloak adapter with admin calls switched off
+    When the realm is read through that adapter
+    Then the operation should fail with ConfigurationError
 
   @claims
   Scenario Outline: Authenticated user claims
@@ -169,3 +182,8 @@ Feature: Keycloak DTOs
       | {"sub":"u2","realm_access":"nope","resource_access":{"a":"nope","b":{"roles":[1,"ok"]}}}             | user:-::                      |
       | {"preferred_username":"x"}                                                                           | TypeError                     |
       | {"sub":""}                                                                                           | TypeError                     |
+
+  Scenario: A new client gets ArchiPy's defaults
+    Given a Keycloak mock
+    When the client "billing" is created in the mock
+    Then the client "billing" is confidential with a service account

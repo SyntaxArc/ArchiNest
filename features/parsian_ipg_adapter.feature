@@ -215,3 +215,12 @@ Feature: Parsian Shaparak payment gateway adapter
     And the Parsian gateway answers "ConfirmPayment" with a document type declaration
     When I confirm Parsian token 987654
     Then the Parsian call fails with "InternalError"
+
+  Scenario: Operations are posted to the address the WSDL names
+    Given the Parsian WSDL names the service path "published"
+    And a Parsian adapter with login account "merchant-1"
+    And the Parsian gateway answers "SalePaymentRequest" with:
+      | Token  | Status | Message |
+      | 987654 | 0      | Success |
+    When I initiate a Parsian payment of 50000 for order 1001 with callback "https://shop.example.com/back"
+    Then the Parsian gateway received "SalePaymentRequest" at the path "/published/sale"

@@ -533,3 +533,20 @@ Feature: Saman Shaparak payment gateway adapter
       | kind    | closing                                    |
       | classic | close the Saman adapter                    |
       | Neo-PG  | use the Saman adapter as a context manager |
+
+  Scenario Outline: Numbers sent as text are accepted
+    Given a <kind> Saman adapter with terminal "13579"
+    And the Saman "token" endpoint answers 200 with JSON:
+      """
+      {
+        "status": "1",
+        "token": "tok-abc-123"
+      }
+      """
+    When I initiate a Saman payment of 75000 for reservation "RES-1" redirecting to "https://shop.example.com/return"
+    Then the Saman initiation response has status 1 and token "tok-abc-123"
+
+    Examples:
+      | kind    |
+      | classic |
+      | Neo-PG  |

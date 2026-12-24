@@ -577,7 +577,10 @@ function bearer(accessToken: string): TokenSet {
   return { accessToken, tokenType: 'Bearer', expiresIn: 300 };
 }
 
+const MOCK_SUBJECT = '00000000-0000-4000-8000-000000000001';
+
 const DEFECTS: Record<string, IssueTokenOptions> = {
+  'text-subject': { sub: 'user-1' },
   expired: { sub: 'user-1', expiresInSeconds: -10 },
   'foreign-issuer': { sub: 'user-1', issuer: 'http://elsewhere/realms/other' },
   'wrong-type': { sub: 'user-1', type: 'Refresh' },
@@ -641,7 +644,7 @@ Given(
   async function (this: ScenarioContext, realmRoles: string, clientRoles: string, scopes: string) {
     const mock = mockOf(this);
     const token = await mock.issueToken({
-      sub: 'user-1',
+      sub: MOCK_SUBJECT,
       realmRoles: realmRoles.split(','),
       clientRoles: { [mock.clientId]: clientRoles.split(',') },
       scopes: scopes.split(','),

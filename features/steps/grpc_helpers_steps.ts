@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { BaseError, JwtUtils, NotFoundError } from '@archinest/core';
-import type { AuthConfigSection } from '@archinest/core';
+import { BaseError, JwtUtils, localizeError, NotFoundError } from '@archinest/core';
+import type { AuthConfigSection, LanguageType } from '@archinest/core';
 import {
   BaseProtobufDto,
   extractBearerTokenFromMetadata,
@@ -25,7 +25,7 @@ import {
 import { IsString } from 'class-validator';
 import protobuf from 'protobufjs';
 import type { Observable } from 'rxjs';
-import { captureError } from '../test_helpers.js';
+import { captureError, eventually } from '../test_helpers.js';
 import { GrpcTestConfig, grpcServer, invoke, startGrpcServer, TEST_PROTO, UNARY_PATH } from '../test_grpc.js';
 import type { RpcKind, RpcOutcome, TestBehaviour } from '../test_grpc.js';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -417,3 +417,101 @@ Then('the gRPC active request count is {int}', async function (this: ScenarioCon
   assert.equal(point?.value, count);
 });
 
+class RewritingInterceptor extends GrpcClientInterceptor {
+  constructor(private readonly data: string) {
+    super();
+  }
+
+  intercept(details: ClientCallDetails): ClientCallDetails {
+    return details;
+  }
+
+  override async interceptRequest(): Promise<unknown> {
+    await Promise.resolve();
+    return { data: this.data };
+  }
+}
+
+Given('a client interceptor rewriting each request to {string}', function (this: ScenarioContext, data: string) {
+  this.store('grpc.interceptor', new RewritingInterceptor(data));
+});
+
+Given(
+  'a gRPC test server with language {string} whose unary method fails with {string}',
+  async function (this: ScenarioContext, language: string, name: string) {
+    assert.equal(name, 'NotFoundError');
+    await startGrpcServer(this, {
+      config: GrpcTestConfig.load({ env: { LANGUAGE: language } }),
+      behaviour: {
+        unary: () => {
+          throw new NotFoundError();
+        },
+      },
+    });
+  },
+);
+
+When('the unary method is called without options', async function (this: ScenarioContext) {
+  this.store('grpc.outcome', await invoke(grpcServer(this).url, 'unary_unary'));
+});
+
+Then('the call fails with the {string} message of NotFoundError', function (this: ScenarioContext, language: LanguageType) {
+  assert.equal(outcomeOf(this).error?.details, localizeError(new NotFoundError(), language));
+});
+
+Given('a gRPC test server allowing {int} concurrent call', async function (this: ScenarioContext, maximum: number) {
+  const waiting: (() => void)[] = [];
+  this.store('grpc.waiting', waiting);
+  await startGrpcServer(this, {
+    config: GrpcTestConfig.load({ env: { GRPC__MAX_CONCURRENT_RPCS: String(maximum) } }),
+    behaviour: {
+      unary: async (request) => {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return { data: request.data };
+      },
+    },
+  });
+});
+
+When('two unary calls overlap', async function (this: ScenarioContext) {
+  const waiting = this.require<(() => void)[]>('grpc.waiting');
+  const held = invoke(grpcServer(this).url, 'unary_unary');
+  await eventually(() => waiting[0]);
+  const refused = await invoke(grpcServer(this).url, 'unary_unary');
+  waiting.shift()?.();
+  this.store('grpc.outcomes', [await held, refused]);
+});
+
+Then('one call is served and one is refused as {string}', function (this: ScenarioContext, code: string) {
+  const [served, refused] = this.require<RpcOutcome[]>('grpc.outcomes');
+  assert.equal(served?.error, undefined);
+  assert.equal(status[refused?.error?.code ?? status.OK], code);
+});
+
+const stampedType = new protobuf.Root()
+  .addJSON(protobuf.common.get('google/protobuf/timestamp.proto')?.nested ?? {})
+  .define('archinest.test.v1')
+  .add(new protobuf.Type('Stamped').add(new protobuf.Field('at', 1, 'google.protobuf.Timestamp')));
+
+class StampedDto extends BaseProtobufDto {
+  static override readonly protoType: ProtobufMessageType = stampedType.lookupType('Stamped');
+  @IsString() at!: string;
+}
+
+Given('a protobuf DTO with a timestamp field', function (this: ScenarioContext) {
+  this.store('grpc.stamped', StampedDto);
+});
+
+When('the DTO is built from a message stamped {int} seconds after the epoch', function (this: ScenarioContext, seconds: number) {
+  const message = stampedType.lookupType('Stamped').fromObject({ at: { seconds } });
+  this.store('grpc.built', this.require<typeof StampedDto>('grpc.stamped').fromProto(message));
+});
+
+Then('the DTO timestamp is {string}', function (this: ScenarioContext, text: string) {
+  assert.equal(this.require<StampedDto>('grpc.built').at, text);
+});
+
+Then('the DTO turns back into a message stamped {int} seconds after the epoch', function (this: ScenarioContext, seconds: number) {
+  const message = this.require<StampedDto>('grpc.built').toProto<{ at: { seconds: unknown } }>();
+  assert.equal(Number(message.at.seconds), seconds);
+});

@@ -214,3 +214,25 @@ Feature: gRPC helpers
     When a "unary_unary" call is made to the test server
     Then the gRPC duration metric has one "OK" call to "archinest.test.v1.TestService/Unary"
     And the gRPC active request count is 0
+
+  Scenario: A client interceptor replaces the request before it is sent
+    Given a running gRPC test server
+    And a client interceptor rewriting each request to "rewritten"
+    When a "unary_unary" call with request "original" and metadata "x-tenant=acme" is intercepted
+    Then the server received request "rewritten" with client metadata "x-tenant" set to "acme"
+
+  Scenario: Errors are sent in the configured language
+    Given a gRPC test server with language "FA" whose unary method fails with "NotFoundError"
+    When the unary method is called without options
+    Then the call fails with the "FA" message of NotFoundError
+
+  Scenario: Calls above the concurrency limit are refused
+    Given a gRPC test server allowing 1 concurrent call
+    When two unary calls overlap
+    Then one call is served and one is refused as "RESOURCE_EXHAUSTED"
+
+  Scenario: A protobuf DTO reads a timestamp as text
+    Given a protobuf DTO with a timestamp field
+    When the DTO is built from a message stamped 1700000000 seconds after the epoch
+    Then the DTO timestamp is "2023-11-14T22:13:20Z"
+    And the DTO turns back into a message stamped 1700000000 seconds after the epoch
