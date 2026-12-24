@@ -1,9 +1,9 @@
-export { TtlCache, clearTtlCache, ttlCacheSize } from './ttl-cache.decorator.js';
-export type { TtlCacheOptions } from './ttl-cache.decorator.js';
-export { Retry } from './retry.decorator.js';
+export { TtlCache, clearTtlCache, ttlCache, ttlCacheSize } from './ttl-cache.decorator.js';
+export type { TtlCacheControls, TtlCacheOptions } from './ttl-cache.decorator.js';
+export { Retry, retry } from './retry.decorator.js';
 export type { AsyncMethodDecorator, ErrorType, RetryOptions } from './retry.decorator.js';
-export { Timeout } from './timeout.decorator.js';
-export { TIMING_LOG_CONTEXT, Timing } from './timing.decorator.js';
+export { Timeout, timeout } from './timeout.decorator.js';
+export { TIMING_LOG_CONTEXT, Timing, timing } from './timing.decorator.js';
 export {
   ClassDeprecationError,
   ClassDeprecationWarning,

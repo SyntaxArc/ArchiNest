@@ -10,7 +10,7 @@ export class UnauthenticatedError extends BaseError {
 
 export class InvalidCredentialsError extends UnauthenticatedError {
   static override readonly code: string = 'INVALID_CREDENTIALS';
-  static override readonly defaultMessage: string = 'Invalid username or password';
+  static override readonly defaultMessage: string = 'Invalid username or password: {username}';
 }
 
 export class TokenExpiredError extends UnauthenticatedError {
@@ -25,7 +25,7 @@ export class InvalidTokenError extends UnauthenticatedError {
 
 export class SessionExpiredError extends UnauthenticatedError {
   static override readonly code: string = 'SESSION_EXPIRED';
-  static override readonly defaultMessage: string = 'Session has expired';
+  static override readonly defaultMessage: string = 'Session has expired: {sessionId}';
 }
 
 export class PermissionDeniedError extends BaseError {

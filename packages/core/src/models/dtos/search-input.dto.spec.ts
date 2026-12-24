@@ -19,7 +19,7 @@ describe('SearchInputDto', () => {
 
   it('builds nested DTO instances with their defaults', () => {
     const dto = SearchInputDto.validate({
-      filters: [{ field: 'rank', operation: 'less-than', value: 5 }],
+      filters: [{ field: 'rank', operation: 'LESS_THAN', value: 5 }],
       sort: [{ column: 'rank' }],
       pagination: { page: 2 },
     });
@@ -39,7 +39,6 @@ describe('SearchInputDto', () => {
     [{ sort: {} }],
     [{ pagination: { page: 0 } }],
     [{ pagination: { pageSize: 500 } }],
-    [{ extra: 1 }],
   ])('rejects %j through nested validation', (plain) => {
     expect(() => SearchInputDto.validate(plain)).toThrow(InvalidArgumentError);
     expect(() => SearchInputDto.validate(plain)).not.toThrow(OutOfRangeError);

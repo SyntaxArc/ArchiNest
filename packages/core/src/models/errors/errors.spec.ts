@@ -88,6 +88,7 @@ import {
   UnknownError,
 } from './index.js';
 import type { ErrorDetails, ErrorOptions } from './index.js';
+import { fillMessage } from './message-template.js';
 
 type Constructible = new (details?: ErrorDetails, options?: ErrorOptions) => BaseError;
 type Row = [Constructible, string, number, abstract new (...args: never[]) => Error];
@@ -189,7 +190,7 @@ describe('error taxonomy', () => {
     expect(error.code).toBe(code);
     expect(error.httpStatus).toBe(status);
     expect(error.message).not.toBe('');
-    expect(error.message).toBe((ErrorClass as unknown as typeof BaseError).defaultMessage);
+    expect(error.message).toBe(fillMessage((ErrorClass as unknown as typeof BaseError).defaultMessage));
     expect(error.details).toBeUndefined();
   });
 

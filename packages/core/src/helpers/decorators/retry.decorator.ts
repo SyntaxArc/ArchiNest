@@ -24,14 +24,16 @@ export type AsyncMethodDecorator = <T extends (...args: never[]) => Promise<unkn
 const logger = new Logger('retry');
 
 function requireAtLeast(argumentName: string, value: number, minimum: number): void {
-  if (!(value >= minimum)) throw new InvalidArgumentError({ argumentName, minimum });
+  if (!(value >= minimum)) throw new InvalidArgumentError({ argument: argumentName, minimum });
 }
 
 function matches(error: unknown, types: readonly ErrorType[]): boolean {
   return types.some((type) => error instanceof type);
 }
 
-export function Retry(options: RetryOptions = {}): AsyncMethodDecorator {
+type AsyncFunction = (this: unknown, ...args: unknown[]) => Promise<unknown>;
+
+function retried(options: RetryOptions): (original: AsyncFunction) => AsyncFunction {
   const { maxRetries = 3, delay = 1, backoff = 1, jitter = 0, retryOn, ignore, resourceType } = options;
   requireAtLeast('maxRetries', maxRetries, 1);
   requireAtLeast('delay', delay, 0);
@@ -47,8 +49,7 @@ export function Retry(options: RetryOptions = {}): AsyncMethodDecorator {
     return (base + Math.random() * base * jitter) * 1000;
   };
 
-  return (_target, _propertyKey, descriptor) => {
-    const original = descriptor.value as unknown as (this: unknown, ...args: unknown[]) => Promise<unknown>;
+  return (original) => {
     const wrapped = async function (this: unknown, ...args: unknown[]): Promise<unknown> {
       let lastError: unknown;
       for (let attempt = 1; attempt <= maxRetries; attempt += 1) {
@@ -65,7 +66,21 @@ export function Retry(options: RetryOptions = {}): AsyncMethodDecorator {
       }
       throw new ResourceExhaustedError(resourceType === undefined ? undefined : { resourceType }, { cause: lastError });
     };
-    descriptor.value = copyMetadata(original, wrapped) as unknown as NonNullable<typeof descriptor.value>;
+    return copyMetadata(original, wrapped);
+  };
+}
+
+export function Retry(options: RetryOptions = {}): AsyncMethodDecorator {
+  const wrap = retried(options);
+  return (_target, _propertyKey, descriptor) => {
+    descriptor.value = wrap(descriptor.value as unknown as AsyncFunction) as unknown as NonNullable<typeof descriptor.value>;
     return descriptor;
   };
+}
+
+export function retry<Args extends unknown[], Result>(
+  original: (...args: Args) => Promise<Result>,
+  options: RetryOptions = {},
+): (...args: Args) => Promise<Result> {
+  return retried(options)(original as AsyncFunction) as (...args: Args) => Promise<Result>;
 }

@@ -1,4 +1,5 @@
-import { stableStringify } from '../utils/json.utils.js';
+import { argumentsKey } from './cache-key.js';
+import { copyMetadata } from './metadata.js';
 
 export interface TtlCacheOptions {
   ttlSeconds?: number | (() => number);
@@ -50,28 +51,59 @@ class LruTtlStore {
   }
 }
 
+interface CacheStores {
+  shared: LruTtlStore;
+  perInstance: WeakMap<object, LruTtlStore>;
+  isPerInstance: boolean;
+}
+
+type AnyFunction = (this: unknown, ...args: unknown[]) => unknown;
+
 const STORES = Symbol('archinestTtlCacheStores');
 
-interface CachedFunction {
-  (...args: unknown[]): unknown;
-  [STORES]: { shared: LruTtlStore; perInstance: WeakMap<object, LruTtlStore>; isPerInstance: boolean };
+export interface TtlCacheControls {
+  clearCache(): void;
+  readonly cacheSize: number;
 }
 
 const DEFAULT_TTL_SECONDS = 300;
 const DEFAULT_MAX_SIZE = 100;
 
-function argumentKey(args: readonly unknown[]): string | undefined {
-  try {
-    const typed = args.map((arg) => (typeof arg === 'function' || typeof arg === 'symbol' ? undefined : [typeof arg, arg]));
-    if (typed.includes(undefined)) return undefined;
-    return stableStringify(typed);
-  } catch {
-    return undefined;
-  }
-}
-
 function copyOf<T>(value: T): T {
   return typeof value === 'object' && value !== null ? structuredClone(value) : value;
+}
+
+function cached(original: AnyFunction, options: TtlCacheOptions): AnyFunction & { [STORES]: CacheStores } {
+  const ttlSeconds = typeof options.ttlSeconds === 'function' ? options.ttlSeconds() : (options.ttlSeconds ?? DEFAULT_TTL_SECONDS);
+  const newStore = (): LruTtlStore => new LruTtlStore(ttlSeconds * 1000, options.maxSize ?? DEFAULT_MAX_SIZE);
+  const stores: CacheStores = { shared: newStore(), perInstance: new WeakMap(), isPerInstance: options.perInstance === true };
+  const emit = <T>(value: T): T => (options.copyResults === true ? copyOf(value) : value);
+  const storeFor = (instance: unknown): LruTtlStore => {
+    if (!stores.isPerInstance || typeof instance !== 'object' || instance === null) return stores.shared;
+    const existing = stores.perInstance.get(instance);
+    if (existing !== undefined) return existing;
+    const created = newStore();
+    stores.perInstance.set(instance, created);
+    return created;
+  };
+
+  const wrapped = function (this: unknown, ...args: unknown[]): unknown {
+    const key = argumentsKey(args);
+    if (key === undefined) return original.apply(this, args);
+    const store = storeFor(this);
+    const hit = store.get(key);
+    if (hit !== undefined) return hit.value instanceof Promise ? hit.value.then(emit) : emit(hit.value);
+    const result = original.apply(this, args);
+    if (result instanceof Promise) {
+      return result.then((resolved: unknown) => {
+        store.set(key, Promise.resolve(resolved));
+        return emit(resolved);
+      });
+    }
+    store.set(key, result);
+    return emit(result);
+  };
+  return Object.assign(copyMetadata(original, wrapped), { [STORES]: stores });
 }
 
 export function TtlCache(options: TtlCacheOptions = {}): MethodDecorator {
@@ -80,66 +112,38 @@ export function TtlCache(options: TtlCacheOptions = {}): MethodDecorator {
     if (typeof original !== 'function') {
       throw new TypeError(`@TtlCache() can only decorate methods, got ${String(propertyKey)}`);
     }
-    const ttlSeconds = typeof options.ttlSeconds === 'function' ? options.ttlSeconds() : (options.ttlSeconds ?? DEFAULT_TTL_SECONDS);
-    const maxSize = options.maxSize ?? DEFAULT_MAX_SIZE;
-    const ttlMs = ttlSeconds * 1000;
-    const isPerInstance = options.perInstance === true;
-    const shared = new LruTtlStore(ttlMs, maxSize);
-    const perInstance = new WeakMap<object, LruTtlStore>();
-    const emit = <T>(value: T): T => (options.copyResults === true ? copyOf(value) : value);
-
-    const wrapped = function (this: object, ...args: unknown[]): unknown {
-      let store = shared;
-      if (isPerInstance) {
-        const existing = perInstance.get(this);
-        store = existing ?? new LruTtlStore(ttlMs, maxSize);
-        if (existing === undefined) perInstance.set(this, store);
-      }
-      const key = argumentKey(args);
-      if (key === undefined) return (original as (...a: unknown[]) => unknown).apply(this, args);
-      const hit = store.get(key);
-      if (hit !== undefined) {
-        return hit.value instanceof Promise ? hit.value.then(emit) : emit(hit.value);
-      }
-      const result = (original as (...a: unknown[]) => unknown).apply(this, args);
-      if (result instanceof Promise) {
-        return result.then((resolved: unknown) => {
-          store.set(key, Promise.resolve(resolved));
-          return emit(resolved);
-        });
-      }
-      store.set(key, result);
-      return emit(result);
-    } as CachedFunction;
-
-    wrapped[STORES] = { shared, perInstance, isPerInstance };
-    Object.defineProperty(wrapped, 'name', { value: (original as { name: string }).name });
-    for (const key of Reflect.getMetadataKeys(original)) {
-      Reflect.defineMetadata(key, Reflect.getMetadata(key, original), wrapped);
-    }
-    descriptor.value = wrapped as typeof descriptor.value;
+    descriptor.value = cached(original as AnyFunction, options) as typeof descriptor.value;
     return descriptor;
   };
 }
 
-export function clearTtlCache(owner: object, method: string | symbol): void {
+export function ttlCache<Args extends unknown[], Result>(
+  original: (...args: Args) => Result,
+  options: Omit<TtlCacheOptions, 'perInstance'> = {},
+): ((...args: Args) => Result) & TtlCacheControls {
+  const wrapped = cached(original as AnyFunction, options);
+  const { shared } = wrapped[STORES];
+  Object.defineProperties(wrapped, {
+    clearCache: { value: () => shared.clear() },
+    cacheSize: { get: () => shared.size },
+  });
+  return wrapped as unknown as ((...args: Args) => Result) & TtlCacheControls;
+}
+
+function storesOf(owner: object, method: string | symbol): CacheStores {
   const candidate = (owner as Record<string | symbol, unknown>)[method];
   if (typeof candidate !== 'function' || !(STORES in candidate)) {
     throw new TypeError(`${String(method)} is not decorated with @TtlCache()`);
   }
-  const stores = (candidate as CachedFunction)[STORES];
-  if (!stores.isPerInstance) {
-    stores.shared.clear();
-    return;
-  }
-  stores.perInstance.get(owner)?.clear();
+  return candidate[STORES] as CacheStores;
+}
+
+export function clearTtlCache(owner: object, method: string | symbol): void {
+  const stores = storesOf(owner, method);
+  (stores.isPerInstance ? stores.perInstance.get(owner) : stores.shared)?.clear();
 }
 
 export function ttlCacheSize(owner: object, method: string | symbol): number {
-  const candidate = (owner as Record<string | symbol, unknown>)[method];
-  if (typeof candidate !== 'function' || !(STORES in candidate)) {
-    throw new TypeError(`${String(method)} is not decorated with @TtlCache()`);
-  }
-  const stores = (candidate as CachedFunction)[STORES];
-  return stores.isPerInstance ? (stores.perInstance.get(owner)?.size ?? 0) : stores.shared.size;
+  const stores = storesOf(owner, method);
+  return (stores.isPerInstance ? stores.perInstance.get(owner) : stores.shared)?.size ?? 0;
 }

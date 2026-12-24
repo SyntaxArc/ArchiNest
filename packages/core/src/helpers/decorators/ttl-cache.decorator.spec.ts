@@ -1,6 +1,27 @@
 import 'reflect-metadata';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TtlCache, clearTtlCache, ttlCacheSize } from './ttl-cache.decorator.js';
+import { BaseDto } from '../../models/dtos/base.dto.js';
+import { TtlCache, clearTtlCache, ttlCache, ttlCacheSize } from './ttl-cache.decorator.js';
+
+class QueryDto extends BaseDto {
+  text!: string;
+}
+
+class OtherQueryDto extends BaseDto {
+  text!: string;
+}
+
+class Counter {
+  readonly #start: number;
+
+  constructor(start: number) {
+    this.#start = start;
+  }
+
+  next(): number {
+    return this.#start + 1;
+  }
+}
 
 class Rates {
   calls = 0;
@@ -201,10 +222,58 @@ describe('@TtlCache', () => {
     expect(rates.calls).toBe(2);
   });
 
+  it.each([
+    ['instances with private state', new Counter(1), new Counter(2)],
+    ['sets of objects', new Set([{ a: 1 }]), new Set([{ a: 2 }])],
+    ['maps', new Map([['a', 1]]), new Map([['a', 2]])],
+    ['NaN and null', { a: Number.NaN }, { a: null }],
+    ['null and undefined', [null], [undefined]],
+    ['dates and their text', new Date(0), new Date(0).toISOString()],
+    ['bigint and text', 1n, '1n'],
+    ['bytes', new Uint8Array([1]), new Uint8Array([2])],
+    ['DTOs of different classes', QueryDto.from({ text: 'a' }), OtherQueryDto.from({ text: 'a' })],
+  ])('never mixes up %s', (_name, first, second) => {
+    const rates = new Rates();
+
+    rates.typed(first);
+    rates.typed(second);
+    rates.typed(first);
+
+    expect(rates.calls).toBe(2);
+  });
+
+  it.each([
+    ['plain objects', { a: 1, b: [2] }, { b: [2], a: 1 }],
+    ['sets', new Set([1, 2]), new Set([2, 1])],
+    ['equal DTOs', QueryDto.from({ text: 'x' }), QueryDto.from({ text: 'x' })],
+    ['dates', new Date(5), new Date(5)],
+  ])('finds the entry of equal %s', (_name, first, second) => {
+    const rates = new Rates();
+
+    rates.typed(first);
+    rates.typed(second);
+
+    expect(rates.calls).toBe(1);
+  });
+
   it('keeps the method name and rejects undecorated methods in clearTtlCache', () => {
     expect(Rates.prototype.rate.name).toBe('rate');
     expect(() => clearTtlCache(new Rates(), 'constructor')).toThrow(TypeError);
     expect(() => ttlCacheSize(new Rates(), 'missing')).toThrow(TypeError);
+  });
+
+  it('caches a plain function', async () => {
+    const load = vi.fn(async (id: number) => ({ id }));
+    const cached = ttlCache(load, { ttlSeconds: 60 });
+
+    expect(await cached(1)).toBe(await cached(1));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(cached.cacheSize).toBe(1);
+
+    cached.clearCache();
+    await cached(1);
+
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('rejects non method targets', () => {

@@ -1,6 +1,6 @@
 import { BaseConfig } from '../../../configs/base.config.js';
 import type { DatetimeConfigSection } from '../../../configs/sections/datetime.section.js';
-import { UnknownError } from '../../../models/errors/system.errors.js';
+import { ConfigurationError, UnknownError } from '../../../models/errors/system.errors.js';
 import { DEFAULT_DATETIME_FORMAT, formatDate, parseIso, parseWithFormat } from './format.js';
 import { fetchHolidayStatus } from './holiday-api.js';
 import { HolidayCache } from './holiday-cache.js';
@@ -41,6 +41,7 @@ export class DatetimeUtils {
     try {
       isHoliday = await fetchHolidayStatus(toJalali(target), config);
     } catch (error) {
+      if (error instanceof ConfigurationError) throw error;
       throw new UnknownError(undefined, { cause: error });
     }
     const ttl = key <= calendarDay(now) ? config.HISTORICAL_CACHE_TTL : config.CACHE_TTL;

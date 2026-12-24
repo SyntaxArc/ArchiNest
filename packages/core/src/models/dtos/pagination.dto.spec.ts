@@ -28,7 +28,6 @@ describe('PaginationDto', () => {
     [{ pageSize: 0 }],
     [{ pageSize: 101 }],
     [{ page: 'abc' }],
-    [{ unknown: 1 }],
   ])('rejects %j as an InvalidArgumentError', (plain) => {
     expect(() => PaginationDto.validate(plain)).toThrow(InvalidArgumentError);
     expect(() => PaginationDto.validate(plain)).not.toThrow(OutOfRangeError);

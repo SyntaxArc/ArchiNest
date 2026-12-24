@@ -6,9 +6,13 @@ import { FilterDto } from './filter.dto.js';
 
 describe('FilterDto', () => {
   it('accepts a field, an operation and a value', () => {
-    const dto = FilterDto.validate({ field: 'rank', operation: 'greater-than', value: 3 });
+    const dto = FilterDto.validate({ field: 'rank', operation: 'GREATER_THAN', value: 3 });
 
     expect(dto).toMatchObject({ field: 'rank', operation: FilterOperationType.GreaterThan, value: 3 });
+  });
+
+  it.each(['IN_LIST', 'in_list', 'in-list', ' In-List '])('reads the operation %j', (operation) => {
+    expect(FilterDto.validate({ field: 'rank', operation, value: [1] }).operation).toBe(FilterOperationType.InList);
   });
 
   it('accepts a filter without a value', () => {
@@ -16,11 +20,11 @@ describe('FilterDto', () => {
   });
 
   it.each([
-    [{ operation: 'equal', value: 1 }],
-    [{ field: '', operation: 'equal' }],
+    [{ operation: 'EQUAL', value: 1 }],
+    [{ field: '', operation: 'EQUAL' }],
     [{ field: 'a' }],
     [{ field: 'a', operation: 'nope' }],
-    [{ field: 'a', operation: 'equal', extra: 1 }],
+    [{ field: 'a', operation: 3 }],
   ])('rejects %j', (plain) => {
     expect(() => FilterDto.validate(plain)).toThrow(InvalidArgumentError);
   });

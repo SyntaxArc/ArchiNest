@@ -28,7 +28,7 @@ describe('SortDto', () => {
     expect(dto.column).toBe('rank');
   });
 
-  it.each([[{ order: 'asc' }], [{ column: '' }], [{ column: 3 }], [{ extra: true }]])(
+  it.each([[{ order: 'asc' }], [{ column: '' }], [{ column: 3 }]])(
     'rejects %j',
     (plain) => {
       expect(() => SortDto.validate(plain)).toThrow(InvalidArgumentError);

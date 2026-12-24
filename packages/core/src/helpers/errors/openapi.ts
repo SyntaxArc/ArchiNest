@@ -1,4 +1,5 @@
 import type { BaseError, ErrorDetails, ErrorOptions } from '../../models/errors/base.error.js';
+import { fillMessage } from '../../models/errors/message-template.js';
 
 export type ErrorClass = (abstract new (details?: ErrorDetails, options?: ErrorOptions) => BaseError) & {
   readonly code: string;
@@ -72,7 +73,7 @@ export function getNestExceptionResponses(errors: readonly ErrorClass[]): Record
     responses[error.httpStatus] = response(
       error.httpStatus,
       error.code,
-      isInternal ? 'Internal server error' : error.defaultMessage,
+      isInternal ? 'Internal server error' : fillMessage(error.defaultMessage),
       isInternal ? undefined : DETAIL_PROPERTIES[error.name],
     );
   }

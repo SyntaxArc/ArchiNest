@@ -1,3 +1,5 @@
+import { fillMessage } from './message-template.js';
+
 export type ErrorDetails = Readonly<Record<string, unknown>>;
 
 export interface ErrorOptions {
@@ -20,7 +22,10 @@ export abstract class BaseError extends Error {
 
   constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
     const defaults = new.target;
-    super(options.message ?? defaults.defaultMessage, options.cause === undefined ? undefined : { cause: options.cause });
+    super(
+      options.message ?? fillMessage(defaults.defaultMessage, details),
+      options.cause === undefined ? undefined : { cause: options.cause },
+    );
     this.name = defaults.name;
     this.code = options.code ?? defaults.code;
     this.httpStatus = defaults.httpStatus;

@@ -5,7 +5,7 @@ export class InvalidArgumentError extends BaseError {
   static override readonly code: string = 'INVALID_ARGUMENT';
   static override readonly httpStatus: number = 400;
   static override readonly grpcStatus: number = 3;
-  static override readonly defaultMessage: string = 'Invalid argument provided';
+  static override readonly defaultMessage: string = 'Invalid argument provided: {argument}';
 }
 
 export class InvalidFormatError extends InvalidArgumentError {
@@ -15,22 +15,22 @@ export class InvalidFormatError extends InvalidArgumentError {
 
 export class InvalidEmailError extends InvalidArgumentError {
   static override readonly code: string = 'INVALID_EMAIL';
-  static override readonly defaultMessage: string = 'Invalid email format';
+  static override readonly defaultMessage: string = 'Invalid email format: {email}';
 }
 
 export class InvalidPhoneNumberError extends InvalidArgumentError {
   static override readonly code: string = 'INVALID_PHONE';
-  static override readonly defaultMessage: string = 'Invalid Iranian phone number';
+  static override readonly defaultMessage: string = 'Invalid Iranian phone number: {phoneNumber}';
 }
 
 export class InvalidLandlineNumberError extends InvalidArgumentError {
   static override readonly code: string = 'INVALID_LANDLINE';
-  static override readonly defaultMessage: string = 'Invalid Iranian landline number';
+  static override readonly defaultMessage: string = 'Invalid Iranian landline number: {landlineNumber}';
 }
 
 export class InvalidNationalCodeError extends InvalidArgumentError {
   static override readonly code: string = 'INVALID_NATIONAL_CODE';
-  static override readonly defaultMessage: string = 'Invalid national code format';
+  static override readonly defaultMessage: string = 'Invalid national code format: {nationalCode}';
 }
 
 export class InvalidPasswordError extends InvalidArgumentError {
@@ -49,12 +49,12 @@ export class InvalidDateError extends InvalidArgumentError {
 
 export class InvalidUrlError extends InvalidArgumentError {
   static override readonly code: string = 'INVALID_URL';
-  static override readonly defaultMessage: string = 'Invalid URL format';
+  static override readonly defaultMessage: string = 'Invalid URL format: {url}';
 }
 
 export class InvalidIpError extends InvalidArgumentError {
   static override readonly code: string = 'INVALID_IP';
-  static override readonly defaultMessage: string = 'Invalid IP address format';
+  static override readonly defaultMessage: string = 'Invalid IP address format: {ip}';
 }
 
 export class InvalidJsonError extends InvalidArgumentError {

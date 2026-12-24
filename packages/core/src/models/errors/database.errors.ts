@@ -90,7 +90,7 @@ export class CacheMissError extends CacheError {
   static override readonly code: string = 'CACHE_MISS';
   static override readonly httpStatus: number = 404;
   static override readonly grpcStatus: number = 5;
-  static override readonly defaultMessage: string = 'Requested data not found in cache';
+  static override readonly defaultMessage: string = 'Requested data not found in cache: {cacheKey}';
 }
 
 export class CacheUnavailableError extends CacheError {

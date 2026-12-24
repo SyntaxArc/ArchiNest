@@ -57,8 +57,8 @@ const BEFORE_CLASS = '\u00ab\\[({';
 const PUNCTUATION_SPACING: readonly Replacement[] = [
   [new RegExp(` ([${AFTER_CLASS}])`, 'gu'), '$1'],
   [new RegExp(`([${BEFORE_CLASS}]) `, 'gu'), '$1'],
-  [new RegExp(`(?<![A-Za-z0-9])([${AFTER.slice(0, 3).join('')}])([^ ${AFTER_CLASS}\\p{Nd}])`, 'gu'), '$1 $2'],
-  [new RegExp(`([${AFTER.slice(3).join('')}])([^ ${AFTER_CLASS}])`, 'gu'), '$1 $2'],
+  [new RegExp(`(?<![A-Za-z0-9])([${AFTER.slice(0, 2).join('')}])([^ ${AFTER_CLASS}\\p{Nd}])`, 'gu'), '$1 $2'],
+  [new RegExp(`([${AFTER.slice(2).join('')}])([^ ${AFTER_CLASS}])`, 'gu'), '$1 $2'],
   [new RegExp(`([^ ${BEFORE_CLASS}])([${BEFORE_CLASS}])`, 'gu'), '$1 $2'],
 ];
 

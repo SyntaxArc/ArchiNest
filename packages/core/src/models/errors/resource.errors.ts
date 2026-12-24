@@ -4,14 +4,14 @@ export class NotFoundError extends BaseError {
   static override readonly code: string = 'NOT_FOUND';
   static override readonly httpStatus: number = 404;
   static override readonly grpcStatus: number = 5;
-  static override readonly defaultMessage: string = 'Requested resource not found';
+  static override readonly defaultMessage: string = 'Requested resource not found: {resourceType}';
 }
 
 export class AlreadyExistsError extends BaseError {
   static override readonly code: string = 'ALREADY_EXISTS';
   static override readonly httpStatus: number = 409;
   static override readonly grpcStatus: number = 6;
-  static override readonly defaultMessage: string = 'Resource already exists';
+  static override readonly defaultMessage: string = 'Resource already exists: {resourceType}';
 }
 
 export class ConflictError extends BaseError {
