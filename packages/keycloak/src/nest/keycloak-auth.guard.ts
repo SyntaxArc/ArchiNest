@@ -34,7 +34,7 @@ export class KeycloakAuthGuard implements CanActivate {
     if (token === undefined) throw new KeycloakMissingTokenError();
     const verified = (await this.oidc.verifyToken(token)).withSession({ token });
     const required =
-      this.reflector.getAllAndOverride(OrganizationRequirementMetadata, targets) ?? this.config.REQUIRE_ORGANIZATION;
+      this.reflector.getAllAndOverride(OrganizationRequirementMetadata, targets) ?? this.config.TOKEN_VALIDATION.REQUIRE_ORGANIZATION;
     const user = withOrganizationContext(verified, { userInfo: await this.organizationInfo(verified, token), required });
     request.user = user;
     if (user.isImpersonated) {

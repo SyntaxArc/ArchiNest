@@ -1,4 +1,5 @@
 import {
+  BaseConfig,
   ConfigurationError,
   InvalidArgumentError,
   ParsianConfirmRequestDto,
@@ -33,7 +34,7 @@ export class ParsianShaparakPaymentAdapter extends ParsianShaparakPaymentPort im
   private readonly transport: GatewayTransport;
   private services: Services | undefined;
 
-  constructor(private readonly config: ParsianShaparakConfigSection) {
+  constructor(private readonly config: ParsianShaparakConfigSection = BaseConfig.globalConfig().PARSIAN_SHAPARAK) {
     super();
     if (config.LOGIN_ACCOUNT === '') throw new InvalidArgumentError({ argumentName: 'LOGIN_ACCOUNT' });
     this.transport = new GatewayTransport(config.PROXIES, config.TIMEOUT);

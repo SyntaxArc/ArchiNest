@@ -1,4 +1,4 @@
-import { ConfigurationError } from '@archinest/core';
+import { ConfigurationError, readyConfig } from '@archinest/core';
 import type { BaseConfig } from '@archinest/core';
 import { Logger } from '@nestjs/common';
 import type { INestMicroservice, NestInterceptor, Type } from '@nestjs/common';
@@ -40,18 +40,19 @@ function rateLimitGuard(config: BaseConfig, options: CreateGrpcAppOptions): Grpc
 
 export async function createGrpcApp(
   module: Type<unknown>,
-  config: BaseConfig,
+  config: BaseConfig | undefined,
   options: CreateGrpcAppOptions,
 ): Promise<INestMicroservice> {
-  const guard = rateLimitGuard(config, options);
+  const settings = await readyConfig(config);
+  const guard = rateLimitGuard(settings, options);
   const serverInterceptors = [
-    ...(config.OTEL.IS_ENABLED && config.OTEL.METRICS_ENABLED
-      ? [grpcServerMetricsInterceptor({ durationBuckets: config.OTEL.METRICS_DURATION_BUCKETS_S.map(Number), ...options.metrics })]
+    ...(settings.OTEL.IS_ENABLED && settings.OTEL.METRICS_ENABLED
+      ? [grpcServerMetricsInterceptor({ durationBuckets: settings.OTEL.METRICS_DURATION_BUCKETS_S.map(Number), ...options.metrics })]
       : []),
     ...(options.serverInterceptors ?? []),
   ];
   const app = await NestFactory.createMicroservice<MicroserviceOptions>(module, {
-    ...grpcServerOptions(config.GRPC, { ...options, serverInterceptors }),
+    ...grpcServerOptions({ ...options, serverInterceptors }, settings.GRPC),
     ...(options.logger === false ? { logger: false } : {}),
   });
   app.useGlobalFilters(new GrpcExceptionFilter(options.errors));

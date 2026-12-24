@@ -60,7 +60,7 @@ export class GrpcRateLimitGuard implements CanActivate {
         return undefined;
       }
     }
-    if (config.IDENTITY_FROM_ACCESS_TOKEN && auth !== undefined && auth.JWT_SECRET_KEY !== '') {
+    if (config.IDENTITY_FROM_ACCESS_TOKEN && auth !== undefined && auth.SECRET_KEY !== '') {
       const subject = await resolveJwtAccessTokenSubFromMetadata(call.metadata, auth);
       if (subject !== undefined) return subject;
     }

@@ -1,59 +1,57 @@
-import { Module } from '@nestjs/common';
+import { GLOBAL_CONFIG, resolveConfig } from '@archinest/core';
+import type { BaseConfig, SamanShaparakConfigSection } from '@archinest/core';
+import { Global, Module } from '@nestjs/common';
 import type { DynamicModule, InjectionToken, ModuleMetadata, OptionalFactoryDependency } from '@nestjs/common';
-import type { SamanShaparakConfigSection } from '@archinest/core';
 import { SamanShaparakPaymentAdapter } from './adapters/saman-ipg.adapter.js';
 import { SamanNeoPgShaparakPaymentAdapter } from './adapters/saman-neo-pg.adapter.js';
 import { SamanShaparakPaymentPort } from './ports/saman-ipg.port.js';
 
 export interface SamanIpgModuleOptions {
-  config: SamanShaparakConfigSection;
+  config?: SamanShaparakConfigSection;
   neoPg?: boolean;
 }
 
 export interface SamanIpgModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'> {
   inject?: (InjectionToken | OptionalFactoryDependency)[];
   useFactory: (...args: any[]) => SamanIpgModuleOptions | Promise<SamanIpgModuleOptions>;
-  isGlobal?: boolean;
 }
 
 export interface SamanIpgTestingOptions {
   port: SamanShaparakPaymentPort;
-  isGlobal?: boolean;
 }
 
 const SAMAN_OPTIONS = Symbol('ARCHINEST_SAMAN_IPG_OPTIONS');
 
-@Module({})
+@Global()
+@Module({
+  providers: [
+    { provide: SAMAN_OPTIONS, useValue: {} },
+    {
+      provide: SamanShaparakPaymentAdapter,
+      useFactory: ({ config, neoPg }: SamanIpgModuleOptions, global?: BaseConfig) => {
+        const Adapter = neoPg === true ? SamanNeoPgShaparakPaymentAdapter : SamanShaparakPaymentAdapter;
+        return new Adapter(config ?? resolveConfig(global).SAMAN_SHAPARAK);
+      },
+      inject: [SAMAN_OPTIONS, GLOBAL_CONFIG],
+    },
+    { provide: SamanShaparakPaymentPort, useExisting: SamanShaparakPaymentAdapter },
+  ],
+  exports: [SamanShaparakPaymentAdapter, SamanShaparakPaymentPort],
+})
 export class SamanIpgModule {
-  static forRoot(options: SamanIpgModuleOptions & { isGlobal?: boolean }): DynamicModule {
-    return SamanIpgModule.forRootAsync({ useFactory: () => options, isGlobal: options.isGlobal });
+  static forRoot(options: SamanIpgModuleOptions = {}): DynamicModule {
+    return { module: SamanIpgModule, providers: [{ provide: SAMAN_OPTIONS, useValue: options }] };
   }
 
-  static forRootAsync(options: SamanIpgModuleAsyncOptions): DynamicModule {
+  static forRootAsync({ imports, inject, useFactory }: SamanIpgModuleAsyncOptions): DynamicModule {
     return {
       module: SamanIpgModule,
-      global: options.isGlobal ?? true,
-      imports: options.imports ?? [],
-      providers: [
-        { provide: SAMAN_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
-        {
-          provide: SamanShaparakPaymentAdapter,
-          useFactory: ({ config, neoPg }: SamanIpgModuleOptions) =>
-            neoPg === true ? new SamanNeoPgShaparakPaymentAdapter(config) : new SamanShaparakPaymentAdapter(config),
-          inject: [SAMAN_OPTIONS],
-        },
-        { provide: SamanShaparakPaymentPort, useExisting: SamanShaparakPaymentAdapter },
-      ],
-      exports: [SamanShaparakPaymentAdapter, SamanShaparakPaymentPort],
+      imports: imports ?? [],
+      providers: [{ provide: SAMAN_OPTIONS, useFactory, inject: inject ?? [] }],
     };
   }
 
-  static forTesting(options: SamanIpgTestingOptions): DynamicModule {
-    return {
-      module: SamanIpgModule,
-      global: options.isGlobal ?? true,
-      providers: [{ provide: SamanShaparakPaymentPort, useValue: options.port }],
-      exports: [SamanShaparakPaymentPort],
-    };
+  static forTesting({ port }: SamanIpgTestingOptions): DynamicModule {
+    return { module: SamanIpgModule, providers: [{ provide: SamanShaparakPaymentAdapter, useValue: port }] };
   }
 }

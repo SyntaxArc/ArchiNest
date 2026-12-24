@@ -24,16 +24,21 @@ const OPENID = '/realms/r/protocol/openid-connect';
 let mock: KeycloakMock;
 let adapter: KeycloakAdapter;
 
-function makeConfig(overrides: Partial<KeycloakConfigSection> = {}): KeycloakConfigSection {
-  return Object.assign(new KeycloakConfigSection(), {
+function makeConfig(
+  overrides: Partial<KeycloakConfigSection> = {},
+  validation: Partial<KeycloakConfigSection['TOKEN_VALIDATION']> = {},
+): KeycloakConfigSection {
+  const config = Object.assign(new KeycloakConfigSection(), {
     SERVER_URL: server.url,
-    REALM: 'r',
+    REALM_NAME: 'r',
     CLIENT_ID: 'app',
-    CLIENT_SECRET: 'secret',
+    CLIENT_SECRET_KEY: 'secret',
     MAX_RETRIES: 1,
-    TIMEOUT_SECONDS: 2,
+    TIMEOUT: 2,
     ...overrides,
   });
+  Object.assign(config.TOKEN_VALIDATION, validation);
+  return config;
 }
 
 function serveJwks(): void {
@@ -100,7 +105,7 @@ describe('token grants', () => {
 
   it('omits the client secret for public clients and empty optional fields', async () => {
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ CLIENT_SECRET: '' }));
+    adapter = new KeycloakAdapter(makeConfig({ CLIENT_SECRET_KEY: '' }));
     server.on('POST', `${OPENID}/token`, { body: tokenBody });
 
     await adapter.oidc.getToken('alice', 'pw');
@@ -270,7 +275,7 @@ describe('discovery and health', () => {
 
   it('times out slow responses', async () => {
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ TIMEOUT_SECONDS: 0.1, MAX_RETRIES: 0 }));
+    adapter = new KeycloakAdapter(makeConfig({ TIMEOUT: 0.1, MAX_RETRIES: 0 }));
     server.on('GET', '/realms/r/.well-known/openid-configuration', { delayMs: 500, body: {} });
 
     const error = await adapter.oidc.getWellKnownConfiguration().catch((thrown: unknown) => thrown);
@@ -393,7 +398,7 @@ describe('local token verification', () => {
   it('honours the configured audience, leeway and issuer switches', async () => {
     serveJwks();
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ EXPECTED_AUDIENCE: 'orders-api', TOKEN_LEEWAY_SECONDS: 60 }));
+    adapter = new KeycloakAdapter(makeConfig({}, { EXPECTED_AUDIENCE: 'orders-api', LEEWAY_SECONDS: 60 }));
 
     await expect(adapter.oidc.verifyToken(await mock.issueToken({}))).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
     await expect(adapter.oidc.verifyToken(await mock.issueToken({ audience: 'orders-api', expiresInSeconds: -30 }))).resolves.toBeInstanceOf(
@@ -401,7 +406,7 @@ describe('local token verification', () => {
     );
 
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ VERIFY_ISSUER: false }));
+    adapter = new KeycloakAdapter(makeConfig({}, { VERIFY_ISSUER: false }));
     await expect(adapter.oidc.verifyToken(await mock.issueToken({ issuer: 'http://anywhere/realms/x' }))).resolves.toBeInstanceOf(
       AuthenticatedUser,
     );
@@ -448,36 +453,36 @@ describe('remote introspection', () => {
     await expect(adapter.oidc.verifyToken(token)).resolves.toBeInstanceOf(AuthenticatedUser);
   });
 
-  it('is enabled by configuration and caches active results for the configured ttl', async () => {
+  it('introspects on request and caches active results for the configured ttl', async () => {
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ REMOTE_INTROSPECTION: true, REMOTE_CACHE_TTL_SECONDS: 60 }));
+    adapter = new KeycloakAdapter(makeConfig({ REMOTE_CACHE_TTL_SECONDS: 60 }));
     serveJwks();
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: true } });
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await adapter.oidc.verifyToken(token);
-    await adapter.oidc.verifyToken(token);
-    await adapter.oidc.verifyToken(await mock.issueToken({ sub: 'u2' }));
+    await adapter.oidc.verifyToken(token, { remote: true });
+    await adapter.oidc.verifyToken(token, { remote: true });
+    await adapter.oidc.verifyToken(await mock.issueToken({ sub: 'u2' }), { remote: true });
 
     expect(server.calls('POST', `${OPENID}/token/introspect`)).toHaveLength(2);
   });
 
   it('does not cache without a ttl and never caches inactive results', async () => {
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ REMOTE_INTROSPECTION: true }));
+    adapter = new KeycloakAdapter(makeConfig());
     serveJwks();
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: true } });
     const token = await mock.issueToken({ sub: 'u1' });
 
-    await adapter.oidc.verifyToken(token);
-    await adapter.oidc.verifyToken(token);
+    await adapter.oidc.verifyToken(token, { remote: true });
+    await adapter.oidc.verifyToken(token, { remote: true });
     expect(server.calls('POST', `${OPENID}/token/introspect`)).toHaveLength(2);
 
     adapter.onModuleDestroy();
-    adapter = new KeycloakAdapter(makeConfig({ REMOTE_INTROSPECTION: true, REMOTE_CACHE_TTL_SECONDS: 60 }));
+    adapter = new KeycloakAdapter(makeConfig({ REMOTE_CACHE_TTL_SECONDS: 60 }));
     server.on('POST', `${OPENID}/token/introspect`, { body: { active: false } });
-    await expect(adapter.oidc.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
-    await expect(adapter.oidc.verifyToken(token)).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(token, { remote: true })).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
+    await expect(adapter.oidc.verifyToken(token, { remote: true })).rejects.toBeInstanceOf(KeycloakInvalidTokenError);
     expect(server.calls('POST', `${OPENID}/token/introspect`)).toHaveLength(4);
   });
 });

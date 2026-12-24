@@ -3,7 +3,7 @@ import http from 'node:http';
 import https from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
 import { KeycloakInternalError, KeycloakInvalidCredentialsError } from '@archinest/core';
-import type { KeycloakConfigSection } from '@archinest/core';
+import type { KeycloakConfigSection, KeycloakTlsConfigSection } from '@archinest/core';
 import type { TokenSet } from '../protocols/oidc/oidc.types.js';
 import { KeycloakHttpFailure, KeycloakNetworkFailure, mapKeycloakFailure } from './error-mapping.js';
 import type { KeycloakRequestKind } from './error-mapping.js';
@@ -60,6 +60,16 @@ function parseBody(text: string): unknown {
   }
 }
 
+function tlsOptions({ VERIFY_SSL, CLIENT_CERT_FILE, CLIENT_KEY_FILE }: KeycloakTlsConfigSection): https.AgentOptions {
+  const tls: https.AgentOptions = { rejectUnauthorized: VERIFY_SSL !== false };
+  if (typeof VERIFY_SSL === 'string') tls.ca = readFileSync(VERIFY_SSL);
+  if (CLIENT_CERT_FILE !== '') {
+    tls.cert = readFileSync(CLIENT_CERT_FILE);
+    tls.key = readFileSync(CLIENT_KEY_FILE === '' ? CLIENT_CERT_FILE : CLIENT_KEY_FILE);
+  }
+  return tls;
+}
+
 export class KeycloakConnection {
   readonly clientUuids = new Map<string, string>();
   private readonly httpAgent: http.Agent;
@@ -69,24 +79,18 @@ export class KeycloakConnection {
 
   constructor(readonly config: KeycloakConfigSection) {
     this.httpAgent = new http.Agent({ keepAlive: true });
-    const tls: https.AgentOptions = { keepAlive: true, rejectUnauthorized: config.VERIFY_SSL };
-    if (config.CA_FILE !== '') tls.ca = readFileSync(config.CA_FILE);
-    if (config.CLIENT_CERT_FILE !== '') {
-      tls.cert = readFileSync(config.CLIENT_CERT_FILE);
-      tls.key = readFileSync(config.CLIENT_KEY_FILE);
-    }
-    this.httpsAgent = new https.Agent(tls);
+    this.httpsAgent = new https.Agent({ keepAlive: true, ...tlsOptions(config.TLS) });
   }
 
   get realmPath(): string {
-    return `/realms/${segment(this.config.REALM)}`;
+    return `/realms/${segment(this.config.REALM_NAME)}`;
   }
 
   get openIdPath(): string {
     return `${this.realmPath}/protocol/openid-connect`;
   }
 
-  private adminPath(realm: string = this.config.REALM): string {
+  private adminPath(realm: string = this.config.REALM_NAME): string {
     return realm === '' ? '/admin/realms' : `/admin/realms/${segment(realm)}`;
   }
 
@@ -107,12 +111,12 @@ export class KeycloakConnection {
   }
 
   openIdForm(endpoint: string, form: Record<string, string | undefined>): Promise<KeycloakResponse> {
-    const { CLIENT_ID, CLIENT_SECRET } = this.config;
+    const { CLIENT_ID, CLIENT_SECRET_KEY } = this.config;
     return this.request({
       method: 'POST',
       path: `${this.openIdPath}/${endpoint}`,
       kind: 'token',
-      form: { client_id: CLIENT_ID, client_secret: CLIENT_SECRET === '' ? undefined : CLIENT_SECRET, ...form },
+      form: { client_id: CLIENT_ID, client_secret: CLIENT_SECRET_KEY === '' ? undefined : CLIENT_SECRET_KEY, ...form },
     });
   }
 
@@ -138,33 +142,27 @@ export class KeycloakConnection {
   }
 
   private adminCredentials(): { realm: string; form: Record<string, string> } {
-    const { config } = this;
-    if (config.ADMIN_USERNAME !== '') {
+    const { ADMIN, CLIENT_ID, CLIENT_SECRET_KEY, REALM_NAME } = this.config;
+    const secret: Record<string, string> = ADMIN.CLIENT_SECRET_KEY === '' ? {} : { client_secret: ADMIN.CLIENT_SECRET_KEY };
+    if (ADMIN.USERNAME !== '') {
       return {
-        realm: config.ADMIN_REALM,
+        realm: ADMIN.REALM_NAME,
         form: {
           grant_type: 'password',
-          client_id: config.ADMIN_CLIENT_ID,
-          ...(config.ADMIN_CLIENT_SECRET === '' ? {} : { client_secret: config.ADMIN_CLIENT_SECRET }),
-          username: config.ADMIN_USERNAME,
-          password: config.ADMIN_PASSWORD,
+          client_id: ADMIN.CLIENT_ID,
+          ...secret,
+          username: ADMIN.USERNAME,
+          password: ADMIN.PASSWORD,
         },
       };
     }
-    if (config.ADMIN_CLIENT_SECRET !== '') {
-      return {
-        realm: config.ADMIN_REALM,
-        form: {
-          grant_type: 'client_credentials',
-          client_id: config.ADMIN_CLIENT_ID,
-          client_secret: config.ADMIN_CLIENT_SECRET,
-        },
-      };
+    if (ADMIN.CLIENT_SECRET_KEY !== '') {
+      return { realm: ADMIN.REALM_NAME, form: { grant_type: 'client_credentials', client_id: ADMIN.CLIENT_ID, ...secret } };
     }
-    if (config.CLIENT_ID !== '' && config.CLIENT_SECRET !== '') {
+    if (CLIENT_ID !== '' && CLIENT_SECRET_KEY !== '') {
       return {
-        realm: config.REALM,
-        form: { grant_type: 'client_credentials', client_id: config.CLIENT_ID, client_secret: config.CLIENT_SECRET },
+        realm: REALM_NAME,
+        form: { grant_type: 'client_credentials', client_id: CLIENT_ID, client_secret: CLIENT_SECRET_KEY },
       };
     }
     throw new KeycloakInternalError({ reason: 'admin credentials are not configured' });
@@ -251,7 +249,7 @@ export class KeycloakConnection {
     }
     if (payload !== undefined) headers['content-length'] = String(Buffer.byteLength(payload));
     if (request.bearer !== undefined) headers['authorization'] = `Bearer ${request.bearer}`;
-    const timeoutMs = this.config.TIMEOUT_SECONDS * 1000;
+    const timeoutMs = this.config.TIMEOUT * 1000;
 
     return new Promise<KeycloakResponse>((resolve, reject) => {
       const transport = secure ? https : http;

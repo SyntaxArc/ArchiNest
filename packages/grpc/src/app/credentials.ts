@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { ConfigurationError } from '@archinest/core';
+import { ConfigurationError, resolveConfig } from '@archinest/core';
 import type { GrpcStubTlsConfigSection, GrpcTlsConfigSection } from '@archinest/core';
 import { credentials, ServerCredentials } from '@grpc/grpc-js';
 import type { ChannelCredentials } from '@grpc/grpc-js';
@@ -13,7 +13,7 @@ function readPem(path: string): Buffer | null {
   }
 }
 
-export function grpcServerCredentials(tls: GrpcTlsConfigSection): ServerCredentials {
+export function grpcServerCredentials(tls: GrpcTlsConfigSection = resolveConfig().GRPC.TLS): ServerCredentials {
   if (!tls.IS_ENABLED) return ServerCredentials.createInsecure();
   const privateKey = readPem(tls.KEY_FILE);
   const certificate = readPem(tls.CERT_FILE);
@@ -27,7 +27,7 @@ export function grpcServerCredentials(tls: GrpcTlsConfigSection): ServerCredenti
   );
 }
 
-export function grpcChannelCredentials(tls: GrpcStubTlsConfigSection): ChannelCredentials {
+export function grpcChannelCredentials(tls: GrpcStubTlsConfigSection = resolveConfig().GRPC.STUB_TLS): ChannelCredentials {
   if (!tls.IS_ENABLED) return credentials.createInsecure();
   return credentials.createSsl(readPem(tls.CA_FILE), readPem(tls.KEY_FILE), readPem(tls.CERT_FILE));
 }

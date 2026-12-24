@@ -63,10 +63,11 @@ export class OidcAdapter extends OidcPort {
       config.JWKS_CACHE_TTL_SECONDS,
       config.JWKS_MIN_REFETCH_SECONDS,
     );
+    const { VERIFY_ISSUER, EXPECTED_AUDIENCE, LEEWAY_SECONDS } = config.TOKEN_VALIDATION;
     this.verifier = new TokenVerifier(jwks, {
-      issuer: config.VERIFY_ISSUER ? config.issuer : undefined,
-      audience: config.EXPECTED_AUDIENCE === '' ? undefined : config.EXPECTED_AUDIENCE,
-      leewaySeconds: config.TOKEN_LEEWAY_SECONDS,
+      issuer: VERIFY_ISSUER ? config.issuer : undefined,
+      audience: EXPECTED_AUDIENCE === '' ? undefined : EXPECTED_AUDIENCE,
+      leewaySeconds: LEEWAY_SECONDS,
     });
   }
 
@@ -138,8 +139,7 @@ export class OidcAdapter extends OidcPort {
 
   async verifyToken(accessToken: string, options: VerifyTokenOptions = {}): Promise<AuthenticatedUser> {
     const claims = await this.verifier.verify(accessToken, options.audience);
-    const remote = options.remote ?? this.config.REMOTE_INTROSPECTION;
-    if (remote) await this.assertActive(accessToken);
+    if (options.remote === true) await this.assertActive(accessToken);
     try {
       return AuthenticatedUser.fromClaims(claims);
     } catch (error) {

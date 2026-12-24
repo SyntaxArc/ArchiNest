@@ -1,5 +1,6 @@
-import { KeycloakConfigSection } from '@archinest/core';
-import { Module } from '@nestjs/common';
+import { GLOBAL_CONFIG, KeycloakConfigSection, resolveConfig } from '@archinest/core';
+import type { BaseConfig } from '@archinest/core';
+import { Global, Module } from '@nestjs/common';
 import type {
   DynamicModule,
   InjectionToken,
@@ -52,7 +53,7 @@ import { SessionsPort } from './resources/sessions/sessions.port.js';
 import { UsersPort } from './resources/users/users.port.js';
 
 export interface KeycloakModuleOptions {
-  config: KeycloakConfigSection;
+  config?: KeycloakConfigSection;
   registerGuards?: boolean;
   tokenExtractor?: Type<KeycloakTokenExtractor>;
 }
@@ -70,6 +71,8 @@ export interface KeycloakTestingModuleOptions {
   registerGuards?: boolean;
   tokenExtractor?: Type<KeycloakTokenExtractor>;
 }
+
+const KEYCLOAK_OPTIONS = Symbol('ARCHINEST_KEYCLOAK_OPTIONS');
 
 const RESOURCE_PORTS = [
   [OidcPort, 'oidc'],
@@ -118,48 +121,58 @@ function resourceProviders(): Provider[] {
   }));
 }
 
-function guardProviders(registerGuards: boolean | undefined): Provider[] {
-  const providers: Provider[] = [KeycloakRemoteCache, KeycloakAuthGuard, RolesGuard];
+const GUARDS = [KeycloakRemoteCache, KeycloakAuthGuard, RolesGuard];
+
+const EXPORTS = [KeycloakConfigSection, KeycloakPort, ...RESOURCE_TOKENS, KeycloakTokenExtractor, ...GUARDS];
+
+function optionalProviders({ registerGuards, tokenExtractor }: Omit<KeycloakModuleOptions, 'config'>): Provider[] {
+  const providers: Provider[] = [];
+  if (tokenExtractor !== undefined) providers.push({ provide: KeycloakTokenExtractor, useClass: tokenExtractor });
   if (registerGuards === true) {
     providers.push({ provide: APP_GUARD, useClass: KeycloakAuthGuard }, { provide: APP_GUARD, useClass: RolesGuard });
   }
   return providers;
 }
 
-@Module({})
+@Global()
+@Module({
+  providers: [
+    { provide: KEYCLOAK_OPTIONS, useValue: {} },
+    {
+      provide: KeycloakConfigSection,
+      useFactory: (options: KeycloakModuleOptions, config?: BaseConfig) => options.config ?? resolveConfig(config).KEYCLOAK,
+      inject: [KEYCLOAK_OPTIONS, GLOBAL_CONFIG],
+    },
+    {
+      provide: KeycloakPort,
+      useFactory: (config: KeycloakConfigSection) => new KeycloakAdapter(config),
+      inject: [KeycloakConfigSection],
+    },
+    ...resourceProviders(),
+    { provide: KeycloakTokenExtractor, useClass: BearerTokenExtractor },
+    ...GUARDS,
+  ],
+  exports: EXPORTS,
+})
 export class KeycloakModule {
-  static forRoot(options: KeycloakModuleOptions): DynamicModule {
-    return KeycloakModule.forRootAsync({
-      useFactory: () => options.config,
-      registerGuards: options.registerGuards ?? false,
-      ...(options.tokenExtractor === undefined ? {} : { tokenExtractor: options.tokenExtractor }),
-    });
-  }
-
-  static forRootAsync(options: KeycloakModuleAsyncOptions): DynamicModule {
+  static forRoot(options: KeycloakModuleOptions = {}): DynamicModule {
     return {
       module: KeycloakModule,
-      global: true,
-      imports: options.imports ?? [],
+      providers: [{ provide: KEYCLOAK_OPTIONS, useValue: options }, ...optionalProviders(options)],
+    };
+  }
+
+  static forRootAsync({ imports, inject, useFactory, ...options }: KeycloakModuleAsyncOptions): DynamicModule {
+    return {
+      module: KeycloakModule,
+      imports: imports ?? [],
       providers: [
-        { provide: KeycloakConfigSection, useFactory: options.useFactory, inject: options.inject ?? [] },
         {
-          provide: KeycloakPort,
-          useFactory: (config: KeycloakConfigSection) => new KeycloakAdapter(config),
-          inject: [KeycloakConfigSection],
+          provide: KEYCLOAK_OPTIONS,
+          useFactory: async (...args: unknown[]) => ({ config: await useFactory(...args) }),
+          inject: inject ?? [],
         },
-        ...resourceProviders(),
-        { provide: KeycloakTokenExtractor, useClass: options.tokenExtractor ?? BearerTokenExtractor },
-        ...guardProviders(options.registerGuards),
-      ],
-      exports: [
-        KeycloakConfigSection,
-        KeycloakPort,
-        ...RESOURCE_TOKENS,
-        KeycloakTokenExtractor,
-        KeycloakRemoteCache,
-        KeycloakAuthGuard,
-        RolesGuard,
+        ...optionalProviders(options),
       ],
     };
   }
@@ -169,25 +182,13 @@ export class KeycloakModule {
     const config = Object.assign(new KeycloakConfigSection(), { CLIENT_ID: mock.clientId }, options.config);
     return {
       module: KeycloakModule,
-      global: true,
       providers: [
         { provide: KeycloakConfigSection, useValue: config },
         { provide: KeycloakMock, useValue: mock },
         { provide: KeycloakPort, useExisting: KeycloakMock },
-        ...resourceProviders(),
-        { provide: KeycloakTokenExtractor, useClass: options.tokenExtractor ?? BearerTokenExtractor },
-        ...guardProviders(options.registerGuards),
+        ...optionalProviders(options),
       ],
-      exports: [
-        KeycloakConfigSection,
-        KeycloakMock,
-        KeycloakPort,
-        ...RESOURCE_TOKENS,
-        KeycloakTokenExtractor,
-        KeycloakRemoteCache,
-        KeycloakAuthGuard,
-        RolesGuard,
-      ],
+      exports: [KeycloakMock],
     };
   }
 }

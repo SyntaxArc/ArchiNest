@@ -1,4 +1,4 @@
-import { BaseError } from '@archinest/core';
+import { BaseConfig, BaseError } from '@archinest/core';
 import type { KeycloakConfigSection } from '@archinest/core';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { KeycloakConnection } from '../internal/keycloak.connection.js';
@@ -76,7 +76,7 @@ export class KeycloakAdapter extends KeycloakPort implements OnModuleDestroy {
   readonly identityProviders: IdentityProvidersAdapter;
   private readonly connection: KeycloakConnection;
 
-  constructor(config: KeycloakConfigSection) {
+  constructor(config: KeycloakConfigSection = BaseConfig.globalConfig().KEYCLOAK) {
     super();
     this.connection = new KeycloakConnection(config);
     this.oidc = new OidcAdapter(this.connection, config);

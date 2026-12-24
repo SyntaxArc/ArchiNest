@@ -42,7 +42,7 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
     if (!UUID.test(info.sub)) throw new KeycloakInvalidTokenError({ reason: 'invalid user UUID' });
     this.authorize(verified, resource, options);
     await this.assertPermissions(token, options.requiredPermissions ?? []);
-    const required = options.requireOrganization ?? this.config?.REQUIRE_ORGANIZATION ?? false;
+    const required = options.requireOrganization ?? this.config?.TOKEN_VALIDATION.REQUIRE_ORGANIZATION ?? false;
     rememberAuthenticatedUser(call.call, withOrganizationContext(verified, { userInfo: info, required }));
     return true;
   }

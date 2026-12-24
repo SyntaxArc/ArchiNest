@@ -41,8 +41,10 @@ describe.skipIf(!opensslAvailable())('TLS options', () => {
     return { cert, key };
   }
 
-  function config(overrides: Partial<KeycloakConfigSection>): KeycloakConfigSection {
-    return Object.assign(new KeycloakConfigSection(), { SERVER_URL: url, REALM: 'r', MAX_RETRIES: 0, TIMEOUT_SECONDS: 3 }, overrides);
+  function config(overrides: Partial<KeycloakConfigSection['TLS']>): KeycloakConfigSection {
+    const section = Object.assign(new KeycloakConfigSection(), { SERVER_URL: url, REALM_NAME: 'r', MAX_RETRIES: 0, TIMEOUT: 3 });
+    Object.assign(section.TLS, overrides);
+    return section;
   }
 
   const serverMaterial = { cert: '', key: '' };
@@ -92,7 +94,7 @@ describe.skipIf(!opensslAvailable())('TLS options', () => {
   });
 
   it('accepts it when the certificate is pinned as the CA', async () => {
-    const adapter = new KeycloakAdapter(config({ CA_FILE: serverMaterial.cert }));
+    const adapter = new KeycloakAdapter(config({ VERIFY_SSL: serverMaterial.cert }));
 
     expect((await adapter.check()).status).toBe('up');
     adapter.onModuleDestroy();
@@ -101,12 +103,12 @@ describe.skipIf(!opensslAvailable())('TLS options', () => {
   it('presents a client certificate for mutual TLS', async () => {
     seenClientCerts.length = 0;
     const adapter = new KeycloakAdapter(
-      config({ CA_FILE: serverMaterial.cert, CLIENT_CERT_FILE: clientMaterial.cert, CLIENT_KEY_FILE: clientMaterial.key }),
+      config({ VERIFY_SSL: serverMaterial.cert, CLIENT_CERT_FILE: clientMaterial.cert, CLIENT_KEY_FILE: clientMaterial.key }),
     );
     await adapter.oidc.getWellKnownConfiguration();
     adapter.onModuleDestroy();
 
-    const without = new KeycloakAdapter(config({ CA_FILE: serverMaterial.cert }));
+    const without = new KeycloakAdapter(config({ VERIFY_SSL: serverMaterial.cert }));
     await without.oidc.getWellKnownConfiguration();
     without.onModuleDestroy();
 

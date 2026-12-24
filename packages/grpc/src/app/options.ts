@@ -1,3 +1,4 @@
+import { resolveConfig } from '@archinest/core';
 import type { GrpcConfigSection } from '@archinest/core';
 import type { Interceptor, ServerInterceptor } from '@grpc/grpc-js';
 import type { Options as ProtoLoaderOptions } from '@grpc/proto-loader';
@@ -24,7 +25,7 @@ export interface GrpcClientSetup extends GrpcProtoOptions {
 
 const COMPRESSION_ALGORITHMS = { none: 0, deflate: 1, gzip: 2 } as const;
 
-export function grpcServerOptions(config: GrpcConfigSection, setup: GrpcServerSetup): GrpcOptions {
+export function grpcServerOptions(setup: GrpcServerSetup, config: GrpcConfigSection = resolveConfig().GRPC): GrpcOptions {
   const graceMs = config.SHUTDOWN_GRACE_SECONDS * 1000;
   return {
     transport: Transport.GRPC,
@@ -44,7 +45,7 @@ export function grpcServerOptions(config: GrpcConfigSection, setup: GrpcServerSe
   };
 }
 
-export function grpcChannelOptions(config: GrpcConfigSection): Record<string, number | string> {
+export function grpcChannelOptions(config: GrpcConfigSection = resolveConfig().GRPC): Record<string, number | string> {
   const compression = config.STUB_COMPRESSION;
   return {
     ...config.STUB_OPTIONS,
@@ -52,7 +53,7 @@ export function grpcChannelOptions(config: GrpcConfigSection): Record<string, nu
   };
 }
 
-export function grpcClientOptions(config: GrpcConfigSection, setup: GrpcClientSetup): GrpcOptions {
+export function grpcClientOptions(setup: GrpcClientSetup, config: GrpcConfigSection = resolveConfig().GRPC): GrpcOptions {
   return {
     transport: Transport.GRPC,
     options: {

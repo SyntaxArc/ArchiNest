@@ -41,13 +41,10 @@ describe('admin authentication', () => {
 
   it('uses the password grant on the master realm when an admin user is configured', async () => {
     replaceAdapter(
-      makeConfig({
-        ADMIN_REALM: 'master',
-        ADMIN_CLIENT_ID: 'admin-cli',
-        ADMIN_CLIENT_SECRET: '',
-        ADMIN_USERNAME: 'root',
-        ADMIN_PASSWORD: 'toor',
-      }),
+      makeConfig(
+        {},
+        { REALM_NAME: 'master', CLIENT_ID: 'admin-cli', CLIENT_SECRET_KEY: '', USERNAME: 'root', PASSWORD: 'toor' },
+      ),
     );
     serveAdminTokens(MASTER_TOKEN_PATH);
     admin('GET', '/users/u1', { body: { id: 'u1' } });
@@ -63,7 +60,7 @@ describe('admin authentication', () => {
   });
 
   it('falls back to the application client service account', async () => {
-    replaceAdapter(makeConfig({ ADMIN_CLIENT_SECRET: '' }));
+    replaceAdapter(makeConfig({}, { CLIENT_SECRET_KEY: '' }));
     admin('GET', '/users/u1', { body: { id: 'u1' } });
 
     await adapter.users.get('u1');
@@ -76,7 +73,7 @@ describe('admin authentication', () => {
   });
 
   it('fails clearly when no admin credentials exist', async () => {
-    replaceAdapter(makeConfig({ ADMIN_CLIENT_SECRET: '', CLIENT_SECRET: '' }));
+    replaceAdapter(makeConfig({ CLIENT_SECRET_KEY: '' }, { CLIENT_SECRET_KEY: '' }));
 
     const error = await adapter.users.get('u1').catch((thrown: unknown) => thrown);
 

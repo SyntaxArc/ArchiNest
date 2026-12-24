@@ -295,7 +295,7 @@ describe('KeycloakModule', () => {
   it('resolves async options through injected providers', async () => {
     @Injectable()
     class ConfigHolder {
-      readonly section = Object.assign(new KeycloakConfigSection(), { REALM: 'from-holder' });
+      readonly section = Object.assign(new KeycloakConfigSection(), { REALM_NAME: 'from-holder' });
     }
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -307,7 +307,7 @@ describe('KeycloakModule', () => {
       ],
     }).compile();
 
-    expect(moduleRef.get(KeycloakConfigSection).REALM).toBe('from-holder');
+    expect(moduleRef.get(KeycloakConfigSection).REALM_NAME).toBe('from-holder');
     await moduleRef.close();
   });
 

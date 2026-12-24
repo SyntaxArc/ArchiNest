@@ -13,19 +13,27 @@ export const MASTER_TOKEN_PATH = '/realms/master/protocol/openid-connect/token';
 export let adapter: KeycloakAdapter;
 export let issued = 0;
 
-export function makeConfig(overrides: Partial<KeycloakConfigSection> = {}): KeycloakConfigSection {
-  return Object.assign(new KeycloakConfigSection(), {
+export function makeConfig(
+  overrides: Partial<KeycloakConfigSection> = {},
+  admin: Partial<KeycloakConfigSection['ADMIN']> = {},
+): KeycloakConfigSection {
+  const config = Object.assign(new KeycloakConfigSection(), {
     SERVER_URL: server.url,
-    REALM: 'r',
+    REALM_NAME: 'r',
     CLIENT_ID: 'app',
-    CLIENT_SECRET: 'secret',
-    ADMIN_REALM: 'r',
-    ADMIN_CLIENT_ID: 'admin-client',
-    ADMIN_CLIENT_SECRET: 'admin-secret',
+    CLIENT_SECRET_KEY: 'secret',
     MAX_RETRIES: 0,
-    TIMEOUT_SECONDS: 2,
+    TIMEOUT: 2,
     ...overrides,
   });
+  Object.assign(config.ADMIN, {
+    IS_ENABLED: true,
+    REALM_NAME: 'r',
+    CLIENT_ID: 'admin-client',
+    CLIENT_SECRET_KEY: 'admin-secret',
+    ...admin,
+  });
+  return config;
 }
 
 export function serveAdminTokens(path = TOKEN_PATH, expiresIn = 300): void {
