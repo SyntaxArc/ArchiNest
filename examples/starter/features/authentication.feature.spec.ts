@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import { AppHarness } from './support/app-harness.js';
+import { driver } from './support/driver.js';
 
 const credentials = { username: 'grace', password: 'correct horse battery' };
 
@@ -22,7 +22,7 @@ async function login(body: object = credentials): Promise<{ status: number; body
   return { status: response.status, body: response.body as Record<string, unknown> };
 }
 
-describe(`Feature: authentication [${selectPersistenceDriver()}]`, () => {
+describe(`Feature: authentication [${driver}]`, () => {
   it('exchanges valid credentials for tokens without a bearer token', async () => {
     const { status, body } = await login();
 

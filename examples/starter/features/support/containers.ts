@@ -55,7 +55,7 @@ export class PostgresContainer {
 }
 
 export interface CacheEnvironment {
-  REDIS__HOST: string;
+  REDIS__MASTER_HOST: string;
   REDIS__PORT: string;
 }
 
@@ -69,7 +69,7 @@ export class RedisServer {
   }
 
   get environment(): CacheEnvironment {
-    return { REDIS__HOST: this.started.getHost(), REDIS__PORT: String(this.started.getPort()) };
+    return { REDIS__MASTER_HOST: this.started.getHost(), REDIS__PORT: String(this.started.getPort()) };
   }
 
   async stop(): Promise<void> {

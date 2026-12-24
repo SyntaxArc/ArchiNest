@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import { AppHarness } from './support/app-harness.js';
+import { driver } from './support/driver.js';
 import type { ScenarioContext } from './support/scenario-context.js';
 
 const registration = { email: 'ada@example.com', username: 'ada_l', password: 'correct horse battery' };
@@ -13,8 +13,8 @@ let admin: string;
 
 beforeAll(async () => {
   harness = await AppHarness.start();
-  reader = await harness.bearer({ sub: 'reader-1', realmRoles: ['user'] });
-  admin = await harness.bearer({ sub: 'admin-1', realmRoles: ['admin'] });
+  reader = await harness.bearer({ sub: 'c4e8f7a0-91d2-4b6a-b3f5-6a7d8e9c0b11', realmRoles: ['user'] });
+  admin = await harness.bearer({ sub: 'a2b6d1f4-55c0-4f3e-8d2a-3c9e7b1f6a01', realmRoles: ['admin'] });
 });
 
 afterAll(async () => {
@@ -34,7 +34,7 @@ async function register(): Promise<string> {
   return String(response.body.uuid);
 }
 
-describe(`Feature: user read cache [${selectPersistenceDriver()}]`, () => {
+describe(`Feature: user read cache [${driver}]`, () => {
   it('stores nothing on registration and fills the cache on the first read', async () => {
     const uuid = await register();
     expect(await harness.redis.keys.keys(KEY_PATTERN)).toHaveLength(0);

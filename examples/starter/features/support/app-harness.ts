@@ -8,8 +8,6 @@ import request from 'supertest';
 import type TestAgent from 'supertest/lib/agent.js';
 import { AppModule } from '@/app.module.js';
 import { configureApp } from '@/configs/app.setup.js';
-import { selectPersistenceDriver } from '@/configs/persistence.section.js';
-import type { PersistenceDriver } from '@/configs/persistence.section.js';
 import { PostgresContainer, RedisServer } from './containers.js';
 import { ScenarioContext } from './scenario-context.js';
 
@@ -32,10 +30,6 @@ export class AppHarness {
     const app = configureApp(moduleRef.createNestApplication());
     await app.init();
     return new AppHarness(database, cacheServer, app, keycloak, app.get(RedisPort));
-  }
-
-  get driver(): PersistenceDriver {
-    return selectPersistenceDriver();
   }
 
   get http(): TestAgent {

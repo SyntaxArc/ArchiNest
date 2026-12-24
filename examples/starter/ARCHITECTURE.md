@@ -64,19 +64,19 @@ Soft delete is handled by the starter's own queries: reads filter `deletedAt: nu
 
 ## DTO families
 
-- REST input (`user-rest.dto.ts`): the wire body. `CreateUserRestInputDto` has no `actorId`, and `forbidNonWhitelisted` makes a client that sends one fail with 400.
-- Domain (`v1/user-domain.dto.ts`): controller to logic, versioned. `CreateUserInputDto` adds `actorId`, read from the `x-actor-id` header by the `@ActorId()` decorator.
+- REST input (`user-rest.dto.ts`): the wire body. `CreateUserRestInputDto` has no `actorId`, and validation drops one that a client sends.
+- Domain (`v1/user-domain.dto.ts`): controller to logic, versioned. `CreateUserInputDto` adds `actorId`, which the controller takes from the verified token.
 - Repository (`user-repository.dto.ts`): logic to repository, never versioned.
 
 The order domain skips the REST DTO because its body maps one-to-one onto `CreateOrderInputDto`, which carries the validation decorators itself.
 
 ## Configuration
 
-`AppConfig extends BaseConfig` and is provided by `AppConfigModule` with `useFactory: () => buildConfig(AppConfig)`. Environment variables use `SECTION__FIELD`. `process.env` is read only inside `buildConfig` and `prisma.config.ts` (through the same function). Tests override the config as an ordinary provider.
+`AppConfig extends BaseConfig` holds every setting. `AppModule.register` loads it once and passes it to `ConfigModule.forRoot`, which makes it global. The modules in `configs/containers/` read their own sections from there, so they name only what a configuration cannot hold: the Prisma client, the entities, the guards. Environment variables use `SECTION__FIELD` and may be in `.env`. `process.env` is read only by `AppConfig` and, for the Prisma CLI, by `BaseConfig.load()` in `prisma.config.ts`. Tests pass `AppConfig.load({ env })` or override the provider.
 
 ## Database wiring
 
-`configs/containers/database.module.ts` builds the Prisma client with the `@prisma/adapter-pg` driver adapter and passes it to `PostgresModule.forRootAsync`. `PostgresModule` is global and registers `ClsModule`, so the application registers no `ClsModule` of its own. The wiring lives in `configs/` rather than in `app.module.ts` because the preset allows Prisma and `@archinest/postgres-prisma` value imports only in adapters and `configs/`.
+`configs/containers/database.module.ts` passes the generated `PrismaClient` class to `PostgresModule.forRoot`, which creates the client with the `@prisma/adapter-pg` driver adapter from the `POSTGRES` section. `PostgresModule` is global and registers `ClsModule`, so the application registers no `ClsModule` of its own. The wiring lives in `configs/` rather than in `app.module.ts` because the preset allows Prisma and `@archinest/postgres-prisma` value imports only in adapters and `configs/`.
 
 ## Schema layout
 

@@ -1,6 +1,6 @@
 # ArchiNest starter
 
-A NestJS 12 application laid out the way ArchiPy lays out a Python service: layer-first, with one-way imports, a unit of work on logics, and the architecture enforced by the linter. It consumes `@archinest/core`, `@archinest/postgres-prisma` and `@archinest/lint-config`.
+A NestJS 12 application laid out the way ArchiPy lays out a Python service: layer-first, with one-way imports, a unit of work on logics, and the architecture enforced by the linter. It consumes the core, Prisma, TypeORM, Redis, Keycloak and observability packages, and the lint preset.
 
 ## Is this for you
 
@@ -55,7 +55,7 @@ npm start
 
 `docker-compose.yml` starts Postgres, Redis, Keycloak (realm `archinest` imported from `docker/keycloak/`), an OpenTelemetry collector and Jaeger (UI on `localhost:16686`). Every port is bound to `127.0.0.1` and the credentials are development defaults, so never publish these ports: a dev stack of this project exposed on `0.0.0.0` was taken over by automated attacks within days.
 
-`npm run db:push` syncs the schema straight from `src/models` without a migration, which is handy for throwaway databases. Both commands read `POSTGRES__*` from the environment or `.env`.
+`npm run db:push` syncs the schema straight from `src/models` without a migration, which is handy for throwaway databases. Both commands and the application read `POSTGRES__*` from the environment or `.env`.
 
 Try it. Get a token for a realm user (`alice` / `alice-pass`, or `admin` / `admin-pass`), then call the API with it:
 

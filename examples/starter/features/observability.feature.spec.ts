@@ -1,8 +1,8 @@
 import { SpanStatusCode } from '@opentelemetry/api';
 import { InMemoryTelemetry } from '@archinest/observability/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import { AppHarness } from './support/app-harness.js';
+import { driver } from './support/driver.js';
 
 const MISSING = '6f1b0d2e-3c4a-4b5d-8e9f-0a1b2c3d4e5f';
 
@@ -13,7 +13,7 @@ let token: string;
 beforeAll(async () => {
   telemetry.start();
   harness = await AppHarness.start();
-  token = await harness.bearer({ sub: 'observer-1', realmRoles: ['user'] });
+  token = await harness.bearer({ sub: 'e6a9c3d5-27f4-4c1b-8e0d-5b4a3f2c1d21', realmRoles: ['user'] });
 });
 
 afterAll(async () => {
@@ -21,7 +21,7 @@ afterAll(async () => {
   await telemetry.stop();
 });
 
-describe(`Feature: observability [${selectPersistenceDriver()}]`, () => {
+describe(`Feature: observability [${driver}]`, () => {
   it('echoes a well formed request id and generates one otherwise', async () => {
     const supplied = await harness.http.get('/health/live').set('x-request-id', 'trace-me-123');
     const generated = await harness.http.get('/health/live');

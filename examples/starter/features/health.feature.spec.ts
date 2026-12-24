@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import { AppHarness } from './support/app-harness.js';
+import { driver } from './support/driver.js';
 
 let harness: AppHarness;
 
@@ -12,7 +12,7 @@ afterAll(async () => {
   await harness.stop();
 });
 
-describe(`Feature: health probes [${selectPersistenceDriver()}]`, () => {
+describe(`Feature: health probes [${driver}]`, () => {
   it('answers liveness without a token', async () => {
     const response = await harness.http.get('/health/live');
 
@@ -26,7 +26,7 @@ describe(`Feature: health probes [${selectPersistenceDriver()}]`, () => {
     expect(response.status).toBe(200);
     expect(response.body.status).toBe('up');
     expect(Object.keys(response.body.checks).sort()).toEqual(['database', 'redis']);
-    expect(response.body.checks.database).toMatchObject({ status: 'up', details: { driver: selectPersistenceDriver() } });
+    expect(response.body.checks.database).toMatchObject({ status: 'up', details: { driver } });
     expect(response.body.checks.redis).toMatchObject({ status: 'up', details: { mode: 'STANDALONE' } });
   });
 

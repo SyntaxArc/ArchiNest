@@ -1,16 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { selectPersistenceDriver } from '@/configs/persistence.section.js';
 import { AppHarness } from './support/app-harness.js';
+import { driver } from './support/driver.js';
 import type { ScenarioContext } from './support/scenario-context.js';
 
-const ACTOR = 'actor-42';
+const ACTOR = '7f0c5a52-3b7e-4d8c-9a57-0c1de2a4b942';
 const USER_TOKEN = { sub: ACTOR, username: 'regular', realmRoles: ['user'] };
-const ADMIN_TOKEN = { sub: 'admin-1', username: 'root', realmRoles: ['admin'] };
+const ADMIN_TOKEN = { sub: 'a2b6d1f4-55c0-4f3e-8d2a-3c9e7b1f6a01', username: 'root', realmRoles: ['admin'] };
 const registration = { email: 'ada@example.com', username: 'ada_l', password: 'correct horse battery' };
-
-function driverName(): string {
-  return selectPersistenceDriver();
-}
 
 let harness: AppHarness;
 let scenario: ScenarioContext;
@@ -39,7 +35,7 @@ async function registerUser(body: object = registration): Promise<{ status: numb
   return { status: response.status, body: response.body as Record<string, unknown> };
 }
 
-describe(`Feature: user registration [${driverName()}]`, () => {
+describe(`Feature: user registration [${driver}]`, () => {
   it('registers a user and never returns the password or its hash', async () => {
     const { status, body } = await registerUser();
 
@@ -87,10 +83,11 @@ describe(`Feature: user registration [${driverName()}]`, () => {
     expect(response.status).toBe(400);
   });
 
-  it('rejects a body that tries to supply an actor id', async () => {
+  it('ignores an actor id sent in the body', async () => {
     const response = await registerUser({ ...registration, actorId: 'forged' });
 
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(201);
+    expect(response.body).not.toHaveProperty('actorId');
   });
 
   it('requires a bearer token', async () => {
@@ -170,7 +167,7 @@ describe(`Feature: user registration [${driverName()}]`, () => {
   });
 });
 
-describe(`Feature: placing an order [${driverName()}]`, () => {
+describe(`Feature: placing an order [${driver}]`, () => {
   it('places an order for an existing user and reports the owner email', async () => {
     const user = (await registerUser()).body;
 
