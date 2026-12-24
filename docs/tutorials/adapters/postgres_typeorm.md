@@ -17,34 +17,37 @@ npm install @archinest/core @archinest/postgres-typeorm typeorm pg @nestjs/commo
 
 ## Configuration
 
-`BaseConfig.POSTGRES` holds the connection fields. For TypeORM, override it with `TypeOrmConfigSection`, which adds
-the TypeORM fields. Environment variables are named `POSTGRES__FIELD`.
+The connection comes from the `POSTGRES` section of `BaseConfig`. Environment variables are named `POSTGRES__FIELD`.
 
 ```bash
 POSTGRES__HOST=localhost
-POSTGRES__PORT=5432
 POSTGRES__DATABASE=app
 POSTGRES__USERNAME=app
 POSTGRES__PASSWORD=change-me
-POSTGRES__POOL_SIZE=20
+POSTGRES__POOL__SIZE=20
 ```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `HOST`, `PORT` | `localhost`, `5432` | Server |
 | `USERNAME`, `PASSWORD`, `DATABASE` | `postgres`, empty, `app` | Credentials and database |
-| `POOL_SIZE` | `10` | Connections in the pool |
+| `POSTGRES_DSN` | empty | A connection URL that fills the fields above that are not set |
+| `POOL__SIZE`, `POOL__MAX_OVERFLOW` | `20`, `1` | Their sum is the most connections the pool opens |
+| `POOL__TIMEOUT` | `30` | Seconds to wait for a connection |
+| `POOL__RECYCLE_SECONDS` | `600` | Longest life of a connection in seconds, `0` for no limit |
+| `ISOLATION_LEVEL` | `REPEATABLE READ` | Isolation level of transactions |
 | `SCHEMA` | `public` | PostgreSQL schema |
 | `SSL_MODE` | `disable` | `disable`, `require`, `verify-ca` or `verify-full` |
 | `SSL_ROOT_CERT`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Certificate and key go together |
 | `APPLICATION_NAME` | empty | Shown in `pg_stat_activity` |
-| `CONNECT_TIMEOUT_MS`, `IDLE_TIMEOUT_MS` | `0` | Pool timeouts, `0` keeps the driver default |
-| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | `0` | Server side limits, off at `0` |
-| `SLOW_QUERY_MS` | `0` | Log queries slower than this |
-| `LOGGING`, `SYNCHRONIZE` | `false` | Query logging and schema sync |
-| `MIGRATIONS_RUN`, `MIGRATIONS_TABLE` | `false`, `migrations` | Migrations at startup |
-
-The count threshold and count cache fields are described in [Search Totals](search_totals.md).
+| `CONNECT_TIMEOUT` | unset | Seconds to open a connection |
+| `IDLE_TIMEOUT_MS` | unset | Close a connection that is idle this long |
+| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | unset | Server side limits |
+| `SLOW_QUERY_MS` | `0` | TypeORM: log queries slower than this |
+| `ECHO` | `false` | Query logging |
+| `SYNCHRONIZE`, `MIGRATIONS_RUN` | `false` | Schema sync and migrations at startup |
+| `MIGRATIONS_TABLE` | `migrations` | Migrations table |
+| `COUNT_THRESHOLD`, `COUNT_CACHE__*` | | See [Search Totals](search_totals.md) |
 
 !!! note
     `require` encrypts the connection without checking the server certificate. Use `verify-full` to check it.
@@ -74,34 +77,33 @@ it, describe the table with an `EntitySchema`, as in the
 [Complete Example](../../getting-started/complete_user_example.md#entity).
 
 ```ts title="src/configs/app.config.ts"
-import { BaseConfig, TypeOrmConfigSection, buildConfig } from '@archinest/core';
+import { BaseConfig } from '@archinest/core';
 
-export class AppConfig extends BaseConfig {
-  override POSTGRES = new TypeOrmConfigSection();
-}
-
-export const config = buildConfig(AppConfig);
+export class AppConfig extends BaseConfig {}
 ```
 
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@archinest/core';
 import { TypeOrmModule } from '@archinest/postgres-typeorm';
-import { config } from './configs/app.config.js';
+import { AppConfig } from './configs/app.config.js';
 import { User } from './models/entities/user.entity.js';
 
 @Module({
-  imports: [TypeOrmModule.forRoot({ config: config.POSTGRES, entities: [User] })],
+  imports: [ConfigModule.forRoot(AppConfig), TypeOrmModule.forRoot({ entities: [User] })],
 })
 export class AppModule {}
 ```
 
-The module is global and exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `TransactionRunner`. The connection is opened
-before dependent providers are created. Call `app.enableShutdownHooks()`, or use `AppUtils.createHttpApp`, so that
-it is closed on shutdown. `forRootAsync` takes `inject` and `useFactory`.
+A plain `imports: [TypeOrmModule]` connects with the `POSTGRES` section and no entities. `forRoot` takes `entities`
+and, when you want to override the global config, `config`. It also takes `migrations`, `subscribers` and `overrides`,
+which are raw TypeORM PostgreSQL options merged over the section, and `countThreshold`, `countCache`, `maxItems` and
+`isolationLevel`. For another driver or full control, pass `dataSource` with `DataSourceOptions` or a `DataSource`.
+`forRootAsync` takes `inject` and `useFactory`.
 
-The `config` form also accepts `migrations`, `subscribers` and `overrides`, which are raw TypeORM PostgreSQL options
-merged over the section. For another driver or full control, pass `dataSource` with `DataSourceOptions` or a
-`DataSource`.
+The module is global and exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `TransactionRunner`. The connection is
+opened before dependent providers are created. Call `app.enableShutdownHooks()`, or use `AppUtils.createHttpApp`, so
+that it is closed on shutdown.
 
 ## Usage
 
@@ -152,8 +154,9 @@ skip soft-deleted rows unless you pass `{ withDeleted: true }`.
 
 ### Transactions
 
-Put `@Transactional()` on the logic method. A decorated method that calls another one joins the outer transaction, and only
-the outermost method commits. Errors raised by your own code pass through unchanged.
+Put `@Transactional()` or `@PostgresTransactional()` on the logic method. A decorated method that calls another one
+joins the outer transaction, and only the outermost method commits. Errors raised by your own code pass through
+unchanged.
 
 ```ts title="src/logics/user/user.logic.ts"
 import { Injectable } from '@nestjs/common';
@@ -179,8 +182,9 @@ export class UserLogic {
 }
 ```
 
-`@Transactional({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
-[Atomic transactions](../helpers/decorators.md#atomic).
+When a nested call fails and the outer method catches the error, the transaction still rolls back and the outer call
+throws that error. Use `savepoint: true` on the nested call to undo only its own writes. Transactions run at
+`ISOLATION_LEVEL`. See [Transactions](../helpers/decorators.md#transactions).
 
 ### Search
 
@@ -190,16 +194,19 @@ parameters, and `%` and `_` in text operations match literally.
 
 | `FilterOperationType` | Condition |
 | --- | --- |
-| `Equal`, `NotEqual` | `=`, `<>`; a `null` value becomes `IS NULL` or `IS NOT NULL` |
+| `Equal`, `NotEqual` | `=`, `<>` |
 | `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual` | `<`, `<=`, `>`, `>=` |
 | `InList`, `NotInList` | `IN`, `NOT IN`; the value must be an array |
 | `IsNull`, `IsNotNull` | `IS NULL`, `IS NOT NULL` |
-| `Like` | Contains, case sensitive on PostgreSQL |
-| `ILike`, `Contains` | Contains, case insensitive |
+| `Like`, `Contains` | Contains, case sensitive on PostgreSQL |
+| `ILike` | Contains, case insensitive |
 | `StartsWith`, `EndsWith` | Prefix or suffix, case sensitive on PostgreSQL |
 
+A filter whose value is `null` or `undefined` is skipped, except for `IsNull` and `IsNotNull`. Text operations take a
+string, number or date. A sort column may name a joined alias, as in `author.name`. A search without a sort returns
+the newest rows first (`createdAt` descending); an entity without `createdAt` is ordered by primary key when paged.
 Pages start at 1 and `page * pageSize` may not pass `PAGINATION.MAX_ITEMS` (`10000`), otherwise `OutOfRangeError` is
-raised. A paged search without a sort orders by primary key. See [Search Totals](search_totals.md) for `totalCount`.
+raised. See [Search Totals](search_totals.md) for `totalCount`.
 
 ### Joins and raw SQL
 
@@ -243,10 +250,10 @@ export class UserReportRepository {
 
 ```ts title="src/configs/data-source.ts"
 import { createCliDataSource } from '@archinest/postgres-typeorm';
-import { config } from './app.config.js';
+import { AppConfig } from './app.config.js';
 
 export default createCliDataSource({
-  config: config.POSTGRES,
+  config: AppConfig.load().POSTGRES,
   entities: ['dist/**/*.entity.js'],
   migrations: ['dist/migrations/*.js'],
 });
@@ -278,7 +285,7 @@ Give a second connection a `name`. Inject its adapter with `getTypeOrmAdapterTok
 
 ```ts title="src/logics/report.logic.ts"
 import { Inject, Injectable, Module } from '@nestjs/common';
-import { Transactional, TypeOrmConfigSection } from '@archinest/core';
+import { Transactional, PostgresConfigSection } from '@archinest/core';
 import { TypeOrmAdapter, TypeOrmModule, getTypeOrmAdapterToken } from '@archinest/postgres-typeorm';
 
 @Injectable()
@@ -292,7 +299,7 @@ export class ReportLogic {
 }
 
 @Module({
-  imports: [TypeOrmModule.forRoot({ name: 'reporting', config: new TypeOrmConfigSection() })],
+  imports: [TypeOrmModule.forRoot({ name: 'reporting', config: new PostgresConfigSection() })],
   providers: [ReportLogic],
 })
 export class ReportModule {}
@@ -307,31 +314,35 @@ violations found at commit. Constraint, table and column names go into `details`
 | --- | --- |
 | Unique or foreign key violation | `DatabaseConstraintError` |
 | Not null, check or exclusion violation | `DatabaseIntegrityError` |
-| Invalid or oversized data | `InvalidArgumentError` |
+| Invalid or oversized data | `DatabaseQueryError` |
 | Serialization failure | `DatabaseSerializationError` |
 | Deadlock | `DatabaseDeadlockError` |
-| Lock not available or statement timeout | `DatabaseTimeoutError` |
-| Connection refused, pool timeout or server shutting down | `DatabaseConnectionError` |
+| Lock not available, statement timeout or no free connection in time | `DatabaseTimeoutError` |
+| Connection refused or lost, or server shutting down | `DatabaseConnectionError` |
+| Too many connections, out of memory or disk full | `DatabaseResourceExhaustedError` |
+| Unknown whether the statement completed | `DatabaseUnknownOutcomeError` |
 | `findOneOrFail` finds nothing | `NotFoundError` |
 | Anything else from TypeORM | `DatabaseQueryError` |
 
-`DatabaseSerializationError` and `DatabaseDeadlockError` are marked `retryable`; retry the whole logic method.
+`DatabaseSerializationError` and `DatabaseDeadlockError` are marked `retryable`; retry the whole logic method. Each
+driver error is logged once by the `DatabaseDriver` logger, with the statement only at debug level and its literals
+removed.
 
 ## Testing
 
-`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and an `TransactionRunner` without a database. It keeps soft delete,
-search and rollback. Register unique fields to test conflicts.
+`TypeOrmModule.forTesting()` provides `TypeOrmAdapterPort` and a `TransactionRunner` without a database. It keeps soft
+delete, search and rollback. Register unique fields to test conflicts.
 
 ```ts title="src/demo.ts"
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
-import { InMemoryTypeOrmAdapter, InMemoryTypeOrmModule } from '@archinest/postgres-typeorm';
+import { InMemoryTypeOrmAdapter, TypeOrmModule } from '@archinest/postgres-typeorm';
 import { UserLogic } from './logics/user/user.logic.js';
 import { User } from './models/entities/user.entity.js';
 import { UserRepository } from './repositories/user/user.repository.js';
 
 const app = await Test.createTestingModule({
-  imports: [InMemoryTypeOrmModule.forRoot()],
+  imports: [TypeOrmModule.forTesting()],
   providers: [UserLogic, UserRepository],
 }).compile();
 app.get(InMemoryTypeOrmAdapter).registerUnique(User, ['email']);
@@ -341,7 +352,7 @@ const user = await logic.register('ada@example.com');
 console.log((await logic.promote(user.uuid)).rank);
 
 await logic.register('ada@example.com').catch((error: Error) => console.log(error.name));
-console.log((await app.get(UserRepository).search('ADA', 1)).totalCount);
+console.log((await app.get(UserRepository).search('ada', 1)).totalCount);
 
 await app.close();
 ```
@@ -364,5 +375,5 @@ repositories with joins or raw SQL against a real PostgreSQL server.
 - [API reference](../../api_reference/adapters/postgres_typeorm.md)
 - [PostgreSQL with Prisma](postgres_prisma.md)
 - [Search Totals](search_totals.md)
-- [Atomic transactions](../helpers/decorators.md#atomic)
+- [Transactions](../helpers/decorators.md#transactions)
 - [Error Handling](../error_handling.md) and [Configuration](../config_management.md)

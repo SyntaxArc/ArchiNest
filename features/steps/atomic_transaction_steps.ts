@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
@@ -263,6 +264,42 @@ When('multilevel savepoint transactions are executed', async function (this: Sce
 
 When('a savepoint wraps a nested default atomic failure', async function (this: ScenarioContext) {
   await attempt(this, () => driver(this).unitOfWork.outerAroundMixedModes());
+});
+
+When('a nested atomic call fails and the outer call catches the error', async function (this: ScenarioContext) {
+  await attempt(this, () => driver(this).unitOfWork.swallowedFailure());
+});
+
+Then('the error of the nested call should be raised', function (this: ScenarioContext) {
+  assert.equal(this.require<Error>('error').message, 'boom');
+});
+
+When('a savepoint option call fails inside an atomic transaction and is caught', async function (this: ScenarioContext) {
+  await attempt(this, () => driver(this).unitOfWork.outerWithSavepointOption());
+});
+
+When('a serializable atomic call is made inside a transaction', async function (this: ScenarioContext) {
+  await attempt(this, () => driver(this).unitOfWork.serializableInside());
+});
+
+When('a failing and a succeeding atomic transaction run at the same time', async function (this: ScenarioContext) {
+  const { unitOfWork } = driver(this);
+  await Promise.allSettled([unitOfWork.createAndFail(email(this, 'failing')), unitOfWork.createAccount(email(this, 'succeeding'))]);
+});
+
+Then('only the succeeding entity should be stored', async function (this: ScenarioContext) {
+  assert.deepEqual(await driver(this).accountEmails(), [this.require<string>('email:succeeding')]);
+});
+
+Given('entities are created one after another with descriptions {}', async function (this: ScenarioContext, descriptions: string) {
+  for (const [rank, description] of csv(descriptions).entries()) {
+    await delay(1100);
+    await target(this).seed([{ description, rank }]);
+  }
+});
+
+When('I search the descriptions without a sort', async function (this: ScenarioContext) {
+  await runSearch(this, {});
 });
 
 When('a mandatory atomic call is made without a transaction', async function (this: ScenarioContext) {
@@ -1072,7 +1109,7 @@ When(
   'I read busy_timeout from a {word} sqlite connection configured with TIMEOUT {float}',
   async function (this: ScenarioContext, kind: string, seconds: number) {
     assert.equal(kind, 'typeorm', `unknown driver ${kind}`);
-    const config = Object.assign(new SQLiteConfigSection(), { BUSY_TIMEOUT_MS: seconds * 1000 });
+    const config = Object.assign(new SQLiteConfigSection(), { TIMEOUT: seconds });
     const source = new DataSource(buildSQLiteDataSourceOptions({ config }));
     await source.initialize();
     this.onCleanup(async () => {

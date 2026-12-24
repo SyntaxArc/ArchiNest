@@ -11,9 +11,9 @@ the page, so this page explains when a count runs and how to limit it.
 
 | | TypeORM (`search`, `executeSearchQuery`) | Prisma (`searchPrisma`) |
 | --- | --- | --- |
-| Threshold | From the config section, or per call | Per call, none by default |
+| Threshold | From the config section, or per call | From the config section, or per call |
 | Planner estimate | PostgreSQL only | When you pass `estimate` |
-| Count cache | From the config section or module options | When you pass `countCache` |
+| Count cache | From the config section or module options | From the global config, or when you pass `countCache` |
 
 ## When a count runs
 
@@ -35,9 +35,8 @@ So only an estimate saves the full scan. On MySQL, SQLite and StarRocks every to
 
 ### TypeORM
 
-The `TypeOrmConfigSection`, `MySQLConfigSection`, `SQLiteConfigSection` and `StarRocksConfigSection` sections have
-`COUNT_THRESHOLD`. It is `10000`, and when you leave it unset `buildConfig` fills it with `PAGINATION.MAX_ITEMS`: no
-page past that row can be requested. A module configured with a raw `dataSource` has no threshold unless you pass
+The `POSTGRES`, `MYSQL`, `SQLITE` and `STARROCKS` sections have `COUNT_THRESHOLD`. Left unset, it follows
+`PAGINATION.MAX_ITEMS`, `10000` by default: no page past that row can be requested. A module configured with a raw `dataSource` has no threshold unless you pass
 `countThreshold`. A call can set its own.
 
 ```ts title="src/repositories/user.repository.ts"
@@ -85,7 +84,7 @@ await app.close();
 
 ### Prisma
 
-`searchPrisma` counts exactly unless you pass `countThreshold`. It has no built-in estimate, because a Prisma
+`searchPrisma` takes the threshold of the global `POSTGRES` section, or `countThreshold`. It has no built-in estimate, because a Prisma
 delegate does not expose its SQL. Supply one with the `estimate` option, for example from
 `PostgresAdapter.estimateRows`, and write the SQL to match the filters of the search.
 
@@ -136,12 +135,12 @@ For TypeORM, set the fields of the config section. They are off by default.
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `COUNT_CACHE_IS_ENABLED` | `false` | Turns the cache on |
-| `COUNT_CACHE_TTL_SECONDS` | `60` | How long a total stays valid |
-| `COUNT_CACHE_MAX_SIZE` | `1000` | Number of queries kept |
+| `COUNT_CACHE__IS_ENABLED` | `false` | Turns the cache on |
+| `COUNT_CACHE__TTL_SECONDS` | `60` | How long a total stays valid |
+| `COUNT_CACHE__MAX_SIZE` | `1000` | Number of queries kept |
 
-For Prisma, create a `CountCache` once and pass it with the name of the model, which keeps the keys of different
-models apart.
+`searchPrisma` uses the same fields of the global `POSTGRES` section. To use a cache of your own, create a
+`CountCache` once and pass it with the name of the model, which keeps the keys of different models apart.
 
 ```ts
 import { CountCache, type SearchQuery } from '@archinest/core';

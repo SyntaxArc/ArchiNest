@@ -1,7 +1,7 @@
 Feature: SQLAlchemy Atomic Transactions on SQLite
   Mirrors ArchiPy atomic_transactions_sqlite.feature for @archinest/sqlite, run in process on node:sqlite with an in-memory database, so it needs no Docker. The steps are those of the other SQL features.
   Not applicable: the async twins (one asynchronous API); the async count cache variants for the same reason; the count over a search with its own limit and the distinct and grouped shapes, because the search returns whole entities and owns paging; the unmapped sort column and non-list value outlines, which the invalid search outline covers; the session manager inspection, asyncio import, driver name, cancellation and session registry scenarios, which are about Python; the driver error code table, which the error mapper specs cover; and the database span scenarios, because node:sqlite has no OpenTelemetry instrumentation.
-  A filter value of NULL is the literal text here, so the ArchiPy row that expects an ignored filter is left out; a null value means IS NULL. The count above the threshold is exact, because SQLite has no planner estimate. Scenarios beyond ArchiPy cover propagation, search, soft deletion, immutable fields, error mapping and module wiring. Requires-new propagation is left out, because SQLite has one connection, and so is the malformed UUID scenario, because SQLite has no UUID type and finds nothing.
+  A filter value of NULL is the literal text in the operator table; a null value is ignored, as in ArchiPy. Without a sort, results are newest first. The count above the threshold is exact, because SQLite has no planner estimate. Scenarios beyond ArchiPy cover propagation, search, soft deletion, immutable fields, error mapping and module wiring. Requires-new propagation is left out, because SQLite has one connection, and so is the malformed UUID scenario, because SQLite has no UUID type and finds nothing.
 
   Scenario Outline: Create and retrieve entity in atomic transaction
     Given the application database is initialized for <db_type>
@@ -29,6 +29,59 @@ Feature: SQLAlchemy Atomic Transactions on SQLite
     And test entities are defined
     When nested atomic transactions are executed
     Then the outer transaction should be rolled back
+
+    Examples:
+      | db_type |
+      | sqlite  |
+
+  Scenario Outline: A caught nested failure still rolls back the whole transaction
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a nested atomic call fails and the outer call catches the error
+    Then the error of the nested call should be raised
+    And no entity should exist in the database
+
+    Examples:
+      | db_type |
+      | sqlite  |
+
+  Scenario Outline: The savepoint option keeps the outer transaction after a caught nested failure
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a savepoint option call fails inside an atomic transaction and is caught
+    Then the savepoint transaction should commit the outer write and discard the failed inner one
+
+    Examples:
+      | db_type |
+      | sqlite  |
+
+  Scenario Outline: Another isolation level inside an open transaction is rejected
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a serializable atomic call is made inside a transaction
+    Then the operation should fail with DatabaseTransactionError
+    And no entity should exist in the database
+
+    Examples:
+      | db_type |
+      | sqlite  |
+
+  Scenario Outline: Concurrent transactions do not share their writes
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    When a failing and a succeeding atomic transaction run at the same time
+    Then only the succeeding entity should be stored
+
+    Examples:
+      | db_type |
+      | sqlite  |
+
+  Scenario Outline: Results are newest first when no sort is given
+    Given the application database is initialized for <db_type>
+    And test entities are defined
+    And entities are created one after another with descriptions first,second,third
+    When I search the descriptions without a sort
+    Then the sorted descriptions should be "third,second,first"
 
     Examples:
       | db_type |
@@ -390,12 +443,12 @@ Feature: SQLAlchemy Atomic Transactions on SQLite
       | db_type |
       | sqlite  |
 
-  Scenario Outline: A filter on a null value uses IS NULL semantics
+  Scenario Outline: A filter with a null value is ignored
     Given the application database is initialized for <db_type>
     And test entities are defined
     And entities exist with these descriptions: apple,banana,NULL
     When I filter the descriptions with EQUAL and a null value
-    Then the filter should match 1 entities
+    Then the filter should match 3 entities
 
     Examples:
       | db_type |
@@ -435,7 +488,7 @@ Feature: SQLAlchemy Atomic Transactions on SQLite
       | db_type |
       | sqlite  |
 
-  Scenario Outline: Pages are stable by uuid when no sort is given
+  Scenario Outline: Pages are stable when no sort is given
     Given the application database is initialized for <db_type>
     And test entities are defined
     And 25 searchable entities exist with description prefix "stable"

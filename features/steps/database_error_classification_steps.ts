@@ -36,6 +36,10 @@ Given('a {string} driver error with code {string} and message {string}', functio
   this.store('input', failedQuery(this.require<Error>('driver')));
 });
 
+Given('a failed query with message {string} and no error code', function (this: ScenarioContext, message: string) {
+  this.store('input', failedQuery(new Error(message)));
+});
+
 Given('a SQL Server driver error with number {int}', function (this: ScenarioContext, number: number) {
   const driver = driverError('mssql failure', { number, class: 14 });
   this.store('driver', driver);

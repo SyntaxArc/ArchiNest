@@ -92,7 +92,7 @@ Then('a StarRocks transaction limitation error should be raised', function (this
 
 When('a savepoint atomic decorator is requested for StarRocks', async function (this: ScenarioContext) {
   const runner = new TypeOrmTransactionRunner(
-    undefined as never,
+    { isTransactionActive: () => false } as never,
     new ClsService(new AsyncLocalStorage()),
     { settings: { dialect: 'starrocks' } } as never,
   );

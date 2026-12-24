@@ -2,7 +2,7 @@
 Feature: Database driver error classification
   Driver errors are mapped to domain errors by their error code (SQLSTATE, MySQL errno, SQLite name) instead of by
   message text, and the driver detail is logged once when the domain error is raised.
-  In ArchiNest the error codes are SQLSTATE, MySQL error name, SQLite name, SQL Server number or Prisma code. The only message texts that are classified are the pool timeout messages of the pg driver and the memory limit messages that MySQL-protocol servers report with an errno. ArchiNest maps with classifySqlState in core, mapTypeOrmError and mapPrismaError. It does not classify by the number of a MySQL errno and does not log statements, so those ArchiPy scenarios are not ported: the MySQL family errno scenario, the StarRocks and SQLite rows of the code outline, the adapter handler logging and the logged statements scenario. The statement agreement scenario maps to the runner scenario of the atomic features, and the message fallback scenario is inverted by the scenario that messages are not classified. An unmapped code becomes DatabaseQueryError where ArchiPy reports none. Prisma scenarios assert only class, code and status.
+  In ArchiNest the error codes are SQLSTATE, MySQL error name, SQLite name, SQL Server number or Prisma code. Message texts are only classified for driver errors that carry no code, for the pool timeout messages of the pg driver and for the memory limit messages that MySQL-protocol servers report with an errno. ArchiNest maps with classifySqlState in core, mapTypeOrmError and mapPrismaError. It does not classify by the number of a MySQL errno and logs a sanitized statement only at debug level, so those ArchiPy scenarios are not ported: the MySQL family errno scenario, the StarRocks and SQLite rows of the code outline, the adapter handler logging and the logged statements scenario. The statement agreement scenario maps to the runner scenario of the atomic features, and the message fallback scenario applies to driver errors only, while plain exceptions are not classified by text. An unmapped code becomes DatabaseQueryError where ArchiPy reports none. Prisma scenarios assert only class, code and status.
 
   Scenario Outline: SQLSTATE codes classify to domain errors
     Given the SQLSTATE "<code>"
@@ -23,14 +23,14 @@ Feature: Database driver error classification
       | 08006        | DatabaseConnectionError    |
       | 08001        | DatabaseConnectionError    |
       | 57P01        | DatabaseConnectionError    |
-      | 53300        | DatabaseConnectionError    |
-      | 22001        | InvalidArgumentError       |
-      | 22P02        | InvalidArgumentError       |
+      | 53300        | DatabaseResourceExhaustedError |
+      | 22001        | DatabaseQueryError         |
+      | 22P02        | DatabaseQueryError         |
       | ECONNREFUSED | DatabaseConnectionError    |
       | ETIMEDOUT    | DatabaseConnectionError    |
       | 42703        | none                       |
-      | 53200        | none                       |
-      | 40003        | none                       |
+      | 53200        | DatabaseResourceExhaustedError |
+      | 40003        | DatabaseUnknownOutcomeError |
 
   Scenario Outline: Driver error codes map to domain errors
     Given a "<family>" driver error with code "<code>" and message "<message>"
@@ -45,15 +45,15 @@ Feature: Database driver error classification
       | postgres | 23505                     | duplicate key value                          | DatabaseConstraintError    |
       | postgres | 23502                     | null value in column                         | DatabaseIntegrityError     |
       | postgres | 08006                     | connection failure                           | DatabaseConnectionError    |
-      | postgres | 22P02                     | invalid input syntax                         | InvalidArgumentError       |
+      | postgres | 22P02                     | invalid input syntax                         | DatabaseQueryError         |
       | postgres | 42703                     | column does not exist                        | DatabaseQueryError         |
       | mysql    | ER_LOCK_DEADLOCK          | Deadlock found                               | DatabaseDeadlockError      |
       | mysql    | ER_LOCK_WAIT_TIMEOUT      | Lock wait timeout exceeded                   | DatabaseTimeoutError       |
       | mysql    | ER_DUP_ENTRY              | Duplicate entry                              | DatabaseConstraintError    |
       | mysql    | ER_NO_REFERENCED_ROW_2    | Cannot add or update a child row             | DatabaseConstraintError    |
       | mysql    | ER_BAD_NULL_ERROR         | Column cannot be null                        | DatabaseIntegrityError     |
-      | mysql    | ER_DATA_TOO_LONG          | Data too long for column                     | InvalidArgumentError       |
-      | sqlite   | SQLITE_BUSY               | database is locked                           | DatabaseTimeoutError       |
+      | mysql    | ER_DATA_TOO_LONG          | Data too long for column                     | DatabaseQueryError         |
+      | sqlite   | SQLITE_BUSY               | database is locked                           | DatabaseDeadlockError      |
       | sqlite   | SQLITE_CONSTRAINT_UNIQUE  | UNIQUE constraint failed                     | DatabaseConstraintError    |
       | sqlite   | SQLITE_CONSTRAINT_NOTNULL | NOT NULL constraint failed                   | DatabaseIntegrityError     |
 
@@ -93,20 +93,39 @@ Feature: Database driver error classification
       | ETIMEDOUT    |
       | ENOTFOUND    |
 
-  Scenario Outline: The pg pool messages are connection errors
+  Scenario: A connection that the pg pool cannot hand out in time is a timeout
+    Given a plain exception with message "timeout exceeded when trying to connect"
+    When the driver error is classified
+    Then the domain error should be "DatabaseTimeoutError"
+
+  Scenario Outline: A lost pg connection is a connection error
     Given a plain exception with message "<message>"
     When the driver error is classified
     Then the domain error should be "DatabaseConnectionError"
 
     Examples:
       | message                                 |
-      | timeout exceeded when trying to connect |
       | Connection terminated unexpectedly      |
 
-  Scenario: Messages without a driver code are not classified by text
+  Scenario: Plain exceptions are not classified by text
     Given a plain exception with message "deadlock detected"
     When the driver error is classified
     Then the domain error should be "DatabaseQueryError"
+
+  Scenario Outline: A driver error without a code is classified by its message
+    Given a failed query with message "<message>" and no error code
+    When the driver error is classified
+    Then the domain error should be "<domain_error>"
+
+    Examples:
+      | message                       | domain_error              |
+      | database is locked            | DatabaseDeadlockError     |
+      | statement timeout             | DatabaseTimeoutError      |
+      | integrity check failed        | DatabaseIntegrityError    |
+      | constraint failed             | DatabaseConstraintError   |
+      | connection lost               | DatabaseConnectionError   |
+      | current transaction is closed | DatabaseTransactionError  |
+      | something else                | DatabaseQueryError        |
 
   Scenario: A missing entity is a not found error
     Given a TypeORM entity not found error
@@ -166,7 +185,7 @@ Feature: Database driver error classification
       | PrismaClientKnownRequestError   | P2011 | DatabaseIntegrityError     | DATABASE_INTEGRITY_ERROR     | 409    |
       | PrismaClientKnownRequestError   | P2025 | NotFoundError              | NOT_FOUND                    | 404    |
       | PrismaClientKnownRequestError   | P2034 | DatabaseSerializationError | DATABASE_SERIALIZATION_ERROR | 409    |
-      | PrismaClientKnownRequestError   | P2024 | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR    | 503    |
+      | PrismaClientKnownRequestError   | P2024 | DatabaseTimeoutError       | DATABASE_TIMEOUT_ERROR       | 408    |
       | PrismaClientKnownRequestError   | P1001 | DatabaseConnectionError    | DATABASE_CONNECTION_ERROR    | 503    |
       | PrismaClientKnownRequestError   | P1008 | DatabaseTimeoutError       | DATABASE_TIMEOUT_ERROR       | 408    |
       | PrismaClientKnownRequestError   | P2999 | DatabaseQueryError         | DATABASE_QUERY_ERROR         | 500    |
@@ -184,7 +203,7 @@ Feature: Database driver error classification
       | state | domain_error               |
       | 23505 | DatabaseConstraintError    |
       | 23502 | DatabaseIntegrityError     |
-      | 22P02 | InvalidArgumentError       |
+      | 22P02 | DatabaseQueryError         |
       | 40001 | DatabaseSerializationError |
       | 40P01 | DatabaseDeadlockError      |
       | 57014 | DatabaseTimeoutError       |

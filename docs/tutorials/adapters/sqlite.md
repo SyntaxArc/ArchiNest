@@ -24,20 +24,21 @@ Node 22 or later is required.
 ```bash
 SQLITE__DATABASE=./app.db
 SQLITE__FOREIGN_KEYS=true
-SQLITE__BUSY_TIMEOUT_MS=5000
+SQLITE__TIMEOUT=5
 ```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `DATABASE` | `:memory:` | A file path or `:memory:` |
-| `BUSY_TIMEOUT_MS` | `5000` | How long a connection waits for a locked database |
+| `TIMEOUT` | `5` | Seconds to wait for a locked database |
 | `FOREIGN_KEYS` | `false` | Enforce foreign keys |
-| `SYNCHRONIZE` | `false` | Create the tables from the entities at startup |
-| `MIGRATIONS_RUN` | `false` | Run pending migrations at startup |
+| `ISOLATION_LEVEL` | empty | `READ UNCOMMITTED` or `SERIALIZABLE` |
+| `ECHO` | `false` | Query logging |
+| `SYNCHRONIZE`, `MIGRATIONS_RUN` | `false` | Schema sync and migrations at startup |
 | `MIGRATIONS_TABLE` | `migrations` | Migrations table |
-| `LOGGING` | `false` | TypeORM query logging |
+| `COUNT_THRESHOLD`, `COUNT_CACHE__*` | | See [Search Totals](search_totals.md) |
 
-The `COUNT_THRESHOLD` and `COUNT_CACHE_*` fields are described in [Search Totals](search_totals.md).
+`POOL` fields have no effect: SQLite has one connection.
 
 !!! note
     The default database lives in memory and is lost when the application stops. Set `DATABASE` to keep data.
@@ -64,21 +65,20 @@ export class User extends SQLiteDeletableEntity {
 
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { SQLiteModule } from '@archinest/sqlite';
 import { User } from './models/entities/user.entity.js';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
 @Module({
-  imports: [SQLiteModule.forRoot({ config: config.SQLITE, entities: [User] })],
+  imports: [ConfigModule.forRoot(AppConfig), SQLiteModule.forRoot({ entities: [User] })],
 })
 export class AppModule {}
 ```
 
-Use `forRootAsync({ inject, useFactory })` when the configuration comes from a provider. The module is global and
+A plain `imports: [SQLiteModule]` opens the database of the `SQLITE` section with no entities. `config` overrides the
+global section, and `forRootAsync({ inject, useFactory })` takes options from a provider. The module is global and
 exports `TypeOrmAdapter`, `TypeOrmAdapterPort` and `TransactionRunner`.
 
 ## Usage
@@ -171,26 +171,20 @@ after rollback: 1
 Point `DATABASE` at a file to keep the data. With `SYNCHRONIZE` on, the tables are created on the first start. For
 data you want to keep across schema changes, leave it off and use [migrations](postgres_typeorm.md#migrations).
 
-```ts
-import { BaseConfig, buildConfig } from '@archinest/core';
-
-class FileConfig extends BaseConfig {
-  constructor() {
-    super();
-    this.SQLITE.DATABASE = './app.db';
-    this.SQLITE.SYNCHRONIZE = true;
-    this.SQLITE.FOREIGN_KEYS = true;
-  }
-}
-
-export const fileConfig = buildConfig(FileConfig);
+```bash
+SQLITE__DATABASE=./app.db
+SQLITE__SYNCHRONIZE=true
 ```
 
 ### Differences from PostgreSQL
 
-- `Like`, `StartsWith` and `EndsWith` follow SQLite's `LIKE`, which ignores the case of ASCII letters.
+- `Like`, `Contains`, `StartsWith` and `EndsWith` follow SQLite's `LIKE`, which ignores the case of ASCII letters.
 - Search totals are always exact.
-- SQLite allows one writer at a time. A second writer waits `BUSY_TIMEOUT_MS`, then gets `DatabaseTimeoutError`.
+- SQLite has one connection. Top-level transactions run one at a time, and queries outside a transaction wait for it to
+  end, so concurrent requests never share a transaction. A wait longer than `TIMEOUT` raises `DatabaseDeadlockError`.
+- A `requires-new` call inside a transaction runs in a savepoint of that transaction.
+- Inside a transaction, use the adapter or the data source. A query runner you create yourself before the transaction
+  waits for it.
 - No OpenTelemetry spans are emitted, because there is no instrumentation for `node:sqlite`.
 
 ## Error handling
@@ -201,7 +195,7 @@ Adapter methods map SQLite failures to the errors in `@archinest/core`.
 | --- | --- |
 | Unique, primary key or foreign key violation | `DatabaseConstraintError` |
 | Not null or check violation | `DatabaseIntegrityError` |
-| Database is busy or locked | `DatabaseTimeoutError` |
+| Database is busy or locked | `DatabaseDeadlockError` |
 | The file cannot be opened at startup | `DatabaseConnectionError` |
 | Anything else from the driver | `DatabaseQueryError` |
 
@@ -216,4 +210,4 @@ rollback behave as in the application. For tests that need no SQL engine, see th
 - [API reference](../../api_reference/adapters/sqlite.md)
 - [PostgreSQL with TypeORM](postgres_typeorm.md)
 - [Search Totals](search_totals.md)
-- [Atomic transactions](../helpers/decorators.md#atomic)
+- [Transactions](../helpers/decorators.md#transactions)

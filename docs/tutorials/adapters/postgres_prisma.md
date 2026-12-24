@@ -35,12 +35,20 @@ POSTGRES__SSL_MODE=verify-full
 | --- | --- | --- |
 | `HOST`, `PORT` | `localhost`, `5432` | Server |
 | `USERNAME`, `PASSWORD`, `DATABASE` | `postgres`, empty, `app` | Credentials and database |
-| `POOL_SIZE` | `10` | Connections in the pool |
+| `POSTGRES_DSN` | empty | A connection URL that fills the fields above that are not set |
+| `POOL__SIZE`, `POOL__MAX_OVERFLOW` | `20`, `1` | Their sum is the most connections the pool opens |
+| `POOL__TIMEOUT` | `30` | Seconds to wait for a connection |
+| `POOL__RECYCLE_SECONDS` | `600` | Longest life of a connection in seconds, `0` for no limit |
+| `ISOLATION_LEVEL` | `REPEATABLE READ` | Isolation level of transactions |
+| `SCHEMA` | `public` | PostgreSQL schema |
 | `SSL_MODE` | `disable` | `disable`, `require`, `verify-ca` or `verify-full` |
 | `SSL_ROOT_CERT`, `SSL_CERT`, `SSL_KEY` | empty | PEM file paths. Certificate and key go together |
 | `APPLICATION_NAME` | empty | Shown in `pg_stat_activity` |
-| `CONNECT_TIMEOUT_MS`, `IDLE_TIMEOUT_MS` | `0` | Pool timeouts, `0` keeps the driver default |
-| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | `0` | Server side limits, off at `0` |
+| `CONNECT_TIMEOUT` | unset | Seconds to open a connection |
+| `IDLE_TIMEOUT_MS` | unset | Close a connection that is idle this long |
+| `STATEMENT_TIMEOUT_MS`, `LOCK_TIMEOUT_MS` | unset | Server side limits |
+| `ECHO` | `false` | Query logging |
+| `COUNT_THRESHOLD`, `COUNT_CACHE__*` | | See [Search Totals](search_totals.md) |
 
 `buildPostgresPoolConfig` turns the section into the options of the `pg` pool, including every field above.
 `buildPostgresUrl` builds only a connection string from host, port, user, password and database, so TLS and timeouts
@@ -74,32 +82,30 @@ The examples below use a schema with a `User` model (`uuid`, unique `email` and 
 
 ## Module wiring
 
-Create the client with the `pg` driver adapter and pass it to `PostgresModule`.
+Pass the generated client class to `PostgresModule`. The module builds the client with the `pg` driver adapter and a
+pool from the `POSTGRES` section.
 
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
-import { PostgresModule, buildPostgresPoolConfig } from '@archinest/postgres-prisma';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { BaseConfig, ConfigModule } from '@archinest/core';
+import { PostgresModule } from '@archinest/postgres-prisma';
 import { PrismaClient } from './generated/prisma/client.js';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
 @Module({
-  imports: [
-    PostgresModule.forRoot({
-      client: new PrismaClient({ adapter: new PrismaPg(buildPostgresPoolConfig(config.POSTGRES)) }),
-    }),
-  ],
+  imports: [ConfigModule.forRoot(AppConfig), PostgresModule.forRoot({ client: PrismaClient })],
 })
 export class AppModule {}
 ```
 
-`forRootAsync` takes `inject` and `useFactory` that returns `{ client }`. The module is global and exports
-`PostgresAdapter` and `TransactionRunner`. It connects the client at startup and disconnects it on shutdown, which needs
-`app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
+`client` also accepts a factory, `(adapter) => new PrismaClient({ adapter, log: ['warn'] })`, or a client you built
+yourself, which keeps its own pool settings. `config` overrides the global section, and `isolationLevel`,
+`countThreshold`, `countCache` and `maxItems` override what comes from it. `forRootAsync` takes `inject` and
+`useFactory`.
+
+The module is global and exports `PostgresAdapter` and `TransactionRunner`. It connects the client at startup and
+disconnects it on shutdown, which needs `app.enableShutdownHooks()` or `AppUtils.createHttpApp`.
 
 ## Usage
 
@@ -140,8 +146,8 @@ Prisma has no soft delete of its own, so the repository filters deleted rows.
 
 ### Transactions
 
-Put `@Transactional()` on the logic method. Nested calls join the open transaction, and only the outermost one commits.
-Prisma errors that leave the method are mapped.
+Put `@Transactional()` or `@PostgresTransactional()` on the logic method. Nested calls join the open transaction, and
+only the outermost one commits. Prisma errors that leave the method are mapped.
 
 ```ts title="src/logics/user/user.logic.ts"
 import { Injectable } from '@nestjs/common';
@@ -160,8 +166,9 @@ export class UserLogic {
 }
 ```
 
-`@Transactional({ propagation: 'requires-new' })` opens an independent transaction and `nested` uses a savepoint. See
-[Atomic transactions](../helpers/decorators.md#atomic).
+When a nested call fails and the outer method catches the error, the transaction still rolls back and the outer call
+throws that error. Use `savepoint: true` on the nested call to undo only its own writes. Transactions run at
+`ISOLATION_LEVEL`. See [Transactions](../helpers/decorators.md#transactions).
 
 ### Search
 
@@ -197,14 +204,16 @@ export class UserSearchRepository {
 | `LessThan`, `LessThanOrEqual`, `GreaterThan`, `GreaterThanOrEqual` | `lt`, `lte`, `gt`, `gte` |
 | `InList`, `NotInList` | `in`, `notIn` |
 | `IsNull`, `IsNotNull` | `null`, `not: null` |
-| `Like` | `contains`, case sensitive |
-| `ILike`, `Contains` | `contains`, case insensitive |
+| `Like`, `Contains` | `contains`, case sensitive |
+| `ILike` | `contains`, case insensitive |
 | `StartsWith`, `EndsWith` | `startsWith`, `endsWith`, case sensitive |
 
-A plain object as a filter value and the field names `AND`, `OR` and `NOT` are rejected, so request data cannot
-become a Prisma operator. A paged search without a sort orders by `uuid`; set `fallbackSortColumn` for a model with
-another key. `page * pageSize` may not pass `maxItems`, which defaults to `PAGINATION.MAX_ITEMS` (`10000`). See
-[Search Totals](search_totals.md) for the total.
+A filter whose value is `null` or `undefined` is skipped, except for `IsNull` and `IsNotNull`. A plain object as a
+filter value and the field names `AND`, `OR` and `NOT` are rejected, so request data cannot become a Prisma operator.
+A sort column may name a relation, as in `author.name`. A search without a sort returns the newest rows first when the
+model has `createdAt`; otherwise a paged search orders by `uuid`, or by `fallbackSortColumn`. `page * pageSize` may
+not pass `maxItems`, which defaults to `PAGINATION.MAX_ITEMS` (`10000`). See [Search Totals](search_totals.md) for the
+total.
 
 ### Raw SQL
 
@@ -235,9 +244,10 @@ export class UserReportRepository {
 | Unique (`P2002`) or foreign key (`P2003`) violation | `DatabaseConstraintError` |
 | Null constraint (`P2011`) | `DatabaseIntegrityError` |
 | Record not found (`P2025`) | `NotFoundError` |
-| Write conflict or deadlock (`P2034`) | `DatabaseSerializationError` |
-| Operation timeout (`P1008`) | `DatabaseTimeoutError` |
-| Server unreachable or pool timeout | `DatabaseConnectionError` |
+| Write conflict (`P2034`) | `DatabaseSerializationError`, or `DatabaseDeadlockError` for a deadlock |
+| Operation timeout (`P1008`) or no free connection in time (`P2024`) | `DatabaseTimeoutError` |
+| Transaction API failure (`P2028`) | `DatabaseTransactionError` |
+| Server unreachable | `DatabaseConnectionError` |
 | Invalid query arguments, such as an unknown field | `InvalidArgumentError` |
 | Other request errors | Classified by the SQLSTATE of the database, else `DatabaseQueryError` |
 
@@ -245,7 +255,7 @@ export class UserReportRepository {
 
 ## Testing
 
-Replace the repository to test a logic without a database. `@Transactional()` needs an `TransactionRunner`, and one that only
+Replace the repository to test a logic without a database. `@Transactional()` needs a `TransactionRunner`, and one that only
 calls the work is enough.
 
 ```ts title="src/demo.ts"
@@ -279,5 +289,5 @@ Rollback, constraints and raw SQL need a real PostgreSQL server.
 - [API reference](../../api_reference/adapters/postgres_prisma.md)
 - [PostgreSQL with TypeORM](postgres_typeorm.md)
 - [Search Totals](search_totals.md)
-- [Atomic transactions](../helpers/decorators.md#atomic)
+- [Transactions](../helpers/decorators.md#transactions)
 - [Error Handling](../error_handling.md) and [Configuration](../config_management.md)

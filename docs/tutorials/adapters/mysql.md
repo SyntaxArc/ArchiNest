@@ -32,13 +32,17 @@ MYSQL__SSL_MODE=required
 | --- | --- | --- |
 | `HOST`, `PORT` | `localhost`, `3306` | Server |
 | `USERNAME`, `PASSWORD`, `DATABASE` | `root`, empty, `app` | Credentials and database |
-| `POOL_SIZE` | `10` | Connections in the pool |
-| `CONNECT_TIMEOUT_MS` | `0` | `0` keeps the driver default |
-| `STATEMENT_TIMEOUT_MS` | `0` | Session `max_execution_time`, off at `0` |
-| `LOCK_WAIT_TIMEOUT_SECONDS` | `0` | Session `innodb_lock_wait_timeout`, unchanged at `0` |
-| `ISOLATION_LEVEL` | `REPEATABLE READ` | Session isolation level |
+| `POOL__SIZE`, `POOL__MAX_OVERFLOW` | `20`, `1` | Their sum is the most connections the pool opens |
+| `POOL__TIMEOUT` | `30` | Seconds to wait for a connection |
+| `POOL__RECYCLE_SECONDS` | `600` | Close a connection that is idle this long, `0` for no limit. `mysql2` has no limit on the age of a connection |
+| `CONNECT_TIMEOUT` | unset | Seconds to open a connection |
+| `STATEMENT_TIMEOUT_MS` | unset | Session `max_execution_time` |
+| `LOCK_WAIT_TIMEOUT_SECONDS` | unset | Session `innodb_lock_wait_timeout` |
+| `ISOLATION_LEVEL` | `REPEATABLE READ` | Isolation level |
+| `ECHO` | `false` | Query logging |
 | `SYNCHRONIZE`, `MIGRATIONS_RUN` | `false` | Schema sync and migrations at startup |
-| `MIGRATIONS_TABLE`, `LOGGING` | `migrations`, `false` | TypeORM options |
+| `MIGRATIONS_TABLE` | `migrations` | Migrations table |
+| `COUNT_THRESHOLD`, `COUNT_CACHE__*` | | See [Search Totals](search_totals.md) |
 
 Sessions use the UTC time zone. The fields for search totals are described in [Search Totals](search_totals.md).
 
@@ -81,23 +85,22 @@ export class User extends MySQLDeletableEntity {
 
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
-import { BaseConfig, buildConfig } from '@archinest/core';
+import { BaseConfig, ConfigModule } from '@archinest/core';
 import { MySQLModule } from '@archinest/mysql';
 import { User } from './models/entities/user.entity.js';
 
 export class AppConfig extends BaseConfig {}
 
-const config = buildConfig(AppConfig);
-
 @Module({
-  imports: [MySQLModule.forRoot({ config: config.MYSQL, entities: [User] })],
+  imports: [ConfigModule.forRoot(AppConfig), MySQLModule.forRoot({ entities: [User] })],
 })
 export class AppModule {}
 ```
 
-`forRootAsync` takes `inject` and `useFactory`. `overrides` merges raw TypeORM MySQL options over what the section
-produced. To connect two databases, give one of them a `name` and see
-[Named databases](postgres_typeorm.md#named-databases).
+A plain `imports: [MySQLModule]` connects with the `MYSQL` section and no entities. `config` overrides the global
+section, `forRootAsync` takes `inject` and `useFactory`, and `overrides` merges raw TypeORM MySQL options over what the
+section produced. `@Transactional()` and `@MySQLTransactional()` both use this database. To connect two databases, give
+one of them a `name` and see [Named databases](postgres_typeorm.md#named-databases).
 
 ## Usage
 
@@ -146,9 +149,9 @@ columns the database set. Text comparison follows the column collation, which ig
 | --- | --- |
 | Duplicate entry or foreign key violation | `DatabaseConstraintError` |
 | Null in a required column, check violation | `DatabaseIntegrityError` |
-| Data too long or out of range | `InvalidArgumentError` |
+| Data too long or out of range | `DatabaseQueryError` |
 | Deadlock | `DatabaseDeadlockError` |
-| Lock wait or query timeout | `DatabaseTimeoutError` |
+| Lock wait, query timeout or no free connection in time | `DatabaseTimeoutError` |
 | Server unreachable or connection lost | `DatabaseConnectionError` |
 | Out of memory, sort memory or connections | `DatabaseResourceExhaustedError` |
 | Anything else | `DatabaseQueryError` |
@@ -193,4 +196,4 @@ DatabaseConstraintError
 - [API reference](../../api_reference/adapters/mysql.md)
 - [PostgreSQL with TypeORM](postgres_typeorm.md)
 - [Search Totals](search_totals.md)
-- [Atomic transactions](../helpers/decorators.md#atomic)
+- [Transactions](../helpers/decorators.md#transactions)

@@ -181,7 +181,7 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
       const search = (filter: { field: string; operation: FilterOperationType; value?: unknown }) =>
         searchPrisma(prisma.account, { filters: [filter] });
 
-      expect((await search({ field: 'email', operation: FilterOperationType.Contains, value: 'USER4' })).totalCount).toBe(5);
+      expect((await search({ field: 'email', operation: FilterOperationType.Contains, value: 'USER4' })).totalCount).toBe(0);
       expect((await search({ field: 'email', operation: FilterOperationType.ILike, value: 'USER4' })).totalCount).toBe(5);
       expect((await search({ field: 'email', operation: FilterOperationType.Like, value: 'USER4' })).totalCount).toBe(0);
       expect((await search({ field: 'email', operation: FilterOperationType.EndsWith, value: '44@x.io' })).totalCount).toBe(1);
@@ -274,7 +274,7 @@ describe.skipIf(databaseUrl === undefined)('PostgresModule against a real databa
     it('classifies the driver adapter SQLSTATE of a raw query failure', async () => {
       const failure = await prisma.$queryRawUnsafe(`SELECT 'abc'::int`).catch((error: unknown) => error);
 
-      expect(mapPrismaError(failure)).toBeInstanceOf(InvalidArgumentError);
+      expect(mapPrismaError(failure)).toBeInstanceOf(DatabaseQueryError);
     });
 
     it('binds the parameters of execute and scalars and maps their failures', async () => {
