@@ -9,7 +9,8 @@ import type { SetsPort } from '../resources/sets/sets.port.js';
 import type { SortedSetsPort } from '../resources/sorted-sets/sorted-sets.port.js';
 import type { StreamsPort } from '../resources/streams/streams.port.js';
 import type { StringsPort } from '../resources/strings/strings.port.js';
-import type { ClientListOptions, RedisHealthResult, RedisPipeline, SketchOptions } from './redis.types.js';
+import type { RedisPipeline, RedisWatchScope } from './pipeline.types.js';
+import type { ClientListOptions, RedisHealthResult, SketchOptions } from './redis.types.js';
 
 export abstract class RedisPort {
   abstract readonly keys: KeysPort;
@@ -39,5 +40,6 @@ export abstract class RedisPort {
   abstract searchIndex(name: string): RedisSearchHandlePort;
   abstract listSearchIndexes(): Promise<string[]>;
   abstract getPipeline(transaction?: boolean): RedisPipeline;
+  abstract watch<T>(keys: string | string[], work: (watched: RedisWatchScope) => Promise<T>): Promise<T>;
   abstract check(key?: string): Promise<RedisHealthResult>;
 }

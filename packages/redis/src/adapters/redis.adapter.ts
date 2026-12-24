@@ -4,7 +4,8 @@ import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { BaseConfig, ConfigurationError, RedisMode } from '@archinest/core';
 import type { RedisConfigSection } from '@archinest/core';
-import { RedisConnection, createRedisClients } from '../internal/connection.js';
+import { PinnedConnection, RedisConnection, createRedisClients } from '../internal/connection.js';
+import { asArray } from '../internal/arguments.js';
 import type { RedisClients } from '../internal/connection.js';
 import { describeError, guarded, toCacheError } from '../internal/error-mapping.js';
 import {
@@ -15,7 +16,8 @@ import {
 } from '../internal/resilience.js';
 import { defineScripts } from '../internal/scripts.js';
 import { RedisPort } from '../ports/redis.port.js';
-import type { ClientListOptions, RedisHealthResult, RedisPipeline, SketchOptions } from '../ports/redis.types.js';
+import type { ClientListOptions, RedisHealthResult, SketchOptions } from '../ports/redis.types.js';
+import type { RedisPipeline, RedisWatchScope } from '../ports/pipeline.types.js';
 import { ArraysAdapter } from '../resources/arrays/arrays.adapter.js';
 import { backupCommand, backupStatusReply } from '../resources/backup/backup.js';
 import { parseClientList } from '../internal/replies.js';
@@ -34,7 +36,8 @@ import { SetsAdapter } from '../resources/sets/sets.adapter.js';
 import { SortedSetsAdapter } from '../resources/sorted-sets/sorted-sets.adapter.js';
 import { StreamsAdapter } from '../resources/streams/streams.adapter.js';
 import { StringsAdapter } from '../resources/strings/strings.adapter.js';
-import { IoredisPipeline } from './ioredis-pipeline.js';
+import { recordedPipeline } from '../pipeline/ioredis-transport.js';
+import { commandResources } from '../pipeline/command-resources.js';
 
 export interface RedisAdapterOptions {
   clientCache?: RedisClientCacheOptions;
@@ -252,6 +255,15 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
 
   getPipeline(transaction = true): RedisPipeline {
     const { writer } = this.connection;
-    return new IoredisPipeline(transaction ? writer.multi() : writer.pipeline());
+    return recordedPipeline(() => (transaction ? writer.multi() : writer.pipeline()), this.logger);
+  }
+
+  watch<T>(keys: string | string[], work: (watched: RedisWatchScope) => Promise<T>): Promise<T> {
+    return this.connection.watching(asArray(keys), (client) =>
+      work({
+        ...commandResources(new PinnedConnection(client), this.logger),
+        multi: () => recordedPipeline(() => client.multi(), this.logger),
+      }),
+    );
   }
 }

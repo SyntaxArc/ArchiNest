@@ -1,7 +1,8 @@
 import { CacheError, RedisConfigSection } from '@archinest/core';
 import { globMatcher } from '../internal/glob.js';
 import { RedisPort } from '../ports/redis.port.js';
-import type { ClientListOptions, RedisHealthResult, RedisPipeline } from '../ports/redis.types.js';
+import type { ClientListOptions, RedisHealthResult } from '../ports/redis.types.js';
+import type { RedisPipeline, RedisWatchScope } from '../ports/pipeline.types.js';
 import { ArraysMock } from '../resources/arrays/arrays.mock.js';
 import { ClusterMock } from '../resources/cluster/cluster.mock.js';
 import { HashesMock } from '../resources/hashes/hashes.mock.js';
@@ -13,7 +14,9 @@ import { SetsMock } from '../resources/sets/sets.mock.js';
 import { SortedSetsMock } from '../resources/sorted-sets/sorted-sets.mock.js';
 import { StreamsMock } from '../resources/streams/streams.mock.js';
 import { StringsMock } from '../resources/strings/strings.mock.js';
-import { MockPipeline } from './mock-pipeline.js';
+import { deferredPipeline } from '../pipeline/deferred-transport.js';
+import { RedisWatchError } from '../pipeline/redis-watch.error.js';
+import { asArray } from '../internal/arguments.js';
 import { MockStore, replyError } from './mock-store.js';
 
 export interface RedisMockOptions {
@@ -153,6 +156,29 @@ export class RedisMock extends RedisPort {
   }
 
   getPipeline(): RedisPipeline {
-    return new MockPipeline(this);
+    return deferredPipeline(this);
+  }
+
+  async watch<T>(keys: string | string[], work: (watched: RedisWatchScope) => Promise<T>): Promise<T> {
+    const watched = asArray(keys);
+    if (watched.length === 0) throw new CacheError({ reason: 'watch() needs at least one key' });
+    const before = watched.map((key) => this.store.stateOf(key));
+    const isUnchanged = (): boolean => watched.every((key, index) => this.store.stateOf(key) === before[index]);
+    const guard = (): void => {
+      if (!isUnchanged()) throw new RedisWatchError();
+    };
+    const { keys: keyCommands, strings, hashes, lists, sets, sortedSets, streams, arrays, pubsub } = this;
+    return work({
+      keys: keyCommands,
+      strings,
+      hashes,
+      lists,
+      sets,
+      sortedSets,
+      streams,
+      arrays,
+      pubsub,
+      multi: () => deferredPipeline(this, guard),
+    });
   }
 }
