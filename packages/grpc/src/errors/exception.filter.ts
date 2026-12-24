@@ -1,12 +1,12 @@
-import { InvalidArgumentError, LanguageType, PermissionDeniedError, UnauthenticatedError } from '@archinest/core';
-import type { BaseError } from '@archinest/core';
+import { InvalidArgumentError, PermissionDeniedError, UnauthenticatedError } from '@archinest/core';
+import type { BaseError, LanguageType } from '@archinest/core';
 import { Metadata, status } from '@grpc/grpc-js';
 import { Catch, HttpException, HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import type { RpcExceptionFilter } from '@nestjs/common';
 import { RpcException } from '@nestjs/microservices';
 import { throwError } from 'rxjs';
 import type { Observable } from 'rxjs';
-import { mapGrpcError } from './status-error.js';
+import { configuredLanguage, mapGrpcError } from './status-error.js';
 
 export interface GrpcExceptionFilterOptions {
   language?: LanguageType | ((metadata: Metadata) => LanguageType);
@@ -58,7 +58,7 @@ export class GrpcExceptionFilter implements RpcExceptionFilter {
   }
 
   private languageFor(metadata: unknown): LanguageType {
-    const { language = LanguageType.En } = this.options;
+    const { language = configuredLanguage() } = this.options;
     if (typeof language !== 'function') return language;
     return language(metadata instanceof Metadata ? metadata : new Metadata());
   }

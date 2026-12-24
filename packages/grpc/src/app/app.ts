@@ -55,7 +55,7 @@ export async function createGrpcApp(
     ...grpcServerOptions({ ...options, serverInterceptors }, settings.GRPC),
     ...(options.logger === false ? { logger: false } : {}),
   });
-  app.useGlobalFilters(new GrpcExceptionFilter(options.errors));
+  app.useGlobalFilters(new GrpcExceptionFilter({ language: settings.LANGUAGE, ...options.errors }));
   if (guard !== undefined) app.useGlobalGuards(guard);
   if (options.interceptors !== undefined) app.useGlobalInterceptors(...options.interceptors);
   return app;

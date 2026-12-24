@@ -1,4 +1,4 @@
-import { captureException, errorMessageFor, LanguageType, localizeError, resolveError } from '@archinest/core';
+import { captureException, errorMessageFor, LanguageType, localizeError, resolveError, runtimeSettings } from '@archinest/core';
 import type { BaseError, ResolveErrorOptions } from '@archinest/core';
 import { Metadata, status } from '@grpc/grpc-js';
 
@@ -36,7 +36,11 @@ export function encodeAdditionalData(data: Readonly<Record<string, unknown>>): s
   return ascii.length > MAX_TRAILING_METADATA_BYTES ? TRUNCATED : ascii;
 }
 
-export function toGrpcStatusError(error: BaseError, language: LanguageType = LanguageType.En): GrpcStatusError {
+export function configuredLanguage(): LanguageType {
+  return runtimeSettings()?.LANGUAGE ?? LanguageType.En;
+}
+
+export function toGrpcStatusError(error: BaseError, language: LanguageType = configuredLanguage()): GrpcStatusError {
   const isInternal = error.httpStatus >= 500;
   const fallback = (error.constructor as typeof BaseError).defaultMessage;
   const message = isInternal ? errorMessageFor(error.code, language, fallback) : localizeError(error, language);
