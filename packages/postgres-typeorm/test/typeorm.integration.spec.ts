@@ -10,7 +10,10 @@ import {
   InvalidArgumentError,
   OutOfRangeError,
   SortOrderType,
-  TypeOrmConfigSection,
+  DatabaseQueryError,
+  DatabaseTransactionError,
+  PostgresConfigSection,
+  PostgresTransactional,
 } from '@archinest/core';
 import { NestFactory } from '@nestjs/core';
 import { Column, DataSource, Entity, ManyToOne } from 'typeorm';
@@ -59,19 +62,20 @@ class Post extends TypeOrmUpdatableEntity {
   author!: Account | null;
 }
 
-function connection(): TypeOrmConfigSection {
+function connection(): PostgresConfigSection {
   const url = new URL(databaseUrl as string);
-  return Object.assign(new TypeOrmConfigSection(), {
+  const section = Object.assign(new PostgresConfigSection(), {
     HOST: url.hostname,
     PORT: Number(url.port),
     USERNAME: decodeURIComponent(url.username),
     PASSWORD: decodeURIComponent(url.password),
     DATABASE: url.pathname.slice(1),
     SCHEMA,
-    POOL_SIZE: 5,
     STATEMENT_TIMEOUT_MS: 15000,
     APPLICATION_NAME: 'archinest-typeorm-it',
   });
+  section.POOL.SIZE = 5;
+  return section;
 }
 
 describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real database', () => {
@@ -195,6 +199,28 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       return rows[0]?.id as string;
     }
 
+    @PostgresTransactional()
+    async swallowNestedFailure(): Promise<void> {
+      await this.repository.add('outer@x.io');
+      await this.addTwo(true).catch(() => undefined);
+    }
+
+    @PostgresTransactional()
+    async isolationLevels(): Promise<string> {
+      const rows = await this.db.execute<{ level: string }[]>("SELECT current_setting('transaction_isolation') AS level");
+      return rows[0]?.level as string;
+    }
+
+    @PostgresTransactional({ isolationLevel: 'SERIALIZABLE' })
+    async serializable(): Promise<string> {
+      return this.isolationLevels();
+    }
+
+    @PostgresTransactional()
+    async raiseIsolationInside(): Promise<string> {
+      return this.serializable();
+    }
+
     @Transactional()
     async insideOutside(): Promise<boolean[]> {
       const inside = this.db.isInTransaction;
@@ -311,6 +337,17 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       expect(await count()).toBe(0);
     });
 
+    it('rolls everything back when a caught nested call failed', async () => {
+      await expect(accounts.swallowNestedFailure()).rejects.toThrow('boom');
+      expect(await count()).toBe(0);
+    });
+
+    it('runs at REPEATABLE READ unless another level is asked for', async () => {
+      expect(await accounts.isolationLevels()).toBe('repeatable read');
+      expect(await accounts.serializable()).toBe('serializable');
+      await expect(accounts.raiseIsolationInside()).rejects.toBeInstanceOf(DatabaseTransactionError);
+    });
+
     it('maps a unique violation inside a unit of work and rolls back', async () => {
       const failure = await accounts.duplicate().catch((error: unknown) => error);
 
@@ -420,7 +457,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
       expect(duplicate).toBeInstanceOf(DatabaseConstraintError);
       expect(referenced).toBeInstanceOf(DatabaseConstraintError);
       expect(missing).toBeInstanceOf(DatabaseIntegrityError);
-      expect(malformed).toBeInstanceOf(InvalidArgumentError);
+      expect(malformed).toBeInstanceOf(DatabaseQueryError);
     });
 
     it('runs raw sql with parameters', async () => {
@@ -467,7 +504,7 @@ describe.skipIf(databaseUrl === undefined)('TypeOrmModule against a real databas
     });
 
     it('supports text filters, lists and null checks', async () => {
-      const contains = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperationType.Contains, value: 'USER4' }] });
+      const contains = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperationType.Contains, value: 'user4' }] });
       const listed = await adapter.search(Account, { filters: [{ field: 'rank', operation: FilterOperationType.InList, value: [1, 2, 99] }] });
       const notDeleted = await adapter.search(Account, { filters: [{ field: 'deletedAt', operation: FilterOperationType.IsNull }] });
       const wildcard = await adapter.search(Account, { filters: [{ field: 'email', operation: FilterOperationType.Like, value: '%' }] });

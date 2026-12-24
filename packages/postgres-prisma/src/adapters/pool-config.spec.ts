@@ -17,22 +17,33 @@ describe('buildPostgresPoolConfig', () => {
       user: 'postgres',
       password: 'pw',
       database: 'app',
-      max: 10,
+      max: 21,
+      connectionTimeoutMillis: 30000,
+      maxLifetimeSeconds: 600,
       ssl: false,
     });
   });
 
   it('turns the timeouts into driver options', () => {
     const config = buildPostgresPoolConfig(
-      section({ STATEMENT_TIMEOUT_MS: 5000, LOCK_TIMEOUT_MS: 1500, CONNECT_TIMEOUT_MS: 2000, APPLICATION_NAME: 'api' }),
+      section({ STATEMENT_TIMEOUT_MS: 5000, LOCK_TIMEOUT_MS: 1500, IDLE_TIMEOUT_MS: 2000, APPLICATION_NAME: 'api' }),
     );
 
     expect(config).toMatchObject({
       statement_timeout: 5000,
       lock_timeout: 1500,
-      connectionTimeoutMillis: 2000,
+      idleTimeoutMillis: 2000,
       application_name: 'api',
     });
+  });
+
+  it('gives connections their own timeout without changing the wait for the pool', () => {
+    const config = buildPostgresPoolConfig(section({ CONNECT_TIMEOUT: 2 }));
+    const client = new (config.Client as new (options: object) => { _connectionTimeoutMillis: number; host: string })(config);
+
+    expect(client._connectionTimeoutMillis).toBe(2000);
+    expect(client.host).toBe('localhost');
+    expect(config.connectionTimeoutMillis).toBe(30000);
   });
 
   it('verifies the certificate for verify-full only with the given files', () => {

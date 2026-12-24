@@ -5,6 +5,7 @@ export type {
   TypeOrmModuleOptions,
   TypeOrmNamedOptions,
   TypeOrmRuntimeOptions,
+  TypeOrmSectionInput,
 } from './typeorm.module.js';
 export { TypeOrmService } from './adapters/typeorm.service.js';
 export type { TypeOrmDialect, TypeOrmSettings } from './adapters/typeorm.service.js';

@@ -5,7 +5,7 @@ import { MySQLConfigSection } from '@archinest/core';
 import type { Pool } from 'mysql2';
 import { describe, expect, it, vi } from 'vitest';
 import { buildMySQLDataSourceOptions, mysqlSessionStatements, mysqlTlsOptions } from './data-source/mysql.options.js';
-import { sessionPool } from './internal/mysql2.driver.js';
+import { boundedPool, sessionPool } from './internal/mysql2.driver.js';
 import { toTypeOrmOptions } from './mysql.module.js';
 
 function config(overrides: Partial<MySQLConfigSection> = {}): MySQLConfigSection {
@@ -14,9 +14,10 @@ function config(overrides: Partial<MySQLConfigSection> = {}): MySQLConfigSection
 
 describe('MySQL data source options', () => {
   it('maps the configuration', () => {
-    const options = buildMySQLDataSourceOptions({ config: config({ HOST: 'db', CONNECT_TIMEOUT_MS: 2000 }) });
+    const options = buildMySQLDataSourceOptions({ config: config({ HOST: 'db', CONNECT_TIMEOUT: 2, ECHO: true }) });
 
-    expect(options).toMatchObject({ type: 'mysql', host: 'db', port: 3306, timezone: 'Z', connectTimeout: 2000 });
+    expect(options).toMatchObject({ type: 'mysql', host: 'db', port: 3306, timezone: 'Z', connectTimeout: 2000, logging: true });
+    expect(options).toMatchObject({ poolSize: 21, extra: { maxIdle: 20, idleTimeout: 600_000 } });
     expect(options).not.toHaveProperty('ssl');
   });
 
@@ -87,5 +88,39 @@ describe('session pool', () => {
     connect();
 
     expect(connection.destroy).toHaveBeenCalled();
+  });
+});
+
+describe('bounded pool', () => {
+  function fake() {
+    let pending: ((error: Error | null, connection: unknown) => void) | undefined;
+    const pool = { getConnection: (done: typeof pending) => (pending = done) } as unknown as Pool;
+    return { pool, deliver: (connection: unknown) => pending?.(null, connection) };
+  }
+
+  it('passes on a connection that arrives in time', () => {
+    const { pool, deliver } = fake();
+    const done = vi.fn();
+    boundedPool(pool, 1000).getConnection(done);
+
+    deliver('connection');
+
+    expect(done).toHaveBeenCalledExactlyOnceWith(null, 'connection');
+  });
+
+  it('fails after the acquire timeout and returns the late connection to the pool', () => {
+    vi.useFakeTimers();
+    const { pool, deliver } = fake();
+    const done = vi.fn();
+    const connection = { release: vi.fn() };
+    boundedPool(pool, 1000).getConnection(done);
+
+    vi.advanceTimersByTime(1000);
+    deliver(connection);
+
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(done.mock.calls[0]?.[0]).toMatchObject({ message: 'timeout exceeded when trying to connect' });
+    expect(connection.release).toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

@@ -19,6 +19,6 @@ describe('StarRocks data source options', () => {
   });
 
   it('marks the TypeORM options with the StarRocks dialect', () => {
-    expect(toTypeOrmOptions({ config })).toMatchObject({ dialect: 'starrocks' });
+    expect(toTypeOrmOptions({ config })).toMatchObject({ dialect: 'starrocks', sessionIsolationLevel: 'READ COMMITTED' });
   });
 });

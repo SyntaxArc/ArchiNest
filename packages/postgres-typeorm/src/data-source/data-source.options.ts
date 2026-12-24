@@ -1,5 +1,6 @@
-import { postgresTlsOptions } from '@archinest/core';
-import type { TypeOrmConnectionConfig } from '@archinest/core';
+import { createRequire } from 'node:module';
+import { normalizeIsolationLevel, postgresPoolSettings, postgresTlsOptions, withConnectTimeout } from '@archinest/core';
+import type { PostgresConfigSection } from '@archinest/core';
 import { DataSource } from 'typeorm';
 import type { DataSourceOptions } from 'typeorm';
 import type { PostgresDataSourceOptions } from 'typeorm/driver/postgres/PostgresDataSourceOptions.js';
@@ -7,30 +8,29 @@ import type { PostgresDataSourceOptions } from 'typeorm/driver/postgres/Postgres
 export type PostgresOverrides = Partial<Omit<PostgresDataSourceOptions, 'type'>>;
 
 export interface PostgresSourceInput {
-  config: TypeOrmConnectionConfig;
+  config: PostgresConfigSection;
   entities?: PostgresDataSourceOptions['entities'];
   migrations?: PostgresDataSourceOptions['migrations'];
   subscribers?: PostgresDataSourceOptions['subscribers'];
   overrides?: PostgresOverrides;
 }
 
-function positive(value: number | undefined): number | undefined {
-  return value === undefined || value <= 0 ? undefined : value;
+function connectTimeoutClient(seconds: number): object {
+  const { Client } = createRequire(import.meta.url)('pg') as { Client: new (...args: any[]) => object };
+  return withConnectTimeout(Client, seconds);
+}
+
+function poolExtra(config: PostgresConfigSection): Record<string, unknown> {
+  const { max: _max, ...settings } = postgresPoolSettings(config);
+  return {
+    ...settings,
+    ...(config.CONNECT_TIMEOUT === undefined ? {} : { Client: connectTimeoutClient(config.CONNECT_TIMEOUT) }),
+  };
 }
 
 export function buildPostgresDataSourceOptions(input: PostgresSourceInput): PostgresDataSourceOptions {
   const { config } = input;
-  const idle = positive(config.IDLE_TIMEOUT_MS);
-  const statement = positive(config.STATEMENT_TIMEOUT_MS);
-  const lock = positive(config.LOCK_TIMEOUT_MS);
-  const connectTimeout = positive(config.CONNECT_TIMEOUT_MS);
-  const slow = positive(config.SLOW_QUERY_MS);
-  const applicationName = config.APPLICATION_NAME === '' ? undefined : config.APPLICATION_NAME;
-  const extra: Record<string, unknown> = {
-    ...(idle === undefined ? {} : { idleTimeoutMillis: idle }),
-    ...(statement === undefined ? {} : { statement_timeout: statement }),
-    ...(lock === undefined ? {} : { lock_timeout: lock }),
-  };
+  const isolationLevel = normalizeIsolationLevel(config.ISOLATION_LEVEL);
   const base: PostgresDataSourceOptions = {
     type: 'postgres',
     host: config.HOST,
@@ -38,23 +38,23 @@ export function buildPostgresDataSourceOptions(input: PostgresSourceInput): Post
     username: config.USERNAME,
     password: config.PASSWORD,
     database: config.DATABASE,
-    schema: config.SCHEMA ?? 'public',
-    poolSize: config.POOL_SIZE,
+    schema: config.SCHEMA,
+    poolSize: postgresPoolSettings(config).max,
     ssl: postgresTlsOptions(config),
     uuidExtension: 'pgcrypto',
-    logging: config.LOGGING ?? false,
-    synchronize: config.SYNCHRONIZE ?? false,
-    migrationsRun: config.MIGRATIONS_RUN ?? false,
-    migrationsTableName: config.MIGRATIONS_TABLE ?? 'migrations',
-    ...(applicationName === undefined ? {} : { applicationName }),
-    ...(connectTimeout === undefined ? {} : { connectTimeoutMS: connectTimeout }),
-    ...(slow === undefined ? {} : { maxQueryExecutionTime: slow }),
-    ...(Object.keys(extra).length === 0 ? {} : { extra }),
+    logging: config.ECHO,
+    synchronize: config.SYNCHRONIZE,
+    migrationsRun: config.MIGRATIONS_RUN,
+    migrationsTableName: config.MIGRATIONS_TABLE,
+    ...(isolationLevel === undefined ? {} : { isolationLevel }),
+    ...(config.APPLICATION_NAME === '' ? {} : { applicationName: config.APPLICATION_NAME }),
+    ...(config.SLOW_QUERY_MS > 0 ? { maxQueryExecutionTime: config.SLOW_QUERY_MS } : {}),
     ...(input.entities === undefined ? {} : { entities: input.entities }),
     ...(input.migrations === undefined ? {} : { migrations: input.migrations }),
     ...(input.subscribers === undefined ? {} : { subscribers: input.subscribers }),
   };
-  return { ...base, ...input.overrides, type: 'postgres' };
+  const extra = { ...poolExtra(config), ...(input.overrides?.extra as Record<string, unknown> | undefined) };
+  return { ...base, ...input.overrides, extra, type: 'postgres' };
 }
 
 export function isDataSource(value: unknown): value is DataSource {

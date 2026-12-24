@@ -53,12 +53,12 @@ describe('applyFilter', () => {
     expect(sql).toContain(`"c"."age" ${symbol} $1`);
   });
 
-  it('turns equality with null into IS NULL', () => {
-    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.Equal, value: null })).sql).toContain('"c"."age" IS NULL');
-    expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.NotEqual, value: null })).sql).toContain(
-      '"c"."age" IS NOT NULL',
-    );
-  });
+  it.each([Op.Equal, Op.NotEqual, Op.LessThan, Op.InList, Op.NotInList, Op.Like, Op.ILike, Op.Contains])(
+    'skips a %s filter without a value',
+    (operation) => {
+      expect(sqlOf(applyFilter(builder(), { field: 'age', operation, value: null })).parameters).toEqual([]);
+    },
+  );
 
   it('renders list, null and empty-list filters', () => {
     expect(sqlOf(applyFilter(builder(), { field: 'age', operation: Op.InList, value: [1, 2] })).sql).toContain('IN ($1, $2)');
@@ -80,10 +80,20 @@ describe('applyFilter', () => {
     expect(ends.parameters).toEqual(['%z']);
   });
 
-  it('uses ILIKE on postgres for case-insensitive filters', () => {
-    const { sql } = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.Contains, value: 'a' }));
+  it('ignores case only for ILIKE', () => {
+    const contains = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.Contains, value: 'a' }));
+    const insensitive = sqlOf(applyFilter(builder(), { field: 'fullName', operation: Op.ILike, value: 'a' }));
 
-    expect(sql).toContain('"c"."fullName" ILIKE $1');
+    expect(contains.sql).toContain('"c"."fullName" LIKE $1');
+    expect(insensitive.sql).toContain('"c"."fullName" ILIKE $1');
+  });
+
+  it('writes numbers and dates into LIKE patterns as text', () => {
+    const number = applyFilter(builder(), { field: 'fullName', operation: Op.Contains, value: 7 });
+    const date = applyFilter(builder(), { field: 'fullName', operation: Op.StartsWith, value: new Date('2026-01-02T00:00:00Z') });
+
+    expect(sqlOf(number).parameters).toEqual(['%7%']);
+    expect(sqlOf(date).parameters).toEqual(['2026-01-02 00:00:00%']);
   });
 
   it('rejects unknown fields instead of splicing them into SQL', () => {
@@ -117,6 +127,42 @@ describe('applySort', () => {
 
   it('rejects unknown sort fields', () => {
     expect(() => applySort(builder(), [{ column: 'nope' }])).toThrow(InvalidArgumentError);
+    expect(() => applySort(builder(), [{ column: 'author.nope' }])).toThrow(InvalidArgumentError);
+  });
+
+  it('rejects an unknown sort order', () => {
+    expect(() => applySort(builder(), [{ column: 'age', order: 'DOWN' as SortOrderType }])).toThrow(InvalidArgumentError);
+  });
+
+  it('keeps the order the query already has', () => {
+    const qb = builder().orderBy('c.age', 'ASC');
+    applySort(qb, [{ column: 'fullName' }]);
+
+    expect(sqlOf(qb).sql).toContain('ORDER BY "c"."age" ASC, "c"."fullName" ASC');
+  });
+});
+
+async function searched(qb: SelectQueryBuilder<Customer>, query: Parameters<typeof executeSearch>[1] = {}): Promise<string> {
+  let sql = '';
+  vi.spyOn(qb, 'getMany').mockImplementation(async () => {
+    sql = sqlOf(qb).sql;
+    return [];
+  });
+  await executeSearch(qb, query);
+  return sql;
+}
+
+describe('default sort', () => {
+  it('lists the newest rows first, paginated or not', async () => {
+    expect(await searched(builder())).toContain('ORDER BY "c"."createdAt" DESC');
+    expect(await searched(builder(), { pagination: { page: 1, pageSize: 5 } })).toContain(
+      'ORDER BY "c"."createdAt" DESC, "c"."uuid" ASC',
+    );
+  });
+
+  it('leaves a sorted or ordered query alone', async () => {
+    expect(await searched(builder(), { sort: [{ column: 'age' }] })).not.toContain('"createdAt" DESC');
+    expect(await searched(builder().orderBy('c.age', 'ASC'))).not.toContain('"createdAt" DESC');
   });
 });
 
@@ -136,6 +182,26 @@ describe('executeSearch', () => {
     await expect(
       executeSearch(builder(), { pagination: { page: 3, pageSize: 5 } }, {}, { maxItems: 10 }),
     ).rejects.toThrow(OutOfRangeError);
+  });
+});
+
+describe('totals of a grouped search', () => {
+  it('counts the groups of the whole query', async () => {
+    const statements: string[] = [];
+    const queryRunner = {
+      query: async (sql: string) => {
+        statements.push(sql);
+        return [{ count: '2' }];
+      },
+    } as unknown as QueryRunner;
+    const qb = dataSource.getRepository(Customer).createQueryBuilder('c', queryRunner).groupBy('c.uuid');
+    vi.spyOn(qb, 'getMany').mockResolvedValue([new Customer()]);
+
+    const result = await executeSearch(qb, { pagination: { page: 2, pageSize: 1 } });
+
+    expect(result.totalCount).toBe(2);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toMatch(/^SELECT COUNT\(\*\) AS count FROM \(.*GROUP BY "c"."uuid".*\) AS archinest_counted$/);
   });
 });
 

@@ -4,10 +4,12 @@ import {
   DatabaseConstraintError,
   DatabaseDeadlockError,
   DatabaseIntegrityError,
+  DatabaseQueryError,
+  DatabaseResourceExhaustedError,
   DatabaseSerializationError,
   DatabaseTimeoutError,
+  DatabaseUnknownOutcomeError,
 } from '../../../models/errors/database.errors.js';
-import { InvalidArgumentError } from '../../../models/errors/validation.errors.js';
 
 export type DatabaseErrorClass = new (details?: ErrorDetails, options?: ErrorOptions) => BaseError;
 
@@ -24,25 +26,26 @@ export const NETWORK_ERROR_CODES: ReadonlySet<string> = new Set([
 const SQL_STATES: Readonly<Record<string, DatabaseErrorClass>> = {
   '23505': DatabaseConstraintError,
   '23503': DatabaseConstraintError,
-  '23502': DatabaseIntegrityError,
-  '23514': DatabaseIntegrityError,
-  '23P01': DatabaseIntegrityError,
   '40001': DatabaseSerializationError,
+  '40003': DatabaseUnknownOutcomeError,
   '40P01': DatabaseDeadlockError,
   '55P03': DatabaseTimeoutError,
   '57014': DatabaseTimeoutError,
   '57P01': DatabaseConnectionError,
   '57P02': DatabaseConnectionError,
   '57P03': DatabaseConnectionError,
-  '53300': DatabaseConnectionError,
-  '53400': DatabaseConnectionError,
+};
+
+const SQL_STATE_CLASSES: Readonly<Record<string, DatabaseErrorClass>> = {
+  '08': DatabaseConnectionError,
+  '22': DatabaseQueryError,
+  '23': DatabaseIntegrityError,
+  '53': DatabaseResourceExhaustedError,
 };
 
 export function classifySqlState(code: string): DatabaseErrorClass | undefined {
   const exact = SQL_STATES[code];
   if (exact !== undefined) return exact;
-  if (/^22[0-9A-Z]{3}$/.test(code)) return InvalidArgumentError;
-  if (/^08[0-9A-Z]{3}$/.test(code)) return DatabaseConnectionError;
   if (NETWORK_ERROR_CODES.has(code)) return DatabaseConnectionError;
-  return undefined;
+  return /^[0-9][0-9A-Z]{4}$/.test(code) ? SQL_STATE_CLASSES[code.slice(0, 2)] : undefined;
 }

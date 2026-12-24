@@ -1,11 +1,14 @@
 import {
+  DEFAULT_SORT,
   FilterOperationType,
   InvalidArgumentError,
-  SortOrderType,
   countRows,
   escapeLike,
+  isIgnoredFilter,
+  likeText,
   paginationOffset,
   parsePlanRows,
+  sortDirection,
   validateFilter,
   validatePagination,
 } from '@archinest/core';
@@ -65,15 +68,11 @@ export function applyFilter<T extends ObjectLiteral>(
 ): SelectQueryBuilder<T> {
   validateFilter(filter);
   const column = resolveField(qb, filter.field);
+  if (isIgnoredFilter(filter)) return qb;
   const { operation, value } = filter;
   const parameter = nextParameter();
   const comparison = COMPARISONS[operation];
-  if (comparison !== undefined) {
-    if (value === null) {
-      return qb.andWhere(`${column} IS ${operation === FilterOperationType.Equal ? '' : 'NOT '}NULL`);
-    }
-    return qb.andWhere(`${column} ${comparison} :${parameter}`, { [parameter]: value });
-  }
+  if (comparison !== undefined) return qb.andWhere(`${column} ${comparison} :${parameter}`, { [parameter]: value });
   switch (operation) {
     case FilterOperationType.IsNull:
       return qb.andWhere(`${column} IS NULL`);
@@ -88,24 +87,25 @@ export function applyFilter<T extends ObjectLiteral>(
         ? qb
         : qb.andWhere(`${column} NOT IN (:...${parameter})`, { [parameter]: value });
     default: {
-      const pattern = textPattern(operation, value as string);
+      const pattern = textPattern(operation, likeText(value));
       const escape = dialect === 'starrocks' ? '' : escapeClause(qb);
-      const insensitive = operation === FilterOperationType.ILike || operation === FilterOperationType.Contains;
-      if (!insensitive) return qb.andWhere(`${column} LIKE :${parameter} ${escape}`, { [parameter]: pattern });
+      if (operation !== FilterOperationType.ILike) return qb.andWhere(`${column} LIKE :${parameter} ${escape}`, { [parameter]: pattern });
       if (isPostgres(qb)) return qb.andWhere(`${column} ILIKE :${parameter} ${escape}`, { [parameter]: pattern });
       return qb.andWhere(`LOWER(${column}) LIKE LOWER(:${parameter}) ${escape}`, { [parameter]: pattern });
     }
   }
 }
 
+function sortField(qb: SelectQueryBuilder<ObjectLiteral>, column: string): string {
+  const [alias, ...path] = column.split('.');
+  const join = qb.expressionMap.joinAttributes.find((candidate) => candidate.alias.name === alias);
+  const joined = join?.metadata?.findColumnWithPropertyPath(path.join('.'));
+  return joined === undefined ? resolveField(qb, column) : `${alias}.${joined.propertyPath}`;
+}
+
 export function applySort<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, sorts: readonly Sort[]): SelectQueryBuilder<T> {
-  let first = true;
   for (const sort of sorts) {
-    const column = resolveField(qb, sort.column);
-    const direction = sort.order === SortOrderType.Descending ? 'DESC' : 'ASC';
-    if (first) qb.orderBy(column, direction);
-    else qb.addOrderBy(column, direction);
-    first = false;
+    qb.addOrderBy(sortField(qb, sort.column), sortDirection(sort) === 'desc' ? 'DESC' : 'ASC');
   }
   return qb;
 }
@@ -114,6 +114,18 @@ function primaryProperty(qb: SelectQueryBuilder<ObjectLiteral>): string {
   const primary = qb.expressionMap.mainAlias?.metadata.primaryColumns[0];
   if (primary === undefined) throw new InvalidArgumentError(undefined, { message: 'Entity has no primary column' });
   return `${qb.alias}.${primary.propertyPath}`;
+}
+
+function isGrouped(qb: SelectQueryBuilder<ObjectLiteral>): boolean {
+  return qb.expressionMap.groupBys.length > 0 || qb.expressionMap.havings.length > 0;
+}
+
+function applyDefaultSort(qb: SelectQueryBuilder<ObjectLiteral>, paginated: boolean): void {
+  if (Object.keys(qb.expressionMap.orderBys).length > 0) return;
+  const metadata = qb.expressionMap.mainAlias?.metadata;
+  const created = metadata?.findColumnWithPropertyPath(DEFAULT_SORT.column) ?? metadata?.createDateColumn;
+  if (created !== undefined && !isGrouped(qb)) qb.addOrderBy(`${qb.alias}.${created.propertyPath}`, 'DESC');
+  if (paginated) qb.addOrderBy(primaryProperty(qb), 'ASC');
 }
 
 function queryBeside<Row>(qb: SelectQueryBuilder<ObjectLiteral>, sql: string, parameters: unknown[]): Promise<Row[]> {
@@ -126,13 +138,19 @@ async function scalar(qb: SelectQueryBuilder<ObjectLiteral>, sql: string, parame
   return Number(rows[0]?.count ?? 0);
 }
 
+function countKeys<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>): SelectQueryBuilder<T> {
+  if (isGrouped(qb)) return qb.clone();
+  return qb.clone().select(primaryProperty(qb), 'archinest_key').distinct(true);
+}
+
 function countStrategy<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>): CountStrategy {
-  const primary = primaryProperty(qb);
-  const keys = qb.clone().select(primary, 'archinest_key').distinct(true).orderBy().skip(undefined).take(undefined).limit(undefined).offset(undefined);
+  const keys = countKeys(qb).orderBy().skip(undefined).take(undefined).limit(undefined).offset(undefined);
   const [sql, parameters] = keys.getQueryAndParameters();
+  const countOf = (source: string): Promise<number> =>
+    scalar(qb, `SELECT COUNT(*) AS count FROM (${source}) AS archinest_counted`, parameters);
   return {
-    exact: () => qb.getCount(),
-    bounded: (limit) => scalar(qb, `SELECT COUNT(*) AS count FROM (${sql} LIMIT ${limit}) AS archinest_bounded`, parameters),
+    exact: () => (isGrouped(qb) ? countOf(sql) : qb.getCount()),
+    bounded: (limit) => countOf(`${sql} LIMIT ${limit}`),
     ...(isPostgres(qb)
       ? {
           estimate: async () => {
@@ -177,16 +195,12 @@ export async function executeSearch<T extends ObjectLiteral>(
 ): Promise<SearchResult<T>> {
   for (const filter of query.filters ?? []) applyFilter(qb, filter, settings.dialect);
   if (options.withDeleted === true) qb.withDeleted();
+  const paged = query.pagination;
+  if (paged !== undefined) validatePagination(paged, settings.maxItems);
   const sorts = query.sort ?? [];
   if (sorts.length > 0) applySort(qb, sorts);
-  const paged = query.pagination;
-  if (paged !== undefined) {
-    validatePagination(paged, settings.maxItems);
-    if (Object.keys(qb.expressionMap.orderBys).length === 0) {
-      qb.orderBy(primaryProperty(qb), 'ASC');
-    }
-    qb.skip(paginationOffset(paged)).take(paged.pageSize);
-  }
+  else applyDefaultSort(qb, paged !== undefined);
+  if (paged !== undefined) qb.skip(paginationOffset(paged)).take(paged.pageSize);
   const items = await qb.getMany();
   const { totalCount, estimated } = await totalFor(qb, items.length, query, options, settings);
   return { items, totalCount, totalCountEstimated: estimated };

@@ -4,10 +4,12 @@ import {
   DatabaseConstraintError,
   DatabaseDeadlockError,
   DatabaseIntegrityError,
+  DatabaseQueryError,
+  DatabaseResourceExhaustedError,
   DatabaseSerializationError,
   DatabaseTimeoutError,
+  DatabaseUnknownOutcomeError,
 } from '../../../models/errors/database.errors.js';
-import { InvalidArgumentError } from '../../../models/errors/validation.errors.js';
 import { classifySqlState } from './sql-state.js';
 
 describe('classifySqlState', () => {
@@ -24,15 +26,16 @@ describe('classifySqlState', () => {
     ['57P01', DatabaseConnectionError],
     ['57P02', DatabaseConnectionError],
     ['57P03', DatabaseConnectionError],
-    ['53300', DatabaseConnectionError],
-    ['53400', DatabaseConnectionError],
+    ['23000', DatabaseIntegrityError],
+    ['23001', DatabaseIntegrityError],
+    ['22001', DatabaseQueryError],
+    ['22P02', DatabaseQueryError],
+    ['40003', DatabaseUnknownOutcomeError],
+    ['53200', DatabaseResourceExhaustedError],
+    ['53300', DatabaseResourceExhaustedError],
+    ['53400', DatabaseResourceExhaustedError],
   ])('maps %s to its error class', (code, expected) => {
     expect(classifySqlState(code)).toBe(expected);
-  });
-
-  it('maps the data exception class to InvalidArgumentError', () => {
-    expect(classifySqlState('22001')).toBe(InvalidArgumentError);
-    expect(classifySqlState('22P02')).toBe(InvalidArgumentError);
   });
 
   it('maps the connection exception class and network codes to DatabaseConnectionError', () => {

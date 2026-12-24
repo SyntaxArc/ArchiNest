@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import type {
   DynamicModule,
   InjectionToken,
@@ -11,10 +11,12 @@ import {
   ConfigurationError,
   CountCache,
   DatabaseConnectionError,
+  GLOBAL_CONFIG,
   getTransactionRunnerToken,
   isDefaultDatabase,
+  readyConfig,
 } from '@archinest/core';
-import type { CountCacheOptions } from '@archinest/core';
+import type { BaseConfig, CountCacheOptions, DatabaseType, PostgresConfigSection } from '@archinest/core';
 import { ClsPluginTransactional, getTransactionHostToken } from '@nestjs-cls/transactional';
 import type { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
@@ -25,10 +27,11 @@ import type { IsolationLevel } from 'typeorm/driver/types/IsolationLevel.js';
 import { TypeOrmAdapter } from './adapters/typeorm.adapter.js';
 import { TypeOrmTransactionRunner } from './adapters/typeorm-transaction.runner.js';
 import { TypeOrmService } from './adapters/typeorm.service.js';
-import type { TypeOrmDialect } from './adapters/typeorm.service.js';
-import { createDataSource, isDataSource, isPostgresSourceInput } from './data-source/data-source.options.js';
+import type { TypeOrmDialect, TypeOrmSettings } from './adapters/typeorm.service.js';
+import { createDataSource, isDataSource } from './data-source/data-source.options.js';
 import type { PostgresSourceInput } from './data-source/data-source.options.js';
 import { getDataSourceToken, getTypeOrmAdapterToken, getTypeOrmServiceToken } from './data-source/tokens.js';
+import { InMemoryTypeOrmModule } from './mocks/in-memory.adapter.js';
 import { TypeOrmAdapterPort } from './ports/typeorm-adapter.port.js';
 
 export interface TypeOrmRuntimeOptions {
@@ -36,17 +39,21 @@ export interface TypeOrmRuntimeOptions {
   maxItems?: number;
   countCache?: CountCacheOptions;
   isolationLevel?: IsolationLevel;
+  sessionIsolationLevel?: string;
   dialect?: TypeOrmDialect;
 }
+
+export type TypeOrmSectionInput = Omit<PostgresSourceInput, 'config'> & { config?: PostgresConfigSection };
 
 export interface TypeOrmDataSourceInput {
   dataSource: DataSourceOptions | DataSource;
 }
 
-export type TypeOrmModuleOptions = (PostgresSourceInput | TypeOrmDataSourceInput) & TypeOrmRuntimeOptions;
+export type TypeOrmModuleOptions = (TypeOrmSectionInput | TypeOrmDataSourceInput) & TypeOrmRuntimeOptions;
 
 export interface TypeOrmNamedOptions {
   name?: string;
+  database?: DatabaseType;
 }
 
 export interface TypeOrmModuleAsyncOptions extends Pick<ModuleMetadata, 'imports'>, TypeOrmNamedOptions {
@@ -56,9 +63,10 @@ export interface TypeOrmModuleAsyncOptions extends Pick<ModuleMetadata, 'imports
 
 const TYPEORM_OPTIONS = Symbol('ARCHINEST_TYPEORM_OPTIONS');
 
-function sourceOf(options: TypeOrmModuleOptions): PostgresSourceInput | DataSourceOptions | DataSource {
-  const source = 'dataSource' in options ? options.dataSource : options;
-  const { isolationLevel } = options;
+function withIsolationLevel(
+  source: PostgresSourceInput | DataSourceOptions | DataSource,
+  isolationLevel: IsolationLevel | undefined,
+): PostgresSourceInput | DataSourceOptions | DataSource {
   if (isolationLevel === undefined) return source;
   if (isDataSource(source)) {
     throw new ConfigurationError(
@@ -66,32 +74,44 @@ function sourceOf(options: TypeOrmModuleOptions): PostgresSourceInput | DataSour
       { message: 'isolationLevel cannot be applied to an existing DataSource, set it in the options of that DataSource' },
     );
   }
-  if (isPostgresSourceInput(source)) return { ...source, overrides: { ...source.overrides, isolationLevel } };
+  if ('config' in source) return { ...source, overrides: { ...source.overrides, isolationLevel } };
   return { ...source, isolationLevel };
 }
 
-function thresholdOf(options: TypeOrmModuleOptions): number | undefined {
-  if (options.countThreshold !== undefined) return options.countThreshold;
-  return isPostgresSourceInput(options) ? options.config.COUNT_THRESHOLD : undefined;
+async function sectionOf(options: TypeOrmModuleOptions, config?: BaseConfig): Promise<PostgresConfigSection | undefined> {
+  if ('dataSource' in options) return undefined;
+  return options.config ?? (await readyConfig(config)).POSTGRES;
 }
 
-function countCacheOf(options: TypeOrmModuleOptions): CountCache | undefined {
+function countCacheOf(options: TypeOrmModuleOptions, section: PostgresConfigSection | undefined): CountCache | undefined {
   if (options.countCache !== undefined) return new CountCache(options.countCache);
-  if (!isPostgresSourceInput(options) || options.config.COUNT_CACHE_IS_ENABLED !== true) return undefined;
-  return new CountCache({
-    maxSize: options.config.COUNT_CACHE_MAX_SIZE ?? 1000,
-    ttlSeconds: options.config.COUNT_CACHE_TTL_SECONDS ?? 60,
-  });
+  if (section === undefined || !section.COUNT_CACHE.IS_ENABLED) return undefined;
+  return new CountCache({ maxSize: section.COUNT_CACHE.MAX_SIZE, ttlSeconds: section.COUNT_CACHE.TTL_SECONDS });
 }
 
-export async function createTypeOrmService(options: TypeOrmModuleOptions): Promise<TypeOrmService> {
-  const countCache = countCacheOf(options);
-  const service = new TypeOrmService(createDataSource(sourceOf(options)), {
+function settingsOf(
+  options: TypeOrmModuleOptions,
+  section: PostgresConfigSection | undefined,
+  dataSource: DataSource,
+): TypeOrmSettings {
+  const countCache = countCacheOf(options, section);
+  const countThreshold = options.countThreshold ?? section?.COUNT_THRESHOLD;
+  const isolationLevel =
+    options.sessionIsolationLevel ?? (dataSource.options as { isolationLevel?: string }).isolationLevel;
+  return {
     ...(countCache === undefined ? {} : { countCache }),
+    ...(countThreshold === undefined ? {} : { countThreshold }),
+    ...(isolationLevel === undefined ? {} : { isolationLevel }),
     ...(options.dialect === undefined ? {} : { dialect: options.dialect }),
-    ...(thresholdOf(options) === undefined ? {} : { countThreshold: thresholdOf(options) as number }),
     ...(options.maxItems === undefined ? {} : { maxItems: options.maxItems }),
-  });
+  };
+}
+
+export async function createTypeOrmService(options: TypeOrmModuleOptions, config?: BaseConfig): Promise<TypeOrmService> {
+  const section = await sectionOf(options, config);
+  const source = 'dataSource' in options ? options.dataSource : { ...options, config: section as PostgresConfigSection };
+  const dataSource = createDataSource(withIsolationLevel(source, options.isolationLevel));
+  const service = new TypeOrmService(dataSource, settingsOf(options, section, dataSource));
   try {
     await service.connect();
   } catch (error) {
@@ -112,8 +132,8 @@ class TypeOrmClientModule {
         { provide: TYPEORM_OPTIONS, useFactory: options.useFactory, inject: options.inject ?? [] },
         {
           provide: serviceToken,
-          useFactory: (resolved: TypeOrmModuleOptions) => createTypeOrmService(resolved),
-          inject: [TYPEORM_OPTIONS],
+          useFactory: (resolved: TypeOrmModuleOptions, config?: BaseConfig) => createTypeOrmService(resolved, config),
+          inject: [TYPEORM_OPTIONS, GLOBAL_CONFIG],
         },
         {
           provide: dataSourceToken,
@@ -134,13 +154,14 @@ function connectionPlugin(clientModule: DynamicModule, name: string | undefined)
   });
 }
 
-function providersFor(name: string | undefined): Provider[] {
+function providersFor(name: string | undefined, database: DatabaseType): Provider[] {
   if (isDefaultDatabase(name)) {
     return [
       TypeOrmAdapter,
       TypeOrmTransactionRunner,
       { provide: TypeOrmAdapterPort, useExisting: TypeOrmAdapter },
       { provide: TransactionRunner, useExisting: TypeOrmTransactionRunner },
+      { provide: getTransactionRunnerToken(database), useExisting: TypeOrmTransactionRunner },
     ];
   }
   const hostToken = getTransactionHostToken(name);
@@ -153,31 +174,41 @@ function providersFor(name: string | undefined): Provider[] {
     },
     {
       provide: getTransactionRunnerToken(name),
-      useFactory: (host: TransactionHost, cls: ClsService, service: TypeOrmService) => new TypeOrmTransactionRunner(host, cls, service),
+      useFactory: (host: TransactionHost<TransactionalAdapterTypeOrm>, cls: ClsService, service: TypeOrmService) =>
+        new TypeOrmTransactionRunner(host, cls, service),
       inject: [hostToken, ClsService, getTypeOrmServiceToken(name)],
     },
   ];
 }
 
+function exportsFor(name: string | undefined, database: DatabaseType): InjectionToken[] {
+  if (isDefaultDatabase(name)) {
+    return [TypeOrmAdapter, TypeOrmAdapterPort, TransactionRunner, getTransactionRunnerToken(database)];
+  }
+  return [getTypeOrmAdapterToken(name), getTransactionRunnerToken(name)];
+}
+
 @Module({})
+class TypeOrmConnectionModule {}
+
+let plainImport: DynamicModule | undefined;
+
+@Module({ imports: [forwardRef(() => (plainImport ??= TypeOrmModule.forRoot()))] })
 export class TypeOrmModule {
-  static forRoot(options: TypeOrmModuleOptions & TypeOrmNamedOptions): DynamicModule {
+  static forRoot(options: TypeOrmModuleOptions & TypeOrmNamedOptions = {}): DynamicModule {
     return TypeOrmModule.forRootAsync({
       ...(options.name === undefined ? {} : { name: options.name }),
+      ...(options.database === undefined ? {} : { database: options.database }),
       useFactory: () => options,
     });
   }
 
   static forRootAsync(options: TypeOrmModuleAsyncOptions): DynamicModule {
-    const { name } = options;
+    const { name, database = 'postgres' } = options;
     const clientModule = TypeOrmClientModule.register(options);
     const plugin = connectionPlugin(clientModule, name);
-    const providers = providersFor(name);
-    const exported = isDefaultDatabase(name)
-      ? [TypeOrmAdapter, TypeOrmAdapterPort, TransactionRunner]
-      : [getTypeOrmAdapterToken(name), getTransactionRunnerToken(name)];
     return {
-      module: TypeOrmModule,
+      module: TypeOrmConnectionModule,
       global: true,
       imports: [
         clientModule,
@@ -185,8 +216,12 @@ export class TypeOrmModule {
           ? ClsModule.forRoot({ global: true, middleware: { mount: true }, plugins: [plugin] })
           : ClsModule.registerPlugins([plugin]),
       ],
-      providers,
-      exports: [clientModule, ...exported],
+      providers: providersFor(name, database),
+      exports: [clientModule, ...exportsFor(name, database)],
     };
+  }
+
+  static forTesting(name?: string): DynamicModule {
+    return InMemoryTypeOrmModule.forRoot(name);
   }
 }

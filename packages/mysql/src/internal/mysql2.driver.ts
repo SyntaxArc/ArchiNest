@@ -21,9 +21,27 @@ export function sessionPool(pool: Pool, statements: readonly string[]): Pool {
   return pool;
 }
 
-export function mysql2Driver(statements: readonly string[]) {
+export function boundedPool(pool: Pool, timeoutMs: number): Pool {
+  const getConnection = pool.getConnection.bind(pool);
+  pool.getConnection = (done: Parameters<Pool['getConnection']>[0]) => {
+    let expired = false;
+    const timer = setTimeout(() => {
+      expired = true;
+      done(new Error('timeout exceeded when trying to connect'), undefined as unknown as PoolConnection);
+    }, timeoutMs);
+    getConnection((error, connection) => {
+      clearTimeout(timer);
+      if (!expired) done(error, connection);
+      else if (error === null) connection.release();
+    });
+  };
+  return pool;
+}
+
+export function mysql2Driver(statements: readonly string[], acquireTimeoutMs: number) {
   return {
-    createPool: (options: PoolOptions): Pool => sessionPool(createPool(options), statements),
+    createPool: (options: PoolOptions): Pool =>
+      boundedPool(sessionPool(createPool(options), statements), acquireTimeoutMs),
     createPoolCluster,
   };
 }

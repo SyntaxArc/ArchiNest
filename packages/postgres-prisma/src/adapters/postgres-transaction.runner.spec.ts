@@ -1,6 +1,5 @@
 import { DatabaseConstraintError, NotFoundError } from '@archinest/core';
 import { Propagation } from '@nestjs-cls/transactional';
-import type { TransactionHost } from '@nestjs-cls/transactional';
 import type { ClsService } from 'nestjs-cls';
 import { describe, expect, it } from 'vitest';
 import { PostgresTransactionRunner } from './postgres-transaction.runner.js';
@@ -9,11 +8,12 @@ function build(active: boolean): { runner: PostgresTransactionRunner; propagatio
   const propagations: unknown[] = [];
   const clsRuns: number[] = [];
   const host = {
+    isTransactionActive: () => false,
     withTransaction: (propagation: unknown, work: () => Promise<unknown>) => {
       propagations.push(propagation);
       return work();
     },
-  } as unknown as TransactionHost;
+  } as unknown as ConstructorParameters<typeof PostgresTransactionRunner>[0];
   const cls = {
     isActive: () => active,
     run: (fn: () => unknown) => {
@@ -25,6 +25,23 @@ function build(active: boolean): { runner: PostgresTransactionRunner; propagatio
 }
 
 describe('PostgresTransactionRunner', () => {
+  it('opens transactions at the configured level and lets a call ask for another', async () => {
+    const calls: unknown[][] = [];
+    const host = {
+      isTransactionActive: () => false,
+      withTransaction: (...args: unknown[]) => {
+        calls.push(args.slice(1, -1));
+        return (args.at(-1) as () => Promise<unknown>)();
+      },
+    } as unknown as ConstructorParameters<typeof PostgresTransactionRunner>[0];
+    const runner = new PostgresTransactionRunner(host, { isActive: () => true } as unknown as ClsService, 'REPEATABLE READ');
+
+    await runner.run(async () => 1);
+    await runner.run(async () => 1, { isolationLevel: 'SERIALIZABLE' });
+
+    expect(calls).toEqual([[{ isolationLevel: 'RepeatableRead' }], [{ isolationLevel: 'Serializable' }]]);
+  });
+
   it('defaults to Required propagation and returns the result', async () => {
     const { runner, propagations } = build(true);
 

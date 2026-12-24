@@ -1,6 +1,6 @@
 import { Inject } from '@nestjs/common';
 import { InternalError } from '../models/errors/index.js';
-import { getTransactionRunnerToken, isDefaultDatabase } from './transaction-runner.js';
+import { getTransactionRunnerToken, isDefaultDatabase, runnerModuleHint } from './transaction-runner.js';
 import type { TransactionOptions, TransactionRunner } from './transaction-runner.js';
 
 export const TRANSACTION_RUNNER_PROPERTY = '__archinestTransactionRunner';
@@ -20,10 +20,11 @@ export function Transactional(database?: string | TransactionOptions, settings?:
     const wrapped = function (this: RunnerHolder, ...args: unknown[]): Promise<unknown> {
       const runner = this[property];
       if (runner === undefined) {
+        const database = name === undefined ? '' : ` for database "${name}"`;
         throw new InternalError(
-            { method: String(propertyKey), ...(name === undefined ? {} : { database: name }) },
-            {
-              message: `@Transactional() on ${String(propertyKey)} found no TransactionRunner${name === undefined ? '' : ` for database "${name}"`}; provide one, for example by importing PostgresModule`,
+          { method: String(propertyKey), ...(name === undefined ? {} : { database: name }) },
+          {
+            message: `@Transactional() on ${String(propertyKey)} found no TransactionRunner${database}; import ${runnerModuleHint(name)}`,
           },
         );
       }
