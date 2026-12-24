@@ -67,45 +67,45 @@ The first comparison went by feature. This one went file by file through ArchiPy
 - [ ] **TMP-4 P3** The worker connection uses the same connection settings as the client
 
 ### Redis
-- [ ] **RED-1 P2** Unix socket connections, keepalive, health check, `RETRY.ATTEMPTS` 0 and `RETRY.ON_TIMEOUT`, warnings for credentials without TLS
-- [ ] **RED-2 P2** `ZUNION`/`ZINTER` with `COUNT`, `ZADD INCR`, `SET GET`
+- [x] **RED-1 P2** Unix socket connections, keepalive, health check, `RETRY.ATTEMPTS` 0 and `RETRY.ON_TIMEOUT`, warnings for credentials without TLS
+- [x] **RED-2 P2** `ZUNION`/`ZINTER` with `COUNT`, `ZADD INCR`, `SET GET`
 - [ ] **RED-3 P2** Newer commands: set members with an expiry, `SDIFFCARD`, `SUNIONCARD`, `ZMOVE`, `BZMOVE`, `ZMOVEMEMBER`, `LMOVEM`, `BLMOVEM`, `BITRANGEINTARRAY`, `BLESS`, client list iteration, count-min sketch
-- [ ] **RED-4 P2** Pipelines with every command, and `WATCH`
+- [x] **RED-4 P2** Pipelines with every command, and `WATCH`
 - [ ] **RED-5 P3** Search: raw results, extra options, durations, `FT.HYBRID` with grouping and a cursor
 - [ ] **RED-6 P3** Binary values
 - [ ] **RED-7 P3** Routing metadata for custom cluster commands, and a slot refresh when slots migrate
 
 ### Kafka
-- [ ] **KAF-1 P1** The transaction timeout reaches the broker
-- [ ] **KAF-2 P1** `commitTransaction` refuses to commit after a failed send
-- [ ] **KAF-3 P1** Keyed messages go to the partition an ArchiPy producer picks (CRC32)
-- [ ] **KAF-4 P1** A rebalance drops the messages and offsets of partitions that were taken away
-- [ ] **KAF-5 P2** `assign` from an offset, out-of-range offsets, `MAX_POLL_INTERVAL_MS`
+- [x] **KAF-1 P1** The transaction timeout reaches the broker
+- [x] **KAF-2 P1** `commitTransaction` refuses to commit after a failed send
+- [x] **KAF-3 P1** Keyed messages go to the partition an ArchiPy producer picks (CRC32)
+- [x] **KAF-4 P1** A rebalance drops the messages and offsets of partitions that were taken away
+- [x] **KAF-5 P2** `assign` from an offset, out-of-range offsets, `MAX_POLL_INTERVAL_MS`
 - [ ] **KAF-6 P3** Topic subscriptions by pattern (`^orders-.*`)
 
 ### Other adapters
-- [ ] **SCY-1 P2** ScyllaDB retries: connection errors, batches, and only the timeouts that are safe to retry
-- [ ] **ELA-1 P2** Elasticsearch `bulk` with chunk sizes, `raiseOnError`, streaming and the metadata keys of the Python helper; `scan` fails when shards fail
+- [x] **SCY-1 P2** ScyllaDB retries: connection errors, batches, and only the timeouts that are safe to retry
+- [x] **ELA-1 P2** Elasticsearch `bulk` with chunk sizes, `raiseOnError`, streaming and the metadata keys of the Python helper; `scan` fails when shards fail
 - [ ] **ELA-2 P3** `TLS.VERSION` is a minimum; a custom TLS context
-- [ ] **MIN-1 P2** MinIO: proxy, CA and region settings of the environment, addressing style `auto`, half a credential pair rejected
-- [ ] **VLT-1 P2** Vault: redirects of a standby node, proxy and CA settings of the environment, `vault_role` in the not-found error of dynamic credentials
-- [ ] **KEY-1 P1** A guarded HTTP request asks Keycloak for the user, so a logged-out token is refused
-- [ ] **KEY-2 P1** Keycloak secrets do not show up when the configuration is printed
-- [ ] **KEY-3 P2** `getAuthenticatedOwner()`, `getAuthenticatedActor()` and the authentication context without a decorator
-- [ ] **KEY-4 P2** Error classes for an existing user, client, role or realm, for the password policy, and the rest of ArchiPy's list
-- [ ] **KEY-5 P2** Clients: ArchiPy's defaults and another realm. Groups: attributes, `skipExists`, the full hierarchy, search within a user's groups. Composite roles by name
-- [ ] **KEY-6 P2** Proxies, extra headers, pool size, the switch for admin calls, one file for certificate and key, `clearAllCaches()`, a subject that is not a UUID
-- [ ] **GRP-1 P1** Errors use the configured language
-- [ ] **GRP-2 P1** Protobuf DTOs map `Timestamp`, `Duration`, wrappers, `Struct` and `FieldMask`, and refuse unknown fields
-- [ ] **GRP-3 P2** Client interceptors may be async and see the request, the response and errors
-- [ ] **GRP-4 P3** `MAX_CONCURRENT_RPCS`; the rate limiter uses the configured Redis; error data on `UNAVAILABLE`
-- [ ] **PAY-1 P3** Parsian takes the service address from the WSDL; both gateways accept SOCKS and environment proxies; Saman accepts numbers sent as text
-- [ ] **EML-1 P3** Email attachments from a stream
+- [x] **MIN-1 P2** MinIO: proxy, CA and region settings of the environment, addressing style `auto`, half a credential pair rejected
+- [x] **VLT-1 P2** Vault: redirects of a standby node, proxy and CA settings of the environment, `vault_role` in the not-found error of dynamic credentials
+- [x] **KEY-1 P1** A guarded HTTP request asks Keycloak for the user, so a logged-out token is refused
+- [x] **KEY-2 P1** Keycloak secrets do not show up when the configuration is printed
+- [x] **KEY-3 P2** `getAuthenticatedOwner()`, `getAuthenticatedActor()` and the authentication context without a decorator
+- [x] **KEY-4 P2** Error classes for an existing user, client, role or realm, for the password policy, and the rest of ArchiPy's list
+- [x] **KEY-5 P2** Clients: ArchiPy's defaults and another realm. Groups: attributes, `skipExists`, the full hierarchy, search within a user's groups. Composite roles by name
+- [x] **KEY-6 P2** Proxies, extra headers, pool size, the switch for admin calls, one file for certificate and key, `clearAllCaches()`, a subject that is not a UUID
+- [x] **GRP-1 P1** Errors use the configured language
+- [x] **GRP-2 P1** Protobuf DTOs map `Timestamp`, `Duration`, wrappers, `Struct` and `FieldMask`, and refuse unknown fields. `Any` stays an unmapped message, because it needs a registry of types
+- [x] **GRP-3 P2** Client interceptors may be async and see the request, the response and errors
+- [x] **GRP-4 P3** `MAX_CONCURRENT_RPCS`; the rate limiter uses the configured Redis; error data on `UNAVAILABLE`
+- [x] **PAY-1 P3** Parsian takes the service address from the WSDL; both gateways accept SOCKS and environment proxies; Saman accepts numbers sent as text
+- [x] **EML-1 P3** Email attachments from a stream
 
 ### Documentation
 - [x] **DOC-1** The layers page follows ArchiPy's
 - [x] **DOC-2** Why ArchiNest
-- [ ] **DOC-3** Advice against gRPC server reflection
+- [x] **DOC-3** Advice against gRPC server reflection
 
 ### Cannot be done in Node
 The reason is the client library or the language:

@@ -159,6 +159,56 @@ console.log(invoice.status, invoice.total);
 PAID 9007199254740993
 ```
 
+## Well-known types
+
+The common Google types have a plain value in the DTO, the same one as in the JSON form of Protobuf:
+
+| Protobuf | DTO field |
+| --- | --- |
+| `Timestamp` | ISO 8601 text, such as `2023-11-14T22:13:20Z` |
+| `Duration` | Text in seconds, such as `90s` |
+| `StringValue`, `Int32Value` and the other wrappers | The value, or `null` |
+| `Struct`, `Value`, `ListValue` | An object, any JSON value, a list |
+| `FieldMask` | Comma-separated paths |
+
+```ts
+import { IsISO8601, IsObject } from 'class-validator';
+import protobuf from 'protobufjs';
+import { BaseProtobufDto } from '@archinest/grpc';
+
+const AuditProto = protobuf.Root.fromJSON(protobuf.common.get('google/protobuf/struct.proto')!)
+  .addJSON(protobuf.common.get('google/protobuf/timestamp.proto')!.nested!)
+  .addJSON({
+    Audit: {
+      fields: {
+        at: { type: 'google.protobuf.Timestamp', id: 1 },
+        changes: { type: 'google.protobuf.Struct', id: 2 },
+      },
+    },
+  })
+  .lookupType('Audit');
+
+class AuditDto extends BaseProtobufDto {
+  static override readonly protoType = AuditProto;
+
+  @IsISO8601()
+  at!: string;
+
+  @IsObject()
+  changes!: Record<string, unknown>;
+}
+
+const message = AuditDto.from({ at: '2023-11-14T22:13:20Z', changes: { active: true } }).toProto();
+const audit = AuditDto.fromProto(message);
+console.log(audit.at, audit.changes);
+```
+
+```text title="Output"
+2023-11-14T22:13:20Z { active: true }
+```
+
+`google.protobuf.Any` is not converted.
+
 ## Error handling
 
 | Failure | Error |
