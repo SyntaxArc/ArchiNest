@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { KeycloakResourceExistsError, KeycloakResourceNotFoundError } from '@archinest/core';
+import { KeycloakResourceNotFoundError, RoleAlreadyExistsError } from '@archinest/core';
 import { matches, page } from '../../mocks/mock-store.js';
 import type { MockStore } from '../../mocks/mock-store.js';
 import type { OidcPort } from '../../protocols/oidc/oidc.port.js';
@@ -32,7 +32,7 @@ export class RolesMock extends RolesPort {
   async createRealm(role: KeycloakRole, skipExists = true): Promise<void> {
     if (this.store.realmRoles.has(role.name)) {
       if (skipExists) return;
-      throw new KeycloakResourceExistsError({ role: role.name });
+      throw new RoleAlreadyExistsError({ role: role.name });
     }
     this.store.realmRoles.set(role.name, { ...role, id: randomUUID(), clientRole: false });
   }
@@ -64,7 +64,7 @@ export class RolesMock extends RolesPort {
     const client = this.store.clientByClientId(clientId);
     if (client.roles.has(role.name)) {
       if (skipExists) return;
-      throw new KeycloakResourceExistsError({ role: role.name });
+      throw new RoleAlreadyExistsError({ role: role.name });
     }
     client.roles.set(role.name, { ...role, id: randomUUID(), clientRole: true });
   }
