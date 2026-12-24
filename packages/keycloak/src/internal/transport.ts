@@ -3,9 +3,8 @@ import http from 'node:http';
 import https from 'node:https';
 import tls from 'node:tls';
 import type { Duplex } from 'node:stream';
-import { ConfigurationError } from '@archinest/core';
+import { ConfigurationError, environmentProxy } from '@archinest/core';
 import type { KeycloakConfigSection, KeycloakTlsConfigSection } from '@archinest/core';
-import { environmentProxy } from './proxy-env.js';
 
 type OnResponse = (response: http.IncomingMessage) => void;
 type Connected = (error: Error | null, socket?: Duplex) => void;

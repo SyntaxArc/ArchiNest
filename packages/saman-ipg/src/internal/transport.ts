@@ -1,9 +1,8 @@
 import type { Agent } from 'node:http';
-import { ConfigurationError, httpExchange } from '@archinest/core';
+import { ConfigurationError, environmentProxy, httpExchange } from '@archinest/core';
 import type { HttpExchangeRequest, HttpExchangeResponse, PaymentProxies } from '@archinest/core';
 import { HttpProxyAgent } from 'http-proxy-agent';
 import { HttpsProxyAgent } from 'https-proxy-agent';
-import { environmentProxy } from './proxy-env.js';
 import { socksAgent } from './socks.js';
 
 const PROXY_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'socks5:', 'socks5h:']);
@@ -46,7 +45,7 @@ export class GatewayTransport {
 
   private proxyFor(url: URL): URL | undefined {
     if (this.configured !== undefined) return this.configured;
-    const value = environmentProxy(url);
+    const value = environmentProxy(url, { socks: true });
     return value === undefined ? undefined : proxyUrl(value);
   }
 

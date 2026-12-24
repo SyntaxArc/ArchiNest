@@ -5,6 +5,8 @@ export { ConfigModule, GLOBAL_CONFIG, readyConfig, resolveConfig } from './confi
 export type { ConfigSources } from './config-sources.js';
 export type { EnvSource } from './config-tree.js';
 export { loadEnv } from './env-loader.js';
+export { environmentProxy } from './environment-proxy.js';
+export type { EnvironmentProxyOptions } from './environment-proxy.js';
 export {
   EnvironmentType,
   environmentLogLevel,

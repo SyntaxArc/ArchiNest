@@ -25,6 +25,8 @@ Import from `@archinest/core`. A section is a class with default values. `Config
 
 --8<-- "core/configs/environment-type.md"
 
+--8<-- "core/configs/environment-proxy.md"
+
 --8<-- "core/configs/config-template.md"
 
 ## Sections

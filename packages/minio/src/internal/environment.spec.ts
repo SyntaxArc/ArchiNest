@@ -11,7 +11,7 @@ function load(env: Record<string, string>): MinioConfigSection {
   return loadEnv({ MINIO: new MinioConfigSection() }, env).MINIO;
 }
 
-const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'no_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY'];
+const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY'];
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -24,7 +24,8 @@ describe('proxiesFor', () => {
 
   it('falls back to the proxy variables only when none is configured', () => {
     stub();
-    expect(proxiesFor(config(), 'https://s3.example.com')).toEqual({ http: '', https: 'http://proxy:3128' });
+    expect(proxiesFor(config(), 'https://s3.example.com').https).toBe('http://proxy:3128');
+    expect(proxiesFor(config(), 'http://s3.example.com').http).toBe('');
     const own = config({ PROXIES: { http: '', https: 'http://own:1' } });
     expect(proxiesFor(own, 'https://s3.example.com').https).toBe('http://own:1');
   });

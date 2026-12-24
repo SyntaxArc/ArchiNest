@@ -2,28 +2,13 @@ import http from 'node:http';
 import https from 'node:https';
 import type { Duplex } from 'node:stream';
 import tls from 'node:tls';
+import { environmentProxy } from '../environment-proxy.js';
 
 type ConnectionCallback = (error: Error | null, stream: Duplex) => void;
 
-function variable(...names: string[]): string {
-  return names.map((name) => process.env[name]).find((value) => value !== undefined && value !== '') ?? '';
-}
-
-function isBypassed(target: URL): boolean {
-  const entries = variable('no_proxy', 'NO_PROXY')
-    .split(',')
-    .map((entry) => entry.trim().replace(/^\*?\./, ''))
-    .filter((entry) => entry !== '');
-  return entries.some(
-    (entry) => entry === '*' || entry === target.host || target.hostname === entry || target.hostname.endsWith(`.${entry}`),
-  );
-}
-
 export function proxyFor(target: URL): URL | undefined {
-  const scheme = target.protocol === 'https:' ? 'https' : 'http';
-  const proxy = variable(`${scheme}_proxy`, `${scheme.toUpperCase()}_PROXY`);
-  if (proxy === '' || isBypassed(target)) return undefined;
-  return new URL(proxy.includes('://') ? proxy : `http://${proxy}`);
+  const proxy = environmentProxy(target);
+  return proxy === undefined ? undefined : new URL(proxy);
 }
 
 export function proxyHeaders(proxy: URL): Record<string, string> {

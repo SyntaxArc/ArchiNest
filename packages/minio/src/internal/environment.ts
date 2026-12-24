@@ -1,4 +1,5 @@
 import { loadSharedConfigFiles } from '@smithy/core/config';
+import { environmentProxy } from '@archinest/core';
 import type { MinioConfigSection, MinioProxies } from '@archinest/core';
 
 const DEFAULT_REGION = 'us-east-1';
@@ -8,20 +9,10 @@ function variable(...names: string[]): string {
   return names.map((name) => process.env[name]).find((value) => value !== undefined && value !== '') ?? '';
 }
 
-function isBypassed(url: URL): boolean {
-  const entries = variable('no_proxy', 'NO_PROXY')
-    .split(',')
-    .map((entry) => entry.trim().replace(/^\*?\./, ''))
-    .filter((entry) => entry !== '');
-  return entries.some(
-    (entry) => entry === '*' || entry === url.host || url.hostname === entry || url.hostname.endsWith(`.${entry}`),
-  );
-}
-
 export function proxiesFor(config: MinioConfigSection, endpoint: string): MinioProxies {
   if (config.PROXIES.http !== '' || config.PROXIES.https !== '') return config.PROXIES;
-  if (isBypassed(new URL(endpoint))) return { http: '', https: '' };
-  return { http: variable('http_proxy', 'HTTP_PROXY'), https: variable('https_proxy', 'HTTPS_PROXY') };
+  const proxy = environmentProxy(new URL(endpoint)) ?? '';
+  return { http: proxy, https: proxy };
 }
 
 export function caBundle(config: MinioConfigSection): string {
