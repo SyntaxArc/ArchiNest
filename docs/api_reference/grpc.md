@@ -29,6 +29,10 @@ Import from `@archinest/grpc`. Exports marked with another path need that path, 
 
 --8<-- "grpc/keycloak.md"
 
+`@archinest/grpc/keycloak` also exports this name of `@archinest/keycloak`:
+
+--8<-- "grpc/re-exports.md"
+
 ## Protobuf DTOs
 
 See [Protobuf DTOs](../tutorials/models/protobuf_dtos.md).
