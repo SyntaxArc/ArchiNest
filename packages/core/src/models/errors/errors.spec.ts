@@ -251,3 +251,12 @@ describe('error taxonomy', () => {
     expect(error.details).toEqual({ requirements: ['too short'] });
   });
 });
+
+describe('ConfigurationError', () => {
+  it('names the reason or the issues in its message', () => {
+    expect(new ConfigurationError({ reason: 'VAULT.ADDR is required' }).message).toBe('Error in system configuration: VAULT.ADDR is required');
+    expect(new ConfigurationError({ issues: ['a', 'b'], reason: 'c' }).message).toBe('Error in system configuration: a; b');
+    expect(new ConfigurationError().message).toBe('Error in system configuration');
+    expect(new ConfigurationError({ reason: 'c' }, { message: 'own' }).message).toBe('own');
+  });
+});

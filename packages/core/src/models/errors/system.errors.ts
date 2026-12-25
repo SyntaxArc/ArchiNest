@@ -8,9 +8,11 @@ export class InternalError extends BaseError {
   static override readonly defaultMessage: string = 'Internal system error occurred';
 }
 
-function withIssues(issues: unknown): string | undefined {
-  if (!Array.isArray(issues) || issues.length === 0) return undefined;
-  return `${ConfigurationError.defaultMessage}: ${issues.join('; ')}`;
+function withCause(details: ErrorDetails | undefined): string | undefined {
+  const issues: unknown = details?.['issues'];
+  const reason: unknown = details?.['reason'];
+  const cause = Array.isArray(issues) && issues.length > 0 ? issues.join('; ') : reason;
+  return typeof cause === 'string' && cause !== '' ? `${ConfigurationError.defaultMessage}: ${cause}` : undefined;
 }
 
 export class ConfigurationError extends BaseError {
@@ -20,7 +22,7 @@ export class ConfigurationError extends BaseError {
   static override readonly defaultMessage: string = 'Error in system configuration';
 
   constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
-    super(details, { ...options, message: options.message ?? withIssues(details?.['issues']) });
+    super(details, { ...options, message: options.message ?? withCause(details) });
   }
 }
 
