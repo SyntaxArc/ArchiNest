@@ -110,9 +110,9 @@ Then('Redis returns the expected positions, flags, client and sketch', function 
 
 When('I queue commands of several resources in one pipeline in {word}', async function (this: ScenarioContext, _kind: string) {
   const pipeline = redisOf(this).getPipeline();
-  void pipeline.sets.sadd('bdd-queue-s', 'a', 'b');
-  void pipeline.sortedSets.zadd('bdd-queue-z', { m: 1 });
-  const popped = pipeline.sortedSets.zpopmin('bdd-queue-z');
+  void pipeline.sets.sadd('{bdd-queue}s', 'a', 'b');
+  void pipeline.sortedSets.zadd('{bdd-queue}z', { m: 1 });
+  const popped = pipeline.sortedSets.zpopmin('{bdd-queue}z');
   const replies = await pipeline.exec();
   setResult(this, [replies.length, replies[0], await popped]);
 });
