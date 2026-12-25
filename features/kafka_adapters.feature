@@ -94,3 +94,16 @@ Feature: Kafka Adapter Operations Testing
     Then the consumer should receive 5 messages from topic "test-topic-batch-consume" with group "test-group-batch-consume"
     And I commit the batch for topic "test-topic-batch-consume" with group "test-group-batch-consume"
     And the commit should succeed
+
+  Scenario: Subscribe to topics by pattern
+    Given a test topic named "test-pattern-orders"
+    And a Kafka producer for topic "test-pattern-orders"
+    When I subscribe to the pattern "^test-pattern-" with group "test-group-pattern"
+    And I produce a message "matched" to topic "test-pattern-orders"
+    Then the pattern consumer should receive message "matched"
+
+  Scenario: Assign a partition from an offset
+    Given a single partition topic named "test-topic-offset"
+    And a Kafka producer for topic "test-topic-offset"
+    When I produce 3 messages to topic "test-topic-offset"
+    Then a consumer assigned to topic "test-topic-offset" at offset 2 should first receive "message-3"

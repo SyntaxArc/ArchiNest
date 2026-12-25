@@ -239,3 +239,13 @@ Then('the adapter should be closed', async function (this: ScenarioContext) {
   const error = await captureError(() => elastic(this).get('test-index', '1'));
   assert.ok(error !== undefined, 'the closed adapter still answers');
 });
+
+When('I bulk create the same document twice in chunks of {int} without raising', async function (this: ScenarioContext, chunkSize: number) {
+  const action: ElasticsearchBulkAction = { _op_type: 'create', _index: 'test-bulk-chunks', _id: 'twice', title: 'bulk' };
+  await elastic(this).client.delete({ index: 'test-bulk-chunks', id: 'twice' }, { ignore: [404] });
+  this.store('elastic_bulk_chunks', await elastic(this).bulk([action, action], { chunkSize, raiseOnError: false, statsOnly: true }));
+});
+
+Then('one bulk item should be reported as failed', function (this: ScenarioContext) {
+  assert.deepEqual(this.require<unknown>('elastic_bulk_chunks'), [1, 1]);
+});

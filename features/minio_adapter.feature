@@ -318,3 +318,6 @@ Feature: MinIO Operations Testing
     When I upload and download an object through the MinIO adapter
     Then the collector should have a span named "S3.PutObject" with attribute "rpc.service" containing "S3"
     And the collector should have a span named "S3.GetObject" with attribute "rpc.service" containing "S3"
+
+  Scenario: Half a credential pair is rejected
+    Then a MinIO configuration with an access key and no secret key should be rejected

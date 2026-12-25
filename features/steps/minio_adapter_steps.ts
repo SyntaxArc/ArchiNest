@@ -629,3 +629,9 @@ Then(
     assert.notEqual(snapshot, '[]');
   },
 );
+
+Then('a MinIO configuration with an access key and no secret key should be rejected', function () {
+  const config = new MinioConfigSection();
+  config.ACCESS_KEY = 'access';
+  assert.ok(config.validate().length > 0);
+});

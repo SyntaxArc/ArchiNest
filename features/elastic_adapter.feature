@@ -152,3 +152,8 @@ Feature: Elasticsearch Operations Testing
     Given adapter spans are exported to the collector
     When I index and search a document through the Elasticsearch adapter
     Then the collector should have a span with attribute "db.system" containing "elasticsearch"
+
+  Scenario: Bulk in chunks reports failed items without raising
+    Given index "test-bulk-chunks" exists
+    When I bulk create the same document twice in chunks of 1 without raising
+    Then one bulk item should be reported as failed
