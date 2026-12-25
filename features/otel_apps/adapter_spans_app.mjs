@@ -67,6 +67,12 @@ const operations = {
     const config = Object.assign(new StarRocksConfigSection(), settings);
     await probe(StarRocksModule.forRoot({ config }), TypeOrmAdapter);
   },
+  async sqlite(settings) {
+    const { SQLiteConfigSection } = await import('@archinest/core');
+    const { SQLiteModule, TypeOrmAdapter } = await import('@archinest/sqlite');
+    const config = Object.assign(new SQLiteConfigSection(), settings);
+    await probe(SQLiteModule.forRoot({ config }), TypeOrmAdapter);
+  },
   async elasticsearch(settings) {
     const { ElasticsearchConfigSection } = await import('@archinest/core');
     const { ElasticsearchAdapter } = await import('@archinest/elasticsearch');

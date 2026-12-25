@@ -174,7 +174,7 @@ The reason is the client library or the language:
 - [x] **P2** `execute` / `scalars` on the Prisma `PostgresAdapter`, with bound parameters
 - [x] **P2** Query explain helper and count-request optimisation used by search (`mixins.py` `_ExplainJson`, `query_helpers.py`)
 - [x] **P2** Database spans for PostgreSQL, MySQL and StarRocks. They come from the instrumentations of the drivers and ORMs (`pg`, `mysql2`, TypeORM, Prisma), not from a span written per adapter call (`atomic_transactions_apm_*`, `adapter_spans_steps`)
-- [ ] **P3** SQLite spans: `node:sqlite` has no instrumentation
+- [x] **P3** SQLite spans, from the TypeORM instrumentation
 - [x] **P3** SQLite adapter (in-process tests), MySQL adapter, StarRocks adapter (`packages/sqlite|mysql|starrocks`) [atomic_transactions_sqlite|mysql|starrocks.feature]
 
 ### Redis (`@archinest/redis`) [redis_adapter.feature]

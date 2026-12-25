@@ -1,6 +1,6 @@
 Feature: SQLAlchemy Atomic Transactions on SQLite
-  Mirrors ArchiPy atomic_transactions_sqlite.feature for @archinest/sqlite, run in process on node:sqlite with an in-memory database, so it needs no Docker. The steps are those of the other SQL features.
-  Not applicable: the async twins (one asynchronous API); the async count cache variants for the same reason; the count over a search with its own limit and the distinct and grouped shapes, because the search returns whole entities and owns paging; the unmapped sort column and non-list value outlines, which the invalid search outline covers; the session manager inspection, asyncio import, driver name, cancellation and session registry scenarios, which are about Python; the driver error code table, which the error mapper specs cover; and the database span scenarios, because node:sqlite has no OpenTelemetry instrumentation.
+  Mirrors ArchiPy atomic_transactions_sqlite.feature for @archinest/sqlite, run in process on node:sqlite with an in-memory database, so it needs no Docker, except for the span scenario, which exports to an OpenTelemetry collector. The steps are those of the other SQL features.
+  Not applicable: the async twins (one asynchronous API); the async count cache variants for the same reason; the count over a search with its own limit and the distinct and grouped shapes, because the search returns whole entities and owns paging; the unmapped sort column and non-list value outlines, which the invalid search outline covers; the session manager inspection, asyncio import, driver name, cancellation and session registry scenarios, which are about Python; and the driver error code table, which the error mapper specs cover.
   A filter value of NULL is the literal text in the operator table; a null value is ignored, as in ArchiPy. Without a sort, results are newest first. The count above the threshold is exact, because SQLite has no planner estimate. Scenarios beyond ArchiPy cover propagation, search, soft deletion, immutable fields, error mapping and module wiring. Requires-new propagation is left out, because SQLite has one connection, and so is the malformed UUID scenario, because SQLite has no UUID type and finds nothing.
 
   Scenario Outline: Create and retrieve entity in atomic transaction
@@ -629,3 +629,13 @@ Feature: SQLAlchemy Atomic Transactions on SQLite
   Scenario: Savepoints are rejected for StarRocks
     When a savepoint atomic decorator is requested for StarRocks
     Then an invalid argument error should name "savepoint"
+
+  @needs-otel-collector
+  Scenario Outline: SQLAlchemy queries emit database spans
+    Given adapter spans are exported to the collector
+    When I run a query through the <db_type> SQLAlchemy adapter
+    Then the collector should have a database span for "<system>" containing statement "span_probe"
+
+    Examples:
+      | db_type | system |
+      | sqlite  | sqlite |

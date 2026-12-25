@@ -52,6 +52,10 @@ When('I run a query through the {word} SQLAlchemy adapter', async function (this
     await runAdapterSpans(this, database, settings);
     return;
   }
+  if (database === 'sqlite') {
+    await runAdapterSpans(this, 'sqlite', {});
+    return;
+  }
   assert.equal(database, 'postgres');
   const url = new URL(await ContainerManager.get('postgres').ensureDatabase('archinest_typeorm'));
   await runAdapterSpans(this, 'postgres', {
