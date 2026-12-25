@@ -15,20 +15,20 @@ function readPem(text: string, read: (pem: string) => KeyObject): KeyObject {
   try {
     return read(text.replaceAll('\\n', '\n'));
   } catch (error) {
-    throw new InvalidArgumentError({ argumentName: 'AUTH__SECRET_KEY' }, { cause: error });
+    throw new InvalidArgumentError({ argument: 'AUTH__SECRET_KEY' }, { cause: error });
   }
 }
 
 export function jwtKey(config: AuthConfigSection, purpose: 'sign' | 'verify'): JwtKey {
   const algorithm = config.JWT.ALGORITHM;
   if (!(JWT_ALGORITHMS as readonly string[]).includes(algorithm)) {
-    throw new InvalidArgumentError({ argumentName: 'AUTH__JWT__ALGORITHM' });
+    throw new InvalidArgumentError({ argument: 'AUTH__JWT__ALGORITHM' });
   }
   const minimumBytes = MIN_KEY_BYTES[algorithm];
   if (minimumBytes === undefined) {
     return { algorithm, key: readPem(config.SECRET_KEY, purpose === 'sign' ? createPrivateKey : createPublicKey) };
   }
   const key = new TextEncoder().encode(config.SECRET_KEY);
-  if (key.length < minimumBytes) throw new InvalidArgumentError({ argumentName: 'AUTH__SECRET_KEY', minimumBytes });
+  if (key.length < minimumBytes) throw new InvalidArgumentError({ argument: 'AUTH__SECRET_KEY', minimumBytes });
   return { algorithm, key };
 }

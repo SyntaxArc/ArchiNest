@@ -81,5 +81,5 @@ export class EmailAttachmentDto extends BaseDto {
 }
 
 function invalidAttachment(detail: string): InvalidArgumentError {
-  return new InvalidArgumentError({ argumentName: 'attachment', reason: 'validation_failed', detail });
+  return new InvalidArgumentError({ argument: 'attachment', reason: 'validation_failed', detail });
 }

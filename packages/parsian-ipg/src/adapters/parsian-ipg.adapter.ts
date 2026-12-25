@@ -36,7 +36,7 @@ export class ParsianShaparakPaymentAdapter extends ParsianShaparakPaymentPort im
 
   constructor(private readonly config: ParsianShaparakConfigSection = BaseConfig.globalConfig().PARSIAN_SHAPARAK) {
     super();
-    if (config.LOGIN_ACCOUNT === '') throw new InvalidArgumentError({ argumentName: 'LOGIN_ACCOUNT' });
+    if (config.LOGIN_ACCOUNT === '') throw new InvalidArgumentError({ argument: 'LOGIN_ACCOUNT' });
     this.transport = new GatewayTransport(config.PROXIES, config.TIMEOUT);
   }
 

@@ -289,7 +289,7 @@ When('I call Vault {string} with invalid args', async function (this: ScenarioCo
 Then('a Vault InvalidArgumentError should be raised for {string}', function (this: ScenarioContext, argument: string) {
   const error = this.require<InvalidArgumentError>('vault-error');
   assert.ok(error instanceof InvalidArgumentError);
-  assert.equal(error.details?.['argumentName'], argument);
+  assert.equal(error.details?.['argument'], argument);
 });
 
 async function unavailableVault(request: IncomingMessage, response: ServerResponse, seen: string[]): Promise<void> {

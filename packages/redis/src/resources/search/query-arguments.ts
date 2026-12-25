@@ -104,7 +104,7 @@ function textParts(query: SearchQueryDto): QueryParts {
 
 function partsOf(query: SearchQueryDto): QueryParts {
   if (query.isHybrid) {
-    if (query.knn === undefined) throw new InvalidArgumentError({ argumentName: 'knn' });
+    if (query.knn === undefined) throw new InvalidArgumentError({ argument: 'knn' });
     return knnParts(query, query.knn);
   }
   if (query.range !== undefined) return rangeParts(query, query.range);

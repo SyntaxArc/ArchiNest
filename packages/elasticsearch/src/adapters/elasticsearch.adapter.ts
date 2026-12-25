@@ -28,7 +28,7 @@ function isFailed(item: BulkItem): boolean {
 
 function positive(name: string, value: number): number {
   if (Number.isInteger(value) && value > 0) return value;
-  throw new InvalidArgumentError({ argumentName: name, reason: 'must be a positive integer' });
+  throw new InvalidArgumentError({ argument: name, reason: 'must be a positive integer' });
 }
 
 function assertAllShards(shards: { total: number; successful: number; skipped?: number }): void {
@@ -39,7 +39,7 @@ function assertAllShards(shards: { total: number; successful: number; skipped?: 
 function merged(body: ElasticsearchQuery | undefined, options: ElasticsearchRequestOptions): Record<string, unknown> {
   const repeated = Object.keys(body ?? {}).find((key) => key in options);
   if (repeated !== undefined) {
-    throw new InvalidArgumentError({ argumentName: repeated, reason: 'specified both in the body and as an option' });
+    throw new InvalidArgumentError({ argument: repeated, reason: 'specified both in the body and as an option' });
   }
   return { ...body, ...options };
 }

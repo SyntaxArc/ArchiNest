@@ -58,7 +58,7 @@ export class VaultAdapter extends VaultPort implements OnApplicationShutdown {
 
   async writeSecret(path: string, secret: Readonly<Record<string, unknown>>, mountPoint = this.config.MOUNT_POINT): Promise<void> {
     const location = this.secretPath(mountPoint, 'data', required(path, 'path'));
-    if (Object.keys(secret).length === 0) throw new InvalidArgumentError({ argumentName: 'secret' });
+    if (Object.keys(secret).length === 0) throw new InvalidArgumentError({ argument: 'secret' });
     await this.session.run('write_secret', (client) => client.request('POST', location, { data: secret }));
     this.cache.clear();
   }

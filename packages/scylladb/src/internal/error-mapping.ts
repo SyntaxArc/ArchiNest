@@ -21,7 +21,7 @@ function byResponseCode(code: number, operation: string, timeout: number, cause:
   if (code === codes.readTimeout || code === codes.writeTimeout) return new ConnectionTimeoutError({ service: SERVICE, timeout }, { cause });
   if (code === codes.badCredentials) return new InvalidCredentialsError({}, { cause });
   const invalid: number[] = [codes.syntaxError, codes.invalid, codes.unauthorized, codes.configError, codes.alreadyExists];
-  if (invalid.includes(code)) return new InvalidArgumentError({ argumentName: operation }, { cause });
+  if (invalid.includes(code)) return new InvalidArgumentError({ argument: operation }, { cause });
   if (code === codes.protocolError) return new ConfigurationError({ operation: 'scylladb', reason: 'Protocol error' }, { cause });
   return undefined;
 }
@@ -44,7 +44,7 @@ function byType(error: Error, operation: string, timeout: number): BaseError | u
   if (error instanceof errors.OperationTimedOutError) return new ConnectionTimeoutError({ service: SERVICE, timeout }, { cause: error });
   if (error instanceof errors.AuthenticationError) return new InvalidCredentialsError({}, { cause: error });
   if (error instanceof errors.ResponseError) return byResponseCode(error.code, operation, timeout, error);
-  if (error instanceof errors.ArgumentError || error instanceof TypeError) return new InvalidArgumentError({ argumentName: operation }, { cause: error });
+  if (error instanceof errors.ArgumentError || error instanceof TypeError) return new InvalidArgumentError({ argument: operation }, { cause: error });
   if (error instanceof errors.NotSupportedError) return new ConfigurationError({ operation: 'scylladb', reason: 'Protocol error' }, { cause: error });
   return isSocketError(error) ? new NetworkError({ service: SERVICE }, { cause: error }) : undefined;
 }

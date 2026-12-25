@@ -29,7 +29,7 @@ export interface PrismaEntityOptions {
 const MODEL_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 function checkModelName(model: string): void {
-  if (!MODEL_NAME.test(model)) throw new InvalidArgumentError({ argumentName: 'model' });
+  if (!MODEL_NAME.test(model)) throw new InvalidArgumentError({ argument: 'model' });
 }
 
 export function prismaArchivableFields(model: string): string[] {

@@ -35,7 +35,7 @@ export class SamanShaparakPaymentAdapter extends SamanShaparakPaymentPort implem
 
   constructor(protected readonly config: SamanShaparakConfigSection = BaseConfig.globalConfig().SAMAN_SHAPARAK) {
     super();
-    if (config.TERMINAL_ID === '') throw new InvalidArgumentError({ argumentName: 'TERMINAL_ID' });
+    if (config.TERMINAL_ID === '') throw new InvalidArgumentError({ argument: 'TERMINAL_ID' });
     this.transport = new GatewayTransport(config.PROXIES, config.TIMEOUT);
     this.logger.log(`Saman gateway adapter initialized with terminal ${config.TERMINAL_ID}`);
   }
@@ -114,7 +114,7 @@ export class SamanShaparakPaymentAdapter extends SamanShaparakPaymentPort implem
   private referenceBody(referenceNumber: string): JsonObject {
     const terminal = this.config.TERMINAL_ID.trim();
     if (!/^\d+$/.test(terminal) || !Number.isSafeInteger(Number(terminal))) {
-      throw new InvalidArgumentError({ argumentName: 'TERMINAL_ID' });
+      throw new InvalidArgumentError({ argument: 'TERMINAL_ID' });
     }
     return { RefNum: referenceNumber, TerminalNumber: Number(terminal) };
   }

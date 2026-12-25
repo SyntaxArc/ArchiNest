@@ -51,7 +51,7 @@ export function base32Decode(text: string): Buffer {
 
 function secretKey(secret: string): Buffer {
   const normalized = secret.replace(/\s+/g, '').toUpperCase();
-  if (normalized.replace(/=+$/, '') === '') throw new InvalidArgumentError({ argumentName: 'secret' });
+  if (normalized.replace(/=+$/, '') === '') throw new InvalidArgumentError({ argument: 'secret' });
   const length = normalized.replace(/=+$/, '').length;
   const isBase32 = BASE32_SECRET.test(normalized) && !INCOMPLETE_BASE32.includes(length % 8);
   return isBase32 ? base32Decode(normalized) : Buffer.from(secret, 'utf8');
@@ -64,7 +64,7 @@ export class TotpUtils {
     const { TOTP, PASSWORD_POLICY } = this.config;
     if (TOTP.SECRET_KEY === '') {
       throw new InvalidArgumentError(
-        { argumentName: 'AUTH__TOTP__SECRET_KEY' },
+        { argument: 'AUTH__TOTP__SECRET_KEY' },
         { message: 'AUTH__TOTP__SECRET_KEY is not configured' },
       );
     }
@@ -96,7 +96,7 @@ export class TotpUtils {
 
   private matchedStep(secret: string, code: string, at: number): number | undefined {
     const key = secretKey(secret);
-    if (code === '') throw new InvalidArgumentError({ argumentName: 'code' });
+    if (code === '') throw new InvalidArgumentError({ argument: 'code' });
     if (!/^[0-9]+$/.test(code)) throw new InvalidTokenError();
     const { LENGTH, VERIFICATION_WINDOW } = this.config.TOTP;
     if (code.length !== LENGTH) return undefined;

@@ -74,7 +74,7 @@ function serviceError(code: string, status: number, operation: string, cause: un
     case 'InvalidArgument':
     case 'InvalidParameterValue':
     case 'InvalidRequest':
-      return new InvalidArgumentError({ argumentName: operation }, { cause });
+      return new InvalidArgumentError({ argument: operation }, { cause });
   }
   if (status === 404 && (code === 'NotFound' || code === 'UnknownError')) {
     return new NotFoundError({ resourceType: OBJECT_OPERATIONS.has(operation) ? 'object' : 'bucket' }, { cause });

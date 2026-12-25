@@ -16,7 +16,7 @@ function isPatternSource(topic: string): boolean {
 }
 
 function requireTopics(topics: readonly string[], argumentName: string, isValid: (topic: string) => boolean): void {
-  if (topics.length === 0 || !topics.every(isValid)) throw new InvalidArgumentError({ argumentName });
+  if (topics.length === 0 || !topics.every(isValid)) throw new InvalidArgumentError({ argument: argumentName });
 }
 
 export function requireTopicNames(topics: readonly string[], argumentName: string): void {

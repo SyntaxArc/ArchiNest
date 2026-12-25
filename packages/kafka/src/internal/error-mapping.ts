@@ -64,7 +64,7 @@ function byProtocolCode(code: string, operation: string, cause: unknown): BaseEr
   }
   if (code === 'SASL_AUTHENTICATION_FAILED') return new UnauthenticatedError({ service: SERVICE }, { cause });
   if (AUTHORIZATION.includes(code)) return new PermissionDeniedError({ operation }, { cause });
-  if (code === 'INVALID_TOPIC_EXCEPTION') return new InvalidArgumentError({ argumentName: operation }, { cause });
+  if (code === 'INVALID_TOPIC_EXCEPTION') return new InvalidArgumentError({ argument: operation }, { cause });
   if (code === 'TOPIC_ALREADY_EXISTS') return new AlreadyExistsError({ resourceType: 'topic' }, { cause });
   if (code === 'UNKNOWN_TOPIC_OR_PARTITION') return new NotFoundError({ resourceType: 'topic' }, { cause });
   return undefined;
@@ -90,7 +90,7 @@ export function toKafkaError(error: unknown, operation: string): BaseError {
       ? new ServiceUnavailableError({ service: SERVICE }, { cause: error })
       : new NetworkError({ service: SERVICE }, { cause: error });
   }
-  if (codes.has('PLT_KFK_USER')) return new InvalidArgumentError({ argumentName: operation }, { cause: error });
+  if (codes.has('PLT_KFK_USER')) return new InvalidArgumentError({ argument: operation }, { cause: error });
   return new InternalError({ operation }, { cause: error });
 }
 

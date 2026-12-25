@@ -195,7 +195,7 @@ export class KafkaProducerAdapter extends KafkaProducerPort implements OnModuleD
 
   private requireTransactional(operation: string): void {
     if (this.config.TRANSACTIONAL_ID === '') {
-      throw new InvalidArgumentError({ argumentName: operation, reason: 'TRANSACTIONAL_ID must be configured to use transactions' });
+      throw new InvalidArgumentError({ argument: operation, reason: 'TRANSACTIONAL_ID must be configured to use transactions' });
     }
   }
 

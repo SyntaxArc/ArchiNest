@@ -1,12 +1,12 @@
 import { encodeVaultPath, InvalidArgumentError } from '@archinest/core';
 
 export function required(value: string, argumentName: string): string {
-  if (value === '') throw new InvalidArgumentError({ argumentName });
+  if (value === '') throw new InvalidArgumentError({ argument: argumentName });
   return value;
 }
 
 export function segment(value: string, argumentName: string): string {
-  if (value === '' || value === '.' || value === '..') throw new InvalidArgumentError({ argumentName });
+  if (value === '' || value === '.' || value === '..') throw new InvalidArgumentError({ argument: argumentName });
   return encodeURIComponent(value);
 }
 

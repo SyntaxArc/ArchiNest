@@ -20,7 +20,7 @@ const REQUIRED_CLAIMS: readonly string[] = ['exp', 'iat', 'nbf', 'aud', 'iss', '
 const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
 
 function refused(argumentName: string, details: Record<string, unknown> = {}): InvalidArgumentError {
-  return new InvalidArgumentError({ argumentName, ...details });
+  return new InvalidArgumentError({ argument: argumentName, ...details });
 }
 
 export class JwtUtils {

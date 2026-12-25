@@ -30,7 +30,7 @@ export function mapVaultError(error: unknown, operation: string): BaseError {
     if (isDenied(error)) {
       return new PermissionDeniedError({ details: `Permission denied for Vault operation: ${operation}` }, options);
     }
-    if (error.status === 400) return new InvalidArgumentError({ argumentName: operation }, options);
+    if (error.status === 400) return new InvalidArgumentError({ argument: operation }, options);
     if (UNAVAILABLE.includes(error.status)) {
       logger.warn(`Vault unavailable during ${operation}: status ${error.status}`);
       return new UnavailableError({ resourceType: 'Vault', operation }, options);

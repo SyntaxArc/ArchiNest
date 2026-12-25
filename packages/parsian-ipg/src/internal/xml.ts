@@ -20,7 +20,7 @@ export class XmlError extends Error {
 }
 
 export function escapeXml(value: string): string {
-  if (ILLEGAL.test(value)) throw new InvalidArgumentError({ argumentName: 'text' });
+  if (ILLEGAL.test(value)) throw new InvalidArgumentError({ argument: 'text' });
   return value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

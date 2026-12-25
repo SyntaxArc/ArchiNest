@@ -29,7 +29,7 @@ export class ScyllaDBAdapter extends ScyllaDBPort implements OnModuleDestroy {
   constructor(private readonly config: ScyllaDBConfigSection = BaseConfig.globalConfig().SCYLLADB) {
     super();
     const issues = config.validate();
-    if (issues.length > 0) throw new InvalidArgumentError({ argumentName: 'config', reason: issues.join('; ') });
+    if (issues.length > 0) throw new InvalidArgumentError({ argument: 'config', reason: issues.join('; ') });
     this.prepared = new PreparedCache(config.PREPARED_CACHE.SIZE, config.PREPARED_CACHE.TTL_SECONDS);
   }
 
@@ -159,7 +159,7 @@ export class ScyllaDBAdapter extends ScyllaDBPort implements OnModuleDestroy {
 
   async batchExecute(items: readonly Scylla.ScyllaDBBatchItem[], batchType: Scylla.ScyllaDBBatchType = 'LOGGED'): Promise<void> {
     if (items.length === 0 || !['LOGGED', 'UNLOGGED', 'COUNTER'].includes(batchType)) {
-      throw new InvalidArgumentError({ argumentName: 'batch' });
+      throw new InvalidArgumentError({ argument: 'batch' });
     }
     const queries = items.map((item) => {
       if (typeof item === 'string') return { query: item };

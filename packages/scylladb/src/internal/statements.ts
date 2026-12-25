@@ -11,7 +11,7 @@ type Columns = Readonly<Record<string, unknown>>;
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 function invalid(argumentName: string, reason: string): InvalidArgumentError {
-  return new InvalidArgumentError({ argumentName, reason });
+  return new InvalidArgumentError({ argument: argumentName, reason });
 }
 
 export function identifier(value: string, argumentName: string): string {
@@ -20,7 +20,7 @@ export function identifier(value: string, argumentName: string): string {
 }
 
 function identifiers(values: readonly string[], argumentName: string): string[] {
-  if (values.length === 0) throw new InvalidArgumentError({ argumentName });
+  if (values.length === 0) throw new InvalidArgumentError({ argument: argumentName });
   return values.map((value) => identifier(value, argumentName));
 }
 

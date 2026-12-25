@@ -17,19 +17,19 @@ export interface CreateAttachmentOptions {
 }
 
 function invalidSource(attachmentType: string, source: unknown): InvalidArgumentError {
-  return new InvalidArgumentError({ argumentName: 'source', attachmentType, got: typeof source });
+  return new InvalidArgumentError({ argument: 'source', attachmentType, got: typeof source });
 }
 
 export function exceedsMaxSize(maxSize: number): InvalidArgumentError {
   return new InvalidArgumentError({
-    argumentName: 'attachment',
+    argument: 'attachment',
     reason: 'validation_failed',
     detail: `Attachment size exceeds maximum allowed size of ${maxSize} bytes`,
   });
 }
 
 function tooLarge(maxSize: number): InvalidArgumentError {
-  return new InvalidArgumentError({ argumentName: 'attachment', reason: 'url_content_too_large', maxSize });
+  return new InvalidArgumentError({ argument: 'attachment', reason: 'url_content_too_large', maxSize });
 }
 
 export async function collect(chunks: AsyncIterable<Uint8Array | string>, limit: number, exceeded: () => Error): Promise<Buffer> {
@@ -59,7 +59,7 @@ export class AttachmentHandler {
       content = await this.read(source, attachmentType, maxSize);
     } catch (error) {
       if (error instanceof InvalidArgumentError) throw error;
-      throw new InvalidArgumentError({ argumentName: 'attachment', reason: 'create_failed' }, { cause: error });
+      throw new InvalidArgumentError({ argument: 'attachment', reason: 'create_failed' }, { cause: error });
     }
     return EmailAttachmentDto.of({ ...fields, content, filename, attachmentType, maxSize });
   }
@@ -81,7 +81,7 @@ export class AttachmentHandler {
         }
         throw invalidSource(type, source);
       default:
-        throw new InvalidArgumentError({ argumentName: 'attachment_type', got: String(type) });
+        throw new InvalidArgumentError({ argument: 'attachment_type', got: String(type) });
     }
   }
 
@@ -89,11 +89,11 @@ export class AttachmentHandler {
     if (typeof source !== 'string' && !(source instanceof URL)) throw invalidSource(EmailAttachmentType.Url, source);
     const url = new URL(source);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw new InvalidArgumentError({ argumentName: 'source', reason: 'unsupported_url_scheme' });
+      throw new InvalidArgumentError({ argument: 'source', reason: 'unsupported_url_scheme' });
     }
     const allowed = this.limits.URL_ALLOWED_HOSTS;
     if (allowed !== undefined && !allowed.includes(url.hostname)) {
-      throw new InvalidArgumentError({ argumentName: 'source', reason: 'url_host_not_allowed' });
+      throw new InvalidArgumentError({ argument: 'source', reason: 'url_host_not_allowed' });
     }
     const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(this.limits.URL_TIMEOUT * 1000) });
     if (!response.ok) throw new Error(`The attachment URL answered with status ${response.status}`);

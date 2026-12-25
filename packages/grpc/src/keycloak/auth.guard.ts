@@ -51,7 +51,7 @@ export class GrpcKeycloakAuthGuard implements CanActivate {
     if (attribute === undefined) return undefined;
     const value = (data as Record<string, unknown> | null)?.[attribute];
     if (typeof value !== 'string' || value === '') {
-      throw new InvalidArgumentError({ argumentName: attribute });
+      throw new InvalidArgumentError({ argument: attribute });
     }
     return value;
   }

@@ -37,7 +37,7 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
     const { topicList, partitionList } = options;
     if (Boolean(topicList?.length) === Boolean(partitionList?.length)) {
       throw new InvalidArgumentError({
-        argumentName: 'topicList or partitionList',
+        argument: 'topicList or partitionList',
         reason: 'Exactly one of topicList or partitionList must be provided',
       });
     }
@@ -118,7 +118,7 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
   }
 
   private async receive(count: number, timeout: number): Promise<KafkaMessage[]> {
-    if (this.source === undefined) throw new InvalidArgumentError({ argumentName: 'consumer', reason: 'the consumer is closed' });
+    if (this.source === undefined) throw new InvalidArgumentError({ argument: 'consumer', reason: 'the consumer is closed' });
     this.processing.end();
     const messages = await this.source.take(count, timeout * 1000);
     if (this.config.ENABLE_AUTO_OFFSET_STORE !== false) this.storeOffsets(messages);
@@ -157,7 +157,7 @@ export class KafkaConsumerAdapter extends KafkaConsumerPort implements OnModuleD
 
   private assignedSource(partitionList: readonly KafkaTopicPartition[]): AssignedSource {
     if (partitionList.some(({ offset }) => offset !== undefined && offset < 0n)) {
-      throw new InvalidArgumentError({ argumentName: 'partitionList', reason: 'offsets must not be negative' });
+      throw new InvalidArgumentError({ argument: 'partitionList', reason: 'offsets must not be negative' });
     }
     requireTopicNames(partitionList.map((entry) => entry.topic), 'partitionList');
     try {

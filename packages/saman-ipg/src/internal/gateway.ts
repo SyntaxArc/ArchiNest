@@ -20,7 +20,7 @@ function statusError(status: number, resourceType: string): BaseError {
   const options = { cause: new GatewayStatusError(status) };
   if (status >= 500) return new UnavailableError({ resourceType }, options);
   if (status === 404) return new NotFoundError({ resourceType, statusCode: status }, options);
-  if (status >= 400) return new InvalidArgumentError({ argumentName: resourceType, statusCode: status }, options);
+  if (status >= 400) return new InvalidArgumentError({ argument: resourceType, statusCode: status }, options);
   return new InternalError({}, options);
 }
 

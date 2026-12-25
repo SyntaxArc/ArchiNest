@@ -3,7 +3,7 @@ import { InvalidArgumentError } from '@archinest/core';
 export const MAX_PRESIGNED_EXPIRES = 604_800;
 
 export function invalidArgument(argumentName: string): InvalidArgumentError {
-  return new InvalidArgumentError({ argumentName });
+  return new InvalidArgumentError({ argument: argumentName });
 }
 
 export function requireArguments(values: Record<string, unknown>): void {

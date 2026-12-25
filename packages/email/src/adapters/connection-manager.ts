@@ -13,7 +13,7 @@ export class EmailConnectionManager {
   }
 
   async connect(): Promise<void> {
-    if (this.config.SMTP_SERVER === '') throw new InvalidArgumentError({ argumentName: 'SMTP_SERVER' });
+    if (this.config.SMTP_SERVER === '') throw new InvalidArgumentError({ argument: 'SMTP_SERVER' });
     this.validateSecurity();
     try {
       this.session = await SmtpSession.open(this.config);

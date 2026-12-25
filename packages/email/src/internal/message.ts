@@ -15,7 +15,7 @@ export function addresses(value: string | readonly string[] | undefined): string
 
 function requireSingleLine(values: readonly string[]): void {
   if (values.some((value) => LINE_BREAK.test(value))) {
-    throw new InvalidArgumentError({ argumentName: 'message', reason: 'invalid_header' });
+    throw new InvalidArgumentError({ argument: 'message', reason: 'invalid_header' });
   }
 }
 
@@ -32,7 +32,7 @@ export async function renderTemplate(template: string, variables: Readonly<Recor
   try {
     return new nunjucks.Environment(null, { autoescape: false }).renderString(template, { ...variables });
   } catch (error) {
-    throw new InvalidArgumentError({ argumentName: 'template' }, { cause: error });
+    throw new InvalidArgumentError({ argument: 'template' }, { cause: error });
   }
 }
 
@@ -49,13 +49,13 @@ async function contentOf({ content, maxSize }: EmailAttachmentDto): Promise<Buff
   if (typeof content === 'string') return Buffer.from(content);
   if (content instanceof Uint8Array) return Buffer.from(content);
   if ('readableEnded' in content && content.readableEnded === true) {
-    throw new InvalidArgumentError({ argumentName: 'attachment', reason: 'stream_already_read' });
+    throw new InvalidArgumentError({ argument: 'attachment', reason: 'stream_already_read' });
   }
   try {
     return await collect(content, maxSize, () => exceedsMaxSize(maxSize));
   } catch (error) {
     if (error instanceof InvalidArgumentError) throw error;
-    throw new InvalidArgumentError({ argumentName: 'attachment', reason: 'create_failed' }, { cause: error });
+    throw new InvalidArgumentError({ argument: 'attachment', reason: 'create_failed' }, { cause: error });
   }
 }
 

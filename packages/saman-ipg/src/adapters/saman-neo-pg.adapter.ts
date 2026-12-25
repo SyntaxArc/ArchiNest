@@ -7,7 +7,7 @@ function validatedIpgUrl(url: string, allowedHosts: readonly string[]): string {
   const parsed = URL.canParse(url) ? new URL(url) : undefined;
   const host = parsed?.hostname.toLowerCase() ?? '';
   const allowed = allowedHosts.some((domain) => host === domain.toLowerCase() || host.endsWith(`.${domain.toLowerCase()}`));
-  if (parsed?.protocol !== 'https:' || !allowed) throw new InvalidArgumentError({ argumentName: 'X-IPG-Url' });
+  if (parsed?.protocol !== 'https:' || !allowed) throw new InvalidArgumentError({ argument: 'X-IPG-Url' });
   return url;
 }
 

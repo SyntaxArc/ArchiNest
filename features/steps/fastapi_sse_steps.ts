@@ -91,7 +91,7 @@ function sseModule(state: SseState): new () => unknown {
 
     @Sse('events-invalid')
     invalid(): Observable<MessageEvent> {
-      throw new InvalidArgumentError({ argumentName: 'topic' });
+      throw new InvalidArgumentError({ argument: 'topic' });
     }
   }
   @Module({ controllers: [EventsController] })

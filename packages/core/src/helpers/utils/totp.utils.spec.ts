@@ -120,7 +120,7 @@ describe('TotpUtils', () => {
 
   it('asks for the master key without printing anything secret', () => {
     expect(() => utils({ SECRET_KEY: '' }).generateSecretKey()).toThrow(
-      new InvalidArgumentError({ argumentName: 'AUTH__TOTP__SECRET_KEY' }, { message: 'AUTH__TOTP__SECRET_KEY is not configured' }),
+      new InvalidArgumentError({ argument: 'AUTH__TOTP__SECRET_KEY' }, { message: 'AUTH__TOTP__SECRET_KEY is not configured' }),
     );
   });
 

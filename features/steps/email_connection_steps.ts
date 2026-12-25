@@ -228,7 +228,7 @@ Then('each attempt raised an invalid argument error for {string}', function (thi
   assert.ok(errors.length > 0);
   for (const error of errors) {
     assert.ok(error instanceof InvalidArgumentError, String(error));
-    assert.equal(error.details?.['argumentName'], argument);
+    assert.equal(error.details?.['argument'], argument);
   }
 });
 
@@ -256,7 +256,7 @@ Then('a configuration error is raised for {string}', function (this: ScenarioCon
 Then('an invalid argument error is raised for {string}', function (this: ScenarioContext, argument: string) {
   const error = this.get('email_error');
   assert.ok(error instanceof InvalidArgumentError, String(error));
-  assert.equal(error.details?.['argumentName'], argument);
+  assert.equal(error.details?.['argument'], argument);
 });
 
 function cause(world: ScenarioContext): Error & { code?: string } {
