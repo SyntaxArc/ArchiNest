@@ -3,7 +3,7 @@ Feature: Vault Adapter
   As a developer
   I want to use the Vault adapter for secret and transit operations
   So that applications can manage secrets and encryption at runtime
-  Mirrors ArchiPy vault_adapter.feature. The adapter speaks the Vault HTTP API over node:http and node:https, takes a VaultConfigSection and is connected before use. There is no global configuration, so the fresh process scenario is not ported. Settings that ArchiPy rejects in the constructor of its config are rejected when the environment is loaded.
+  Mirrors ArchiPy vault_adapter.feature. The adapter speaks the Vault HTTP API over node:http and node:https, takes a VaultConfigSection and is connected before use. The fresh process scenario is not ported. Settings that ArchiPy rejects in the constructor of its config are rejected when the environment is loaded.
 
   Background:
     Given a configured Vault adapter
@@ -159,3 +159,13 @@ Feature: Vault Adapter
       | env                                   | path            | expected |
       | {"VAULT__APPROLE__ROLE_ID": "nested"} | APPROLE.ROLE_ID | nested   |
       | {"VAULT__TLS__VERIFY_SSL": "off"}     | TLS.VERIFY_SSL  | false    |
+
+  Scenario: A standby node redirects the request to the active node
+    Given a Vault adapter pointed at a standby that redirects to the active node
+    When I read Vault secret "app/redirected" through the standby
+    Then the standby read should return key "password" with value "s3cret"
+
+  Scenario: Dynamic credentials for a missing role name the role
+    Given a Vault adapter pointed at a server without the database role
+    When I ask for database credentials of the missing role
+    Then the Vault not found error should name the resource type "vault_role"

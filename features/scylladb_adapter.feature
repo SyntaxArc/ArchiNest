@@ -480,3 +480,6 @@ Feature: ScyllaDB Adapter
       | heartbeat and timeouts |
       | serial consistency     |
       | speculative execution  |
+
+  Scenario: Reconnection stops after the maximum number of attempts
+    Then a constant reconnection schedule limited to 2 attempts should stop retrying after the second delay

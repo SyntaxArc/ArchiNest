@@ -716,3 +716,15 @@ Then(/^the cluster and default profile should reflect the (.+) resilience profil
     assert.deepEqual([...(speculative?.getOptions().values() ?? [])], [250, 3]);
   } else assert.equal(speculative, undefined);
 });
+
+Then(
+  'a constant reconnection schedule limited to {int} attempts should stop retrying after the second delay',
+  async function (attempts: number) {
+    const config = new ScyllaDBConfigSection();
+    config.RECONNECTION.POLICY = 'CONSTANT';
+    config.RECONNECTION.MAX_ATTEMPTS = attempts;
+    const schedule = (await buildClientOptions(config)).policies.reconnection?.newSchedule();
+    const delays = [schedule?.next().value, schedule?.next().value, schedule?.next().value];
+    assert.deepEqual(delays, [1000, 1000, 2 ** 31 - 1]);
+  },
+);
