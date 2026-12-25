@@ -8,6 +8,10 @@ description: Build a small NestJS service with typed configuration, a SQLite rep
 This guide builds an HTTP service that registers users in SQLite. It has the same layers as a large ArchiNest
 application, and it needs no database server: SQLite is part of Node.
 
+!!! warning "Before version 0.2.0 is on npm"
+    These pages describe 0.2.0, which is not on npm yet. `npm install` gives 0.1.0, where the configuration and the
+    modules are set up differently; see [Upgrading from 0.1.0](../community/changelog/0/0.2.0.md#upgrading-from-010).
+
 ## Prerequisites
 
 - Node.js 22 or later

@@ -15,6 +15,10 @@ description: Requirements, compiler settings and the npm packages of ArchiNest.
 
 ## Install the core package
 
+!!! warning "Before version 0.2.0 is on npm"
+    These pages describe 0.2.0, which is not on npm yet. `npm install` gives 0.1.0, where the configuration and the
+    modules are set up differently; see [Upgrading from 0.1.0](../community/changelog/0/0.2.0.md#upgrading-from-010).
+
 ```bash
 npm install @archinest/core @nestjs/common @nestjs/core @nestjs/platform-express class-validator class-transformer reflect-metadata rxjs
 ```
