@@ -15,11 +15,12 @@ model Item {
 }
 
 model Account {
-  uuid     String  @id @default(uuid())
-  email    String  @unique
-  rank     Int
-  nickname String?
-  posts    Post[]
+  uuid      String   @id @default(uuid())
+  email     String   @unique
+  rank      Int
+  nickname  String?
+  createdAt DateTime @default(now())
+  posts     Post[]
 }
 
 model Post {

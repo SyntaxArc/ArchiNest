@@ -74,6 +74,7 @@ export interface ItemRow {
 }
 
 export interface DelegateOf<TRow, TCreate> {
+  readonly fields: object;
   create(args: { data: TCreate }): Promise<TRow>;
   createMany(args: { data: TCreate[] }): Promise<unknown>;
   update(args: { where: { uuid: string }; data: Partial<TCreate> }): Promise<TRow>;

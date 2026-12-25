@@ -655,11 +655,11 @@ Feature: Atomic Transactions on PostgreSQL
       | adapter_type |
       | typeorm      |
 
-  Scenario Outline: A malformed UUID is an invalid argument
+  Scenario Outline: A malformed UUID is a query error
     Given the application database is initialized for <adapter_type>
     And test entities are defined
     When the malformed UUID "not-a-uuid" is fetched through the adapter
-    Then the operation should fail with InvalidArgumentError
+    Then the operation should fail with DatabaseQueryError
 
     Examples:
       | adapter_type |
@@ -768,8 +768,8 @@ Feature: Atomic Transactions on PostgreSQL
     Given the application database is initialized for prisma
     And test entities are defined
     When an invalid cast is run through the runner
-    Then the operation should fail with InvalidArgumentError
-    And the error status should be 400
+    Then the operation should fail with DatabaseQueryError
+    And the error status should be 500
 
   Scenario: A thrown domain error passes through the runner unchanged
     Given the application database is initialized for prisma

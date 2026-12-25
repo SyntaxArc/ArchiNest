@@ -823,6 +823,7 @@ export function prismaSearchTarget(harness: PrismaHarness): SearchTarget {
   let counts = 0;
   let countCache: CountCache | undefined;
   const delegate = {
+    fields: client.account.fields,
     findMany: (args: object) => client.account.findMany(args),
     count: (args: object) => {
       counts += 1;
