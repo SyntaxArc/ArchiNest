@@ -5,7 +5,7 @@ description: API reference for the retry, timeout, timing, cache, singleton and 
 
 # Decorators
 
-Import from `@archinest/core`. The Redis cache decorators are in [Redis](../adapters/redis.md#cache), tracing decorators in [Observability](../observability.md#tracing) and `@Transactional()` in [Base SQL](../adapters/base.md#unit-of-work).
+Import from `@archinest/core`. The Redis cache decorators are in [Redis](../adapters/redis.md#cache), tracing decorators in [Observability](../observability.md#tracing) and `@Transactional()` in [Base SQL](../adapters/base.md#transactions).
 
 [Decorator examples](../../tutorials/helpers/decorators.md)
 

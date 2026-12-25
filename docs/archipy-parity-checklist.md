@@ -69,11 +69,11 @@ The first comparison went by feature. This one went file by file through ArchiPy
 ### Redis
 - [x] **RED-1 P2** Unix socket connections, keepalive, health check, `RETRY.ATTEMPTS` 0 and `RETRY.ON_TIMEOUT`, warnings for credentials without TLS
 - [x] **RED-2 P2** `ZUNION`/`ZINTER` with `COUNT`, `ZADD INCR`, `SET GET`
-- [ ] **RED-3 P2** Newer commands: set members with an expiry, `SDIFFCARD`, `SUNIONCARD`, `ZMOVE`, `BZMOVE`, `ZMOVEMEMBER`, `LMOVEM`, `BLMOVEM`, `BITRANGEINTARRAY`, `BLESS`, client list iteration, count-min sketch
+- [x] **RED-3 P2** Newer commands: set members with an expiry, `SDIFFCARD`, `SUNIONCARD`, `ZMOVE`, `BZMOVE`, `ZMOVEMEMBER`, `LMOVEM`, `BLMOVEM`, `BITRANGEINTARRAY`, `BLESS`, client list iteration, count-min sketch
 - [x] **RED-4 P2** Pipelines with every command, and `WATCH`
 - [x] **RED-5 P3** Search: raw results, extra options, durations, `FT.HYBRID` with grouping and a cursor
 - [x] **RED-6 P3** Binary values
-- [ ] **RED-7 P3** Routing metadata for custom cluster commands, and a slot refresh when slots migrate
+- [x] **RED-7 P3** Routing metadata for custom cluster commands. When slots move, `ioredis` follows the `MOVED` answer and refreshes its slot map; it has no support for the maintenance notifications that ArchiPy listens to
 
 ### Kafka
 - [x] **KAF-1 P1** The transaction timeout reaches the broker
@@ -81,12 +81,12 @@ The first comparison went by feature. This one went file by file through ArchiPy
 - [x] **KAF-3 P1** Keyed messages go to the partition an ArchiPy producer picks (CRC32)
 - [x] **KAF-4 P1** A rebalance drops the messages and offsets of partitions that were taken away
 - [x] **KAF-5 P2** `assign` from an offset, out-of-range offsets, `MAX_POLL_INTERVAL_MS`
-- [ ] **KAF-6 P3** Topic subscriptions by pattern (`^orders-.*`)
+- [x] **KAF-6 P3** Topic subscriptions by pattern (`^orders-.*`)
 
 ### Other adapters
 - [x] **SCY-1 P2** ScyllaDB retries: connection errors, batches, and only the timeouts that are safe to retry
 - [x] **ELA-1 P2** Elasticsearch `bulk` with chunk sizes, `raiseOnError`, streaming and the metadata keys of the Python helper; `scan` fails when shards fail
-- [ ] **ELA-2 P3** `TLS.VERSION` is a minimum; a custom TLS context
+- [x] **ELA-2 P3** `TLS.VERSION` is a minimum; a custom TLS context
 - [x] **MIN-1 P2** MinIO: proxy, CA and region settings of the environment, addressing style `auto`, half a credential pair rejected
 - [x] **VLT-1 P2** Vault: redirects of a standby node, proxy and CA settings of the environment, `vault_role` in the not-found error of dynamic credentials
 - [x] **KEY-1 P1** A guarded HTTP request asks Keycloak for the user, so a logged-out token is refused
@@ -114,7 +114,8 @@ The reason is the client library or the language:
 - Thread pools and worker counts: Node runs one event loop per process.
 - Cancelling a running method: `Timeout` stops waiting, but a promise cannot be cancelled from outside.
 - ScyllaDB frame compression, shard awareness and protocol version 5: `cassandra-driver` has none of them.
-- Kafka cooperative rebalancing, statistics and the offset store flag: they belong to librdkafka.
+- Kafka cooperative rebalancing and statistics: they belong to librdkafka.
+- Redis maintenance notifications: `ioredis` does not implement them.
 - Redis `MAX_CONNECTIONS` and `REQUIRE_FULL_COVERAGE`: `ioredis` uses one connection per node.
 - `READ_TIMEOUT` and `WRITE_TIMEOUT` of MySQL, pre-ping, LIFO and reset on return of the pools: the drivers have no such settings.
 - Pydantic, SQLAlchemy and Pydantic AI settings.
@@ -181,12 +182,12 @@ The reason is the client library or the language:
 - [x] **P2** RediSearch: index schema DTOs, create/alter/drop index, upsert documents, text/KNN/vector-range/hybrid search, aggregate, aliases, query escaping (`search.py`, `models/dtos/redis/search/*`, `models/types/redis_search_types.py`)
 - [x] **P2** Spans for Redis commands and search, from the `ioredis` instrumentation (`redis_adapter_apm.feature`)
 - [x] **P3** `FT.HYBRID` with a cursor
-- [ ] **P3** Custom command metadata for cluster routing (`redis_capability_steps`)
+- [x] **P3** Custom command metadata for cluster routing (`redis_capability_steps`)
 - [x] **P2** Client-side caching (tracking modes and invalidation) (`redis_capability_steps`)
 - [x] **P3** Array commands (`adapter_mixins/arrays.py`)
 - [x] **P3** Async scan iterators for keys/sets/hashes/sorted sets (`async_iteration.py`)
 - [x] **P3** Sharded pub/sub (SPUBLISH/SSUBSCRIBE), a minimum interval between slot map refreshes, node backup commands (`redis_capability_steps`)
-- [ ] **P3** Slot refresh on slot-migration notifications (`redis_capability_steps`)
+- [x] **P3** Slot refresh after a slot has moved, on the `MOVED` answer instead of the notification (`redis_capability_steps`)
 
 ### Keycloak (`@archinest/keycloak`)
 - [x] **P1** Organizations: CRUD, members, invitations, identity providers, organization groups (`_resources/organizations`) [keycloak_adapter_tokens_orgs.feature, keycloak_organization_steps]
