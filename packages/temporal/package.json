@@ -1,6 +1,6 @@
 {
   "name": "@archinest/temporal",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Temporal client, worker manager and workflow helpers for ArchiNest.",
   "keywords": [
     "nestjs",
@@ -46,7 +46,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "@temporalio/activity": "1.28.0",
     "@temporalio/client": "1.28.0",
     "@temporalio/common": "1.28.0",

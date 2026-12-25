@@ -1,6 +1,6 @@
 {
   "name": "@archinest/scylladb",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "ScyllaDB extra for ArchiNest: ScyllaDBModule, ScyllaDBAdapter on cassandra-driver and ScyllaDBPort for ScyllaDB and Cassandra.",
   "keywords": [
     "nestjs",
@@ -43,7 +43,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "cassandra-driver": "4.10.0"
   },
   "peerDependencies": {

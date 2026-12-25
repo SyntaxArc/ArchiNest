@@ -1,6 +1,6 @@
 {
   "name": "@archinest/saman-ipg",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Saman Shaparak (SEP) payment gateway extra for ArchiNest: SamanIpgModule with the classic and Neo-PG adapters.",
   "keywords": [
     "nestjs",
@@ -45,7 +45,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "http-proxy-agent": "9.1.0",
     "https-proxy-agent": "9.1.0"
   },

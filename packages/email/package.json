@@ -1,6 +1,6 @@
 {
   "name": "@archinest/email",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "SMTP email adapter for ArchiNest with pooling, attachments and templates.",
   "keywords": [
     "nestjs",
@@ -42,7 +42,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "nodemailer": "11.1.0"
   },
   "peerDependencies": {

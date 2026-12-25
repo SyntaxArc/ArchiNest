@@ -1,6 +1,6 @@
 {
   "name": "@archinest/postgres-typeorm",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "TypeORM extra for ArchiNest: TypeOrmModule, TypeOrmAdapter, TypeOrmTransactionRunner, entity bases and error mapping.",
   "keywords": [
     "nestjs",
@@ -45,7 +45,7 @@
     "test:esm": "node test/esm/run.mjs"
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "@nestjs-cls/transactional": "4.0.4",
     "@nestjs-cls/transactional-adapter-typeorm": "2.0.4",
     "nestjs-cls": "7.1.0"

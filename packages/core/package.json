@@ -1,6 +1,6 @@
 {
   "name": "@archinest/core",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "ArchiPy's architecture carried into NestJS: config, entities, errors, filter, unit of work contract. No ORM dependency.",
   "keywords": [
     "nestjs",

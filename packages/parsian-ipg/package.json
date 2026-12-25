@@ -1,6 +1,6 @@
 {
   "name": "@archinest/parsian-ipg",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Parsian Shaparak payment gateway extra for ArchiNest: ParsianIpgModule and a SOAP adapter for payment, confirmation and reversal.",
   "keywords": [
     "nestjs",
@@ -44,7 +44,7 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "http-proxy-agent": "9.1.0",
     "https-proxy-agent": "9.1.0"
   },

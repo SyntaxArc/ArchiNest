@@ -1,6 +1,6 @@
 {
   "name": "@archinest/lint-config",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "oxlint preset carrying the ArchiNest architecture policies.",
   "keywords": [
     "nestjs",

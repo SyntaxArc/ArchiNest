@@ -1,6 +1,6 @@
 {
   "name": "@archinest/mysql",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "MySQL extra for ArchiNest: MySQLModule on TypeORM and mysql2, with the TypeORM adapter and transaction runner.",
   "keywords": [
     "nestjs",
@@ -43,8 +43,8 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
-    "@archinest/postgres-typeorm": "0.1.1",
+    "@archinest/core": "0.2.0",
+    "@archinest/postgres-typeorm": "0.2.0",
     "mysql2": "3.27.0"
   },
   "peerDependencies": {

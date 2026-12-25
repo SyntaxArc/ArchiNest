@@ -1,6 +1,6 @@
 {
   "name": "@archinest/postgres-prisma",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Postgres extra for ArchiNest: PrismaService, PostgresAdapter, PostgresModule and the TransactionRunner implementation.",
   "keywords": [
     "nestjs",
@@ -45,7 +45,7 @@
     "test:prepare": "prisma generate --config test/fixtures/prisma.config.ts"
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "@nestjs-cls/transactional": "4.0.4",
     "@nestjs-cls/transactional-adapter-prisma": "2.0.4",
     "nestjs-cls": "7.1.0"

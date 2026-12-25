@@ -1,6 +1,6 @@
 {
   "name": "@archinest/redis",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Redis extra for ArchiNest: RedisConfigSection, RedisModule, RedisAdapter on ioredis, RedisPort and RedisMock, cache-aside helpers, decorators, distributed lock and rate limiting.",
   "keywords": [
     "nestjs",
@@ -45,7 +45,7 @@
     "test:integration": "vitest run --root ../.. --project integration --no-file-parallelism packages/redis/test"
   },
   "dependencies": {
-    "@archinest/core": "0.1.1",
+    "@archinest/core": "0.2.0",
     "ioredis": "6.2.0"
   },
   "peerDependencies": {
