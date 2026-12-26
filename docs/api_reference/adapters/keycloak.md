@@ -27,6 +27,10 @@ Guards, decorators and helpers for NestJS controllers. For gRPC see [gRPC](../gr
 
 --8<-- "keycloak/nest.md"
 
+`@Public()` is the decorator of `@archinest/core`:
+
+--8<-- "keycloak/re-exports.md"
+
 ## Protocols
 
 OpenID Connect, UMA and AuthZEN.

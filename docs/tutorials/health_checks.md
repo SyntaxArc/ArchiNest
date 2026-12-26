@@ -86,8 +86,9 @@ export const probesModule = HealthModule.register({
 ```
 
 Import `probesModule` next to the database and Redis modules. It serves `GET /health/live` and `GET /health/ready`.
-The options `path`, `livenessPath` and `readinessPath` change the URLs. A global prefix and a global authentication
-guard also apply to these routes, so make them public for your orchestrator.
+The options `path`, `livenessPath` and `readinessPath` change the URLs, and a global prefix also applies to them.
+The routes are marked with [`@Public()`](../api_reference/helpers/decorators.md#core.Public), so the Keycloak guards
+let your orchestrator through without a token. Pass `isPublic: false` to protect them.
 
 ## Reports
 

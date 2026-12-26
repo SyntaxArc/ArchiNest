@@ -12,3 +12,4 @@ export {
 } from './deprecation.decorators.js';
 export type { DeprecationErrorOptions } from './deprecation.decorators.js';
 export { Singleton } from './singleton.decorator.js';
+export { Public, PublicMetadata } from './public.decorator.js';

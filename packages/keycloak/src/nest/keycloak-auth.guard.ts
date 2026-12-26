@@ -3,6 +3,7 @@ import {
   KeycloakConfigSection,
   KeycloakInvalidTokenError,
   KeycloakMissingTokenError,
+  PublicMetadata,
 } from '@archinest/core';
 import { Injectable, Logger } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
@@ -10,7 +11,7 @@ import { Reflector } from '@nestjs/core';
 import { OidcPort } from '../protocols/oidc/oidc.port.js';
 import type { KeycloakUserInfo } from '../protocols/oidc/oidc.types.js';
 import { rememberCaller } from './auth-context.js';
-import { OrganizationRequirementMetadata, PublicMetadata } from './auth.decorators.js';
+import { OrganizationRequirementMetadata } from './auth.decorators.js';
 import type { AuthenticatedUser } from './authenticated-user.js';
 import { KeycloakRemoteCache } from './remote-cache.js';
 import { withOrganizationContext } from './resource-owner.js';

@@ -3,6 +3,7 @@ import {
   KeycloakConfigSection,
   KeycloakInsufficientPermissionsError,
   KeycloakMissingTokenError,
+  PublicMetadata,
 } from '@archinest/core';
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
@@ -13,7 +14,6 @@ import {
   AllRolesMetadata,
   AnyRolesMetadata,
   PermissionsMetadata,
-  PublicMetadata,
   ResourceOwnerMetadata,
   ScopesMetadata,
 } from './auth.decorators.js';

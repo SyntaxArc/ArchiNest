@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import {
   DomainExceptionFilter,
   KeycloakConfigSection,
+  Public as CorePublic,
 } from '@archinest/core';
 import { Controller, Get, Injectable, UseGuards } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
@@ -177,6 +178,10 @@ describe('KeycloakAuthGuard registered globally', () => {
 
     expect((await get(url, '/demo/open')).body).toEqual({ open: true });
     expect((await get(url, '/admin-only/health')).body).toEqual({ ok: true });
+  });
+
+  it('shares @Public with the core, so a route of another package can be public', () => {
+    expect(Public).toBe(CorePublic);
   });
 
   it('fails a handler that needs the user when the route is public', async () => {

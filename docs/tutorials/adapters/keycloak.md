@@ -178,7 +178,7 @@ route requires.
 
 | Decorator | Effect |
 | --- | --- |
-| `@Public()` | No authentication, on a handler or a class |
+| `@Public()` | No authentication, on a handler or a class. It is the decorator of `@archinest/core`, so other packages use it too: the [health routes](../health_checks.md) are public |
 | `@Roles(...names)` | Any one of the roles |
 | `@AllRoles(...names)` | Every role |
 | `@Scopes(...names)` | Every scope |

@@ -1,3 +1,4 @@
+import { Public } from '@archinest/core';
 import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
 import type { Type } from '@nestjs/common';
 import { HealthService } from './health.service.js';
@@ -7,6 +8,7 @@ export interface HealthControllerOptions {
   path?: string;
   livenessPath?: string;
   readinessPath?: string;
+  isPublic?: boolean;
 }
 
 export function createHealthController(options: HealthControllerOptions = {}): Type<unknown> {
@@ -33,5 +35,6 @@ export function createHealthController(options: HealthControllerOptions = {}): T
     }
   }
 
+  if (options.isPublic !== false) Public()(HealthController);
   return HealthController;
 }

@@ -1,8 +1,11 @@
 import 'reflect-metadata';
+import { PublicMetadata } from '@archinest/core';
 import type { INestApplication } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { healthIndicator } from './health-indicator.js';
+import { createHealthController } from './health.controller.js';
 import { HealthModule } from './health.module.js';
 import type { HealthModuleOptions } from './health.module.js';
 
@@ -28,6 +31,13 @@ describe('createHealthController', () => {
     const ready = await fetch(`${base}/health/ready`);
     expect(ready.status).toBe(200);
     expect(await ready.json()).toMatchObject({ status: 'up', checks: { db: { status: 'up' } } });
+  });
+
+  it('marks its routes public unless told otherwise', () => {
+    const reflector = new Reflector();
+
+    expect(reflector.get(PublicMetadata, createHealthController())).toBe(true);
+    expect(reflector.get(PublicMetadata, createHealthController({ isPublic: false }))).toBeUndefined();
   });
 
   it('supports custom paths', async () => {

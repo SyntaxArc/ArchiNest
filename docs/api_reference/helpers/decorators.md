@@ -1,6 +1,6 @@
 ---
 title: Decorators
-description: API reference for the retry, timeout, timing, cache, singleton and deprecation decorators.
+description: API reference for the retry, timeout, timing, cache, singleton, deprecation and public route decorators.
 ---
 
 # Decorators
@@ -34,3 +34,10 @@ Results kept in process. See [Caching](../../tutorials/cache.md).
 ## Deprecation
 
 --8<-- "core/helpers/decorators/deprecation.decorators.md"
+
+## Public routes
+
+`@Public()` marks a controller or a handler that needs no authentication. The [Keycloak guards](../adapters/keycloak.md)
+honour it, and a guard of your own reads it with `reflector.getAllAndOverride(PublicMetadata, [handler, controller])`.
+
+--8<-- "core/helpers/decorators/public.decorator.md"

@@ -8,7 +8,6 @@ import { requireResourceOptions } from './resource-owner.js';
 import type { ResourceOwnerOptions } from './resource-owner.js';
 import type { KeycloakRequestLike } from './token-extractor.js';
 
-export const PublicMetadata = Reflector.createDecorator<boolean>();
 export const AnyRolesMetadata = Reflector.createDecorator<string[]>();
 export const AllRolesMetadata = Reflector.createDecorator<string[]>();
 export const ScopesMetadata = Reflector.createDecorator<string[]>();
@@ -16,7 +15,6 @@ export const ResourceOwnerMetadata = Reflector.createDecorator<ResourceOwnerOpti
 export const PermissionsMetadata = Reflector.createDecorator<PermissionPair[]>();
 export const OrganizationRequirementMetadata = Reflector.createDecorator<boolean>();
 
-export const Public = (): CustomDecorator => PublicMetadata(true);
 export const Roles = (...roles: string[]): CustomDecorator => AnyRolesMetadata(roles);
 export const AllRoles = (...roles: string[]): CustomDecorator => AllRolesMetadata(roles);
 export const Scopes = (...scopes: string[]): CustomDecorator => ScopesMetadata(scopes);

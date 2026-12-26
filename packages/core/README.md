@@ -69,12 +69,12 @@ stable code. Extend the class that fits to define your own.
 import { NotFoundError } from '@archinest/core';
 
 class OrderNotFoundError extends NotFoundError {
-  constructor(orderId: string) {
-    super({ orderId }, { code: 'ORDER_NOT_FOUND', message: 'Order not found' });
-  }
+  static override readonly code = 'ORDER_NOT_FOUND';
+  static override readonly messageEn = 'Order not found';
+  static override readonly messageFa = 'سفارش پیدا نشد';
 }
 
-const error = new OrderNotFoundError('42');
+const error = new OrderNotFoundError({ orderId: '42' });
 console.log(error.code, error.httpStatus, error.grpcStatus, error.details);
 ```
 
@@ -95,7 +95,8 @@ ORDER_NOT_FOUND 404 5 { orderId: '42' }
 | Database and cache | `DatabaseQueryError`, `DatabaseDeadlockError`, `CacheUnavailableError` | 409, 500, 503 |
 | System | `InternalError`, `ConfigurationError`, `DeadlineExceededError` | 408, 500, 503 |
 
-Messages exist in Persian and English. Persian is the default; set `LANGUAGE` to change it.
+Every error has a message in Persian and in English, and your own classes declare both. Persian is the default; set
+`LANGUAGE` to change it.
 
 ## HTTP application and DTOs
 
@@ -195,6 +196,7 @@ types `SearchQuery`, `FilterOperationType` and `SortOrderType`, and the entity b
 | `@TtlCache` | Keeps results in the memory of the process |
 | `@Timing()` | Logs how long a method took |
 | `@Singleton()` | Returns one instance for every `new` |
+| `@Public()` | Marks a route that guards let through without a token, as the health routes are |
 | `@MethodDeprecationWarning`, `@ClassDeprecationWarning` | Warn about old code. The `...Error` variants throw |
 
 `retry`, `timeout`, `timing` and `ttlCache` do the same for a plain function.

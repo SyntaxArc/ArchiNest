@@ -21,7 +21,7 @@ ArchiPy published 6.3.0 (cff1266) on 2026-12-26. This round applied its changes 
 - [x] **EASY-3 P1** `create(User, { email })` and `bulkCreate(User, [...])` on the SQL adapters take plain values, so no entity is assembled by hand
 - [ ] **EASY-4 P1** Entities are ORM classes in `models/entities`, as in ArchiPy. The lint preset allows TypeORM and the entity base classes there
 - [ ] **EASY-5 P2** Health checks take adapters directly: `HealthModule.register({ readiness: [TypeOrmAdapter, RedisAdapter] })`
-- [ ] **EASY-6 P2** `@Public()` is in core, and the health routes are public without extra code
+- [x] **EASY-6 P2** `@Public()` is in core, and the health routes are public without extra code
 - [ ] **EASY-7 P2** `ObservabilityModule` installs the structured logger, so `main.ts` has no logger lines
 - [ ] **EASY-8 P1** The starter follows ArchiPy's user example: one database, plain modules, `AppUtils` for the bootstrap and the framework's own helpers
 

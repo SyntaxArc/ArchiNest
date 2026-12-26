@@ -8,10 +8,10 @@ export type {
   KeycloakModuleOptions,
   KeycloakTestingModuleOptions,
 } from './keycloak.module.js';
+export { Public } from '@archinest/core';
 export {
   AllRoles,
   CurrentUser,
-  Public,
   RequireOrganization,
   RequirePermissions,
   ResourceOwner,
