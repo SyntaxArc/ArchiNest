@@ -107,9 +107,20 @@ import { ObservabilityModule } from '@archinest/observability';
 export class AppModule {}
 ```
 
-The module is global. It provides `StructuredLogger`, `Metrics`, `RequestContext`, `ObservabilityService` and `ObservabilityHealthIndicator`, and registers interceptors that trace every handler and measure HTTP requests. It also registers `nestjs-cls`. `ObservabilityModule.forRoot` and `forRootAsync` take these options: `registerCls: false` if the app already has a global `ClsModule` (for example through an ArchiNest database module), `tracingInterceptor: false` or `httpMetricsInterceptor: false` to leave an interceptor out, and `config` or `logging` sections other than the global ones.
+The module is global. It provides `StructuredLogger`, `Metrics`, `RequestContext`, `ObservabilityService` and `ObservabilityHealthIndicator`, and registers interceptors that trace every handler and measure HTTP requests. It also registers `nestjs-cls`, and shares the request context with an ArchiNest database module, which registers it too. `ObservabilityModule.forRoot` and `forRootAsync` take these options: `registerCls: false` if the app registers `nestjs-cls` with options of its own, `tracingInterceptor: false` or `httpMetricsInterceptor: false` to leave an interceptor out, and `config` or `logging` sections other than the global ones.
 
-Use the logger for Nest's own messages, and enable shutdown hooks so the last batch is flushed:
+`AppUtils.createHttpApp` of `@archinest/core` and `createGrpcApp` of `@archinest/grpc` write Nest's own messages through this logger, and `AppUtils.listen` enables the shutdown hooks so the last batch is flushed. The entry file needs no logger code:
+
+```ts
+import '@archinest/observability/register';
+import 'reflect-metadata';
+import { AppUtils } from '@archinest/core';
+
+const app = await AppUtils.createHttpApp(AppModule);
+await AppUtils.listen(app);
+```
+
+An application that you create with `NestFactory` installs the logger itself:
 
 ```ts
 import { NestFactory } from '@nestjs/core';
@@ -284,7 +295,17 @@ The `instance` label defaults to the host name, so replicas on different hosts d
 
 `HealthModule` mounts `GET /health/live` and `GET /health/ready`. OpenTelemetry does not need to be enabled for the probes. Liveness answers whether the process is up and by default checks nothing. Readiness runs every indicator in parallel with a timeout (`timeoutMs`, 3000 by default) and answers 200 or 503 with the full report.
 
-An indicator extends `HealthIndicator`, with a `name` and a `check()` that returns `{ status, details? }`.
+List the adapters that the service depends on. `HealthModule` finds each one in the application and probes it. A check is named after its class, `typeorm` and `redis` here, and `{ name: 'reports', adapter: token }` gives it a name of your own.
+
+```ts
+import { HealthModule } from '@archinest/observability';
+import { TypeOrmAdapter } from '@archinest/postgres-typeorm';
+import { RedisAdapter } from '@archinest/redis';
+
+export const adapterProbes = HealthModule.register({ readiness: [TypeOrmAdapter, RedisAdapter] });
+```
+
+For anything else, an indicator extends `HealthIndicator`, with a `name` and a `check()` that returns `{ status, details? }`.
 
 ```ts
 import { HealthIndicator, HealthModule, MemoryHealthIndicator, TcpHealthIndicator, healthIndicator } from '@archinest/observability';
@@ -313,12 +334,12 @@ export const probesModule = HealthModule.register({
 { "status": "down", "checks": { "queue": { "status": "up", "latency_ms": 1.2 }, "cache": { "status": "down", "latency_ms": 3, "error": "TypeError" } } }
 ```
 
-- Pass classes (resolved by Nest with their dependencies; the `imports` option is available) or instances.
+- Pass adapters of the application (a class, a port or a token), indicator classes (created by Nest with their dependencies; the `imports` option is available) or indicator instances. The checks of one probe need different names.
 - A throwing or slow indicator is reported as `down`. The error is reduced to its class name unless `exposeErrors: true`.
 - Built-ins: `healthIndicator(name, fn)`, `MemoryHealthIndicator`, `TcpHealthIndicator`, `ObservabilityHealthIndicator`. The last one needs the providers of `ObservabilityModule`.
 - `HealthService` gives the same reports in code, through `liveness()` and `readiness()`.
 - The options `path`, `livenessPath` and `readinessPath` change the URLs. `createHealthController` builds the controller if you want to mount it yourself.
-- A global prefix and a global authentication guard also apply to these routes, so make them public for your orchestrator.
+- A global prefix also applies to these routes. They carry `@Public()` of `@archinest/core`, so the Keycloak guards let your orchestrator through without a token. `isPublic: false` protects them.
 
 The [health checks tutorial](https://syntaxarc.github.io/ArchiNest/tutorials/health_checks/) covers database and Redis indicators, orchestrator probes and graceful shutdown.
 

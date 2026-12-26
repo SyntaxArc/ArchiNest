@@ -1,13 +1,13 @@
 import 'reflect-metadata';
 import { fileURLToPath } from 'node:url';
-import { BaseConfig } from '@archinest/core';
+import { APPLICATION_LOGGER, BaseConfig } from '@archinest/core';
 import { ChannelCredentials, loadPackageDefinition, status } from '@grpc/grpc-js';
 import type { ServiceError } from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
-import { Controller, Module } from '@nestjs/common';
+import { Controller, Logger, Module } from '@nestjs/common';
 import type { INestMicroservice } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freePort } from '../../../../test-support/free-port.js';
 import { GrpcRateLimit } from '../rate-limit/decorator.js';
 import { createGrpcApp } from './app.js';
@@ -63,6 +63,39 @@ describe('createGrpcApp', () => {
     new Promise((resolve, reject) => {
       client?.unary({ data }, (error, reply) => (error === null ? resolve(reply?.data) : reject(error)));
     });
+
+  it('hands the messages of Nest to the logger that the application registers', async () => {
+    const logger = { log: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
+    @Module({ controllers: [SlowController], providers: [{ provide: APPLICATION_LOGGER, useValue: logger }] })
+    class LoggedModule {}
+
+    try {
+      const url = `127.0.0.1:${await freePort()}`;
+      app = await createGrpcApp(LoggedModule, BaseConfig.load({ env: {} }), { url, package: PACKAGE, protoPath: PROTO });
+
+      expect(logger.log).toHaveBeenCalledWith('Starting Nest application...', 'NestFactory');
+    } finally {
+      Logger.overrideLogger(false);
+    }
+  });
+
+  it('starts an application that registers no logger', async () => {
+    Logger.overrideLogger(false);
+    const exit = vi.spyOn(process, 'exit');
+
+    @Module({ controllers: [SlowController] })
+    class PlainModule {}
+
+    try {
+      const url = `127.0.0.1:${await freePort()}`;
+      app = await createGrpcApp(PlainModule, BaseConfig.load({ env: {} }), { url, package: PACKAGE, protoPath: PROTO });
+
+      expect(exit).not.toHaveBeenCalled();
+    } finally {
+      exit.mockRestore();
+    }
+  });
 
   it('refuses calls above MAX_CONCURRENT_RPCS', async () => {
     await start(SlowController, { GRPC__MAX_CONCURRENT_RPCS: '1' });

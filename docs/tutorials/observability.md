@@ -92,11 +92,27 @@ export class AppModule {}
 ```
 
 The module is global. It provides `StructuredLogger`, `Metrics` and `RequestContext`, and registers interceptors that
-trace every handler and measure HTTP requests. It also registers `nestjs-cls`. When a database module of ArchiNest is
-imported as well, use `ObservabilityModule.forRoot({ registerCls: false })`, because that module has registered it
-already. `forRoot` and `forRootAsync` also take `config` and `logging` sections other than the global ones.
+trace every handler and measure HTTP requests. It also registers `nestjs-cls`, and shares the request context with a
+database module of ArchiNest, which registers it too. `forRoot` and `forRootAsync` take `registerCls: false` for an
+application that registers `nestjs-cls` with options of its own, and `config` and `logging` sections other than the
+global ones.
 
-Use the logger for Nest's own messages, and enable shutdown hooks so the last batch is flushed:
+[`AppUtils.createHttpApp`](../api_reference/helpers/utils.md#core.AppUtils) and
+[`createGrpcApp`](../api_reference/grpc.md#grpc.createGrpcApp) write Nest's own messages through this logger, from the
+first line of the start, and `AppUtils.listen` enables the shutdown hooks so the last batch is flushed. The entry file
+needs no logger code:
+
+```ts title="src/main.ts"
+import '@archinest/observability/register';
+import 'reflect-metadata';
+import { AppUtils } from '@archinest/core';
+import { AppModule } from './app.module.js';
+
+const app = await AppUtils.createHttpApp(AppModule);
+await AppUtils.listen(app);
+```
+
+An application that you create with `NestFactory` installs the logger itself:
 
 ```ts title="src/bootstrap.ts"
 import { NestFactory } from '@nestjs/core';

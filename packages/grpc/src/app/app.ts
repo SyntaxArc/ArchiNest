@@ -1,4 +1,4 @@
-import { ConfigurationError, readyConfig } from '@archinest/core';
+import { ConfigurationError, readyConfig, useApplicationLogger } from '@archinest/core';
 import type { BaseConfig } from '@archinest/core';
 import type { DynamicModule, INestMicroservice, NestInterceptor, Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -71,8 +71,11 @@ export async function createGrpcApp(
   ];
   const app = await NestFactory.createMicroservice<MicroserviceOptions>(closedOnShutdown(module, limit?.close), {
     ...grpcServerOptions({ ...options, serverInterceptors }, settings.GRPC),
+    bufferLogs: true,
     ...(options.logger === false ? { logger: false } : {}),
   });
+  if (options.logger === false) app.flushLogs();
+  else useApplicationLogger(app);
   app.useGlobalFilters(new GrpcExceptionFilter({ language: settings.LANGUAGE, ...options.errors }));
   if (limit !== undefined) app.useGlobalGuards(limit.guard);
   if (options.interceptors !== undefined) app.useGlobalInterceptors(...options.interceptors);

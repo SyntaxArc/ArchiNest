@@ -1,4 +1,5 @@
 export { AppUtils } from './app.utils.js';
+export { APPLICATION_LOGGER, useApplicationLogger } from './application-logger.js';
 export type { CreateHttpAppOptions, MultipartLimits } from './app.utils.js';
 export { corsOptions } from './cors.js';
 export {

@@ -2,7 +2,7 @@ import { Global, Module, RequestMethod } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, ModuleMetadata, NestModule, Provider } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
-import { GLOBAL_CONFIG, LogsExporter, resolveConfig } from '@archinest/core';
+import { APPLICATION_LOGGER, GLOBAL_CONFIG, LogsExporter, resolveConfig } from '@archinest/core';
 import type { BaseConfig } from '@archinest/core';
 import { RequestContext } from './context/request-context.js';
 import { RequestContextMiddleware } from './context/request-context.middleware.js';
@@ -62,6 +62,7 @@ function moduleMetadata(
     ObservabilityService,
     ObservabilityHealthIndicator,
     { provide: StructuredLogger, useFactory: buildLogger, inject: [OBSERVABILITY_OPTIONS] },
+    { provide: APPLICATION_LOGGER, useExisting: StructuredLogger },
   ];
   if (features.tracingInterceptor !== false) {
     providers.push(TracingInterceptor, { provide: APP_INTERCEPTOR, useExisting: TracingInterceptor });
@@ -72,7 +73,15 @@ function moduleMetadata(
   return {
     imports: [...imports, ...(features.registerCls === false ? [] : [ClsModule.forRoot({ global: true })])],
     providers,
-    exports: [OBSERVABILITY_OPTIONS, RequestContext, Metrics, ObservabilityService, ObservabilityHealthIndicator, StructuredLogger],
+    exports: [
+      OBSERVABILITY_OPTIONS,
+      RequestContext,
+      Metrics,
+      ObservabilityService,
+      ObservabilityHealthIndicator,
+      StructuredLogger,
+      APPLICATION_LOGGER,
+    ],
   };
 }
 

@@ -5,7 +5,15 @@ import type { INestApplication } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import { SpanStatusCode } from '@opentelemetry/api';
-import { DomainExceptionFilter, InternalError, NotFoundError, LogLevel, LoggingConfigSection, OtelConfigSection } from '@archinest/core';
+import {
+  APPLICATION_LOGGER,
+  DomainExceptionFilter,
+  InternalError,
+  NotFoundError,
+  LogLevel,
+  LoggingConfigSection,
+  OtelConfigSection,
+} from '@archinest/core';
 import { ClsModule } from 'nestjs-cls';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RequestContext } from './context/request-context.js';
@@ -212,6 +220,12 @@ describe('ObservabilityModule request flow', () => {
     expect(indicator.check()).toMatchObject({ status: 'up', details: { enabled: true, started: true } });
     await shutdownObservability();
     expect(indicator.check().status).toBe('down');
+  });
+
+  it('registers its logger as the logger of the application', async () => {
+    harness = await boot();
+
+    expect(harness.app.get(APPLICATION_LOGGER)).toBe(harness.app.get(StructuredLogger));
   });
 
   it('flushes and reports status through the service', async () => {

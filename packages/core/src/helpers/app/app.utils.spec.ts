@@ -8,6 +8,7 @@ import { BaseConfig } from '../../configs/base.config.js';
 import { BaseDto } from '../../models/dtos/base.dto.js';
 import { NotFoundError } from '../../models/errors/resource.errors.js';
 import { AppUtils } from './app.utils.js';
+import { APPLICATION_LOGGER } from './application-logger.js';
 
 class GreetingDto extends BaseDto {
   @IsString()
@@ -127,6 +128,42 @@ describe('AppUtils.createHttpApp', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('application/json');
+  });
+
+  it('hands the messages of Nest to the logger that the application registers', async () => {
+    const logger = { log: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
+    @Module({ providers: [{ provide: APPLICATION_LOGGER, useValue: logger }] })
+    class LoggedModule {}
+
+    try {
+      apps.push(await AppUtils.createHttpApp(LoggedModule, BaseConfig.load({ env: { APP_NAME: 'greeter' } })));
+
+      expect(logger.log).toHaveBeenCalledWith('Starting Nest application...', 'NestFactory');
+    } finally {
+      Logger.overrideLogger(false);
+    }
+  });
+
+  it('starts an application that registers no logger', async () => {
+    Logger.overrideLogger(false);
+    const exit = vi.spyOn(process, 'exit');
+
+    apps.push(await AppUtils.createHttpApp(GreetingModule, BaseConfig.load({ env: { APP_NAME: 'greeter' } })));
+
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the logger of the Nest options', async () => {
+    const logger = { log: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
+    @Module({ providers: [{ provide: APPLICATION_LOGGER, useValue: logger }] })
+    class LoggedModule {}
+
+    const config = BaseConfig.load({ env: { APP_NAME: 'greeter' } });
+    apps.push(await AppUtils.createHttpApp(LoggedModule, config, { nest: { logger: false } }));
+
+    expect(logger.log).not.toHaveBeenCalled();
   });
 
   it('logs every request without its query string', async () => {

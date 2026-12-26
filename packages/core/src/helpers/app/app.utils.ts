@@ -10,6 +10,7 @@ import { ApplicationExceptionFilter } from '../../filters/application-exception.
 import { SseErrorInterceptor } from '../../filters/sse-error.interceptor.js';
 import { DTO_VALIDATION_DEFAULTS } from '../../models/dtos/base.dto.js';
 import { requestValidationError } from '../errors/validation.js';
+import { useApplicationLogger } from './application-logger.js';
 import { corsOptions } from './cors.js';
 import {
   accessLogMiddleware,
@@ -105,10 +106,13 @@ export class AppUtils {
     const http = settings.HTTP;
     const httpsOptions = AppUtils.httpsOptions(http);
     const app = await NestFactory.create(rootModule, {
+      bufferLogs: true,
       ...options.nest,
       ...(httpsOptions === undefined ? {} : { httpsOptions }),
       ...(hasBodyLimits(http) ? { bodyParser: false } : {}),
     });
+    if (options.nest?.logger === undefined) useApplicationLogger(app);
+    else app.flushLogs();
     const server = app.getHttpAdapter().getInstance() as SettableServer;
     if (http.PROXY_HEADERS) {
       server.set('trust proxy', http.FORWARDED_ALLOW_IPS.includes('*') ? true : http.FORWARDED_ALLOW_IPS);
