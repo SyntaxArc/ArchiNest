@@ -2,9 +2,28 @@
 
 What ArchiPy has, and whether ArchiNest has it. A ticked item is in the code; an unticked one is still open. Each item names the ArchiPy source it should follow and the ArchiNest package it belongs in.
 
-Compared against ArchiPy `master` (3b8e4ee, 2026-12-21). The features in `features/` mirror ArchiPy's behave suite for everything below that is done; the description at the top of a feature says which ArchiPy scenarios it leaves out. Feature file names are in brackets.
+Compared against ArchiPy 6.3.0 (cff1266, 2026-12-26). The features in `features/` mirror ArchiPy's behave suite for everything below that is done; the description at the top of a feature says which ArchiPy scenarios it leaves out. Feature file names are in brackets.
 
 Priority: **P1** = used by almost every service built on ArchiPy; **P2** = common; **P3** = niche or needs a new adapter package.
+
+## Third comparison and ease of use review (2026-12-26)
+
+ArchiPy published 6.3.0 (cff1266) on 2026-12-26. This round applied its changes and then read ArchiNest as a new developer would: the quickstart, the starter and each module next to ArchiPy's own examples. The second list holds every place where ArchiNest needed more code than ArchiPy or than plain NestJS.
+
+### ArchiPy 6.3.0
+- [ ] **V630-1 P2** MinIO keepalive probes: `TCP_KEEPALIVE_IDLE`, `TCP_KEEPALIVE_INTERVAL` and `TCP_KEEPALIVE_COUNT` (`configs/sections/minio.py`)
+- [ ] **V630-2 P2** A URL attachment is checked against the size limit before each downloaded chunk is kept, and a truncated gzip response is rejected (`adapters/email/adapters.py`)
+- [ ] **V630-3 P3** Test images: Keycloak 26.8.4 and Vault 2.2.3
+
+### Ease of use
+- [ ] **EASY-1 P1** Redis commands are methods of the adapter, `redis.get(key)` instead of `redis.strings.get(key)`, as in ArchiPy and ioredis. The same holds for the mock, pipelines and watch scopes
+- [ ] **EASY-2 P1** An error class declares `code`, `messageEn`, `messageFa`, `httpStatus` and `grpcStatus`, as in ArchiPy, so an application error brings its own Persian message (`models/errors/base_error.py`)
+- [ ] **EASY-3 P1** `create(User, { email })` and `bulkCreate(User, [...])` on the SQL adapters take plain values, so no entity is assembled by hand
+- [ ] **EASY-4 P1** Entities are ORM classes in `models/entities`, as in ArchiPy. The lint preset allows TypeORM and the entity base classes there
+- [ ] **EASY-5 P2** Health checks take adapters directly: `HealthModule.register({ readiness: [TypeOrmAdapter, RedisAdapter] })`
+- [ ] **EASY-6 P2** `@Public()` is in core, and the health routes are public without extra code
+- [ ] **EASY-7 P2** `ObservabilityModule` installs the structured logger, so `main.ts` has no logger lines
+- [ ] **EASY-8 P1** The starter follows ArchiPy's user example: one database, plain modules, `AppUtils` for the bootstrap and the framework's own helpers
 
 ## Second comparison (2026-12-24)
 
