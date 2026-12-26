@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterConnection, connectionOver, fake, fakeCluster } from '../../../test/support/fake-redis.js';
-import { ClusterAdapter } from './cluster.adapter.js';
+import { clusterConnection, commandsOver, connectionOver, fake, fakeCluster } from '../../../test/support/fake-redis.js';
 
 describe('ClusterAdapter', () => {
   it('answers cluster admin calls through a master node', async () => {
@@ -13,7 +12,7 @@ describe('ClusterAdapter', () => {
         return ['k1', 'k2', 'k3'].slice(0, Number(rest[1]));
       },
     });
-    const cluster = new ClusterAdapter(clusterConnection(fakeCluster([node])));
+    const cluster = commandsOver(clusterConnection(fakeCluster([node])));
 
     expect(await cluster.clusterInfo()).toEqual({ cluster_state: 'ok', cluster_size: '1' });
     expect((await cluster.clusterNodes())?.[0]?.slots).toEqual([[0, 16383]]);
@@ -24,7 +23,7 @@ describe('ClusterAdapter', () => {
   });
 
   it('returns null cluster data outside cluster mode', async () => {
-    const cluster = new ClusterAdapter(connectionOver(fake()));
+    const cluster = commandsOver(connectionOver(fake()));
 
     expect(await cluster.clusterInfo()).toBeNull();
     expect(await cluster.clusterKeySlot('k')).toBeNull();

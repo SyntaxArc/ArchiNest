@@ -12,17 +12,20 @@ import type { StringsPort } from '../resources/strings/strings.port.js';
 import type { RedisPipeline, RedisWatchScope } from './pipeline.types.js';
 import type { ClientListOptions, RedisHealthResult, SketchOptions } from './redis.types.js';
 
+export interface RedisPort
+  extends
+    KeysPort,
+    StringsPort,
+    HashesPort,
+    ListsPort,
+    SetsPort,
+    SortedSetsPort,
+    StreamsPort,
+    PubsubPort,
+    ClusterPort,
+    ArraysPort {}
+
 export abstract class RedisPort {
-  abstract readonly keys: KeysPort;
-  abstract readonly strings: StringsPort;
-  abstract readonly hashes: HashesPort;
-  abstract readonly lists: ListsPort;
-  abstract readonly sets: SetsPort;
-  abstract readonly sortedSets: SortedSetsPort;
-  abstract readonly streams: StreamsPort;
-  abstract readonly pubsub: PubsubPort;
-  abstract readonly cluster: ClusterPort;
-  abstract readonly arrays: ArraysPort;
   abstract close(): Promise<void>;
   abstract backupStart(): Promise<string>;
   abstract backupStatus(): Promise<Record<string, unknown>>;

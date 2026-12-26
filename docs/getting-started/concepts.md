@@ -177,7 +177,7 @@ export class VisitRepository {
   constructor(private readonly redis: RedisPort) {}
 
   add(page: string): Promise<number> {
-    return this.redis.strings.incrBy(`visits:${page}`);
+    return this.redis.incrBy(`visits:${page}`);
   }
 }
 ```

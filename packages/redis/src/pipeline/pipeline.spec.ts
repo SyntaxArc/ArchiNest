@@ -23,7 +23,7 @@ function commander(sent: Sent[], replies: [Error | null, unknown][] | null): () 
 }
 
 describe('recorded pipeline', () => {
-  it('sends the commands of the resource ports in order and maps each reply', async () => {
+  it('sends the queued commands in order and maps each reply', async () => {
     const sent: Sent[] = [];
     const pipeline = recordedPipeline(
       commander(sent, [
@@ -34,12 +34,9 @@ describe('recorded pipeline', () => {
       ]),
       new Logger(),
     );
-    pipeline.set('k', 'v').expire('k', 5);
-    const popped = pipeline.sortedSets.zpopmin('z');
-    pipeline.call('PING');
+    pipeline.set('k', 'v').expire('k', 5).zpopmin('z').call('PING');
 
     await expect(pipeline.exec()).resolves.toEqual([true, true, [{ member: 'a', score: 1 }], 'PONG']);
-    await expect(popped).resolves.toEqual([{ member: 'a', score: 1 }]);
     expect(sent.map((command) => command.name)).toEqual(['call', 'expire', 'call', 'call']);
   });
 
@@ -55,6 +52,16 @@ describe('recorded pipeline', () => {
 
     await expect(pipeline.get('k').exec()).rejects.toBeInstanceOf(RedisWatchError);
   });
+
+  it('queues commands only, so printing a pipeline sends nothing', async () => {
+    const sent: Sent[] = [];
+    const pipeline = recordedPipeline(commander(sent, []), new Logger());
+    const print = Reflect.get(pipeline, 'toString') as () => string;
+
+    expect(print.call(pipeline)).toBe('[object Object]');
+    await expect(pipeline.exec()).resolves.toEqual([]);
+    expect(sent).toEqual([]);
+  });
 });
 
 describe('adapter watch', () => {
@@ -64,7 +71,7 @@ describe('adapter watch', () => {
     const adapter = adapterOver(Object.assign(fake(), { duplicate }));
 
     for (const expected of [1, 2]) {
-      await expect(adapter.watch(['a', 'b'], (watched) => watched.strings.get('a'))).resolves.toBe('7');
+      await expect(adapter.watch(['a', 'b'], (watched) => watched.get('a'))).resolves.toBe('7');
       expect(spy(watcher, 'unwatch')).toHaveBeenCalledTimes(expected);
     }
 
@@ -91,24 +98,21 @@ describe('adapter watch', () => {
 });
 
 describe('mock pipeline and watch', () => {
-  it('runs resource port commands on exec and keeps the order', async () => {
+  it('runs the queued commands on exec and keeps the order', async () => {
     const redis = new RedisMock();
-    const pipeline = redis.getPipeline();
-    const added = pipeline.sets.sadd('s', 'a', 'b');
-    void pipeline.sortedSets.zadd('z', { a: 1 });
+    const pipeline = redis.getPipeline().sadd('s', 'a', 'b').zadd('z', { a: 1 });
 
-    await expect(redis.sets.scard('s')).resolves.toBe(0);
+    await expect(redis.scard('s')).resolves.toBe(0);
     await expect(pipeline.exec()).resolves.toEqual([2, 1]);
-    await expect(added).resolves.toBe(2);
   });
 
   it('runs the other commands when one fails', async () => {
     const redis = new RedisMock();
-    await redis.strings.set('k', 'v');
+    await redis.set('k', 'v');
     const pipeline = redis.getPipeline().lpush('k', 'a').set('other', '1');
 
     await expect(pipeline.exec()).rejects.toBeInstanceOf(CacheWrongTypeError);
-    await expect(redis.strings.get('other')).resolves.toBe('1');
+    await expect(redis.get('other')).resolves.toBe('1');
   });
 
   it('rejects call(), which it cannot run', async () => {
@@ -116,12 +120,12 @@ describe('mock pipeline and watch', () => {
   });
 
   it.each([
-    ['the same value is written again', (redis: RedisMock) => redis.strings.set('k', '1')],
-    ['the key is deleted', (redis: RedisMock) => redis.keys.delete('k')],
-    ['the key gets a lifetime', (redis: RedisMock) => redis.keys.expire('k', 10)],
+    ['the same value is written again', (redis: RedisMock) => redis.set('k', '1')],
+    ['the key is deleted', (redis: RedisMock) => redis.delete('k')],
+    ['the key gets a lifetime', (redis: RedisMock) => redis.expire('k', 10)],
   ])('drops the transaction when %s', async (_, change) => {
     const redis = new RedisMock();
-    await redis.strings.set('k', '1');
+    await redis.set('k', '1');
 
     const attempt = redis.watch('k', async (watched) => {
       await change(redis);
@@ -129,19 +133,26 @@ describe('mock pipeline and watch', () => {
     });
 
     await expect(attempt).rejects.toBeInstanceOf(RedisWatchError);
-    await expect(redis.strings.get('result')).resolves.toBeNull();
+    await expect(redis.get('result')).resolves.toBeNull();
+  });
+
+  it('runs the commands of the mock itself inside watch, so a spy on the mock counts there', async () => {
+    const redis = new RedisMock();
+    vi.spyOn(redis, 'get').mockResolvedValue('spied');
+
+    await expect(redis.watch('k', (watched) => watched.get('k'))).resolves.toBe('spied');
   });
 
   it('runs the transaction when the watched key did not change', async () => {
     const redis = new RedisMock();
-    await redis.hashes.hset('h', 'a', '1');
+    await redis.hset('h', 'a', '1');
 
     const replies = await redis.watch('h', async (watched) => {
-      const current = await watched.hashes.hget('h', 'a');
+      const current = await watched.hget('h', 'a');
       return watched.multi().hset('h', { a: Number(current) + 1 }).exec();
     });
 
     expect(replies).toEqual([0]);
-    await expect(redis.hashes.hget('h', 'a')).resolves.toBe('2');
+    await expect(redis.hget('h', 'a')).resolves.toBe('2');
   });
 });

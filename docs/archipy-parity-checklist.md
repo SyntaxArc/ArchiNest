@@ -16,7 +16,7 @@ ArchiPy published 6.3.0 (cff1266) on 2026-12-26. This round applied its changes 
 - [x] **V630-3 P3** Test images: Keycloak 26.8.4 and Vault 2.2.3
 
 ### Ease of use
-- [ ] **EASY-1 P1** Redis commands are methods of the adapter, `redis.get(key)` instead of `redis.strings.get(key)`, as in ArchiPy and ioredis. The same holds for the mock, pipelines and watch scopes
+- [x] **EASY-1 P1** Redis commands are methods of the adapter, `redis.get(key)` instead of `redis.strings.get(key)`, as in ArchiPy and ioredis. The same holds for the mock, pipelines and watch scopes
 - [x] **EASY-2 P1** An error class declares `code`, `messageEn`, `messageFa`, `httpStatus` and `grpcStatus`, as in ArchiPy, so an application error brings its own Persian message (`models/errors/base_error.py`)
 - [x] **EASY-3 P1** `create(User, { email })` and `bulkCreate(User, [...])` on the SQL adapters take plain values, so no entity is assembled by hand
 - [x] **EASY-4 P1** Entities are ORM classes in `models/entities`, as in ArchiPy. The lint preset allows TypeORM and the entity base classes there

@@ -17,8 +17,8 @@ const operations = {
     const { RedisAdapter } = await import('@archinest/redis');
     const adapter = new RedisAdapter(Object.assign(new RedisConfigSection(), { MASTER_HOST: host, PORT: port }));
     await adapter.connect();
-    await adapter.strings.set('span-probe', 'value');
-    await adapter.strings.get('span-probe');
+    await adapter.set('span-probe', 'value');
+    await adapter.get('span-probe');
     await adapter.close();
   },
   async redisSearch({ host, port }) {

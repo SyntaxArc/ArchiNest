@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { connectionOver, fake, spy } from '../../../test/support/fake-redis.js';
-import { SortedSetsAdapter } from './sorted-sets.adapter.js';
+import { commandsOver, connectionOver, fake, spy } from '../../../test/support/fake-redis.js';
 
 describe('SortedSetsAdapter command mapping', () => {
   it('builds ZADD flags and score member pairs', async () => {
     const writer = fake({ call: async () => 2 });
-    const sortedSets = new SortedSetsAdapter(connectionOver(writer));
+    const sortedSets = commandsOver(connectionOver(writer));
 
     expect(await sortedSets.zadd('z', { a: 1, b: 2.5 }, { nx: true, ch: true })).toBe(2);
     expect(spy(writer, 'call')).toHaveBeenCalledWith('ZADD', 'z', 'NX', 'CH', '1', 'a', '2.5', 'b');
@@ -14,7 +13,7 @@ describe('SortedSetsAdapter command mapping', () => {
 
   it('builds ZRANGE variants and parses scores', async () => {
     const reader = fake({ call: async () => ['a', '1', 'b', '2'] });
-    const sortedSets = new SortedSetsAdapter(connectionOver(reader));
+    const sortedSets = commandsOver(connectionOver(reader));
 
     const result = await sortedSets.zrange('z', 0, -1, { desc: true, withScores: true, offset: 1, count: 5 });
 
@@ -31,7 +30,7 @@ describe('SortedSetsAdapter command mapping', () => {
 
   it('builds ZUNION with weights and aggregate', async () => {
     const reader = fake({ call: async () => [] });
-    const sortedSets = new SortedSetsAdapter(connectionOver(reader));
+    const sortedSets = commandsOver(connectionOver(reader));
 
     await sortedSets.zunion({ a: 2, b: 3 }, { aggregate: 'MAX', withScores: true });
     await sortedSets.zinter(['a', 'b']);

@@ -12,7 +12,7 @@ export type {
   ScanPage,
   SketchOptions,
 } from './ports/redis.types.js';
-export type { RedisCommandResources, RedisPipeline, RedisWatchScope } from './ports/pipeline.types.js';
+export type { RedisDataCommands, RedisPipeline, RedisWatchScope } from './ports/pipeline.types.js';
 export { RedisWatchError } from './pipeline/redis-watch.error.js';
 export { ArraysPort } from './resources/arrays/arrays.port.js';
 export { ClusterPort } from './resources/cluster/cluster.port.js';

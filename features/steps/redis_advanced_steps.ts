@@ -11,33 +11,33 @@ import { clusterConfig, redisOf, setResult, splitList } from './redis_adapter_st
 When(
   'I arset index {int} to {string} in array {string} in {word}',
   async function (this: ScenarioContext, index: number, values: string, name: string, _kind: string) {
-    await redisOf(this).arrays.arset(name, index, ...splitList(values));
+    await redisOf(this).arset(name, index, ...splitList(values));
   },
 );
 
 When(
   'I arring size {int} with {string} into array {string} in {word}',
   async function (this: ScenarioContext, size: number, values: string, name: string, _kind: string) {
-    await redisOf(this).arrays.arring(name, size, ...splitList(values));
+    await redisOf(this).arring(name, size, ...splitList(values));
   },
 );
 
 When(
   'I get array index {int} from {string} in {word}',
   async function (this: ScenarioContext, index: number, name: string, _kind: string) {
-    this.store('array-value', (await redisOf(this).arrays.arget(name, index)) ?? 'None');
+    this.store('array-value', (await redisOf(this).arget(name, index)) ?? 'None');
   },
 );
 
 When(
   'I delete array index {int} from {string} in {word}',
   async function (this: ScenarioContext, index: number, name: string, _kind: string) {
-    await redisOf(this).arrays.ardel(name, index);
+    await redisOf(this).ardel(name, index);
   },
 );
 
 Then('the array {string} should have {int} elements', async function (this: ScenarioContext, name: string, count: number) {
-  assert.equal(await redisOf(this).arrays.arlen(name), count);
+  assert.equal(await redisOf(this).arlen(name), count);
 });
 
 Then('the array value should be {string}', function (this: ScenarioContext, expected: string) {
@@ -90,7 +90,7 @@ async function settled(redis: RedisPort): Promise<Record<string, unknown>> {
 
 When('I start, seal, abort and clean up Redis backups', async function (this: ScenarioContext) {
   const redis = redisOf(this);
-  await redis.strings.set('bdd-backup', 'backed up');
+  await redis.set('bdd-backup', 'backed up');
   assert.equal(await redis.backupStart(), 'OK');
   await settled(redis);
   assert.equal(await redis.backupSeal(), 'OK');
@@ -109,7 +109,7 @@ Then('Redis reports one sealed backup followed by an aborted backup', function (
 });
 
 When('I subscribe and publish on a Redis shard channel', async function (this: ScenarioContext) {
-  const pubsub = redisOf(this).pubsub;
+  const pubsub = redisOf(this);
   const messages: string[] = [];
   const subscription = await pubsub.ssubscribe('bdd-shard', (message) => messages.push(message));
   this.onCleanup(() => subscription.unsubscribe());
@@ -142,14 +142,14 @@ async function clusterGets(adapter: RedisAdapter): Promise<number> {
 When('I read a key repeatedly and then write it from another client', async function (this: ScenarioContext) {
   const writer = this.require<RedisAdapter>('writer');
   const cached = this.require<RedisAdapter>('cached');
-  await writer.strings.set('bdd-cluster-cached', 'first');
+  await writer.set('bdd-cluster-cached', 'first');
   const before = await clusterGets(writer);
-  assert.equal(await cached.strings.get('bdd-cluster-cached'), 'first');
-  assert.equal(await cached.strings.get('bdd-cluster-cached'), 'first');
+  assert.equal(await cached.get('bdd-cluster-cached'), 'first');
+  assert.equal(await cached.get('bdd-cluster-cached'), 'first');
   const calls = (await clusterGets(writer)) - before;
-  await writer.strings.set('bdd-cluster-cached', 'second');
+  await writer.set('bdd-cluster-cached', 'second');
   const latest = await eventually(async () => {
-    const value = await cached.strings.get('bdd-cluster-cached');
+    const value = await cached.get('bdd-cluster-cached');
     return value === 'second' ? value : undefined;
   });
   this.store('cluster-readings', [calls, latest]);

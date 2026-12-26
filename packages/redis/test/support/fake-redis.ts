@@ -3,7 +3,9 @@ import { Cluster } from 'ioredis';
 import type { Redis } from 'ioredis';
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { RedisAdapter } from '../../src/adapters/redis.adapter.js';
+import { RedisCommands } from '../../src/adapters/redis-commands.js';
 import { RedisConnection } from '../../src/internal/connection.js';
 
 export type Handler = (...args: any[]) => unknown;
@@ -40,6 +42,10 @@ export function connectionOver(writer: Redis, reader: Redis = writer): RedisConn
 
 export function clusterConnection(cluster: Cluster): RedisConnection {
   return new RedisConnection({ writer: cluster, reader: cluster });
+}
+
+export function commandsOver(connection: RedisConnection): RedisCommands {
+  return new RedisCommands(connection, new Logger(RedisCommands.name));
 }
 
 export function adapterOver(writer: Redis, reader: Redis = writer, config = new RedisConfigSection()): RedisAdapter {

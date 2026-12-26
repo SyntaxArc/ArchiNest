@@ -53,7 +53,7 @@ export class SessionRedisAdapter {
   constructor(private readonly redis: RedisPort) {}
 
   async getSession(id: string): Promise<string> {
-    const value = await this.redis.strings.get(`session:${id}`);
+    const value = await this.redis.get(`session:${id}`);
     if (value === null) throw new NotFoundError({ session: id });
     return value;
   }
@@ -160,7 +160,7 @@ Given('a Redis adapter', async function (this: ScenarioContext) {
 });
 
 Given('session {string} holds {string}', async function (this: ScenarioContext, id: string, value: string) {
-  await this.redis?.strings.set(`session:${id}`, value);
+  await this.redis?.set(`session:${id}`, value);
 });
 
 When('I read session {string}', async function (this: ScenarioContext, id: string) {
@@ -244,7 +244,7 @@ describe('SessionRedisAdapter', () => {
       providers: [SessionRedisAdapter],
     }).compile();
     const redis = moduleRef.get(RedisMock);
-    await redis.strings.set('session:xyz', 'user:7', { ex: 60 });
+    await redis.set('session:xyz', 'user:7', { ex: 60 });
 
     redis.advanceTime(61_000);
 
@@ -259,10 +259,10 @@ A mock also works without a test runner, which is useful to try a behaviour:
 import { RedisMock } from '@archinest/redis';
 
 const mock = new RedisMock();
-await mock.strings.set('greeting', 'hello', { ex: 10 });
-console.log(await mock.strings.get('greeting'));
+await mock.set('greeting', 'hello', { ex: 10 });
+console.log(await mock.get('greeting'));
 mock.advanceTime(10_000);
-console.log(await mock.strings.get('greeting'));
+console.log(await mock.get('greeting'));
 ```
 
 ```text title="Output"

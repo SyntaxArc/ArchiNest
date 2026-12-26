@@ -8,7 +8,7 @@ import type { ScenarioContext } from '../scenario_context.js';
 import { attempt, redisOf, resultOf, setResult } from './redis_adapter_steps.js';
 
 When('I combine two sorted sets with the COUNT aggregator in {word}', async function (this: ScenarioContext, _kind: string) {
-  const sets = redisOf(this).sortedSets;
+  const sets = redisOf(this);
   const keys = ['{bdd-count}a', '{bdd-count}b'];
   await sets.zadd('{bdd-count}a', { a: 1, b: 2 });
   await sets.zadd('{bdd-count}b', { b: 3, c: 4 });
@@ -31,12 +31,12 @@ Then('each member scores the number of sets that hold it', function (this: Scena
 
 When('I increment a score with ZADD INCR and replace a string with SET GET in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set('bdd-get', 'one');
+  await redis.set('bdd-get', 'one');
   setResult(this, [
-    await redis.sortedSets.zadd('bdd-incr', { a: 2 }, { incr: true }),
-    await redis.sortedSets.zadd('bdd-incr', { a: 3 }, { incr: true }),
-    await redis.strings.set('bdd-get', 'two', { get: true }),
-    await redis.strings.get('bdd-get'),
+    await redis.zadd('bdd-incr', { a: 2 }, { incr: true }),
+    await redis.zadd('bdd-incr', { a: 3 }, { incr: true }),
+    await redis.set('bdd-get', 'two', { get: true }),
+    await redis.get('bdd-get'),
   ]);
 });
 
@@ -45,7 +45,7 @@ Then('the new score and the previous value are returned', function (this: Scenar
 });
 
 When('I exercise the Redis set member expiration commands in {word}', async function (this: ScenarioContext, _kind: string) {
-  const { sets } = redisOf(this);
+  const sets = redisOf(this);
   await sets.saddex('bdd-members', ['short', 'kept'], { ex: 60 });
   setResult(this, {
     lengthened: await sets.sexpire('bdd-members', 90, ['short', 'missing'], { gt: true }),
@@ -61,7 +61,7 @@ Then("Redis reports each member's expiration and preserves the persistent member
 });
 
 When('I move sorted set members by rank, score and name in {word}', async function (this: ScenarioContext, _kind: string) {
-  const sets = redisOf(this).sortedSets;
+  const sets = redisOf(this);
   const [source, destination] = ['{bdd-move}a', '{bdd-move}b'];
   await sets.zadd(source, { a: 1, b: 2, c: 3 });
   await sets.zmove(source, destination, 'MIN');
@@ -80,12 +80,12 @@ Then('all members arrive in the destination with their original scores', functio
 
 When('I move a list batch and count overlapping sets through the Redis adapter in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
-  await redis.lists.rpush('{bdd-batch}a', 'one', 'two', 'three');
-  const moved = await redis.lists.lmovem('{bdd-batch}a', '{bdd-batch}b', 'LEFT', 'RIGHT', { count: 2, ordering: 'BULK' });
-  await redis.sets.sadd('{bdd-batch}s', 'first', 'shared');
-  await redis.sets.sadd('{bdd-batch}t', 'shared', 'last');
+  await redis.rpush('{bdd-batch}a', 'one', 'two', 'three');
+  const moved = await redis.lmovem('{bdd-batch}a', '{bdd-batch}b', 'LEFT', 'RIGHT', { count: 2, ordering: 'BULK' });
+  await redis.sadd('{bdd-batch}s', 'first', 'shared');
+  await redis.sadd('{bdd-batch}t', 'shared', 'last');
   const keys = ['{bdd-batch}s', '{bdd-batch}t'];
-  setResult(this, [moved, await redis.sets.sdiffcard(keys), await redis.sets.sunioncard(keys)]);
+  setResult(this, [moved, await redis.sdiffcard(keys), await redis.sunioncard(keys)]);
 });
 
 Then('the batch move and set counts match the stored values', function (this: ScenarioContext) {
@@ -94,11 +94,11 @@ Then('the batch move and set counts match the stored values', function (this: Sc
 
 When('I inspect bit positions, eviction flags, client records and sketch creation in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set('bdd-bits', 'A');
+  await redis.set('bdd-bits', 'A');
   setResult(this, [
-    await redis.strings.bitRangeIntArray('bdd-bits', 0, 7, { unit: 'BIT' }),
-    await redis.keys.blessSet('bdd-bits', 'NO-EVICT'),
-    await redis.keys.blessGet('bdd-bits'),
+    await redis.bitRangeIntArray('bdd-bits', 0, 7, { unit: 'BIT' }),
+    await redis.blessSet('bdd-bits', 'NO-EVICT'),
+    await redis.blessGet('bdd-bits'),
     (await redis.clientList()).length > 0,
     await redis.cmsInitByDim('bdd-sketch', 12, 5, { cellSize: 1 }),
   ]);
@@ -109,12 +109,13 @@ Then('Redis returns the expected positions, flags, client and sketch', function 
 });
 
 When('I queue commands of several resources in one pipeline in {word}', async function (this: ScenarioContext, _kind: string) {
-  const pipeline = redisOf(this).getPipeline();
-  void pipeline.sets.sadd('{bdd-queue}s', 'a', 'b');
-  void pipeline.sortedSets.zadd('{bdd-queue}z', { m: 1 });
-  const popped = pipeline.sortedSets.zpopmin('{bdd-queue}z');
-  const replies = await pipeline.exec();
-  setResult(this, [replies.length, replies[0], await popped]);
+  const replies = await redisOf(this)
+    .getPipeline()
+    .sadd('{bdd-queue}s', 'a', 'b')
+    .zadd('{bdd-queue}z', { m: 1 })
+    .zpopmin('{bdd-queue}z')
+    .exec();
+  setResult(this, [replies.length, replies[0], replies[2]]);
 });
 
 Then('the pipeline replies come back in order with their adapter types', function (this: ScenarioContext) {
@@ -123,12 +124,12 @@ Then('the pipeline replies come back in order with their adapter types', functio
 
 When('I increment a watched counter in a transaction in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set('bdd-watched', '1');
+  await redis.set('bdd-watched', '1');
   await redis.watch('bdd-watched', async (watched) => {
-    const current = Number(await watched.strings.get('bdd-watched'));
+    const current = Number(await watched.get('bdd-watched'));
     return await watched.multi().set('bdd-watched', current + 1).exec();
   });
-  setResult(this, await redis.strings.get('bdd-watched'));
+  setResult(this, await redis.get('bdd-watched'));
 });
 
 Then('the watched counter holds {string}', function (this: ScenarioContext, expected: string) {
@@ -137,14 +138,14 @@ Then('the watched counter holds {string}', function (this: ScenarioContext, expe
 
 When('another client writes the watched key before the transaction in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set('bdd-raced', '1');
+  await redis.set('bdd-raced', '1');
   await attempt(this, () =>
     redis.watch('bdd-raced', async (watched) => {
-      await redis.strings.set('bdd-raced', '5');
+      await redis.set('bdd-raced', '5');
       return await watched.multi().set('bdd-raced', '2').exec();
     }),
   );
-  setResult(this, await redis.strings.get('bdd-raced'));
+  setResult(this, await redis.get('bdd-raced'));
 });
 
 Then('the transaction is dropped and the other write stays', function (this: ScenarioContext) {
@@ -155,9 +156,9 @@ Then('the transaction is dropped and the other write stays', function (this: Sce
 When('I write bytes that are not text in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
   const bytes = Buffer.from([0x00, 0xff, 0xfe]);
-  await redis.strings.set('bdd-bytes', bytes);
-  await redis.hashes.hset('bdd-bytes-h', 'field', bytes);
-  setResult(this, [await redis.strings.getBuffer('bdd-bytes'), await redis.hashes.hgetBuffer('bdd-bytes-h', 'field')]);
+  await redis.set('bdd-bytes', bytes);
+  await redis.hset('bdd-bytes-h', 'field', bytes);
+  setResult(this, [await redis.getBuffer('bdd-bytes'), await redis.hgetBuffer('bdd-bytes-h', 'field')]);
 });
 
 Then('the same bytes are read back', function (this: ScenarioContext) {

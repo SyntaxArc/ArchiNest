@@ -166,27 +166,27 @@ Given('a configured {word}', async function (this: ScenarioContext, kind: string
 });
 
 When('I store the key {string} with value {string} in {word}', async function (this: ScenarioContext, key: string, value: string, _kind: string) {
-  setResult(this, await redisOf(this).strings.set(key, value));
+  setResult(this, await redisOf(this).set(key, value));
 });
 
 When(
   'I store the key {string} with value {string} and expiry {int} seconds in {word}',
   async function (this: ScenarioContext, key: string, value: string, seconds: number, _kind: string) {
-    setResult(this, await redisOf(this).strings.set(key, value, { ex: seconds }));
+    setResult(this, await redisOf(this).set(key, value, { ex: seconds }));
   },
 );
 
 When(
   'I store the key {string} with value {string} only if absent in {word}',
   async function (this: ScenarioContext, key: string, value: string, _kind: string) {
-    setResult(this, await redisOf(this).strings.set(key, value, { nx: true }));
+    setResult(this, await redisOf(this).set(key, value, { nx: true }));
   },
 );
 
 When(
   'I store the key {string} with value {string} only if present in {word}',
   async function (this: ScenarioContext, key: string, value: string, _kind: string) {
-    setResult(this, await redisOf(this).strings.set(key, value, { xx: true }));
+    setResult(this, await redisOf(this).set(key, value, { xx: true }));
   },
 );
 
@@ -203,7 +203,7 @@ Then('the store with expiry should succeed', function (this: ScenarioContext) {
 });
 
 When('I retrieve the value for key {string} from {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).strings.get(key));
+  setResult(this, await redisOf(this).get(key));
 });
 
 Then('the retrieved value should be {string}', function (this: ScenarioContext, expected: string) {
@@ -211,7 +211,7 @@ Then('the retrieved value should be {string}', function (this: ScenarioContext, 
 });
 
 When('I remove the key {string} from {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.delete(key));
+  setResult(this, await redisOf(this).delete(key));
 });
 
 Then('the remove operation should delete one key', function (this: ScenarioContext) {
@@ -219,7 +219,7 @@ Then('the remove operation should delete one key', function (this: ScenarioConte
 });
 
 When('I check if {string} exists in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, (await redisOf(this).keys.exists(key)) === 1);
+  setResult(this, (await redisOf(this).exists(key)) === 1);
 });
 
 Then('the key should not exist', function (this: ScenarioContext) {
@@ -231,7 +231,7 @@ Then('the key should exist', function (this: ScenarioContext) {
 });
 
 When('I check the TTL for key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.ttl(key));
+  setResult(this, await redisOf(this).ttl(key));
 });
 
 Then('the TTL should be between {int} and {int}', function (this: ScenarioContext, low: number, high: number) {
@@ -244,7 +244,7 @@ Then('the TTL should be {int}', function (this: ScenarioContext, expected: numbe
 });
 
 When('I check the PTTL for key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.pttl(key));
+  setResult(this, await redisOf(this).pttl(key));
 });
 
 Then('the PTTL should be positive', function (this: ScenarioContext) {
@@ -252,11 +252,11 @@ Then('the PTTL should be positive', function (this: ScenarioContext) {
 });
 
 When('I set the expiry of key {string} to {int} seconds in {word}', async function (this: ScenarioContext, key: string, seconds: number, _kind: string) {
-  setResult(this, await redisOf(this).keys.expire(key, seconds));
+  setResult(this, await redisOf(this).expire(key, seconds));
 });
 
 When('I persist the key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.persist(key));
+  setResult(this, await redisOf(this).persist(key));
 });
 
 Then('the expiry change should be applied', function (this: ScenarioContext) {
@@ -268,7 +268,7 @@ Then('the expiry change should not be applied', function (this: ScenarioContext)
 });
 
 When('I getset key {string} to value {string} in {word}', async function (this: ScenarioContext, key: string, value: string, _kind: string) {
-  setResult(this, await redisOf(this).strings.getSet(key, value));
+  setResult(this, await redisOf(this).getSet(key, value));
 });
 
 Then('the getset old value should be {string}', function (this: ScenarioContext, expected: string) {
@@ -276,7 +276,7 @@ Then('the getset old value should be {string}', function (this: ScenarioContext,
 });
 
 When('I getdel key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).strings.getDel(key));
+  setResult(this, await redisOf(this).getDel(key));
 });
 
 Then('the getdel value should be {string}', function (this: ScenarioContext, expected: string) {
@@ -284,7 +284,7 @@ Then('the getdel value should be {string}', function (this: ScenarioContext, exp
 });
 
 When('I append {string} to key {string} in {word}', async function (this: ScenarioContext, text: string, key: string, _kind: string) {
-  setResult(this, await redisOf(this).strings.append(key, text));
+  setResult(this, await redisOf(this).append(key, text));
 });
 
 Then('the append length should be {int}', function (this: ScenarioContext, expected: number) {
@@ -294,11 +294,11 @@ Then('the append length should be {int}', function (this: ScenarioContext, expec
 When('I create a {word} key {string} in {word}', async function (this: ScenarioContext, type: string, key: string, _kind: string) {
   const redis = redisOf(this);
   const creators: Record<string, () => Promise<unknown>> = {
-    string: () => redis.strings.set(key, 'v'),
-    list: () => redis.lists.rpush(key, 'a'),
-    hash: () => redis.hashes.hset(key, 'f', 'v'),
-    set: () => redis.sets.sadd(key, 'a'),
-    zset: () => redis.sortedSets.zadd(key, { a: 1 }),
+    string: () => redis.set(key, 'v'),
+    list: () => redis.rpush(key, 'a'),
+    hash: () => redis.hset(key, 'f', 'v'),
+    set: () => redis.sadd(key, 'a'),
+    zset: () => redis.zadd(key, { a: 1 }),
   };
   const create = creators[type];
   assert.ok(create, `unknown redis type ${type}`);
@@ -306,7 +306,7 @@ When('I create a {word} key {string} in {word}', async function (this: ScenarioC
 });
 
 When('I check the type of key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.type(key));
+  setResult(this, await redisOf(this).type(key));
 });
 
 Then('the key type should be {string}', function (this: ScenarioContext, expected: string) {
@@ -314,15 +314,15 @@ Then('the key type should be {string}', function (this: ScenarioContext, expecte
 });
 
 When('I increment key {string} by {int} in {word}', async function (this: ScenarioContext, key: string, amount: number, _kind: string) {
-  setResult(this, await redisOf(this).strings.incrBy(key, amount));
+  setResult(this, await redisOf(this).incrBy(key, amount));
 });
 
 When('I decrement key {string} by {int} in {word}', async function (this: ScenarioContext, key: string, amount: number, _kind: string) {
-  setResult(this, await redisOf(this).strings.decrBy(key, amount));
+  setResult(this, await redisOf(this).decrBy(key, amount));
 });
 
 When('I increment key {string} by the fraction {float} in {word}', async function (this: ScenarioContext, key: string, amount: number, _kind: string) {
-  setResult(this, await redisOf(this).strings.incrByFloat(key, amount));
+  setResult(this, await redisOf(this).incrByFloat(key, amount));
 });
 
 Then('the counter value should be {float}', function (this: ScenarioContext, expected: number) {
@@ -332,12 +332,12 @@ Then('the counter value should be {float}', function (this: ScenarioContext, exp
 When(
   'I mset {string} to {string} and {string} to {string} in {word}',
   async function (this: ScenarioContext, first: string, firstValue: string, second: string, secondValue: string, _kind: string) {
-    setResult(this, await redisOf(this).strings.mset({ [first]: firstValue, [second]: secondValue }));
+    setResult(this, await redisOf(this).mset({ [first]: firstValue, [second]: secondValue }));
   },
 );
 
 When('I mget keys {string} and {string} from {word}', async function (this: ScenarioContext, first: string, second: string, _kind: string) {
-  setResult(this, await redisOf(this).strings.mget(first, second));
+  setResult(this, await redisOf(this).mget(first, second));
 });
 
 Then('the mget values should be {string}', function (this: ScenarioContext, expected: string) {
@@ -345,7 +345,7 @@ Then('the mget values should be {string}', function (this: ScenarioContext, expe
 });
 
 When('I count the existing keys {string} and {string} in {word}', async function (this: ScenarioContext, first: string, second: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.exists(first, second));
+  setResult(this, await redisOf(this).exists(first, second));
 });
 
 Then('the existing key count should be {int}', function (this: ScenarioContext, expected: number) {
@@ -353,7 +353,7 @@ Then('the existing key count should be {int}', function (this: ScenarioContext, 
 });
 
 When('I delete the keys {string} and {string} in {word}', async function (this: ScenarioContext, first: string, second: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.delete(first, second));
+  setResult(this, await redisOf(this).delete(first, second));
 });
 
 Then('the deleted key count should be {int}', function (this: ScenarioContext, expected: number) {
@@ -370,13 +370,13 @@ Then('the ping should succeed', function (this: ScenarioContext) {
 
 When('I increment the non-numeric key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set(key, 'not-a-number');
-  await attempt(this, () => redis.strings.incrBy(key));
+  await redis.set(key, 'not-a-number');
+  await attempt(this, () => redis.incrBy(key));
 });
 
 When('I read the string key {string} as a hash in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
   const redis = redisOf(this);
-  await attempt(this, () => redis.hashes.hget(key, 'field'));
+  await attempt(this, () => redis.hget(key, 'field'));
 });
 
 async function collect(source: AsyncIterable<string>): Promise<string[]> {
@@ -386,7 +386,7 @@ async function collect(source: AsyncIterable<string>): Promise<string[]> {
 }
 
 When('I find keys matching {string} in {word}', async function (this: ScenarioContext, pattern: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.keys(pattern));
+  setResult(this, await redisOf(this).keys(pattern));
 });
 
 Then('the found keys should include {string} and {string}', function (this: ScenarioContext, first: string, second: string) {
@@ -395,7 +395,7 @@ Then('the found keys should include {string} and {string}', function (this: Scen
 });
 
 When('I scan keys matching {string} in {word}', async function (this: ScenarioContext, pattern: string, _kind: string) {
-  this.store('scanned', await collect(redisOf(this).keys.scanIter({ match: pattern })));
+  this.store('scanned', await collect(redisOf(this).scanIter({ match: pattern })));
 });
 
 Then('the scanned keys should include {string} and {string}', function (this: ScenarioContext, first: string, second: string) {
@@ -405,7 +405,7 @@ Then('the scanned keys should include {string} and {string}', function (this: Sc
 
 When('I store {int} numbered keys with the prefix {string} in {word}', async function (this: ScenarioContext, count: number, prefix: string, _kind: string) {
   const mapping = Object.fromEntries(Array.from({ length: count }, (_, index) => [`${prefix}:${String(index).padStart(2, '0')}`, '1']));
-  await redisOf(this).strings.mset(mapping);
+  await redisOf(this).mset(mapping);
 });
 
 When(
@@ -415,7 +415,7 @@ When(
     const seen = new Set<string>();
     let cursor = '0';
     do {
-      const page = await redis.keys.scan(cursor, { match: pattern, count });
+      const page = await redis.scan(cursor, { match: pattern, count });
       for (const item of page.items) seen.add(item);
       cursor = page.cursor;
     } while (cursor !== '0');
@@ -426,12 +426,12 @@ When(
 When(
   'I iterate keys matching {string} with a count of {int} in {word}',
   async function (this: ScenarioContext, pattern: string, count: number, _kind: string) {
-    this.store('scanned', await collect(redisOf(this).keys.scanIter({ match: pattern, count })));
+    this.store('scanned', await collect(redisOf(this).scanIter({ match: pattern, count })));
   },
 );
 
 When('I iterate keys of type {string} in {word}', async function (this: ScenarioContext, type: string, _kind: string) {
-  this.store('scanned', await collect(redisOf(this).keys.scanIter({ type })));
+  this.store('scanned', await collect(redisOf(this).scanIter({ type })));
 });
 
 Then('the scanned keys should number {int}', function (this: ScenarioContext, expected: number) {
@@ -445,25 +445,25 @@ Then('the scanned keys should be exactly {string}', function (this: ScenarioCont
 When('I delete every key matching {string} while iterating in {word}', async function (this: ScenarioContext, pattern: string, _kind: string) {
   const redis = redisOf(this);
   const seen: string[] = [];
-  for await (const key of redis.keys.scanIter({ match: pattern, count: 7 })) {
+  for await (const key of redis.scanIter({ match: pattern, count: 7 })) {
     seen.push(key);
-    await redis.keys.delete(key);
+    await redis.delete(key);
   }
   this.store('scanned', seen);
 });
 
 Then('no key should match {string} in {word}', async function (this: ScenarioContext, pattern: string, _kind: string) {
-  assert.deepEqual(await redisOf(this).keys.keys(pattern), []);
+  assert.deepEqual(await redisOf(this).keys(pattern), []);
 });
 
 When('I delete the key {string} only if it equals {string} in {word}', async function (this: ScenarioContext, key: string, value: string, _kind: string) {
-  setResult(this, await redisOf(this).keys.deleteIfEquals(key, value));
+  setResult(this, await redisOf(this).deleteIfEquals(key, value));
 });
 
 When(
   'I extend the key {string} to {int} milliseconds only if it equals {string} in {word}',
   async function (this: ScenarioContext, key: string, milliseconds: number, value: string, _kind: string) {
-    setResult(this, await redisOf(this).keys.pexpireIfEquals(key, value, milliseconds));
+    setResult(this, await redisOf(this).pexpireIfEquals(key, value, milliseconds));
   },
 );
 
@@ -476,7 +476,7 @@ Then('the conditional key change should not be applied', function (this: Scenari
 });
 
 async function increx(world: ScenarioContext, key: string, options: IncrExOptions): Promise<void> {
-  setResult(world, await redisOf(world).strings.increx(key, options));
+  setResult(world, await redisOf(world).increx(key, options));
 }
 
 When(
@@ -512,11 +512,11 @@ When('I increx key {string} by the fraction {float} in {word}', async function (
 });
 
 When('I increx key {string} with both an integer and a fractional step in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  await attempt(this, () => redisOf(this).strings.increx(key, { byInt: 1, byFloat: 1 }));
+  await attempt(this, () => redisOf(this).increx(key, { byInt: 1, byFloat: 1 }));
 });
 
 When('I increx key {string} with both expiry options in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
-  await attempt(this, () => redisOf(this).strings.increx(key, { ex: 1, px: 1 }));
+  await attempt(this, () => redisOf(this).increx(key, { ex: 1, px: 1 }));
 });
 
 Then('the increx counter should be {float}', function (this: ScenarioContext, expected: number) {
@@ -528,19 +528,19 @@ Then('the increx applied increment should be {int}', function (this: ScenarioCon
 });
 
 When('I add {string} to the list {string} in {word}', async function (this: ScenarioContext, items: string, name: string, _kind: string) {
-  await redisOf(this).lists.rpush(name, ...splitList(items));
+  await redisOf(this).rpush(name, ...splitList(items));
 });
 
 When('I lpush {string} to list {string} in {word}', async function (this: ScenarioContext, items: string, name: string, _kind: string) {
-  await redisOf(this).lists.lpush(name, ...splitList(items));
+  await redisOf(this).lpush(name, ...splitList(items));
 });
 
 Then('the list {string} should have {int} items', async function (this: ScenarioContext, name: string, count: number) {
-  assert.equal(await redisOf(this).lists.llen(name), count);
+  assert.equal(await redisOf(this).llen(name), count);
 });
 
 When('I fetch all items from the list {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, await redisOf(this).lists.lrange(name, 0, -1));
+  setResult(this, await redisOf(this).lrange(name, 0, -1));
 });
 
 Then('the list {string} should contain {string}', function (this: ScenarioContext, _name: string, expected: string) {
@@ -548,19 +548,19 @@ Then('the list {string} should contain {string}', function (this: ScenarioContex
 });
 
 When('I lpop from list {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, await redisOf(this).lists.lpop(name));
+  setResult(this, await redisOf(this).lpop(name));
 });
 
 When('I rpop from list {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, await redisOf(this).lists.rpop(name));
+  setResult(this, await redisOf(this).rpop(name));
 });
 
 When('I lpop {int} items from list {string} in {word}', async function (this: ScenarioContext, count: number, name: string, _kind: string) {
-  setResult(this, await redisOf(this).lists.lpop(name, count));
+  setResult(this, await redisOf(this).lpop(name, count));
 });
 
 When('I rpop {int} items from list {string} in {word}', async function (this: ScenarioContext, count: number, name: string, _kind: string) {
-  setResult(this, await redisOf(this).lists.rpop(name, count));
+  setResult(this, await redisOf(this).rpop(name, count));
 });
 
 Then('the popped value should be {string}', function (this: ScenarioContext, expected: string) {
@@ -576,24 +576,24 @@ Then('there should be no popped value', function (this: ScenarioContext) {
 });
 
 When('I lrem {int} {string} from list {string} in {word}', async function (this: ScenarioContext, count: number, value: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).lists.lrem(name, count, value));
+  setResult(this, await redisOf(this).lrem(name, count, value));
 });
 
 When('I lset index {int} to {string} in list {string} in {word}', async function (this: ScenarioContext, index: number, value: string, name: string, _kind: string) {
   const redis = redisOf(this);
-  await attempt(this, () => redis.lists.lset(name, index, value));
+  await attempt(this, () => redis.lset(name, index, value));
 });
 
 When('I add {string} to the set {string} in {word}', async function (this: ScenarioContext, members: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sets.sadd(name, ...splitList(members)));
+  setResult(this, await redisOf(this).sadd(name, ...splitList(members)));
 });
 
 Then('the set {string} should have {int} members', async function (this: ScenarioContext, name: string, count: number) {
-  assert.equal(await redisOf(this).sets.scard(name), count);
+  assert.equal(await redisOf(this).scard(name), count);
 });
 
 When('I fetch all members of the set {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, [...(await redisOf(this).sets.smembers(name))].sort());
+  setResult(this, [...(await redisOf(this).smembers(name))].sort());
 });
 
 Then('the set {string} should contain {string}', function (this: ScenarioContext, _name: string, expected: string) {
@@ -601,7 +601,7 @@ Then('the set {string} should contain {string}', function (this: ScenarioContext
 });
 
 When('I check if {string} is a member of set {string} in {word}', async function (this: ScenarioContext, member: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sets.sismember(name, member));
+  setResult(this, await redisOf(this).sismember(name, member));
 });
 
 Then('the set membership should be {word}', function (this: ScenarioContext, expected: string) {
@@ -609,15 +609,15 @@ Then('the set membership should be {word}', function (this: ScenarioContext, exp
 });
 
 When('I remove {string} from set {string} in {word}', async function (this: ScenarioContext, member: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sets.srem(name, member));
+  setResult(this, await redisOf(this).srem(name, member));
 });
 
 When('I spop from set {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sets.spop(name));
+  setResult(this, await redisOf(this).spop(name));
 });
 
 When('I union sets {string} and {string} in {word}', async function (this: ScenarioContext, first: string, second: string, _kind: string) {
-  setResult(this, [...(await redisOf(this).sets.sunion(first, second))].sort());
+  setResult(this, [...(await redisOf(this).sunion(first, second))].sort());
 });
 
 Then('the set union should contain {string}', function (this: ScenarioContext, expected: string) {
@@ -627,7 +627,7 @@ Then('the set union should contain {string}', function (this: ScenarioContext, e
 When(
   'I scan the set {string} for members matching {string} in {word}',
   async function (this: ScenarioContext, name: string, match: string, _kind: string) {
-    const page = await redisOf(this).sets.sscan(name, '0', { match, count: 100 });
+    const page = await redisOf(this).sscan(name, '0', { match, count: 100 });
     setResult(this, page.items.sort());
   },
 );
@@ -636,7 +636,7 @@ When(
   'I iterate the set {string} for members matching {string} in {word}',
   async function (this: ScenarioContext, name: string, match: string, _kind: string) {
     const members: string[] = [];
-    for await (const member of redisOf(this).sets.sscanIter(name, { match })) members.push(member);
+    for await (const member of redisOf(this).sscanIter(name, { match })) members.push(member);
     setResult(this, members.sort());
   },
 );
@@ -646,7 +646,7 @@ Then('the set scan should return {string}', function (this: ScenarioContext, exp
 });
 
 When('I pop {int} members from the set {string} in {word}', async function (this: ScenarioContext, count: number, name: string, _kind: string) {
-  setResult(this, (await redisOf(this).sets.spop(name, count)).length);
+  setResult(this, (await redisOf(this).spop(name, count)).length);
 });
 
 Then('the popped member count should be {int}', function (this: ScenarioContext, expected: number) {
@@ -654,7 +654,7 @@ Then('the popped member count should be {int}', function (this: ScenarioContext,
 });
 
 When('I assign {string} to {string} in the hash {string} in {word}', async function (this: ScenarioContext, field: string, value: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).hashes.hset(name, field, value));
+  setResult(this, await redisOf(this).hset(name, field, value));
 });
 
 Then('the hash assignment should succeed', function (this: ScenarioContext) {
@@ -662,7 +662,7 @@ Then('the hash assignment should succeed', function (this: ScenarioContext) {
 });
 
 When('I retrieve the {string} field from the hash {string} in {word}', async function (this: ScenarioContext, field: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).hashes.hget(name, field));
+  setResult(this, await redisOf(this).hget(name, field));
 });
 
 Then('the retrieved field value should be {string}', function (this: ScenarioContext, expected: string) {
@@ -670,15 +670,15 @@ Then('the retrieved field value should be {string}', function (this: ScenarioCon
 });
 
 When('I hset mapping {string} in hash {string} in {word}', async function (this: ScenarioContext, mapping: string, name: string, _kind: string) {
-  await redisOf(this).hashes.hset(name, parseMapping(mapping));
+  await redisOf(this).hset(name, parseMapping(mapping));
 });
 
 Then('the hash {string} should have {int} fields', async function (this: ScenarioContext, name: string, count: number) {
-  assert.equal(await redisOf(this).hashes.hlen(name), count);
+  assert.equal(await redisOf(this).hlen(name), count);
 });
 
 When('I check if field {string} exists in hash {string} in {word}', async function (this: ScenarioContext, field: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).hashes.hexists(name, field));
+  setResult(this, await redisOf(this).hexists(name, field));
 });
 
 Then('the hash field exists should be {word}', function (this: ScenarioContext, expected: string) {
@@ -686,7 +686,7 @@ Then('the hash field exists should be {word}', function (this: ScenarioContext, 
 });
 
 When('I hmget fields {string} from hash {string} in {word}', async function (this: ScenarioContext, fields: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).hashes.hmget(name, ...splitList(fields)));
+  setResult(this, await redisOf(this).hmget(name, ...splitList(fields)));
 });
 
 Then('the hmget values should be {string}', function (this: ScenarioContext, expected: string) {
@@ -695,8 +695,8 @@ Then('the hmget values should be {string}', function (this: ScenarioContext, exp
 
 When('I fetch all fields from hash {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
   const redis = redisOf(this);
-  this.store('hash-keys', (await redis.hashes.hkeys(name)).sort());
-  this.store('hash-values', (await redis.hashes.hvals(name)).sort());
+  this.store('hash-keys', (await redis.hkeys(name)).sort());
+  this.store('hash-values', (await redis.hvals(name)).sort());
 });
 
 Then('the hash keys should be {string}', function (this: ScenarioContext, expected: string) {
@@ -708,11 +708,11 @@ Then('the hash values should be {string}', function (this: ScenarioContext, expe
 });
 
 When('I delete field {string} from hash {string} in {word}', async function (this: ScenarioContext, field: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).hashes.hdel(name, field));
+  setResult(this, await redisOf(this).hdel(name, field));
 });
 
 When('I read the whole hash {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, await redisOf(this).hashes.hgetall(name));
+  setResult(this, await redisOf(this).hgetall(name));
 });
 
 Then('the whole hash should be {string}', function (this: ScenarioContext, expected: string) {
@@ -724,7 +724,7 @@ Then('the whole hash should be empty', function (this: ScenarioContext) {
 });
 
 When('I list the values of hash {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, (await redisOf(this).hashes.hvals(name)).sort());
+  setResult(this, (await redisOf(this).hvals(name)).sort());
 });
 
 Then('the hash value list should be {string}', function (this: ScenarioContext, expected: string) {
@@ -734,7 +734,7 @@ Then('the hash value list should be {string}', function (this: ScenarioContext, 
 When(
   'I increment the field {string} of hash {string} by {int} in {word}',
   async function (this: ScenarioContext, field: string, name: string, amount: number, _kind: string) {
-    setResult(this, await redisOf(this).hashes.hincrBy(name, field, amount));
+    setResult(this, await redisOf(this).hincrBy(name, field, amount));
   },
 );
 
@@ -747,14 +747,14 @@ function parseScores(text: string): Record<string, number> {
 }
 
 When('I zadd members {string} to sorted set {string} in {word}', async function (this: ScenarioContext, members: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zadd(name, parseScores(members)));
+  setResult(this, await redisOf(this).zadd(name, parseScores(members)));
 });
 
 When(
   'I zadd members {string} to sorted set {string} with the option {string} in {word}',
   async function (this: ScenarioContext, members: string, name: string, option: string, _kind: string) {
     const options: ZAddOptions = { [option]: true, ch: true };
-    setResult(this, await redisOf(this).sortedSets.zadd(name, parseScores(members), options));
+    setResult(this, await redisOf(this).zadd(name, parseScores(members), options));
   },
 );
 
@@ -763,11 +763,11 @@ Then('the zadd added count should be {int}', function (this: ScenarioContext, ex
 });
 
 Then('the sorted set {string} should have {int} members', async function (this: ScenarioContext, name: string, count: number) {
-  assert.equal(await redisOf(this).sortedSets.zcard(name), count);
+  assert.equal(await redisOf(this).zcard(name), count);
 });
 
 When('I get zscore of {string} in sorted set {string} in {word}', async function (this: ScenarioContext, member: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zscore(name, member));
+  setResult(this, await redisOf(this).zscore(name, member));
 });
 
 Then('the zscore should be {float}', function (this: ScenarioContext, expected: number) {
@@ -775,7 +775,7 @@ Then('the zscore should be {float}', function (this: ScenarioContext, expected: 
 });
 
 When('I get zrank of {string} in sorted set {string} in {word}', async function (this: ScenarioContext, member: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zrank(name, member));
+  setResult(this, await redisOf(this).zrank(name, member));
 });
 
 Then('the zrank should be {int}', function (this: ScenarioContext, expected: number) {
@@ -783,27 +783,27 @@ Then('the zrank should be {int}', function (this: ScenarioContext, expected: num
 });
 
 When('I zrange sorted set {string} from {int} to {int} in {word}', async function (this: ScenarioContext, name: string, start: number, end: number, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zrange(name, start, end));
+  setResult(this, await redisOf(this).zrange(name, start, end));
 });
 
 When(
   'I zrange sorted set {string} with scores from {int} to {int} in {word}',
   async function (this: ScenarioContext, name: string, start: number, end: number, _kind: string) {
-    const scored = await redisOf(this).sortedSets.zrange(name, start, end, { withScores: true });
+    const scored = await redisOf(this).zrange(name, start, end, { withScores: true });
     setResult(this, scored.map((entry) => `${entry.member}=${entry.score}`).join(','));
   },
 );
 
 When('I zrevrange sorted set {string} from {int} to {int} in {word}', async function (this: ScenarioContext, name: string, start: number, end: number, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zrevrange(name, start, end));
+  setResult(this, await redisOf(this).zrevrange(name, start, end));
 });
 
 When('I zrangebyscore sorted set {string} from {int} to {int} in {word}', async function (this: ScenarioContext, name: string, min: number, max: number, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zrangebyscore(name, min, max));
+  setResult(this, await redisOf(this).zrangebyscore(name, min, max));
 });
 
 When('I zrangebyscore sorted set {string} from {string} to {string} in {word}', async function (this: ScenarioContext, name: string, min: string, max: string, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zrangebyscore(name, min, max));
+  setResult(this, await redisOf(this).zrangebyscore(name, min, max));
 });
 
 Then('the zrange members should be {string}', function (this: ScenarioContext, expected: string) {
@@ -811,7 +811,7 @@ Then('the zrange members should be {string}', function (this: ScenarioContext, e
 });
 
 When('I zcount sorted set {string} from {int} to {int} in {word}', async function (this: ScenarioContext, name: string, min: number, max: number, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zcount(name, min, max));
+  setResult(this, await redisOf(this).zcount(name, min, max));
 });
 
 Then('the zcount should be {int}', function (this: ScenarioContext, expected: number) {
@@ -819,19 +819,19 @@ Then('the zcount should be {int}', function (this: ScenarioContext, expected: nu
 });
 
 When('I zincrby {int} {string} in sorted set {string} in {word}', async function (this: ScenarioContext, amount: number, member: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zincrby(name, amount, member));
+  setResult(this, await redisOf(this).zincrby(name, amount, member));
 });
 
 When('I zrem {string} from sorted set {string} in {word}', async function (this: ScenarioContext, member: string, name: string, _kind: string) {
-  setResult(this, await redisOf(this).sortedSets.zrem(name, member));
+  setResult(this, await redisOf(this).zrem(name, member));
 });
 
 When('I zpopmax from sorted set {string} in {word}', async function (this: ScenarioContext, name: string, _kind: string) {
-  setResult(this, (await redisOf(this).sortedSets.zpopmax(name)).map((entry) => entry.member));
+  setResult(this, (await redisOf(this).zpopmax(name)).map((entry) => entry.member));
 });
 
 When('I zpopmin {int} from sorted set {string} in {word}', async function (this: ScenarioContext, count: number, name: string, _kind: string) {
-  setResult(this, (await redisOf(this).sortedSets.zpopmin(name, count)).map((entry) => entry.member));
+  setResult(this, (await redisOf(this).zpopmin(name, count)).map((entry) => entry.member));
 });
 
 Then('the zpop result should be {string}', function (this: ScenarioContext, expected: string) {
@@ -841,7 +841,7 @@ Then('the zpop result should be {string}', function (this: ScenarioContext, expe
 When(
   'I zunion {string} and {string} with aggregate {string} in {word}',
   async function (this: ScenarioContext, first: string, second: string, aggregate: 'SUM' | 'MIN' | 'MAX', _kind: string) {
-    const scored = await redisOf(this).sortedSets.zunion([first, second], { withScores: true, aggregate });
+    const scored = await redisOf(this).zunion([first, second], { withScores: true, aggregate });
     setResult(this, scored.map((entry) => `${entry.member}=${entry.score}`).join(','));
   },
 );
@@ -849,7 +849,7 @@ When(
 When(
   'I zinter {string} and {string} with aggregate {string} in {word}',
   async function (this: ScenarioContext, first: string, second: string, aggregate: 'SUM' | 'MIN' | 'MAX', _kind: string) {
-    const scored = await redisOf(this).sortedSets.zinter([first, second], { withScores: true, aggregate });
+    const scored = await redisOf(this).zinter([first, second], { withScores: true, aggregate });
     setResult(this, scored.map((entry) => `${entry.member}=${entry.score}`).join(','));
   },
 );
@@ -859,7 +859,7 @@ Then('the zrange scored members should be {string}', function (this: ScenarioCon
 });
 
 When('I query every cluster operation in {word}', async function (this: ScenarioContext, _kind: string) {
-  const { cluster } = redisOf(this);
+  const cluster = redisOf(this);
   setResult(this, [
     await cluster.clusterInfo(),
     await cluster.clusterNodes(),
@@ -888,7 +888,7 @@ Then('the key slot of {string} should be in the valid range', function (this: Sc
 });
 
 When('I publish {string} to channel {string} in {word}', async function (this: ScenarioContext, message: string, channel: string, _kind: string) {
-  setResult(this, await redisOf(this).pubsub.publish(channel, message));
+  setResult(this, await redisOf(this).publish(channel, message));
 });
 
 Then('the publish count should be at least {int}', function (this: ScenarioContext, minimum: number) {
@@ -898,7 +898,7 @@ Then('the publish count should be at least {int}', function (this: ScenarioConte
 When('I subscribe to channel {string} in {word}', async function (this: ScenarioContext, channel: string, _kind: string) {
   const messages: string[] = [];
   this.store('messages', messages);
-  const subscription = await redisOf(this).pubsub.subscribe(channel, (message) => messages.push(message));
+  const subscription = await redisOf(this).subscribe(channel, (message) => messages.push(message));
   this.store('subscription', subscription);
   this.onCleanup(() => subscription.unsubscribe());
 });
@@ -906,7 +906,7 @@ When('I subscribe to channel {string} in {word}', async function (this: Scenario
 When('I subscribe to the pattern {string} in {word}', async function (this: ScenarioContext, pattern: string, _kind: string) {
   const messages: string[] = [];
   this.store('messages', messages);
-  const subscription = await redisOf(this).pubsub.psubscribe(pattern, (message, channel, matched) =>
+  const subscription = await redisOf(this).psubscribe(pattern, (message, channel, matched) =>
     messages.push(`${matched}|${channel}:${message}`),
   );
   this.store('subscription', subscription);
@@ -968,7 +968,7 @@ Then('the mixed pipeline results should be {string}', function (this: ScenarioCo
 
 When('I run a pipeline without a transaction in {word}', async function (this: ScenarioContext, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set('bdd-plain-x', '1');
+  await redis.set('bdd-plain-x', '1');
   const results = await redis
     .getPipeline(false)
     .delete('bdd-plain-x')
@@ -985,7 +985,7 @@ Then('the plain pipeline results should be {string}', function (this: ScenarioCo
 
 When('I run a pipeline that increments the non-numeric key {string} in {word}', async function (this: ScenarioContext, key: string, _kind: string) {
   const redis = redisOf(this);
-  await redis.strings.set(key, 'text');
+  await redis.set(key, 'text');
   await attempt(this, () => redis.getPipeline().incrBy(key).exec());
 });
 
@@ -1017,7 +1017,7 @@ When('I read a key from an unreachable Redis server', async function (this: Scen
   const adapter = unreachableAdapter(this);
   await attempt(this, async () => {
     await adapter.connect();
-    return adapter.strings.get('bdd-key');
+    return adapter.get('bdd-key');
   });
 });
 
@@ -1062,9 +1062,9 @@ Then(
 
 Then('a value stored through that connection should be readable', async function (this: ScenarioContext) {
   const adapter = this.require<RedisAdapter>('second');
-  await adapter.strings.set('bdd-resp2-key', 'ok');
-  assert.equal(await adapter.strings.get('bdd-resp2-key'), 'ok');
-  await adapter.keys.delete('bdd-resp2-key');
+  await adapter.set('bdd-resp2-key', 'ok');
+  assert.equal(await adapter.get('bdd-resp2-key'), 'ok');
+  await adapter.delete('bdd-resp2-key');
 });
 
 When('I create a Redis {word} config with the node {string}', function (this: ScenarioContext, mode: string, node: string) {
@@ -1123,12 +1123,12 @@ When('I advance the mock clock by {int} seconds', function (this: ScenarioContex
 });
 
 Then('the key {string} should still exist in the mock', async function (this: ScenarioContext, key: string) {
-  assert.equal(await redisOf(this).keys.exists(key), 1);
+  assert.equal(await redisOf(this).exists(key), 1);
 });
 
 Then('the key {string} should be gone from the mock', async function (this: ScenarioContext, key: string) {
-  assert.equal(await redisOf(this).keys.exists(key), 0);
-  assert.equal(await redisOf(this).strings.get(key), null);
+  assert.equal(await redisOf(this).exists(key), 0);
+  assert.equal(await redisOf(this).get(key), null);
 });
 
 Then('the mock should hold {int} keys', function (this: ScenarioContext, expected: number) {
@@ -1136,17 +1136,17 @@ Then('the mock should hold {int} keys', function (this: ScenarioContext, expecte
 });
 
 When('I ask the mock cluster for the key slot of {string}', async function (this: ScenarioContext, key: string) {
-  setResult(this, await redisOf(this).cluster.clusterKeySlot(key));
+  setResult(this, await redisOf(this).clusterKeySlot(key));
 });
 
 When('I ask the mock cluster to count the keys in the slot of {string}', async function (this: ScenarioContext, key: string) {
-  const cluster = redisOf(this).cluster;
+  const cluster = redisOf(this);
   const slot = await cluster.clusterKeySlot(key);
   setResult(this, await cluster.clusterCountKeysInSlot(slot ?? -1));
 });
 
 When('I ask the mock cluster for the keys in the slot of {string}', async function (this: ScenarioContext, key: string) {
-  const cluster = redisOf(this).cluster;
+  const cluster = redisOf(this);
   const slot = await cluster.clusterKeySlot(key);
   setResult(this, ((await cluster.clusterGetKeysInSlot(slot ?? -1, 10)) ?? []).sort());
 });
@@ -1160,7 +1160,7 @@ Then('the mock cluster keys should be {string}', function (this: ScenarioContext
 });
 
 When('I read the mock cluster topology', async function (this: ScenarioContext) {
-  const { cluster } = redisOf(this);
+  const cluster = redisOf(this);
   this.store('topology', {
     info: await cluster.clusterInfo(),
     nodes: await cluster.clusterNodes(),
@@ -1207,9 +1207,9 @@ Then(
     const app = this.require<INestApplicationContext>('app');
     const mock = app.get(RedisMock);
     assert.equal(app.get(RedisPort), mock);
-    assert.equal(app.get(KeysPort), mock.keys);
-    assert.equal(app.get(StringsPort), mock.strings);
-    assert.equal(app.get(ClusterPort), mock.cluster);
+    assert.equal(app.get(KeysPort), mock);
+    assert.equal(app.get(StringsPort), mock);
+    assert.equal(app.get(ClusterPort), mock);
   },
 );
 
@@ -1262,12 +1262,11 @@ function render(reply: unknown): string {
 }
 
 async function execute(world: ScenarioContext, command: string): Promise<string> {
-  const [target = '', ...tokens] = command.split(' ');
-  const [resource = '', method = ''] = target.split('.');
-  const holder = (redisOf(world) as unknown as Record<string, Record<string, (...args: unknown[]) => Promise<unknown>>>)[resource];
-  const operation = holder?.[method];
-  assert.ok(operation, `unknown mock command ${target}`);
-  return render(await operation.apply(holder, tokens.map(parseArgument)));
+  const [method = '', ...tokens] = command.split(' ');
+  const redis = redisOf(world) as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const operation = redis[method];
+  assert.ok(operation, `unknown mock command ${method}`);
+  return render(await operation.apply(redis, tokens.map(parseArgument)));
 }
 
 When('I execute these mock commands in order', async function (this: ScenarioContext, table: DataTable) {

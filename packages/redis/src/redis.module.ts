@@ -11,6 +11,7 @@ import { DistributedLock, LOCK_OPTIONS } from './lock/distributed-lock.js';
 import type { DistributedLockOptions } from './lock/distributed-lock.js';
 import { RedisMock } from './mocks/redis.mock.js';
 import { RedisPort } from './ports/redis.port.js';
+import { ArraysPort } from './resources/arrays/arrays.port.js';
 import { ClusterPort } from './resources/cluster/cluster.port.js';
 import { HashesPort } from './resources/hashes/hashes.port.js';
 import { KeysPort } from './resources/keys/keys.port.js';
@@ -18,6 +19,7 @@ import { ListsPort } from './resources/lists/lists.port.js';
 import { PubsubPort } from './resources/pubsub/pubsub.port.js';
 import { SetsPort } from './resources/sets/sets.port.js';
 import { SortedSetsPort } from './resources/sorted-sets/sorted-sets.port.js';
+import { StreamsPort } from './resources/streams/streams.port.js';
 import { StringsPort } from './resources/strings/strings.port.js';
 import { RATE_LIMIT_INTERCEPTOR_OPTIONS, RateLimitInterceptor } from './rate-limit/rate-limit.interceptor.js';
 import type { RateLimitInterceptorOptions } from './rate-limit/rate-limit.interceptor.js';
@@ -70,28 +72,24 @@ function optionProviders(): Provider[] {
 }
 
 const RESOURCE_PORTS = [
-  [KeysPort, 'keys'],
-  [StringsPort, 'strings'],
-  [HashesPort, 'hashes'],
-  [ListsPort, 'lists'],
-  [SetsPort, 'sets'],
-  [SortedSetsPort, 'sortedSets'],
-  [PubsubPort, 'pubsub'],
-  [ClusterPort, 'cluster'],
-] as const;
+  KeysPort,
+  StringsPort,
+  HashesPort,
+  ListsPort,
+  SetsPort,
+  SortedSetsPort,
+  StreamsPort,
+  PubsubPort,
+  ClusterPort,
+  ArraysPort,
+];
 
-const RESOURCE_TOKENS = RESOURCE_PORTS.map(([port]) => port);
-
-function resourceProviders(): Provider[] {
-  return RESOURCE_PORTS.map(([port, property]) => ({
-    provide: port,
-    useFactory: (redis: RedisPort) => redis[property],
-    inject: [RedisPort],
-  }));
+function resourcePortProviders(): Provider[] {
+  return RESOURCE_PORTS.map((port) => ({ provide: port, useExisting: RedisPort }));
 }
 
 const SERVICES: Provider[] = [CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
-const EXPORTS = [RedisPort, ...RESOURCE_TOKENS, CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
+const EXPORTS = [RedisPort, ...RESOURCE_PORTS, CacheService, DistributedLock, RateLimiter, RateLimitInterceptor];
 
 const adapterProvider: Provider = {
   provide: RedisAdapter,
@@ -109,7 +107,7 @@ const adapterProvider: Provider = {
     { provide: REDIS_OPTIONS, useValue: {} },
     adapterProvider,
     { provide: RedisPort, useExisting: RedisAdapter },
-    ...resourceProviders(),
+    ...resourcePortProviders(),
     ...optionProviders(),
     ...SERVICES,
   ],

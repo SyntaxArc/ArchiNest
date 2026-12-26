@@ -1,13 +1,12 @@
 import { CacheError, CacheUnavailableError } from '@archinest/core';
 import { describe, expect, it } from 'vitest';
-import { clusterConnection, connectionOver, fake, fakeCluster, spy } from '../../../test/support/fake-redis.js';
+import { clusterConnection, commandsOver, connectionOver, fake, fakeCluster, spy } from '../../../test/support/fake-redis.js';
 import { keySlot } from '../cluster/key-slot.js';
-import { KeysAdapter } from './keys.adapter.js';
 
 describe('KeysAdapter command mapping', () => {
   it('passes scan options', async () => {
     const reader = fake({ call: async () => ['17', ['a', 'b']] });
-    const keys = new KeysAdapter(connectionOver(reader));
+    const keys = commandsOver(connectionOver(reader));
 
     expect(await keys.scan('5', { match: 'x:*', count: 50, type: 'hash' })).toEqual({ cursor: '17', items: ['a', 'b'] });
     expect(spy(reader, 'call')).toHaveBeenCalledWith('SCAN', '5', 'MATCH', 'x:*', 'COUNT', '50', 'TYPE', 'hash');
@@ -18,7 +17,7 @@ describe('KeysAdapter command mapping', () => {
       archinestDeleteIfEquals: async () => 1,
       archinestPexpireIfEquals: async () => 0,
     });
-    const keys = new KeysAdapter(connectionOver(writer));
+    const keys = commandsOver(connectionOver(writer));
 
     expect(await keys.deleteIfEquals('k', 't')).toBe(true);
     expect(await keys.pexpireIfEquals('k', 't', 50)).toBe(false);
@@ -26,7 +25,7 @@ describe('KeysAdapter command mapping', () => {
   });
 
   it('skips empty multi argument calls', async () => {
-    const keys = new KeysAdapter(connectionOver(fake()));
+    const keys = commandsOver(connectionOver(fake()));
 
     expect(await keys.delete()).toBe(0);
   });
@@ -38,7 +37,7 @@ describe('KeysAdapter command mapping', () => {
         throw new Error('Connection is closed.');
       },
     };
-    const keys = new KeysAdapter(connectionOver(fake({ scanStream: () => stream })));
+    const keys = commandsOver(connectionOver(fake({ scanStream: () => stream })));
     const seen: string[] = [];
 
     await expect(
@@ -58,7 +57,7 @@ describe('KeysAdapter in cluster mode', () => {
       del: async (...group: string[]) => group.length,
       exists: async (...group: string[]) => group.length,
     });
-    const keys = new KeysAdapter(clusterConnection(cluster));
+    const keys = commandsOver(clusterConnection(cluster));
 
     expect(await keys.delete(...names)).toBe(4);
     expect(await keys.exists(...names)).toBe(4);
@@ -73,7 +72,7 @@ describe('KeysAdapter in cluster mode', () => {
       },
     });
     const nodes = [fake({ scanStream: () => stream(['a']) }), fake({ scanStream: () => stream(['b', 'c']) })];
-    const keys = new KeysAdapter(clusterConnection(fakeCluster(nodes)));
+    const keys = commandsOver(clusterConnection(fakeCluster(nodes)));
     const seen: string[] = [];
 
     await expect(keys.scan()).rejects.toBeInstanceOf(CacheError);

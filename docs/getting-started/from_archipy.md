@@ -72,9 +72,9 @@ A large ArchiPy adapter is one class with many methods. In ArchiNest it has one 
 import { RedisMock } from '@archinest/redis';
 
 const redis = new RedisMock();
-await redis.strings.set('greeting', 'hello', { ex: 60 });
-await redis.hashes.hset('user:1', { name: 'Ada' });
-console.log(await redis.strings.get('greeting'), await redis.hashes.hget('user:1', 'name'));
+await redis.set('greeting', 'hello', { ex: 60 });
+await redis.hset('user:1', { name: 'Ada' });
+console.log(await redis.get('greeting'), await redis.hget('user:1', 'name'));
 ```
 
 ```text title="Output"

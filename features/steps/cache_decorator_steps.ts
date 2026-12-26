@@ -725,7 +725,7 @@ Then('the catalog call should fail with {string}', function (this: ScenarioConte
 });
 
 Then('the catalog cache should hold {int} entries', async function (this: ScenarioContext, expected: number) {
-  assert.equal((await redisOf(this).keys.keys('bdd:double:*')).length, expected);
+  assert.equal((await redisOf(this).keys('bdd:double:*')).length, expected);
 });
 
 Then('every concurrent caller should receive {int}', function (this: ScenarioContext, expected: number) {
@@ -828,21 +828,21 @@ Then(/^the cache entry "([^"]*)" should read back as (.+)$/, async function (thi
 Then(
   'the raw Redis key {string} should exist with a TTL between {int} and {int} seconds',
   async function (this: ScenarioContext, key: string, low: number, high: number) {
-    const ttl = await redisOf(this).keys.ttl(key);
+    const ttl = await redisOf(this).ttl(key);
     assert.ok(ttl >= low && ttl <= high, `ttl ${ttl} is outside ${low}..${high}`);
   },
 );
 
 Then('the raw Redis key {string} should have no expiry', async function (this: ScenarioContext, key: string) {
-  assert.equal(await redisOf(this).keys.ttl(key), -1);
+  assert.equal(await redisOf(this).ttl(key), -1);
 });
 
 Then('the raw Redis key {string} should not exist', async function (this: ScenarioContext, key: string) {
-  assert.equal(await redisOf(this).keys.exists(key), 0);
+  assert.equal(await redisOf(this).exists(key), 0);
 });
 
 When('the raw Redis key {string} holds the text {string}', async function (this: ScenarioContext, key: string, text: string) {
-  await redisOf(this).strings.set(key, text);
+  await redisOf(this).set(key, text);
 });
 
 Then('the cache should report that {string} exists', async function (this: ScenarioContext, key: string) {

@@ -21,8 +21,8 @@ describe('RedisAdapter composition', () => {
     const reader = fake({ get: async () => 'from-replica' });
     const adapter = adapterOver(writer, reader);
 
-    expect(await adapter.strings.get('k')).toBe('from-replica');
-    expect(await adapter.strings.incrBy('n', 2)).toBe(2);
+    expect(await adapter.get('k')).toBe('from-replica');
+    expect(await adapter.incrBy('n', 2)).toBe(2);
     expect(spy(writer, 'incrby')).toHaveBeenCalledWith('n', 2);
     expect(adapter.client).toBe(writer);
     expect(adapter.readOnlyClient).toBe(reader);
@@ -51,7 +51,7 @@ describe('RedisAdapter error mapping', () => {
       }),
     );
 
-    const caught = await adapter.strings.get('k').catch((error: unknown) => error);
+    const caught = await adapter.get('k').catch((error: unknown) => error);
 
     expect(caught).toBeInstanceOf(CacheWrongTypeError);
     expect((caught as CacheError).cause).toBe(original);
@@ -66,7 +66,7 @@ describe('RedisAdapter error mapping', () => {
       }),
     );
 
-    await expect(adapter.strings.get('k')).rejects.toBeInstanceOf(CacheUnavailableError);
+    await expect(adapter.get('k')).rejects.toBeInstanceOf(CacheUnavailableError);
   });
 });
 
@@ -158,7 +158,7 @@ describe('RedisAdapter in cluster mode', () => {
     ];
     const adapter = clusterAdapter(fakeCluster(nodes));
 
-    expect(await adapter.keys.keys('*')).toEqual(['a', 'b']);
+    expect(await adapter.keys('*')).toEqual(['a', 'b']);
     expect(await adapter.flushDb(true)).toBe(true);
     expect(spy(nodes[0] as object, 'flushdb')).toHaveBeenCalledWith('ASYNC');
   });

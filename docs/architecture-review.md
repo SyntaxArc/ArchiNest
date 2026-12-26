@@ -68,7 +68,7 @@ These are recorded once here so each package refactor follows them without re-de
 
 - **Core owns driver-free concepts.** Config sections, errors, pagination and sort DTOs, and pure helpers move to core. Core may depend on small dependency-free libraries (`jose`), never on a driver or SDK.
 - **No re-exports.** A symbol has one import path. When a symbol moves to core, the extra stops exporting it.
-- **Resources are composed, not mixed in.** ArchiPy builds one flat adapter from Python mixins. TypeScript mixins with abstract-class ports type poorly, so an ArchiNest adapter exposes each resource as a property: `keycloak.users.create(…)`, `keycloak.roles.assignRealm(…)`. Each resource port is also its own DI token, so a repository adapter can depend on only the resource it uses.
+- **One part per resource.** ArchiPy builds one flat adapter from Python mixins. Redis does the same with TypeScript mixins, so every command is a method of the adapter: `redis.get(key)`. Keycloak exposes each resource as a property, `keycloak.users.create(…)`, `keycloak.roles.assignRealm(…)`, because its methods are named after the action. Each resource port is also its own DI token, so a repository adapter can depend on only the resource it uses.
 - **No underscore folders.** ArchiPy's `_base`, `_connection` and `_resources` use Python's private convention. ArchiNest uses `internal/` for what is not exported, and plain `protocols/` and `resources/`.
 
 ## Roadmap
@@ -141,7 +141,7 @@ The error mappers stay in `adapters/` and exported: applications call the driver
 
 ### Step 7 notes
 
-The starter lives in `examples/starter` and uses the refactored APIs: config sections from `@archinest/core`, the composed Keycloak resources (`oidc`, `users`) and the grouped Redis resources (`keys`, `strings`). `docker-compose.yml` runs Postgres, Redis, Keycloak, an OpenTelemetry collector and Jaeger for local development. Every port is bound to `127.0.0.1` because the credentials are development defaults; never publish them on `0.0.0.0`.
+The starter lives in `examples/starter` and uses the refactored APIs: config sections from `@archinest/core`, the composed Keycloak resources (`oidc`, `users`) and the Redis commands of `RedisPort`. `docker-compose.yml` runs Postgres, Redis, Keycloak, an OpenTelemetry collector and Jaeger for local development. Every port is bound to `127.0.0.1` because the credentials are development defaults; never publish them on `0.0.0.0`.
 
 Open decisions, all closed:
 

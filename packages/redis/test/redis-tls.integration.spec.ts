@@ -37,8 +37,8 @@ describe.skipIf(tlsPort === undefined || tlsDirectory === undefined)('RedisAdapt
     const adapter = await connected(config);
 
     expect(await adapter.ping()).toBe(true);
-    await adapter.strings.set('tls-key', 'secret');
-    expect(await adapter.strings.get('tls-key')).toBe('secret');
+    await adapter.set('tls-key', 'secret');
+    expect(await adapter.get('tls-key')).toBe('secret');
     await adapter.close();
   });
 

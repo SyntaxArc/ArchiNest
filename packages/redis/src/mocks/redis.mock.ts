@@ -1,57 +1,23 @@
 import { CacheError, RedisConfigSection } from '@archinest/core';
 import { globMatcher } from '../internal/glob.js';
-import { RedisPort } from '../ports/redis.port.js';
+import type { RedisPort } from '../ports/redis.port.js';
 import type { ClientListOptions, RedisHealthResult } from '../ports/redis.types.js';
 import type { RedisPipeline, RedisWatchScope } from '../ports/pipeline.types.js';
-import { ArraysMock } from '../resources/arrays/arrays.mock.js';
-import { ClusterMock } from '../resources/cluster/cluster.mock.js';
-import { HashesMock } from '../resources/hashes/hashes.mock.js';
-import { KeysMock } from '../resources/keys/keys.mock.js';
-import { ListsMock } from '../resources/lists/lists.mock.js';
-import { PubsubMock } from '../resources/pubsub/pubsub.mock.js';
 import type { RedisSearchHandlePort } from '../resources/search/search.port.js';
-import { SetsMock } from '../resources/sets/sets.mock.js';
-import { SortedSetsMock } from '../resources/sorted-sets/sorted-sets.mock.js';
-import { StreamsMock } from '../resources/streams/streams.mock.js';
-import { StringsMock } from '../resources/strings/strings.mock.js';
 import { deferredPipeline } from '../pipeline/deferred-transport.js';
 import { RedisWatchError } from '../pipeline/redis-watch.error.js';
 import { asArray } from '../internal/arguments.js';
 import { MockStore, replyError } from './mock-store.js';
+import { RedisMockCommands } from './redis-mock-commands.js';
 
 export interface RedisMockOptions {
   config?: RedisConfigSection;
   now?: () => number;
 }
 
-export class RedisMock extends RedisPort {
-  readonly config: RedisConfigSection;
-  readonly keys: KeysMock;
-  readonly strings: StringsMock;
-  readonly hashes: HashesMock;
-  readonly lists: ListsMock;
-  readonly sets: SetsMock;
-  readonly sortedSets: SortedSetsMock;
-  readonly streams: StreamsMock;
-  readonly pubsub: PubsubMock;
-  readonly cluster: ClusterMock;
-  readonly arrays: ArraysMock;
-  private readonly store: MockStore;
-
+export class RedisMock extends RedisMockCommands implements RedisPort {
   constructor(options: RedisMockOptions = {}) {
-    super();
-    this.config = options.config ?? new RedisConfigSection();
-    this.store = new MockStore(options.now ?? Date.now);
-    this.keys = new KeysMock(this.store);
-    this.strings = new StringsMock(this.store);
-    this.hashes = new HashesMock(this.store);
-    this.lists = new ListsMock(this.store);
-    this.sets = new SetsMock(this.store);
-    this.sortedSets = new SortedSetsMock(this.store);
-    this.streams = new StreamsMock(this.store);
-    this.pubsub = new PubsubMock(this.store);
-    this.cluster = new ClusterMock(this.store, this.config);
-    this.arrays = new ArraysMock(this.store);
+    super(new MockStore(options.now ?? Date.now), options.config ?? new RedisConfigSection());
   }
 
   now(): number {
@@ -167,18 +133,7 @@ export class RedisMock extends RedisPort {
     const guard = (): void => {
       if (!isUnchanged()) throw new RedisWatchError();
     };
-    const { keys: keyCommands, strings, hashes, lists, sets, sortedSets, streams, arrays, pubsub } = this;
-    return work({
-      keys: keyCommands,
-      strings,
-      hashes,
-      lists,
-      sets,
-      sortedSets,
-      streams,
-      arrays,
-      pubsub,
-      multi: () => deferredPipeline(this, guard),
-    });
+    const scope: RedisMockCommands = Object.create(this);
+    return work(Object.assign(scope, { multi: () => deferredPipeline(this, guard) }));
   }
 }

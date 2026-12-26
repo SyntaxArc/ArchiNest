@@ -158,7 +158,7 @@ export class RedisUserDirectory extends UserDirectory {
   }
 
   findName(id: string): Promise<string | null> {
-    return this.redis.strings.get(`user:name:${id}`);
+    return this.redis.get(`user:name:${id}`);
   }
 }
 ```

@@ -114,8 +114,8 @@ describe('cache decorators', () => {
       expect(await repository.findById(1)).toEqual({ id: 1, name: 'ada' });
       expect(await repository.findById(1)).toEqual({ id: 1, name: 'ada' });
       expect(repository.calls).toBe(1);
-      expect(await redis.strings.get(userKey(1))).toBe('{"id":1,"name":"ada"}');
-      expect(await redis.keys.ttl(userKey(1))).toBe(60);
+      expect(await redis.get(userKey(1))).toBe('{"id":1,"name":"ada"}');
+      expect(await redis.ttl(userKey(1))).toBe(60);
     });
 
     it('keeps arguments apart', async () => {
@@ -138,7 +138,7 @@ describe('cache decorators', () => {
       await repository.list(1, { active: false });
 
       expect(repository.calls).toBe(2);
-      expect((await redis.keys.keys('user-list:1:*')).length).toBe(2);
+      expect((await redis.keys('user-list:1:*')).length).toBe(2);
     });
 
     it('honours condition and unless', async () => {
@@ -150,8 +150,8 @@ describe('cache decorators', () => {
       await repository.findGuarded(1);
 
       expect(repository.calls).toBe(5);
-      expect(await redis.keys.exists(userKey(99))).toBe(0);
-      expect(await redis.keys.exists(userKey(1))).toBe(1);
+      expect(await redis.exists(userKey(99))).toBe(0);
+      expect(await redis.exists(userKey(1))).toBe(1);
     });
 
     it('uses a class and method namespace by default and a lazy ttl', async () => {
@@ -160,7 +160,7 @@ describe('cache decorators', () => {
       await repository.defaulted(1);
 
       expect(repository.calls).toBe(3);
-      expect(await redis.keys.ttl('UserRepository.defaulted:10')).toBe(7);
+      expect(await redis.ttl('UserRepository.defaulted:10')).toBe(7);
     });
   });
 
@@ -181,7 +181,7 @@ describe('cache decorators', () => {
       await repository.findById(1);
       await repository.remove(1);
 
-      expect(await redis.keys.exists(userKey(1))).toBe(0);
+      expect(await redis.exists(userKey(1))).toBe(0);
       expect(await repository.findById(1)).toBeNull();
     });
 
@@ -192,8 +192,8 @@ describe('cache decorators', () => {
 
       await repository.clear();
 
-      expect(await redis.keys.keys('user:*')).toEqual([]);
-      expect((await redis.keys.keys('user-list:*')).length).toBe(1);
+      expect(await redis.keys('user:*')).toEqual([]);
+      expect((await redis.keys('user-list:*')).length).toBe(1);
     });
 
     it('can evict by a key taken from the result', async () => {
@@ -201,15 +201,15 @@ describe('cache decorators', () => {
 
       await repository.save({ id: 1, name: 'new' });
 
-      expect(await redis.keys.exists(userKey(1))).toBe(0);
+      expect(await redis.exists(userKey(1))).toBe(0);
     });
 
     it('can evict by pattern', async () => {
-      await redis.strings.mset({ 'tmp:1': 'a', 'tmp:2': 'b', keep: 'c' });
+      await redis.mset({ 'tmp:1': 'a', 'tmp:2': 'b', keep: 'c' });
 
       await repository.dropPrefix('tmp:');
 
-      expect(await redis.keys.keys()).toEqual(['keep']);
+      expect(await redis.keys()).toEqual(['keep']);
     });
 
     it('evicts before the call when asked, even if it fails', async () => {
@@ -217,7 +217,7 @@ describe('cache decorators', () => {
 
       await expect(repository.failing(1)).rejects.toThrow('cannot update 1');
 
-      expect(await redis.keys.exists(userKey(1))).toBe(0);
+      expect(await redis.exists(userKey(1))).toBe(0);
     });
 
     it('keeps the entry when the call fails and eviction runs afterwards', async () => {
@@ -225,7 +225,7 @@ describe('cache decorators', () => {
 
       await expect(repository.failingAfter(1)).rejects.toThrow('cannot update 1');
 
-      expect(await redis.keys.exists(userKey(1))).toBe(1);
+      expect(await redis.exists(userKey(1))).toBe(1);
     });
 
     it('skips eviction when the condition is false', async () => {
@@ -233,7 +233,7 @@ describe('cache decorators', () => {
 
       await repository.conditional(1);
 
-      expect(await redis.keys.exists(userKey(1))).toBe(1);
+      expect(await redis.exists(userKey(1))).toBe(1);
     });
   });
 
@@ -269,12 +269,12 @@ describe('@CacheEvict with allEntries', () => {
     }).compile();
     const repository = moduleRef.get(UserRepository);
     const redis = moduleRef.get(RedisMock);
-    await redis.strings.set('user-list', 'kept');
+    await redis.set('user-list', 'kept');
     await repository.count();
     await repository.findById(1);
 
     await repository.clear();
 
-    expect(await redis.keys.keys('*')).toEqual(['user-list']);
+    expect(await redis.keys('*')).toEqual(['user-list']);
   });
 });

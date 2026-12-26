@@ -188,7 +188,7 @@ Rules:
 
 - No folder holds more than about ten source files. When one does, it is split by area.
 - No source file grows past about 300 lines. A large adapter is split by resource, not by line count.
-- Resources are composed, not mixed in. ArchiPy builds one flat adapter from Python mixins; TypeScript mixins with abstract-class ports type poorly. An ArchiNest adapter exposes each resource as a property, and each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
+- A large adapter is written as one part per resource, each with its own port. Redis joins the parts the way ArchiPy does, with mixins, so every command is a method of the adapter: `redis.get(key)`, `redis.hset(name, mapping)`. Keycloak keeps one property per resource, `keycloak.users.create(…)`, because its methods are named after the action and not after a command. Each resource port is its own DI token, so a repository adapter can depend on only the area it uses.
 - A package may also have capability folders built only on its own ports, such as Redis's `cache/`, `lock/` and `rate-limit/`. They sit beside `resources/`, depend on the aggregate port, and are exported from `index.ts` like any other feature.
 - `internal/` replaces ArchiPy's underscore-prefixed `_base`, `_connection` and `_resources`. Nothing under `internal/` is exported from `index.ts`.
 - SQL packages are the one exception to `internal/` for error mapping. `@archinest/postgres-prisma` and `@archinest/postgres-typeorm` keep `mapPrismaError`, `isPrismaError`, `mapTypeOrmError` and `isDatabaseError` in `adapters/` and export them, because applications issue driver calls through `postgres.client`, `manager` and `repository()` outside the adapter and must map what escapes.

@@ -509,12 +509,12 @@ const created = await logic.createUser(input);
 console.log(`created: ${created.username}`);
 
 const read = await logic.getUser(created.uuid);
-console.log(`read: ${read.email}, cached keys: ${(await redis.keys.keys('*')).length}`);
+console.log(`read: ${read.email}, cached keys: ${(await redis.keys('*')).length}`);
 
 await report('second registration', () => logic.createUser(input));
 
 await logic.deleteUser(created.uuid);
-console.log(`deleted, cached keys: ${(await redis.keys.keys('*')).length}`);
+console.log(`deleted, cached keys: ${(await redis.keys('*')).length}`);
 await report('read after delete', () => logic.getUser(created.uuid));
 
 await moduleRef.close();

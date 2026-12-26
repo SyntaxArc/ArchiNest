@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { connectionOver, fake, spy } from '../../../test/support/fake-redis.js';
-import { HashesAdapter } from './hashes.adapter.js';
+import { commandsOver, connectionOver, fake, spy } from '../../../test/support/fake-redis.js';
 
 describe('HashesAdapter command mapping', () => {
   it('stringifies hash values and supports both hset shapes', async () => {
     const writer = fake({ hset: async () => 1 });
-    const hashes = new HashesAdapter(connectionOver(writer));
+    const hashes = commandsOver(connectionOver(writer));
 
     await hashes.hset('h', 'f', 3);
     await hashes.hset('h', { a: 1, b: 'x' });
@@ -15,7 +14,7 @@ describe('HashesAdapter command mapping', () => {
   });
 
   it('skips empty multi argument calls', async () => {
-    const hashes = new HashesAdapter(connectionOver(fake()));
+    const hashes = commandsOver(connectionOver(fake()));
 
     expect(await hashes.hdel('h')).toBe(0);
   });

@@ -1045,25 +1045,25 @@ Feature: Redis Testing
   Scenario: The mock replies like the documented command contract
     Given a configured mock
     When I execute these mock commands in order
-      | command                   | reply         |
-      | strings.set k v           | true          |
-      | strings.get k             | "v"           |
-      | strings.get missing       | null          |
-      | strings.incrBy c 5        | 5             |
-      | strings.mget k missing    | ["v",null]    |
-      | lists.rpush l a b c       | 3             |
-      | lists.lrange l 0 -1       | ["a","b","c"] |
-      | lists.lpop l 2            | ["a","b"]     |
-      | sets.sadd s a b a         | 2             |
-      | sets.sismember s a        | true          |
-      | hashes.hset h f v         | 1             |
-      | hashes.hgetall h          | {"f":"v"}     |
-      | sortedSets.zadd z a=1,b=2 | 2             |
-      | sortedSets.zrange z 0 -1  | ["a","b"]     |
-      | sortedSets.zscore z b     | 2             |
-      | keys.type z               | "zset"        |
-      | keys.delete k c           | 2             |
-      | keys.exists k c           | 0             |
+      | command          | reply         |
+      | set k v          | true          |
+      | get k            | "v"           |
+      | get missing      | null          |
+      | incrBy c 5       | 5             |
+      | mget k missing   | ["v",null]    |
+      | rpush l a b c    | 3             |
+      | lrange l 0 -1    | ["a","b","c"] |
+      | lpop l 2         | ["a","b"]     |
+      | sadd s a b a     | 2             |
+      | sismember s a    | true          |
+      | hset h f v       | 1             |
+      | hgetall h        | {"f":"v"}     |
+      | zadd z a=1,b=2   | 2             |
+      | zrange z 0 -1    | ["a","b"]     |
+      | zscore z b       | 2             |
+      | type z           | "zset"        |
+      | delete k c       | 2             |
+      | exists k c       | 0             |
 
   @redis-mock
   Scenario Outline: The mock supports <resource> commands with the contract reply
@@ -1072,15 +1072,15 @@ Feature: Redis Testing
     Then the mock reply should be "<reply>"
 
     Examples: Commands
-      | resource    | command                     | reply |
-      | strings     | strings.append k abc        | 3     |
-      | strings     | strings.decrBy n 2          | -2    |
-      | lists       | lists.llen nothing          | 0     |
-      | sets        | sets.scard nothing          | 0     |
-      | hashes      | hashes.hlen nothing         | 0     |
-      | sorted sets | sortedSets.zcard nothing    | 0     |
-      | keys        | keys.ttl nothing            | -2    |
-      | pubsub      | pubsub.publish nobody hello | 0     |
+      | resource    | command              | reply |
+      | strings     | append k abc         | 3     |
+      | strings     | decrBy n 2           | -2    |
+      | lists       | llen nothing         | 0     |
+      | sets        | scard nothing        | 0     |
+      | hashes      | hlen nothing         | 0     |
+      | sorted sets | zcard nothing        | 0     |
+      | keys        | ttl nothing          | -2    |
+      | pubsub      | publish nobody hello | 0     |
 
   @redis-lock
   Scenario: Acquire and release a lock

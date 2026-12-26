@@ -15,7 +15,9 @@ Import from `@archinest/redis`. The port is split by data type. `RedisAdapter` a
 
 ## Ports
 
-`RedisPort` has one property for each resource below.
+`RedisPort` has every command of the resource ports below as a method of its own. `RedisDataCommands` is the part a
+transaction can run: the commands of every data type, and `publish`. A `RedisWatchScope` runs them on the watched
+connection. A `RedisPipeline` queues them: each call returns the pipeline, and `exec()` returns the replies.
 
 --8<-- "redis/ports.md"
 

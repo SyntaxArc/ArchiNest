@@ -1,9 +1,10 @@
 import type { Logger } from '@nestjs/common';
 import type { ChainableCommander, Redis } from 'ioredis';
+import { RedisCommands } from '../adapters/redis-commands.js';
 import { PinnedConnection } from '../internal/connection.js';
 import { guarded } from '../internal/error-mapping.js';
-import { commandResources } from './command-resources.js';
-import { QueuedPipeline } from './queued-pipeline.js';
+import type { RedisPipeline } from '../ports/pipeline.types.js';
+import { queuedPipeline } from './queued-pipeline.js';
 import { RedisWatchError } from './redis-watch.error.js';
 
 interface RecordedCommand {
@@ -48,10 +49,10 @@ class CommandRecorder {
   }
 }
 
-export function recordedPipeline(createCommander: () => ChainableCommander, logger: Logger): QueuedPipeline {
+export function recordedPipeline(createCommander: () => ChainableCommander, logger: Logger): RedisPipeline {
   const recorder = new CommandRecorder();
-  return new QueuedPipeline({
-    resources: commandResources(new PinnedConnection(recorder.client), logger),
+  return queuedPipeline({
+    commands: new RedisCommands(new PinnedConnection(recorder.client), logger),
     submit: (invoke) => invoke(),
     call: (command, args) => guarded(() => recorder.record('call', [command, ...args])),
     flush: () => recorder.replay(createCommander()),

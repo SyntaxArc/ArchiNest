@@ -12,15 +12,12 @@ export interface RateLimitStore {
   pttl(name: string): Promise<number>;
 }
 
-export interface RedisCounters {
-  strings: Pick<RateLimitStore, 'increx'>;
-  keys: Pick<RateLimitStore, 'pttl'>;
-}
+export type RedisCounters = Pick<RateLimitStore, 'increx' | 'pttl'>;
 
 export function redisRateLimitStore(redis: RedisCounters): RateLimitStore {
   return {
-    increx: (name, options) => redis.strings.increx(name, options),
-    pttl: (name) => redis.keys.pttl(name),
+    increx: (name, options) => redis.increx(name, options),
+    pttl: (name) => redis.pttl(name),
   };
 }
 

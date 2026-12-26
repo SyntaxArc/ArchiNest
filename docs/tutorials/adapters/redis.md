@@ -5,7 +5,7 @@ description: Store data, publish messages, consume streams, search and take lock
 
 # Redis
 
-`@archinest/redis` puts an adapter over `ioredis`. `RedisPort` groups the commands by data type, `RedisMock`
+`@archinest/redis` puts an adapter over `ioredis`. `RedisPort` has a method for every command, `RedisMock`
 implements the same port in memory, and driver errors become `CacheError` subclasses. The package also has a
 [cache-aside service](../cache.md), a distributed lock and a rate limiter.
 
@@ -74,13 +74,13 @@ export const redisModule = RedisModule.forRoot({
 });
 ```
 
-For a second server, pass another section as `config`. The module provides `RedisAdapter`, `RedisPort`, a port for each of `KeysPort`, `StringsPort`, `HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`,
-`PubsubPort` and `ClusterPort`, and the services `CacheService`, `DistributedLock`, `RateLimiter` and
-`RateLimitInterceptor`. Streams and arrays have no token of their own: use `redis.streams` and `redis.arrays`.
+For a second server, pass another section as `config`. The module provides `RedisAdapter`, `RedisPort` and the
+services `CacheService`, `DistributedLock`, `RateLimiter` and `RateLimitInterceptor`.
 
 ## Keys and data types
 
-Depend on the port, not on the adapter. Method names are the Redis command names.
+Depend on the port, not on the adapter. Every command is a method of the port, named after the Redis command, as in
+ArchiPy: `redis.get`, `redis.hset`, `redis.zadd`.
 
 ```ts title="src/profile-demo.ts"
 import 'reflect-metadata';
@@ -93,17 +93,17 @@ class ProfileRedisAdapter {
   constructor(private readonly redis: RedisPort) {}
 
   async remember(id: string, name: string): Promise<void> {
-    await this.redis.hashes.hset(`user:${id}`, { name, visits: 0 });
-    await this.redis.keys.expire(`user:${id}`, 3600);
+    await this.redis.hset(`user:${id}`, { name, visits: 0 });
+    await this.redis.expire(`user:${id}`, 3600);
   }
 
   visit(id: string): Promise<number> {
-    return this.redis.hashes.hincrBy(`user:${id}`, 'visits', 1);
+    return this.redis.hincrBy(`user:${id}`, 'visits', 1);
   }
 
   async score(id: string, points: number): Promise<string[]> {
-    await this.redis.sortedSets.zincrby('leaderboard', points, id);
-    return this.redis.sortedSets.zrevrange('leaderboard', 0, 2);
+    await this.redis.zincrby('leaderboard', points, id);
+    return this.redis.zrevrange('leaderboard', 0, 2);
   }
 }
 
@@ -125,37 +125,39 @@ await moduleRef.close();
 [ 'grace', 'ada' ]
 ```
 
-| Property | Data |
+| Data | Commands |
 | --- | --- |
-| `keys` | Existence, TTL, `scanIter`, delete |
-| `strings` | `get`, `set` with `ex`, `px`, `nx`, `xx`, counters |
-| `hashes`, `lists`, `sets`, `sortedSets` | The matching Redis types |
-| `streams` | Streams and consumer groups |
-| `pubsub` | Publish and subscribe, including shard channels |
-| `arrays` | Array commands |
-| `cluster` | Slot and node information, `null` outside cluster mode |
+| Keys | `exists`, `delete`, `expire`, `ttl`, `keys`, `scanIter` |
+| Strings | `get`, `set` with `ex`, `px`, `nx`, `xx`, `mget`, counters such as `incrBy` |
+| Hashes, lists, sets, sorted sets | The commands of the type: `hset`, `lpush`, `sadd`, `zadd` and the rest |
+| Streams | `xadd`, `xread`, and consumer groups with `xreadgroup` and `xack` |
+| Pub/Sub | `publish`, `subscribe`, `psubscribe`, and shard channels |
+| Arrays | `arset`, `arget`, `arlen`, `ardel`, `arring` |
+| Cluster | `clusterInfo`, `clusterNodes`, `clusterKeySlot`; they return `null` outside cluster mode |
 
-Values are strings, numbers or `Buffer`s. Replies are strings; `strings.getBuffer` and `hashes.hgetBuffer` return the
-bytes. Newer commands are there too, such as set members with an expiry (`sets.saddex`, `sets.sexpire`),
-`sortedSets.zmove` and `lists.lmovem`. The server has to know them.
+Values are strings, numbers or `Buffer`s. Replies are strings; `getBuffer` and `hgetBuffer` return the bytes. Newer
+commands are there too, such as set members with an expiry (`saddex`, `sexpire`), `zmove` and `lmovem`. The server
+has to know them.
+
+A class that needs the commands of one data type only can ask for that part of the port: `KeysPort`, `StringsPort`,
+`HashesPort`, `ListsPort`, `SetsPort`, `SortedSetsPort`, `StreamsPort`, `PubsubPort`, `ClusterPort` or `ArraysPort`.
+Each of them resolves to the same adapter.
 
 ### Pipelines and transactions
 
-`getPipeline()` returns a transaction (`MULTI`), and `getPipeline(false)` a plain pipeline. Common commands can be
-chained, and every other one is under the property of its data type. `exec()` returns the replies in order.
+`getPipeline()` returns a transaction (`MULTI`), and `getPipeline(false)` a plain pipeline. Commands are chained, and
+`exec()` sends them and returns the replies in order.
 
 ```ts
 import { RedisMock } from '@archinest/redis';
 
 const redis = new RedisMock();
-const pipeline = redis.getPipeline().set('a', '1').incrBy('a', 4);
-void pipeline.sortedSets.zincrby('scores', 2, 'ada');
-await pipeline.exec();
-console.log(await redis.strings.get('a'), await redis.sortedSets.zscore('scores', 'ada'));
+const replies = await redis.getPipeline().set('a', '1').incrBy('a', 4).zincrby('scores', 2, 'ada').exec();
+console.log(replies, await redis.get('a'));
 ```
 
 ```text title="Output"
-5 2
+[ true, 5, 2 ] 5
 ```
 
 `watch` runs a transaction that depends on what it read. When another client changes a watched key first, `exec()`
@@ -165,15 +167,15 @@ throws `RedisWatchError` and nothing is written, so you can read again and retry
 import { RedisMock } from '@archinest/redis';
 
 const stock = new RedisMock();
-await stock.strings.set('stock:42', '3');
+await stock.set('stock:42', '3');
 
 const reserved = await stock.watch('stock:42', async (watched) => {
-  const left = Number(await watched.strings.get('stock:42'));
+  const left = Number(await watched.get('stock:42'));
   if (left === 0) return false;
   await watched.multi().set('stock:42', left - 1).exec();
   return true;
 });
-console.log(reserved, await stock.strings.get('stock:42'));
+console.log(reserved, await stock.get('stock:42'));
 ```
 
 ```text title="Output"
@@ -189,13 +191,13 @@ A subscription uses its own connection and returns an object with `unsubscribe()
 import { RedisMock } from '@archinest/redis';
 
 const bus = new RedisMock();
-const subscription = await bus.pubsub.psubscribe('orders:*', (message, channel) => {
+const subscription = await bus.psubscribe('orders:*', (message, channel) => {
   console.log(channel, message);
 });
 
-await bus.pubsub.publish('orders:created', 'order-42');
+await bus.publish('orders:created', 'order-42');
 await subscription.unsubscribe();
-console.log(await bus.pubsub.publish('orders:created', 'order-43'));
+console.log(await bus.publish('orders:created', 'order-43'));
 ```
 
 ```text title="Output"
@@ -215,15 +217,15 @@ that no consumer of the group has received.
 import { RedisMock } from '@archinest/redis';
 
 const queue = new RedisMock();
-await queue.streams.xgroupCreate('orders', 'billing', '0', { mkStream: true });
-await queue.streams.xadd('orders', { id: '42' }, { maxLen: 10_000, approximate: true });
+await queue.xgroupCreate('orders', 'billing', '0', { mkStream: true });
+await queue.xadd('orders', { id: '42' }, { maxLen: 10_000, approximate: true });
 
-const batches = await queue.streams.xreadgroup('billing', 'worker-1', { orders: '>' }, { count: 10 });
+const batches = await queue.xreadgroup('billing', 'worker-1', { orders: '>' }, { count: 10 });
 for (const entry of batches.flatMap((batch) => batch.entries)) {
   console.log(entry.fields?.['id']);
-  await queue.streams.xack('orders', 'billing', entry.id);
+  await queue.xack('orders', 'billing', entry.id);
 }
-console.log((await queue.streams.xpending('orders', 'billing')).count);
+console.log((await queue.xpending('orders', 'billing')).count);
 ```
 
 ```text title="Output"
@@ -364,10 +366,9 @@ REDIS__SENTINEL__NODES=sentinel-1.example.com:26379
 REDIS__SENTINEL__SERVICE_NAME=mymaster
 ```
 
-In cluster mode, `DATABASE` is ignored. `keys.delete`, `keys.unlink`, `keys.exists`, `strings.mget` and
-`strings.mset` group their keys by slot, `keys.scanIter` visits every master and `keys.scan` is rejected. A
-transaction cannot span slots, so give related keys a common hash tag such as `{user:7}:cart`. `keySlot(key)`
-returns the slot of a key. Reads use replicas unless `CLUSTER__READ_FROM_REPLICAS` is `false`. A command of a server
+In cluster mode, `DATABASE` is ignored. `delete`, `unlink`, `exists`, `mget` and `mset` group their keys by slot,
+`scanIter` visits every master and `scan` is rejected. A transaction cannot span slots, so give related keys a
+common hash tag such as `{user:7}:cart`. `keySlot(key)` returns the slot of a key. Reads use replicas unless `CLUSTER__READ_FROM_REPLICAS` is `false`. A command of a server
 module is sent to a master, unless `forRoot({ commandRouting: { 'MY.GET': { readOnly: true } } })` marks it as a read.
 `SENTINEL__USERNAME`, `SENTINEL__PASSWORD` and `SENTINEL__SOCKET_TIMEOUT` apply to the sentinels.
 
@@ -388,9 +389,9 @@ import { CacheWrongTypeError } from '@archinest/core';
 import { RedisMock } from '@archinest/redis';
 
 const store = new RedisMock();
-await store.strings.set('greeting', 'hello');
+await store.set('greeting', 'hello');
 try {
-  await store.lists.lpush('greeting', 'again');
+  await store.lpush('greeting', 'again');
 } catch (error) {
   if (!(error instanceof CacheWrongTypeError)) throw error;
   console.log(error.code);
@@ -414,9 +415,9 @@ waiting.
 import { RedisMock } from '@archinest/redis';
 
 const mock = new RedisMock();
-await mock.strings.set('otp', '1234', { ex: 60 });
+await mock.set('otp', '1234', { ex: 60 });
 mock.advanceTime(60_000);
-console.log(await mock.strings.get('otp'));
+console.log(await mock.get('otp'));
 ```
 
 ```text title="Output"

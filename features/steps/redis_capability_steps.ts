@@ -57,7 +57,7 @@ import {
 } from './redis_adapter_steps.js';
 
 When('I query cluster info from the adapter', async function (this: ScenarioContext) {
-  this.store('cluster-info', await redisOf(this).cluster.clusterInfo());
+  this.store('cluster-info', await redisOf(this).clusterInfo());
 });
 
 Then('cluster state should be ok', function (this: ScenarioContext) {
@@ -65,7 +65,7 @@ Then('cluster state should be ok', function (this: ScenarioContext) {
 });
 
 When('I query cluster nodes from the adapter', async function (this: ScenarioContext) {
-  this.store('cluster-nodes', await redisOf(this).cluster.clusterNodes());
+  this.store('cluster-nodes', await redisOf(this).clusterNodes());
 });
 
 Then('cluster should have {int} masters and {int} replicas', function (this: ScenarioContext, masters: number, replicas: number) {
@@ -75,7 +75,7 @@ Then('cluster should have {int} masters and {int} replicas', function (this: Sce
 });
 
 When('I get the cluster slot for key {string}', async function (this: ScenarioContext, key: string) {
-  this.store('cluster-slot', await redisOf(this).cluster.clusterKeySlot(key));
+  this.store('cluster-slot', await redisOf(this).clusterKeySlot(key));
 });
 
 Then('the cluster slot should be {int}', function (this: ScenarioContext, expected: number) {
@@ -88,7 +88,7 @@ Then('the slot should be between {int} and {int}', function (this: ScenarioConte
 });
 
 When('I get the cluster slots for keys {string} and {string}', async function (this: ScenarioContext, first: string, second: string) {
-  const { cluster } = redisOf(this);
+  const cluster = redisOf(this);
   this.store('cluster-slots', [await cluster.clusterKeySlot(first), await cluster.clusterKeySlot(second)]);
 });
 
@@ -98,7 +98,7 @@ Then('both keys should share the same slot', function (this: ScenarioContext) {
 });
 
 When('I inspect keys in the cluster slot for key {string}', async function (this: ScenarioContext, key: string) {
-  const { cluster } = redisOf(this);
+  const cluster = redisOf(this);
   const slot = await cluster.clusterKeySlot(key);
   assert.notEqual(slot, null);
   this.store('cluster-slot-count', await cluster.clusterCountKeysInSlot(slot as number));
@@ -115,9 +115,9 @@ Then('the cluster slot should include key {string}', function (this: ScenarioCon
 
 When('I read and delete keys spanning two Redis shards', async function (this: ScenarioContext) {
   const redis = redisOf(this);
-  const ranges = (await redis.cluster.clusterSlots()) ?? [];
+  const ranges = (await redis.clusterSlots()) ?? [];
   const ownerOf = async (key: string): Promise<string> => {
-    const slot = (await redis.cluster.clusterKeySlot(key)) as number;
+    const slot = (await redis.clusterKeySlot(key)) as number;
     const range = ranges.find((candidate) => slot >= candidate.start && slot <= candidate.end);
     const node = range?.nodes[0];
     return `${node?.host}:${node?.port}`;
@@ -129,13 +129,13 @@ When('I read and delete keys spanning two Redis shards', async function (this: S
     keys[key] = `value-${index}`;
     owners.add(await ownerOf(key));
   }
-  await redis.strings.mset(keys);
+  await redis.mset(keys);
   const names = Object.keys(keys);
   this.store('shard-owners', owners);
-  this.store('shard-read', await redis.strings.mget(...names));
+  this.store('shard-read', await redis.mget(...names));
   this.store('shard-expected', Object.values(keys));
-  this.store('shard-deleted', await redis.keys.delete(...names));
-  this.store('shard-remaining', await redis.keys.exists(...names));
+  this.store('shard-deleted', await redis.delete(...names));
+  this.store('shard-remaining', await redis.exists(...names));
 });
 
 Then('both shards contribute to the Redis command replies', function (this: ScenarioContext) {
@@ -148,7 +148,7 @@ Then('both shards contribute to the Redis command replies', function (this: Scen
 
 When('I replace the connection of the adapter by closing every client on the server', async function (this: ScenarioContext) {
   const adapter = adapterOf(this);
-  await adapter.strings.set('bdd-reconnect', 'kept');
+  await adapter.set('bdd-reconnect', 'kept');
   const other = new RedisAdapter(containerConfig());
   try {
     await other.connect();
@@ -159,7 +159,7 @@ When('I replace the connection of the adapter by closing every client on the ser
 });
 
 Then('the adapter reconnects and reads the stored value', async function (this: ScenarioContext) {
-  assert.equal(await adapterOf(this).strings.get('bdd-reconnect'), 'kept');
+  assert.equal(await adapterOf(this).get('bdd-reconnect'), 'kept');
 });
 
 interface ClientOptions {
@@ -317,7 +317,7 @@ When('the application stores and reads a key through the injected keys and strin
   const app = this.require<INestApplicationContext>('app');
   await app.get(StringsPort).set('bdd-module-key', 'wired');
   assert.equal(await app.get(KeysPort).exists('bdd-module-key'), 1);
-  setResult(this, await app.get(RedisPort).strings.get('bdd-module-key'));
+  setResult(this, await app.get(RedisPort).get('bdd-module-key'));
   await app.get(KeysPort).delete('bdd-module-key');
 });
 
@@ -493,7 +493,7 @@ When(
     const workers = this.require<Workers>('workers');
     const holder = workers.hold(id, waitMs * 6);
     await sleep(waitMs / 2);
-    this.store('prefixed', (await redisOf(this).keys.exists(`custom:short:${id}`)) === 1);
+    this.store('prefixed', (await redisOf(this).exists(`custom:short:${id}`)) === 1);
     await attempt(this, () => workers.hold(id, 0));
     await holder;
   },
@@ -649,7 +649,7 @@ Then(
 
 When('I reset {string} for a window of {int} calls per minute', async function (this: ScenarioContext, identifier: string, calls: number) {
   await limiterOf(this).reset(identifier, perMinute(calls));
-  assert.equal(await redisOf(this).keys.exists(limiterOf(this).keyFor(identifier, perMinute(calls))), 0);
+  assert.equal(await redisOf(this).exists(limiterOf(this).keyFor(identifier, perMinute(calls))), 0);
 });
 
 Then('the rate limit key for {string} should be {string}', function (this: ScenarioContext, identifier: string, expected: string) {
@@ -841,16 +841,16 @@ When('I cache selected Redis reads with both tracking modes', async function (th
       clientCache: { trackingMode, cachePredicate: (command, keys) => command === 'GET' && keys[0] === cachedKey },
     });
     this.onCleanup(() => cached.close());
-    await writer.strings.mset({ [cachedKey]: 'first', [otherKey]: 'other' });
+    await writer.mset({ [cachedKey]: 'first', [otherKey]: 'other' });
     const before = await serverGets(writer);
     for (const [key, value] of [[cachedKey, 'first'], [otherKey, 'other']] as const) {
-      assert.equal(await cached.strings.get(key), value);
-      assert.equal(await cached.strings.get(key), value);
+      assert.equal(await cached.get(key), value);
+      assert.equal(await cached.get(key), value);
     }
     const calls = (await serverGets(writer)) - before;
-    await writer.strings.set(cachedKey, 'second');
+    await writer.set(cachedKey, 'second');
     const latest = await eventually(async () => {
-      const value = await cached.strings.get(cachedKey);
+      const value = await cached.get(cachedKey);
       return value === 'second' ? value : undefined;
     });
     readings.push([calls, latest]);
@@ -866,9 +866,9 @@ When(
   'I iterate keys matching {string} and members of the set {string} directly in {word}',
   async function (this: ScenarioContext, pattern: string, setName: string, _kind: string) {
     const keys: string[] = [];
-    for await (const key of redisOf(this).keys.scanIter({ match: pattern })) keys.push(key);
+    for await (const key of redisOf(this).scanIter({ match: pattern })) keys.push(key);
     const members: string[] = [];
-    for await (const member of redisOf(this).sets.sscanIter(setName)) members.push(member);
+    for await (const member of redisOf(this).sscanIter(setName)) members.push(member);
     this.store('iterated', { keys: keys.sort(), members: members.sort() });
   },
 );
@@ -883,12 +883,12 @@ Then(
 When(
   'I scan the fields of hash {string} and the members of sorted set {string} in {word}',
   async function (this: ScenarioContext, hash: string, sortedSet: string, _kind: string) {
-    await redisOf(this).hashes.hset(hash, { name: 'ada', role: 'admin' });
-    await redisOf(this).sortedSets.zadd(sortedSet, { low: 1, high: 2 });
+    await redisOf(this).hset(hash, { name: 'ada', role: 'admin' });
+    await redisOf(this).zadd(sortedSet, { low: 1, high: 2 });
     const fields: [string, string][] = [];
-    for await (const entry of redisOf(this).hashes.hscanIter(hash, { match: 'n*' })) fields.push(entry);
+    for await (const entry of redisOf(this).hscanIter(hash, { match: 'n*' })) fields.push(entry);
     const members: [string, number][] = [];
-    for await (const { member, score } of redisOf(this).sortedSets.zscanIter(sortedSet)) members.push([member, score]);
+    for await (const { member, score } of redisOf(this).zscanIter(sortedSet)) members.push([member, score]);
     this.store('scanned', { fields, members: members.sort((left, right) => left[1] - right[1]) });
   },
 );

@@ -17,48 +17,26 @@ import {
   startHealthChecks,
 } from '../internal/resilience.js';
 import { defineScripts } from '../internal/scripts.js';
-import { RedisPort } from '../ports/redis.port.js';
+import type { RedisPort } from '../ports/redis.port.js';
 import type { ClientListOptions, RedisHealthResult, SketchOptions } from '../ports/redis.types.js';
 import type { RedisPipeline, RedisWatchScope } from '../ports/pipeline.types.js';
-import { ArraysAdapter } from '../resources/arrays/arrays.adapter.js';
 import { backupCommand, backupStatusReply } from '../resources/backup/backup.js';
 import { parseClientList } from '../internal/replies.js';
-import { ClusterAdapter } from '../resources/cluster/cluster.adapter.js';
-import { HashesAdapter } from '../resources/hashes/hashes.adapter.js';
-import { KeysAdapter } from '../resources/keys/keys.adapter.js';
-import { ListsAdapter } from '../resources/lists/lists.adapter.js';
-import { PubsubAdapter } from '../resources/pubsub/pubsub.adapter.js';
 import { ClientSideCache } from '../client-cache/client-cache.js';
 import { cacheCluster } from '../client-cache/cluster-client-cache.js';
 import type { ClientCacheHandle } from '../client-cache/cluster-client-cache.js';
 import type { RedisClientCacheOptions } from '../client-cache/client-cache.js';
 import { RedisSearchHandle, listSearchIndexes } from '../resources/search/search.adapter.js';
 import type { RedisSearchHandlePort } from '../resources/search/search.port.js';
-import { SetsAdapter } from '../resources/sets/sets.adapter.js';
-import { SortedSetsAdapter } from '../resources/sorted-sets/sorted-sets.adapter.js';
-import { StreamsAdapter } from '../resources/streams/streams.adapter.js';
-import { StringsAdapter } from '../resources/strings/strings.adapter.js';
 import { recordedPipeline } from '../pipeline/ioredis-transport.js';
-import { commandResources } from '../pipeline/command-resources.js';
+import { RedisCommands } from './redis-commands.js';
 
 export interface RedisAdapterOptions {
   clientCache?: RedisClientCacheOptions;
   commandRouting?: RedisCommandRouting;
 }
 
-export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicationShutdown {
-  readonly keys: KeysAdapter;
-  readonly strings: StringsAdapter;
-  readonly hashes: HashesAdapter;
-  readonly lists: ListsAdapter;
-  readonly sets: SetsAdapter;
-  readonly sortedSets: SortedSetsAdapter;
-  readonly streams: StreamsAdapter;
-  readonly pubsub: PubsubAdapter;
-  readonly cluster: ClusterAdapter;
-  readonly arrays: ArraysAdapter;
-  private readonly logger = new Logger(RedisAdapter.name);
-  private readonly connection: RedisConnection;
+export class RedisAdapter extends RedisCommands implements RedisPort, OnModuleInit, OnApplicationShutdown {
   private lastClientError: Error | undefined;
   private caches: ClientCacheHandle[] = [];
   private readonly stopHealthChecks: () => void;
@@ -68,8 +46,7 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     clients: RedisClients = createRedisClients(config),
     options: RedisAdapterOptions = {},
   ) {
-    super();
-    this.connection = new RedisConnection(clients);
+    super(new RedisConnection(clients), new Logger(RedisAdapter.name));
     for (const client of this.connection.uniqueClients()) {
       defineScripts(client);
       this.harden(client);
@@ -82,16 +59,6 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
     this.stopHealthChecks = startHealthChecks(this.connection.uniqueClients(), config.HEALTH_CHECK_INTERVAL);
     for (const warning of insecureSettings(config)) this.logger.warn(warning);
     if (options.clientCache !== undefined) this.caches = this.enableClientCache(options.clientCache);
-    this.keys = new KeysAdapter(this.connection);
-    this.strings = new StringsAdapter(this.connection);
-    this.hashes = new HashesAdapter(this.connection);
-    this.lists = new ListsAdapter(this.connection);
-    this.sets = new SetsAdapter(this.connection);
-    this.sortedSets = new SortedSetsAdapter(this.connection);
-    this.streams = new StreamsAdapter(this.connection);
-    this.pubsub = new PubsubAdapter(this.connection, this.logger);
-    this.cluster = new ClusterAdapter(this.connection);
-    this.arrays = new ArraysAdapter(this.connection);
   }
 
   private harden(client: Redis | Cluster): void {
@@ -270,11 +237,9 @@ export class RedisAdapter extends RedisPort implements OnModuleInit, OnApplicati
   }
 
   watch<T>(keys: string | string[], work: (watched: RedisWatchScope) => Promise<T>): Promise<T> {
-    return this.connection.watching(asArray(keys), (client) =>
-      work({
-        ...commandResources(new PinnedConnection(client), this.logger),
-        multi: () => recordedPipeline(() => client.multi(), this.logger),
-      }),
-    );
+    return this.connection.watching(asArray(keys), (client) => {
+      const commands = new RedisCommands(new PinnedConnection(client), this.logger);
+      return work(Object.assign(commands, { multi: () => recordedPipeline(() => client.multi(), this.logger) }));
+    });
   }
 }

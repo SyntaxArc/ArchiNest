@@ -25,6 +25,10 @@
     {
       "files": ["**/*.spec.ts", "**/test/**", "features/**", "test-support/**", "scripts/*.ts"],
       "rules": { "node/no-process-env": "off" }
+    },
+    {
+      "files": ["**/redis/src/ports/redis.port.ts"],
+      "rules": { "typescript/no-unsafe-declaration-merging": "off" }
     }
   ]
 }

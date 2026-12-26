@@ -10,12 +10,12 @@ export function describeClusterContract(current: () => RedisPort): void {
     });
 
     it('reports no cluster data outside cluster mode', async () => {
-      expect(await redis.cluster.clusterInfo()).toBeNull();
-      expect(await redis.cluster.clusterNodes()).toBeNull();
-      expect(await redis.cluster.clusterSlots()).toBeNull();
-      expect(await redis.cluster.clusterKeySlot('k')).toBeNull();
-      expect(await redis.cluster.clusterCountKeysInSlot(1)).toBeNull();
-      expect(await redis.cluster.clusterGetKeysInSlot(1, 5)).toBeNull();
+      expect(await redis.clusterInfo()).toBeNull();
+      expect(await redis.clusterNodes()).toBeNull();
+      expect(await redis.clusterSlots()).toBeNull();
+      expect(await redis.clusterKeySlot('k')).toBeNull();
+      expect(await redis.clusterCountKeysInSlot(1)).toBeNull();
+      expect(await redis.clusterGetKeysInSlot(1, 5)).toBeNull();
     });
   });
 }

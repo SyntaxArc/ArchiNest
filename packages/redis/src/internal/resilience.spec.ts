@@ -94,7 +94,7 @@ describe('unix socket', () => {
     const adapter = new RedisAdapter(config);
     cleanups.push(() => adapter.close());
 
-    await expect(adapter.strings.get('key')).rejects.toThrow(CacheUnavailableError);
+    await expect(adapter.get('key')).rejects.toThrow(CacheUnavailableError);
   });
 });
 
@@ -112,7 +112,7 @@ describe('retry on timeout', () => {
     cleanups.push(() => adapter.close());
     await adapter.connect();
 
-    await expect(adapter.strings.get('key')).rejects.toThrow(CacheTimeoutError);
+    await expect(adapter.get('key')).rejects.toThrow(CacheTimeoutError);
     expect(server.received).toHaveLength(sends);
   });
 });
