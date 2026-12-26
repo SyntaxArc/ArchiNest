@@ -18,8 +18,7 @@ function warn(message: string): void {
 }
 
 function deprecationError(operation: string, language: LanguageType): DeprecationError {
-  const message = errorMessageFor(DeprecationError.code, language, DeprecationError.defaultMessage);
-  return new DeprecationError({ deprecatedFeature: operation }, { message });
+  return new DeprecationError({ deprecatedFeature: operation }, { message: errorMessageFor(DeprecationError, language) });
 }
 
 export function MethodDeprecationWarning(message: string = METHOD_WARNING): MethodDecorator {

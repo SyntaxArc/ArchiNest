@@ -4,7 +4,7 @@ import { fillMessage } from '../../models/errors/message-template.js';
 export type ErrorClass = (abstract new (details?: ErrorDetails, options?: ErrorOptions) => BaseError) & {
   readonly code: string;
   readonly httpStatus: number;
-  readonly defaultMessage: string;
+  readonly messageEn: string;
 };
 
 export type OpenApiSchema = Record<string, unknown>;
@@ -73,7 +73,7 @@ export function getNestExceptionResponses(errors: readonly ErrorClass[]): Record
     responses[error.httpStatus] = response(
       error.httpStatus,
       error.code,
-      isInternal ? 'Internal server error' : fillMessage(error.defaultMessage),
+      isInternal ? 'Internal server error' : fillMessage(error.messageEn),
       isInternal ? undefined : DETAIL_PROPERTIES[error.name],
     );
   }

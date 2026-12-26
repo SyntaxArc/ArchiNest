@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Logger } from '@nestjs/common';
 import { Given, Then, When } from '@cucumber/cucumber';
 import type { DataTable } from '@cucumber/cucumber';
-import { BaseError, captureException, DatabaseQueryError, errorMessageFor, LanguageType, localizeError, RateLimitExceededError, toErrorBody } from '@archinest/core';
+import { BaseError, captureException, DatabaseQueryError, LanguageType, localizeError, RateLimitExceededError, toErrorBody } from '@archinest/core';
 import type { ErrorResponseBody } from '@archinest/core';
 import { createDomainError, domainErrorNames } from '../test_helpers.js';
 import { startErrorHandlingApp } from '../test_servers.js';
@@ -135,7 +135,7 @@ Then('the response message should be in {string} language', function (this: Scen
 
 Then('the message should match the expected {string} message', function (this: ScenarioContext, language: string) {
   const error = createDomainError(this.require<string>('raised-type'));
-  const expected = errorMessageFor(error.code, language === 'FA' ? LanguageType.Fa : LanguageType.En, error.message);
+  const expected = localizeError(error, language === 'FA' ? LanguageType.Fa : LanguageType.En);
   assert.equal(outcome(this).json?.['message'], expected);
 });
 

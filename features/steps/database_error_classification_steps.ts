@@ -112,7 +112,7 @@ Then('the original driver error should be its cause', function (this: ScenarioCo
 });
 
 Then('the error message should be the default message of {word}', function (this: ScenarioContext, name: string) {
-  assert.equal(this.require<BaseError>('error').message, (errorClass(name) as unknown as { defaultMessage: string }).defaultMessage);
+  assert.equal(this.require<BaseError>('error').message, (errorClass(name) as unknown as { messageEn: string }).messageEn);
 });
 
 Then('the error details should name the constraint {string} and the table {string}', function (this: ScenarioContext, constraint: string, table: string) {

@@ -17,7 +17,7 @@ ArchiPy published 6.3.0 (cff1266) on 2026-12-26. This round applied its changes 
 
 ### Ease of use
 - [ ] **EASY-1 P1** Redis commands are methods of the adapter, `redis.get(key)` instead of `redis.strings.get(key)`, as in ArchiPy and ioredis. The same holds for the mock, pipelines and watch scopes
-- [ ] **EASY-2 P1** An error class declares `code`, `messageEn`, `messageFa`, `httpStatus` and `grpcStatus`, as in ArchiPy, so an application error brings its own Persian message (`models/errors/base_error.py`)
+- [x] **EASY-2 P1** An error class declares `code`, `messageEn`, `messageFa`, `httpStatus` and `grpcStatus`, as in ArchiPy, so an application error brings its own Persian message (`models/errors/base_error.py`)
 - [ ] **EASY-3 P1** `create(User, { email })` and `bulkCreate(User, [...])` on the SQL adapters take plain values, so no entity is assembled by hand
 - [ ] **EASY-4 P1** Entities are ORM classes in `models/entities`, as in ArchiPy. The lint preset allows TypeORM and the entity base classes there
 - [ ] **EASY-5 P2** Health checks take adapters directly: `HealthModule.register({ readiness: [TypeOrmAdapter, RedisAdapter] })`

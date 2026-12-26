@@ -80,9 +80,9 @@ Errors carry a stable code and an HTTP status. An exception filter at the edge t
 
 ```ts
 class UserAlreadyExistsError extends AlreadyExistsError {
-  constructor(details?: Record<string, unknown>) {
-    super(details, { code: 'USER_ALREADY_EXISTS' });
-  }
+  static override readonly code = 'USER_ALREADY_EXISTS';
+  static override readonly messageEn = 'A user with this email already exists';
+  static override readonly messageFa = 'کاربری با این ایمیل وجود دارد';
 }
 ```
 
@@ -90,7 +90,7 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }]
 ```
 
-Messages are localised by the filter, not by the error class. The filter looks the error code up in a Persian catalogue when its `language` option is `LanguageType.Fa`, and keeps the English message otherwise. `AppUtils.createHttpApp` passes `LANGUAGE`, which is Persian by default.
+An error class holds its message in both languages, as in ArchiPy. The filter answers with `messageFa` when its `language` option is `LanguageType.Fa`, and with the English message otherwise. `AppUtils.createHttpApp` passes `LANGUAGE`, which is Persian by default.
 
 `AppUtils.createHttpApp` builds the Nest application from the `HTTP` section: CORS, gzip, trusted hosts, HTTPS redirect, body and form limits, validation, and the catch-all `ApplicationExceptionFilter` answering in `LANGUAGE`. One difference from ArchiPy is deliberate: CORS credentials are off by default, and the configuration is rejected when they are combined with an origin list or expression that matches any origin.
 

@@ -13,7 +13,8 @@ export abstract class BaseError extends Error {
   static readonly httpStatus: number = 500;
   static readonly grpcStatus: number = 13;
   static readonly retryable: boolean = false;
-  static readonly defaultMessage: string = 'An unknown error occurred';
+  static readonly messageEn: string = 'An unknown error occurred';
+  static readonly messageFa: string = 'خطای ناشناخته‌ای رخ داده است.';
   readonly code: string;
   readonly httpStatus: number;
   readonly grpcStatus: number;
@@ -23,7 +24,7 @@ export abstract class BaseError extends Error {
   constructor(details?: ErrorDetails, options: ErrorOptions = {}) {
     const defaults = new.target;
     super(
-      options.message ?? fillMessage(defaults.defaultMessage, details),
+      options.message ?? fillMessage(defaults.messageEn, details),
       options.cause === undefined ? undefined : { cause: options.cause },
     );
     this.name = defaults.name;

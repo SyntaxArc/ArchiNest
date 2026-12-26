@@ -29,8 +29,6 @@ Import from `@archinest/core`. These helpers turn errors into responses. The err
 
 --8<-- "core/helpers/errors/localization.md"
 
---8<-- "core/helpers/errors/messages.md"
-
 ## OpenAPI
 
 --8<-- "core/helpers/errors/openapi.md"

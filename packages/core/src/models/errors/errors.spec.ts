@@ -202,7 +202,7 @@ describe('error taxonomy', () => {
     expect(error.code).toBe(code);
     expect(error.httpStatus).toBe(status);
     expect(error.message).not.toBe('');
-    expect(error.message).toBe(fillMessage((ErrorClass as unknown as typeof BaseError).defaultMessage));
+    expect(error.message).toBe(fillMessage((ErrorClass as unknown as typeof BaseError).messageEn));
     expect(error.details).toBeUndefined();
   });
 

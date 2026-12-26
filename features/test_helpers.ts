@@ -48,7 +48,8 @@ export function errorName(error: unknown): string {
 }
 
 export type DomainErrorConstructor = (new (details?: ErrorDetails, options?: ErrorOptions) => BaseError) & {
-  readonly defaultMessage: string;
+  readonly messageEn: string;
+  readonly messageFa: string;
   readonly code: string;
   readonly httpStatus: number;
 };

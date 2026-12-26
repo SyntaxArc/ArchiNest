@@ -158,7 +158,7 @@ describe('mapPrismaError', () => {
   it('never leaks the Prisma message or driver text', () => {
     const mapped = mapPrismaError(request('P2002', adapterState('23505')));
 
-    expect(mapped.message).toBe(DatabaseConstraintError.defaultMessage);
+    expect(mapped.message).toBe(DatabaseConstraintError.messageEn);
     expect(JSON.stringify(mapped.details ?? {})).not.toContain('driver text');
   });
 

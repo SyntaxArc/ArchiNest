@@ -42,8 +42,7 @@ export function configuredLanguage(): LanguageType {
 
 export function toGrpcStatusError(error: BaseError, language: LanguageType = configuredLanguage()): GrpcStatusError {
   const isInternal = error.httpStatus >= 500;
-  const fallback = (error.constructor as typeof BaseError).defaultMessage;
-  const message = isInternal ? errorMessageFor(error.code, language, fallback) : localizeError(error, language);
+  const message = isInternal ? errorMessageFor(error.constructor as typeof BaseError, language) : localizeError(error, language);
   const result: GrpcStatusError = { code: grpcStatusCode(error.grpcStatus), message, details: message };
   if (result.code !== status.INTERNAL && result.code !== status.UNKNOWN && error.details !== undefined && Object.keys(error.details).length > 0) {
     result.metadata = new Metadata();

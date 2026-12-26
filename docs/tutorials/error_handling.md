@@ -50,21 +50,22 @@ The full list is in the [error reference](../api_reference/models/errors.md).
 
 ## Business logic errors
 
-Define the errors of your domain by extending the category that fits, and give each one its own code. The status,
-gRPC status and Persian message come from the parent class.
+Define the errors of your domain by extending the category that fits. Give each one its own code and its message in
+English and in Persian. The HTTP status and the gRPC status come from the parent class.
 
 ```ts title="src/models/errors/order.errors.ts"
 import { BusinessRuleViolationError, NotFoundError } from '@archinest/core';
 
 export class OrderNotFoundError extends NotFoundError {
-  constructor(orderId: string) {
-    super({ orderId }, { code: 'ORDER_NOT_FOUND', message: 'Order not found' });
-  }
+  static override readonly code = 'ORDER_NOT_FOUND';
+  static override readonly messageEn = 'Order not found';
+  static override readonly messageFa = 'سفارش پیدا نشد';
 }
 
 export class OrderAlreadyShippedError extends BusinessRuleViolationError {
   static override readonly code = 'ORDER_ALREADY_SHIPPED';
-  static override readonly defaultMessage = 'A shipped order cannot be cancelled';
+  static override readonly messageEn = 'A shipped order cannot be cancelled';
+  static override readonly messageFa = 'سفارش ارسال‌شده لغو نمی‌شود';
 }
 ```
 
@@ -80,7 +81,7 @@ export class OrderLogic {
   private readonly orders = new Set(['100', '101']);
 
   cancel(orderId: string): void {
-    if (!this.orders.has(orderId)) throw new OrderNotFoundError(orderId);
+    if (!this.orders.has(orderId)) throw new OrderNotFoundError({ orderId });
     if (this.shipped.has(orderId)) throw new OrderAlreadyShippedError({ orderId });
     this.orders.delete(orderId);
   }
@@ -167,14 +168,14 @@ For gRPC the same errors become a status code, a message and an `additional_data
 
 ## Messages and languages
 
-Messages are Persian by default, because `LANGUAGE` is `FA`. English uses the message of the error. Persian uses
-a template that is chosen by the code, then by the code of the class. Both name what `details` holds, such as the
-`resourceType` above.
+Messages are Persian by default, because `LANGUAGE` is `FA`. Every error class holds both texts, `messageEn` and
+`messageFa`, and a class that leaves one out uses the text of its parent. A text may name what `details` holds,
+such as `{resourceType}` in the message of `NotFoundError`.
 
 ```ts
 import { LanguageType, toErrorBody } from '@archinest/core';
 
-const missing = new OrderNotFoundError('42');
+const missing = new OrderNotFoundError({ orderId: '42' });
 
 console.log(toErrorBody(missing, LanguageType.En).message);
 console.log(toErrorBody(missing, LanguageType.Fa).message);
@@ -182,11 +183,11 @@ console.log(toErrorBody(missing, LanguageType.Fa).message);
 
 ```text title="Output"
 Order not found
-منبع درخواستی یافت نشد
+سفارش پیدا نشد
 ```
 
 !!! note
-    A custom `message` is shown in English only. In Persian the template of the code or of its class is used.
+    A `message` passed to the constructor is shown in English only. In Persian the `messageFa` of the class is used.
 
 ## System errors
 

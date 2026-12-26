@@ -110,15 +110,15 @@ export class UserOutputDto extends BaseDto {
 }
 ```
 
-A domain error has a stable code. Its base class decides the HTTP status, here 409.
+A domain error has a stable code and a message in each language. Its base class decides the HTTP status, here 409.
 
 ```ts title="src/models/errors/user.errors.ts"
 import { AlreadyExistsError } from '@archinest/core';
 
 export class UserAlreadyExistsError extends AlreadyExistsError {
-  constructor(email: string) {
-    super({ email }, { code: 'USER_ALREADY_EXISTS', message: 'User already exists' });
-  }
+  static override readonly code = 'USER_ALREADY_EXISTS';
+  static override readonly messageEn = 'User already exists';
+  static override readonly messageFa = 'کاربر از قبل وجود دارد.';
 }
 ```
 
@@ -165,7 +165,7 @@ export class UserLogic {
 
   @Transactional()
   async register({ email }: CreateUserInputDto): Promise<UserOutputDto> {
-    if (await this.users.existsByEmail(email)) throw new UserAlreadyExistsError(email);
+    if (await this.users.existsByEmail(email)) throw new UserAlreadyExistsError({ email });
     const user = await this.users.create(email);
     return UserOutputDto.from({ uuid: user.uuid, email: user.email });
   }

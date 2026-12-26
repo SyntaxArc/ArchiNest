@@ -88,7 +88,7 @@ Vault is one of the sources, read when `VAULT__ENABLED` is true. Reading it is a
 
 Five entity bases replace ArchiPy's combinations: `BaseEntity`, `UpdatableEntity`, `DeletableEntity`, `ArchivableEntity` and `ArchivableDeletableEntity`. Admin and manager columns are interfaces in core, schema fragments for Prisma and base classes for TypeORM. An entity is built by an adapter from a full row on the write path. Read paths return response DTOs, so an entity is never built from a partial select.
 
-ArchiPy's errors are ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus` and `defaultMessage`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
+ArchiPy's errors are ported, split into one file per concern as ArchiPy does. Each error declares its defaults as statics, like ArchiPy's `ClassVar`s: `code`, `httpStatus`, `grpcStatus`, `messageEn` and `messageFa`. `BaseError` reads them from `new.target`, so a concrete error has no constructor unless it takes extra typed input. `options.message` and `options.code` still override per instance. ArchiPy is flat; ArchiNest keeps the database, cache, authentication and validation families so a caller can catch a group with `instanceof`.
 
 ```ts
 class UserAlreadyExistsError extends AlreadyExistsError {
@@ -98,7 +98,7 @@ class UserAlreadyExistsError extends AlreadyExistsError {
 
 A domain error subclasses the closest one and overrides what differs. Adapters map driver errors to domain errors and keep the original as `cause`. Logics throw domain errors. Controllers never catch.
 
-Error localisation happens at the edge. An error class carries one English default message. `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`; `ApplicationExceptionFilter` does the same for anything thrown, leaving Nest's `HttpException` answers as they are. The language is `LANGUAGE` of the global configuration, or the `language` option of the filter, which may be a function of the request. For `FA`, the default, the message comes from a Persian catalogue keyed by error code, falling back to the code of the error's class and then to the English message. Server errors never expose their message or details.
+Error localisation happens at the edge. An error class carries its message in English and in Persian, `messageEn` and `messageFa`, as ArchiPy's `message_en` and `message_fa`. `DomainExceptionFilter` maps a `BaseError` to `{ statusCode, code, message, details? }`; `ApplicationExceptionFilter` does the same for anything thrown, leaving Nest's `HttpException` answers as they are. The language is `LANGUAGE` of the global configuration, or the `language` option of the filter, which may be a function of the request. For `FA`, the default, the message is the `messageFa` of the error's class, filled with the details in Persian digits; a class that declares none uses the one of its parent. Server errors never expose their message or details.
 
 `AppUtils.createHttpApp` assembles the HTTP application from the `HTTP` section and installs `ApplicationExceptionFilter` with `LANGUAGE`, the validation pipe and the interceptor that turns a failure inside a server-sent event stream into an error event. CORS differs from ArchiPy on purpose: credentials are off by default, and the section is rejected when they are combined with an origin list or expression that matches any origin.
 
@@ -112,7 +112,7 @@ The application tree above is what a service built on ArchiNest looks like. This
 
 | Package | Owns | ArchiPy |
 | --- | --- | --- |
-| `@archinest/core` | Everything that needs no driver: config sections and the Vault settings source, the error taxonomy and message catalogue, entity and DTO bases, the SQL search contract, pure helpers, `AppUtils`, `@Transactional()`, the exception filters | `archipy` |
+| `@archinest/core` | Everything that needs no driver: config sections and the Vault settings source, the error taxonomy with its English and Persian messages, entity and DTO bases, the SQL search contract, pure helpers, `AppUtils`, `@Transactional()`, the exception filters | `archipy` |
 | `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` | The Postgres adapter and transaction runner for one ORM. Both implement core's search contract (`SearchQuery` in, `SearchResult` out) and its error mapping | `packages/postgres` |
 | `@archinest/sqlite`, `@archinest/mysql`, `@archinest/starrocks` | One SQL variant each: data source options and a module over the TypeORM adapter | `packages/sqlite`, `packages/mysql`, `packages/starrocks` |
 | `@archinest/redis` | The Redis adapter, mock and error mapping | `packages/redis` |

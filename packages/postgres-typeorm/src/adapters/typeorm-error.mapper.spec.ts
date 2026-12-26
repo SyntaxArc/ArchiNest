@@ -172,7 +172,7 @@ describe('mapTypeOrmError', () => {
   it('never leaks the driver message', () => {
     const mapped = mapTypeOrmError(failed({ code: '57014' }));
 
-    expect(mapped.message).toBe(DatabaseTimeoutError.defaultMessage);
+    expect(mapped.message).toBe(DatabaseTimeoutError.messageEn);
   });
 
   it('returns domain errors unchanged', () => {
