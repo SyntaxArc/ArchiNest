@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 import { EmailConfigSection } from '@archinest/core';
 import { AttachmentHandler, EmailAdapter, EmailConnectionPool } from '@archinest/email';
 import type { ScenarioContext } from '../scenario_context.js';
@@ -42,12 +43,18 @@ export function handler(world: ScenarioContext): AttachmentHandler {
   return new AttachmentHandler(emailConfig(world).ATTACHMENTS);
 }
 
-export async function startHttpServer(world: ScenarioContext, content: string): Promise<{ url: string; requested: string[] }> {
+export async function startHttpServer(
+  world: ScenarioContext,
+  content: string,
+  { truncatedGzip = false } = {},
+): Promise<{ url: string; requested: string[] }> {
   const requested: string[] = [];
+  const payload = truncatedGzip ? gzipSync(content).subarray(0, -8) : Buffer.from(content);
+  const headers = { 'content-length': payload.length, ...(truncatedGzip ? { 'content-encoding': 'gzip' } : {}) };
   const server = createServer((request, response) => {
     requested.push(request.url ?? '');
-    response.writeHead(200, { 'content-length': Buffer.byteLength(content) });
-    response.end(content);
+    response.writeHead(200, headers);
+    response.end(payload);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   world.onCleanup(async () => {

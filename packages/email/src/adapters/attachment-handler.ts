@@ -1,4 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import { get as httpGet } from 'node:http';
+import type { IncomingMessage } from 'node:http';
+import { get as httpsGet } from 'node:https';
+import { pipeline } from 'node:stream';
+import type { Readable, Transform } from 'node:stream';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import {
   EmailAttachmentDto,
   EmailAttachmentType,
@@ -30,6 +36,30 @@ export function exceedsMaxSize(maxSize: number): InvalidArgumentError {
 
 function tooLarge(maxSize: number): InvalidArgumentError {
   return new InvalidArgumentError({ argument: 'attachment', reason: 'url_content_too_large', maxSize });
+}
+
+const DECODERS: Readonly<Record<string, () => Transform>> = {
+  gzip: createGunzip,
+  'x-gzip': createGunzip,
+  deflate: createInflate,
+  br: createBrotliDecompress,
+};
+
+function request(url: URL, timeoutMs: number): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const get = url.protocol === 'https:' ? httpsGet : httpGet;
+    const headers = { accept: '*/*', 'accept-encoding': 'gzip, br', 'user-agent': 'node' };
+    get(url, { headers, signal: AbortSignal.timeout(timeoutMs) }, resolve).once('error', reject);
+  });
+}
+
+function decoded(response: IncomingMessage): Readable {
+  const codings = (response.headers['content-encoding'] ?? '').toLowerCase().split(',');
+  const decoders = codings.flatMap((coding) => DECODERS[coding.trim()]?.() ?? []).reverse();
+  const last = decoders.at(-1);
+  if (last === undefined) return response;
+  pipeline([response, ...decoders], () => undefined);
+  return last;
 }
 
 export async function collect(chunks: AsyncIterable<Uint8Array | string>, limit: number, exceeded: () => Error): Promise<Buffer> {
@@ -95,9 +125,13 @@ export class AttachmentHandler {
     if (allowed !== undefined && !allowed.includes(url.hostname)) {
       throw new InvalidArgumentError({ argument: 'source', reason: 'url_host_not_allowed' });
     }
-    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(this.limits.URL_TIMEOUT * 1000) });
-    if (!response.ok) throw new Error(`The attachment URL answered with status ${response.status}`);
-    if (response.body === null) return Buffer.alloc(0);
-    return collect(response.body, maxSize, () => tooLarge(maxSize));
+    const response = await request(url, this.limits.URL_TIMEOUT * 1000);
+    try {
+      const status = response.statusCode ?? 0;
+      if (status < 200 || status > 299) throw new Error(`The attachment URL answered with status ${status}`);
+      return await collect(decoded(response), maxSize, () => tooLarge(maxSize));
+    } finally {
+      response.destroy();
+    }
   }
 }

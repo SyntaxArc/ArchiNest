@@ -136,6 +136,11 @@ When('I try to create a URL attachment from {string}', async function (this: Sce
   await tryAttachment(this, () => handler(this).createAttachment(url, 'x.bin', EmailAttachmentType.Url));
 });
 
+When('I try to create a URL attachment from a truncated gzip response', async function (this: ScenarioContext) {
+  const server = await startHttpServer(this, 'partial attachment', { truncatedGzip: true });
+  await tryAttachment(this, () => handler(this).createAttachment(`${server.url}/truncated.bin`, 'truncated.bin', EmailAttachmentType.Url));
+});
+
 When(
   'I try to create a URL attachment of {int} bytes with a maximum size of {int} bytes',
   async function (this: ScenarioContext, size: number, maxSize: number) {
