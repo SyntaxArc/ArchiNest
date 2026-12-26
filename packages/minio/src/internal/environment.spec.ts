@@ -69,6 +69,13 @@ describe('MinioConfigSection', () => {
     expect(loaded.PROXIES_CONFIG.proxy_use_forwarding_for_https).toBe(true);
   });
 
+  it('opens connections with the configured idle time before the first probe', () => {
+    const probing = buildClient(config({ TCP_KEEPALIVE: true, TCP_KEEPALIVE_IDLE: 60 }));
+    expect([probing.http.keepAliveMsecs, probing.https.keepAliveMsecs]).toEqual([60_000, 60_000]);
+    expect(buildClient(config({ TCP_KEEPALIVE: true })).http.keepAliveMsecs).toBeUndefined();
+    expect(buildClient(config({ TCP_KEEPALIVE_IDLE: 60 })).http.keepAliveMsecs).toBeUndefined();
+  });
+
   it('forwards HTTPS requests to an HTTPS proxy when asked', () => {
     const forwarding = config({
       ENDPOINT: 'https://s3.example.com',

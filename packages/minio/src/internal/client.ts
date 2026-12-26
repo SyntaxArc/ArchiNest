@@ -63,9 +63,21 @@ function proxyTlsOptions(config: MinioConfigSection): HttpsAgentOptions {
   };
 }
 
-function keepingAlive<T extends HttpAgent>(agent: T, enabled: boolean | undefined): T {
-  if (enabled === true) {
-    agent.on('free', (socket: { setKeepAlive(enable: boolean): void }) => socket.setKeepAlive(true));
+interface ProbedSocket {
+  setKeepAlive(enable: boolean, initialDelay: number, interval: number, count: number): void;
+}
+
+function probeDelay(config: MinioConfigSection): AgentOptions {
+  if (config.TCP_KEEPALIVE !== true || config.TCP_KEEPALIVE_IDLE === undefined) return {};
+  return { keepAliveMsecs: config.TCP_KEEPALIVE_IDLE * 1000 };
+}
+
+function keepingAlive<T extends HttpAgent>(agent: T, config: MinioConfigSection): T {
+  if (config.TCP_KEEPALIVE === true) {
+    const idle = (config.TCP_KEEPALIVE_IDLE ?? 0) * 1000;
+    const interval = (config.TCP_KEEPALIVE_INTERVAL ?? 0) * 1000;
+    const count = config.TCP_KEEPALIVE_COUNT ?? 0;
+    agent.on('free', (socket: ProbedSocket) => socket.setKeepAlive(true, idle, interval, count));
   }
   return agent;
 }
@@ -75,7 +87,8 @@ function secureAgent(config: MinioConfigSection, proxy: string, https: HttpsAgen
   const { proxy_use_forwarding_for_https: isForwarding } = config.PROXIES_CONFIG;
   if (isForwarding && new URL(proxy).protocol === 'https:') {
     const { maxSockets, keepAlive } = https;
-    return new HttpProxyAgent(proxy, { maxSockets, keepAlive, ...proxyTlsOptions(config) }) as unknown as HttpsAgent;
+    const forwarding = { maxSockets, keepAlive, ...probeDelay(config), ...proxyTlsOptions(config) };
+    return new HttpProxyAgent(proxy, forwarding) as unknown as HttpsAgent;
   }
   return new HttpsProxyAgent(proxy, { ...https, ...proxyTlsOptions(config) }) as unknown as HttpsAgent;
 }
@@ -91,8 +104,8 @@ function requestHandler(
   return new NodeHttpHandler({
     connectionTimeout: config.CONNECT_TIMEOUT * 1000,
     socketTimeout: config.READ_TIMEOUT * 1000,
-    httpAgent: keepingAlive(httpAgent, config.TCP_KEEPALIVE),
-    httpsAgent: keepingAlive(secureAgent(config, proxies.https, https), config.TCP_KEEPALIVE),
+    httpAgent: keepingAlive(httpAgent, config),
+    httpsAgent: keepingAlive(secureAgent(config, proxies.https, https), config),
   });
 }
 
@@ -104,7 +117,7 @@ function checksum(mode: MinioConfigSection['REQUEST_CHECKSUM_CALCULATION']): 'WH
 export function buildClient(config: MinioConfigSection): ResolvedClient {
   const endpoint = resolveEndpoint(config);
   try {
-    const http: AgentOptions = { keepAlive: true, maxSockets: config.MAX_POOL_CONNECTIONS };
+    const http: AgentOptions = { keepAlive: true, maxSockets: config.MAX_POOL_CONNECTIONS, ...probeDelay(config) };
     const https: HttpsAgentOptions = { ...http, ...tlsOptions(config) };
     const options: S3ClientConfig = {
       endpoint,

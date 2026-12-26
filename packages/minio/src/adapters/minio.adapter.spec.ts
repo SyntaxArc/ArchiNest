@@ -90,4 +90,15 @@ describe('MinioAdapter', () => {
     expect([loaded.USE_SSL, loaded.TCP_KEEPALIVE, loaded.PROXIES.https]).toEqual([true, false, 'http://user:secret@proxy']);
     expect(JSON.stringify(loaded)).not.toContain('secret');
   });
+
+  it('reads the keepalive probe settings and rejects values below one', () => {
+    const environment = { MINIO__TCP_KEEPALIVE_IDLE: '60', MINIO__TCP_KEEPALIVE_INTERVAL: '10', MINIO__TCP_KEEPALIVE_COUNT: '3' };
+    const loaded = loadEnv({ MINIO: new MinioConfigSection() }, environment).MINIO;
+    expect([loaded.TCP_KEEPALIVE_IDLE, loaded.TCP_KEEPALIVE_INTERVAL, loaded.TCP_KEEPALIVE_COUNT]).toEqual([60, 10, 3]);
+    const unset = new MinioConfigSection();
+    expect([unset.TCP_KEEPALIVE_IDLE, unset.TCP_KEEPALIVE_INTERVAL, unset.TCP_KEEPALIVE_COUNT]).toEqual([undefined, undefined, undefined]);
+    expect(() => loadEnv({ MINIO: new MinioConfigSection() }, { MINIO__TCP_KEEPALIVE_COUNT: '0' })).toThrow(
+      'MINIO__TCP_KEEPALIVE_COUNT must be an integer of at least 1',
+    );
+  });
 });

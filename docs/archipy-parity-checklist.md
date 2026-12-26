@@ -11,7 +11,7 @@ Priority: **P1** = used by almost every service built on ArchiPy; **P2** = commo
 ArchiPy published 6.3.0 (cff1266) on 2026-12-26. This round applied its changes and then read ArchiNest as a new developer would: the quickstart, the starter and each module next to ArchiPy's own examples. The second list holds every place where ArchiNest needed more code than ArchiPy or than plain NestJS.
 
 ### ArchiPy 6.3.0
-- [ ] **V630-1 P2** MinIO keepalive probes: `TCP_KEEPALIVE_IDLE`, `TCP_KEEPALIVE_INTERVAL` and `TCP_KEEPALIVE_COUNT` (`configs/sections/minio.py`)
+- [x] **V630-1 P2** MinIO keepalive probes: `TCP_KEEPALIVE_IDLE`, `TCP_KEEPALIVE_INTERVAL` and `TCP_KEEPALIVE_COUNT` (`configs/sections/minio.py`)
 - [ ] **V630-2 P2** A URL attachment is checked against the size limit before each downloaded chunk is kept, and a truncated gzip response is rejected (`adapters/email/adapters.py`)
 - [ ] **V630-3 P3** Test images: Keycloak 26.8.4 and Vault 2.2.3
 

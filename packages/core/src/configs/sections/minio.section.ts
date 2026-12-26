@@ -1,4 +1,4 @@
-import { defineOptionalBoolean, hideFields } from './section-fields.js';
+import { atLeast, defineOptionalBoolean, defineOptionalNumber, hideFields } from './section-fields.js';
 
 export type MinioAddressingStyle = 'auto' | 'path' | 'virtual';
 export type MinioRetryMode = 'legacy' | 'standard' | 'adaptive';
@@ -41,6 +41,9 @@ export class MinioConfigSection {
   PROXIES: MinioProxies = { http: '', https: '' };
   PROXIES_CONFIG: MinioProxiesConfig = { proxy_ca_bundle: '', proxy_client_cert: '', proxy_use_forwarding_for_https: false };
   TCP_KEEPALIVE: boolean | undefined = undefined;
+  declare TCP_KEEPALIVE_IDLE: number | undefined;
+  declare TCP_KEEPALIVE_INTERVAL: number | undefined;
+  declare TCP_KEEPALIVE_COUNT: number | undefined;
   USER_AGENT_EXTRA = '';
   PROFILE_NAME = '';
 
@@ -48,6 +51,9 @@ export class MinioConfigSection {
     hideFields(this, ['ACCESS_KEY', 'SECRET_KEY', 'SESSION_TOKEN', 'PROXIES']);
     defineOptionalBoolean(this, 'USE_SSL');
     defineOptionalBoolean(this, 'TCP_KEEPALIVE');
+    defineOptionalNumber(this, 'TCP_KEEPALIVE_IDLE');
+    defineOptionalNumber(this, 'TCP_KEEPALIVE_INTERVAL');
+    defineOptionalNumber(this, 'TCP_KEEPALIVE_COUNT');
   }
 
   validate(): string[] {
@@ -77,6 +83,7 @@ export class MinioConfigSection {
       const value: unknown = this[field];
       if (value !== undefined && typeof value !== 'boolean') issues.push(`MINIO__${field} must be a boolean`);
     }
+    issues.push(...atLeast('MINIO', this, { TCP_KEEPALIVE_IDLE: 1, TCP_KEEPALIVE_INTERVAL: 1, TCP_KEEPALIVE_COUNT: 1 }));
     return issues;
   }
 }

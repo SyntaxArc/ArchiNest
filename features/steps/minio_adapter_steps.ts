@@ -127,6 +127,9 @@ Given(
     await writeFile(key, 'key');
     const config = minioConfig({
       TCP_KEEPALIVE: keepalive === 'none' ? undefined : keepalive === 'true',
+      TCP_KEEPALIVE_IDLE: keepalive === 'true' ? 60 : undefined,
+      TCP_KEEPALIVE_INTERVAL: keepalive === 'true' ? 10 : undefined,
+      TCP_KEEPALIVE_COUNT: keepalive === 'true' ? 3 : undefined,
       USER_AGENT_EXTRA: agent === 'none' ? '' : agent,
       CLIENT_CERT: cert === 'none' ? '' : certificate,
       CLIENT_KEY: cert === 'pair' ? key : '',
@@ -148,9 +151,17 @@ Then('the S3 client should use the configured client options', async function (t
   const proxyOf = (agent: object): string => (agent as { proxy?: URL }).proxy?.origin ?? '';
   assert.equal(proxyOf(settings.httpAgent), expected.PROXIES.http);
   assert.equal(proxyOf(settings.httpsAgent), expected.PROXIES.https);
+  const delays = [settings.httpAgent, settings.httpsAgent].map((agent) => (agent as { keepAliveMsecs?: number }).keepAliveMsecs);
+  assert.deepEqual(delays, expected.TCP_KEEPALIVE === true ? [60_000, 60_000] : [1000, 1000]);
   const freeListeners = (settings.httpsAgent as unknown as { listenerCount(event: string): number }).listenerCount('free');
   const plain = expected.PROXIES.https === '';
   if (plain) assert.equal(freeListeners > 1, expected.TCP_KEEPALIVE === true);
+  if (plain && expected.TCP_KEEPALIVE === true) {
+    const probes: unknown[][] = [];
+    const listeners = (settings.httpsAgent as unknown as { listeners(event: string): ((socket: object) => void)[] }).listeners('free');
+    listeners.at(-1)?.({ setKeepAlive: (...args: unknown[]) => probes.push(args) });
+    assert.deepEqual(probes, [[true, 60_000, 10_000, 3]]);
+  }
   if (expected.USER_AGENT_EXTRA !== '') {
     assert.ok(JSON.stringify(adapter['client'].config.customUserAgent).includes(expected.USER_AGENT_EXTRA));
   }

@@ -34,7 +34,8 @@ MINIO__SECRET_KEY=change-me
 | `CONNECT_TIMEOUT`, `READ_TIMEOUT` | `60`, `60` | Seconds |
 | `RETRIES_MAX_ATTEMPTS`, `RETRIES_MODE` | `3`, `standard` | Retries after the first attempt |
 | `MAX_POOL_CONNECTIONS` | `10` | HTTP connections |
-| `TCP_KEEPALIVE` | unset | `true` turns on keep-alive probes |
+| `TCP_KEEPALIVE` | unset | `true` applies the three settings below. Node.js probes its connections in either case |
+| `TCP_KEEPALIVE_IDLE`, `TCP_KEEPALIVE_INTERVAL`, `TCP_KEEPALIVE_COUNT` | unset | Idle seconds before the first probe, seconds between probes, and unanswered probes before the connection is dropped. Each is a positive integer. Unset leaves the values of Node.js: one second, one second and ten probes. The idle time applies from the moment a connection opens. The interval and the count need Node 24.19 or later, and apply while a connection waits in the pool |
 | `VERIFY_SSL`, `CA_BUNDLE` | `true`, empty | Server certificate checks. `AWS_CA_BUNDLE` is used when `CA_BUNDLE` is empty |
 | `CLIENT_CERT`, `CLIENT_KEY` | empty | Mutual TLS |
 
