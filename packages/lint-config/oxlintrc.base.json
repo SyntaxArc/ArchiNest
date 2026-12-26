@@ -298,42 +298,42 @@
           {
             "name": "@prisma/client",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
           },
           {
             "name": "@archinest/postgres-prisma",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
           },
           {
             "name": "pg",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
           },
           {
             "name": "@prisma/adapter-pg",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
           },
           {
             "name": "typeorm",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters, models/entities and configs/ may import TypeORM or @archinest/postgres-typeorm as a value."
+            "message": "R5: only repositories/*/adapters, models/entities, configs/ and the root module may import TypeORM or @archinest/postgres-typeorm as a value."
           },
           {
             "name": "@archinest/postgres-typeorm",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters, models/entities and configs/ may import TypeORM or @archinest/postgres-typeorm as a value."
+            "message": "R5: only repositories/*/adapters, models/entities, configs/ and the root module may import TypeORM or @archinest/postgres-typeorm as a value."
           },
           {
             "name": "ioredis",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
           },
           {
             "name": "@archinest/redis",
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
           }
         ],
         "patterns": [
@@ -344,7 +344,7 @@
               "**/generated/prisma*"
             ],
             "allowTypeImports": true,
-            "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+            "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
           }
         ]
       }
@@ -421,6 +421,38 @@
     },
     {
       "files": [
+        "**/src/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@archinest/core",
+                "importNames": [
+                  "Transactional",
+                  "PostgresTransactional",
+                  "MySQLTransactional",
+                  "SQLiteTransactional",
+                  "StarRocksTransactional"
+                ],
+                "message": "R9: @Transactional() belongs on logics only."
+              },
+              {
+                "name": "@nestjs/core",
+                "importNames": [
+                  "ModuleRef"
+                ],
+                "message": "R11: ModuleRef lookups hide dependencies; only adapters may use them."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "**/src/models/entities/**"
       ],
       "rules": {
@@ -449,32 +481,32 @@
               {
                 "name": "@prisma/client",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "@archinest/postgres-prisma",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "pg",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "@prisma/adapter-pg",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "ioredis",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
               },
               {
                 "name": "@archinest/redis",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
               }
             ],
             "patterns": [
@@ -485,7 +517,7 @@
                   "**/generated/prisma*"
                 ],
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               }
             ]
           }
@@ -511,42 +543,42 @@
               {
                 "name": "@prisma/client",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "@archinest/postgres-prisma",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "pg",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "@prisma/adapter-pg",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "typeorm",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters, models/entities and configs/ may import TypeORM or @archinest/postgres-typeorm as a value."
+                "message": "R5: only repositories/*/adapters, models/entities, configs/ and the root module may import TypeORM or @archinest/postgres-typeorm as a value."
               },
               {
                 "name": "@archinest/postgres-typeorm",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters, models/entities and configs/ may import TypeORM or @archinest/postgres-typeorm as a value."
+                "message": "R5: only repositories/*/adapters, models/entities, configs/ and the root module may import TypeORM or @archinest/postgres-typeorm as a value."
               },
               {
                 "name": "ioredis",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
               },
               {
                 "name": "@archinest/redis",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
               }
             ],
             "patterns": [
@@ -557,7 +589,7 @@
                   "**/generated/prisma*"
                 ],
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "group": [
@@ -609,42 +641,42 @@
               {
                 "name": "@prisma/client",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "@archinest/postgres-prisma",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "pg",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "@prisma/adapter-pg",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "name": "typeorm",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters, models/entities and configs/ may import TypeORM or @archinest/postgres-typeorm as a value."
+                "message": "R5: only repositories/*/adapters, models/entities, configs/ and the root module may import TypeORM or @archinest/postgres-typeorm as a value."
               },
               {
                 "name": "@archinest/postgres-typeorm",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters, models/entities and configs/ may import TypeORM or @archinest/postgres-typeorm as a value."
+                "message": "R5: only repositories/*/adapters, models/entities, configs/ and the root module may import TypeORM or @archinest/postgres-typeorm as a value."
               },
               {
                 "name": "ioredis",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
               },
               {
                 "name": "@archinest/redis",
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import ioredis or @archinest/redis as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import ioredis or @archinest/redis as a value."
               }
             ],
             "patterns": [
@@ -655,7 +687,7 @@
                   "**/generated/prisma*"
                 ],
                 "allowTypeImports": true,
-                "message": "R5: only repositories/*/adapters (and configs/ wiring) may import Prisma or @archinest/postgres-prisma as a value."
+                "message": "R5: only repositories/*/adapters, configs/ and the root module may import Prisma or @archinest/postgres-prisma as a value."
               },
               {
                 "group": [

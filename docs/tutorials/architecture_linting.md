@@ -85,13 +85,13 @@ import { UserLogic } from '../../../logics/user/user.logic.js';
 
 ```typescript
 // src/models/dtos/user/user-repository.dto.ts
-import type { UserRecord } from '../../entities/user/user.entity.js';
+import type { User } from '../../entities/user.entity.js';
 ```
 
 Helpers may not import repositories, logics or controllers, and may not import I/O modules such as `node:fs`,
 `node:http` or `undici`. Read the file in an adapter and pass the content to the helper.
 
-### Only adapters and configs use clients (R5)
+### Only adapters and wiring use clients (R5)
 
 ```typescript
 // src/repositories/user/user.repository.ts
@@ -105,10 +105,11 @@ import { RedisPort } from '@archinest/redis';
 
 The restricted imports are Prisma, a generated Prisma client, `pg`, `typeorm`, `ioredis`,
 `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` and `@archinest/redis`. `import type` is allowed
-everywhere. Entities are the exception, as in ArchiPy, where an entity is the ORM class: files under
-`src/models/entities/` may import `typeorm` and `@archinest/postgres-typeorm`, so an entity uses `@Entity()`,
-`@Column()` and the entity base classes. Packages that are not in the list, such as the Kafka or SQLite adapters, are
-not checked by this rule.
+everywhere. The wiring may import them too: `src/configs/` and the files directly under `src/`, so `app.module.ts`
+imports `TypeOrmModule` and `RedisModule` like any Nest application. Entities are the other exception, as in ArchiPy,
+where an entity is the ORM class: files under `src/models/entities/` may import `typeorm` and
+`@archinest/postgres-typeorm`, so an entity uses `@Entity()`, `@Column()` and the entity base classes. Packages that
+are not in the list, such as the Kafka or SQLite adapters, are not checked by this rule.
 
 ### Logics know nothing about transport (R6)
 

@@ -34,7 +34,7 @@ Any other file under `src/` is reported by `boundaries/no-unknown-files`.
 | R2 | Controllers import no repository or adapter | `boundaries/dependencies` |
 | R3 | Logics import no adapter and no other domain's repository | `boundaries/dependencies` |
 | R4 | Repositories and adapters import no logic, controller or other domain's repository | `boundaries/dependencies` |
-| R5 | Database and Redis clients are imported as values only in adapters and configs; entities may import TypeORM | `no-restricted-imports` |
+| R5 | Database and Redis clients are imported as values only in adapters, configs and the root module; entities may import TypeORM | `no-restricted-imports` |
 | R6 | Logics import no HTTP exceptions, transport decorators, `express`, `fastify` or `@nestjs/platform-*` | `no-restricted-imports` |
 | R7 | Helpers import no repository, adapter, logic or controller, and no I/O module | `boundaries/dependencies`, `no-restricted-imports` |
 | R8 | `process.env` is used only under `src/configs/` | `node/no-process-env` |
@@ -50,8 +50,9 @@ another.
 ## Restricted packages
 
 R5 covers `@prisma/*`, generated Prisma clients, `pg`, `typeorm`, `ioredis`, `@archinest/postgres-prisma`,
-`@archinest/postgres-typeorm` and `@archinest/redis`. Type imports are allowed. Files under `src/models/entities/` may
-also import `typeorm` and `@archinest/postgres-typeorm` as values.
+`@archinest/postgres-typeorm` and `@archinest/redis`. Type imports are allowed. Files under `src/configs/` and files
+directly under `src/`, such as `app.module.ts`, may import all of them as values. Files under `src/models/entities/`
+may import `typeorm` and `@archinest/postgres-typeorm` as values.
 
 R6 covers `@nestjs/common` names that start with `Http` or end with `Exception`, and `Controller`, `Get`, `Post`, `Put`,
 `Patch`, `Delete`, `Req`, `Res`, `Request`, `Response`, `Body`, `Param`, `Query`, `Headers`, `UseGuards`, `UseFilters`,

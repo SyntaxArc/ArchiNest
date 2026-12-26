@@ -130,5 +130,11 @@
       "eslint(no-restricted-imports)",
       "R5"
     ]
+  ],
+  "src/entry-uses-transactional.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R9"
+    ]
   ]
 }
