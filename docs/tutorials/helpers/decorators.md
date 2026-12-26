@@ -280,7 +280,7 @@ class AuditLogic {
 
   @Transactional()
   async record(action: string, fail = false): Promise<void> {
-    await this.database.create(Object.assign(new AuditEntry(), { action }));
+    await this.database.create(AuditEntry, { action });
     if (fail) throw new Error('rejected');
   }
 
@@ -390,7 +390,7 @@ export class ReportLogic {
 
   @Transactional('reports', { propagation: 'requires-new' })
   async publish(action: string): Promise<void> {
-    await this.reports.create(Object.assign(new AuditEntry(), { action }));
+    await this.reports.create(AuditEntry, { action });
   }
 }
 ```

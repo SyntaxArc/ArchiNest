@@ -72,6 +72,28 @@ describe('TypeOrmAdapter', () => {
     expect(manager.insert).toHaveBeenCalledWith(Note, note);
   });
 
+  it('creates from the entity class and its values', async () => {
+    const { adapter, manager } = build();
+
+    const note = await adapter.create(Note, { title: 't' });
+
+    expect(note).toBeInstanceOf(Note);
+    expect(note.title).toBe('t');
+    expect(manager.insert).toHaveBeenCalledWith(Note, note);
+  });
+
+  it('bulk creates from the entity class and a list of values', async () => {
+    const { adapter, manager } = build();
+
+    const notes = await adapter.bulkCreate(Note, [{ title: 'a' }, { title: 'b' }]);
+
+    expect(notes.map((note) => note.title)).toEqual(['a', 'b']);
+    expect(notes.every((note) => note instanceof Note)).toBe(true);
+    expect(manager.insert).toHaveBeenCalledWith(Note, notes);
+    expect(await adapter.bulkCreate(Note, [])).toEqual([]);
+    expect(manager.insert).toHaveBeenCalledTimes(1);
+  });
+
   it('bulk creates in one insert and skips an empty list', async () => {
     const { adapter, manager } = build();
     const notes = [new Note(), new Note()];

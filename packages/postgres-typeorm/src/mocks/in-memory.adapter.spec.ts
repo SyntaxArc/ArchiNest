@@ -41,6 +41,19 @@ describe('InMemoryTypeOrmAdapter', () => {
     expect(created).toBeInstanceOf(DeletableEntity);
   });
 
+  it('creates from the entity class and its values', async () => {
+    const adapter = new InMemoryTypeOrmAdapter();
+
+    const created = await adapter.create(Member, { email: 'a@x.io', rank: 2 });
+    const many = await adapter.bulkCreate(Member, [{ email: 'b@x.io' }, { email: 'c@x.io' }]);
+
+    expect(created).toBeInstanceOf(Member);
+    expect(created.uuid).toMatch(/^[0-9a-f-]{36}$/);
+    expect((await adapter.getByUuid(Member, created.uuid))?.rank).toBe(2);
+    expect(many.map((row) => row.email)).toEqual(['b@x.io', 'c@x.io']);
+    expect((await adapter.search(Member)).totalCount).toBe(3);
+  });
+
   it('returns copies, never the stored object', async () => {
     const adapter = new InMemoryTypeOrmAdapter();
     const created = await adapter.create(member('a@x.io'));

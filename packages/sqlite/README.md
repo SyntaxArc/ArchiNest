@@ -108,7 +108,7 @@ export class UserRepository {
   constructor(private readonly database: TypeOrmAdapterPort) {}
 
   create(username: string, email: string): Promise<User> {
-    return this.database.create(Object.assign(new User(), { username, email }));
+    return this.database.create(User, { username, email });
   }
 
   async count(): Promise<number> {

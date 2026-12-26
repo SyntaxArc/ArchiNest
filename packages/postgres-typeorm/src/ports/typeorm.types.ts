@@ -5,6 +5,8 @@ export type EntityClass<T> = new () => T;
 
 export type EntityShape = Pick<BaseEntityProps, 'uuid'>;
 
+export type EntityValues<T> = Partial<T>;
+
 export type EntityChanges<T> = Partial<Omit<T, 'uuid' | 'createdAt' | 'updatedAt' | 'deletedAt'>>;
 
 export interface GetOptions {
@@ -26,6 +28,18 @@ export interface HealthDetail {
 }
 
 export type HealthResult = Record<string, HealthDetail>;
+
+function isEntityClass<T>(value: unknown): value is EntityClass<T> {
+  return typeof value === 'function';
+}
+
+export function entityFrom<T extends object>(entity: T | EntityClass<T>, values?: EntityValues<T>): T {
+  return isEntityClass<T>(entity) ? Object.assign(new entity(), values) : entity;
+}
+
+export function entitiesFrom<T extends object>(entities: readonly T[] | EntityClass<T>, values: readonly EntityValues<T>[] = []): T[] {
+  return isEntityClass<T>(entities) ? values.map((item) => Object.assign(new entities(), item)) : [...entities];
+}
 
 const IMMUTABLE_FIELDS = ['uuid', 'createdAt', 'updatedAt', 'deletedAt'] as const;
 

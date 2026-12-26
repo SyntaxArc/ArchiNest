@@ -5,11 +5,12 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterTypeOrm } from '@nestjs-cls/transactional-adapter-typeorm';
 import type { DataSource, EntityManager, ObjectLiteral, QueryRunner, Repository, SelectQueryBuilder } from 'typeorm';
 import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
-import { assertMutableChanges } from '../ports/typeorm.types.js';
+import { assertMutableChanges, entitiesFrom, entityFrom } from '../ports/typeorm.types.js';
 import type {
   EntityChanges,
   EntityClass,
   EntityShape,
+  EntityValues,
   GetOptions,
   HealthResult,
   TypeOrmSearchOptions,
@@ -88,22 +89,28 @@ export class TypeOrmAdapter extends TypeOrmAdapterPort {
     return typeof plan === 'string' ? (JSON.parse(plan) as unknown) : plan;
   }
 
-  async create<T extends EntityShape>(entity: T): Promise<T> {
+  create<T extends EntityShape>(entity: T): Promise<T>;
+  create<T extends EntityShape>(entity: EntityClass<T>, values: EntityValues<T>): Promise<T>;
+  async create<T extends EntityShape>(entity: T | EntityClass<T>, values?: EntityValues<T>): Promise<T> {
+    const row = entityFrom(entity, values);
     return this.guard(async () => {
-      const target = entity.constructor as EntityClass<T>;
-      if (this.writeOnly) await insertWithoutReadBack(this.manager, target, [entity]);
-      else await this.manager.insert(target, entity as never);
-      return entity;
+      const target = row.constructor as EntityClass<T>;
+      if (this.writeOnly) await insertWithoutReadBack(this.manager, target, [row]);
+      else await this.manager.insert(target, row as never);
+      return row;
     });
   }
 
-  async bulkCreate<T extends EntityShape>(entities: readonly T[]): Promise<T[]> {
-    const first = entities[0];
+  bulkCreate<T extends EntityShape>(entities: readonly T[]): Promise<T[]>;
+  bulkCreate<T extends EntityShape>(entity: EntityClass<T>, values: readonly EntityValues<T>[]): Promise<T[]>;
+  async bulkCreate<T extends EntityShape>(entities: readonly T[] | EntityClass<T>, values?: readonly EntityValues<T>[]): Promise<T[]> {
+    const rows = entitiesFrom(entities, values);
+    const first = rows[0];
     if (first === undefined) return [];
     return this.guard(async () => {
       const insert = this.writeOnly ? insertWithoutReadBack : insertAll;
-      await insert(this.manager, first.constructor as EntityClass<T>, entities);
-      return [...entities];
+      await insert(this.manager, first.constructor as EntityClass<T>, rows);
+      return rows;
     });
   }
 

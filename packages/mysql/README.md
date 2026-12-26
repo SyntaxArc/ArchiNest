@@ -125,7 +125,7 @@ export class UserRepository {
   constructor(private readonly database: TypeOrmAdapterPort) {}
 
   create(username: string): Promise<User> {
-    return this.database.create(Object.assign(new User(), { username }));
+    return this.database.create(User, { username });
   }
 
   findByPrefix(prefix: string): Promise<SearchResult<User>> {

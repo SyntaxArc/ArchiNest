@@ -144,7 +144,7 @@ export class UserRepository {
   }
 
   create(email: string): Promise<User> {
-    return this.database.create(Object.assign(new User(), { email }));
+    return this.database.create(User, { email });
   }
 }
 ```

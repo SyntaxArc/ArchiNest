@@ -15,6 +15,7 @@ export type {
   EntityChanges,
   EntityClass,
   EntityShape,
+  EntityValues,
   GetOptions,
   HealthDetail,
   HealthResult,

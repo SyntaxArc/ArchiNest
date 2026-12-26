@@ -132,7 +132,7 @@ export class UserRepository {
   constructor(private readonly database: TypeOrmAdapterPort) {}
 
   create(email: string): Promise<User> {
-    return this.database.create(Object.assign(new User(), { email, rank: 0 }));
+    return this.database.create(User, { email, rank: 0 });
   }
 
   findByUuid(uuid: string): Promise<User | null> {
@@ -157,8 +157,8 @@ export class UserRepository {
 }
 ```
 
-`create` and `bulkCreate` are plain inserts: a duplicate raises `DatabaseConstraintError` and never becomes an
-update. `update` returns `null` when the row is missing, and refuses changes to `uuid`, `createdAt`, `updatedAt` and
+`create` and `bulkCreate` take the entity class and plain values, or entities you have built yourself. They are
+plain inserts: a duplicate raises `DatabaseConstraintError` and never becomes an update. `update` returns `null` when the row is missing, and refuses changes to `uuid`, `createdAt`, `updatedAt` and
 `deletedAt`. `delete` and `bulkDelete` remove rows. `softDelete` and `restore` set and clear `deletedAt`, and reads
 skip soft-deleted rows unless you pass `{ withDeleted: true }`.
 

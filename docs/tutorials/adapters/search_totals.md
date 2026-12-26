@@ -70,7 +70,10 @@ import { User, UserRepository } from './repositories/user.repository.js';
 const app = await Test.createTestingModule({ imports: [SQLiteModule.forTesting({ entities: [User] })] }).compile();
 await app.init();
 const database = app.get<TypeOrmAdapterPort>(TypeOrmAdapterPort);
-await database.bulkCreate(['a', 'b', 'c', 'd', 'e'].map((name) => Object.assign(new User(), { name })));
+await database.bulkCreate(
+  User,
+  ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name })),
+);
 
 const result = await new UserRepository(database).page(2);
 console.log(result.totalCount, result.totalCountEstimated);

@@ -15,11 +15,12 @@ import {
 import type { DatabaseType, SearchQuery, SearchResult, TransactionRequest } from '@archinest/core';
 import { getTypeOrmAdapterToken } from '../data-source/tokens.js';
 import { DEFAULT_HEALTH_KEY, TypeOrmAdapterPort } from '../ports/typeorm-adapter.port.js';
-import { assertMutableChanges } from '../ports/typeorm.types.js';
+import { assertMutableChanges, entitiesFrom, entityFrom } from '../ports/typeorm.types.js';
 import type {
   EntityChanges,
   EntityClass,
   EntityShape,
+  EntityValues,
   GetOptions,
   HealthResult,
   TypeOrmSearchOptions,
@@ -120,14 +121,18 @@ export class InMemoryTypeOrmAdapter extends TypeOrmAdapterPort {
     return entity;
   }
 
-  async create<T extends EntityShape>(entity: T): Promise<T> {
-    return this.insert(entity);
+  create<T extends EntityShape>(entity: T): Promise<T>;
+  create<T extends EntityShape>(entity: EntityClass<T>, values: EntityValues<T>): Promise<T>;
+  async create<T extends EntityShape>(entity: T | EntityClass<T>, values?: EntityValues<T>): Promise<T> {
+    return this.insert(entityFrom(entity, values));
   }
 
-  async bulkCreate<T extends EntityShape>(entities: readonly T[]): Promise<T[]> {
+  bulkCreate<T extends EntityShape>(entities: readonly T[]): Promise<T[]>;
+  bulkCreate<T extends EntityShape>(entity: EntityClass<T>, values: readonly EntityValues<T>[]): Promise<T[]>;
+  async bulkCreate<T extends EntityShape>(entities: readonly T[] | EntityClass<T>, values?: readonly EntityValues<T>[]): Promise<T[]> {
     const before = this.takeSnapshot();
     try {
-      return entities.map((entity) => this.insert(entity));
+      return entitiesFrom(entities, values).map((entity) => this.insert(entity));
     } catch (error) {
       this.rollbackTo(before);
       throw error;

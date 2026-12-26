@@ -93,7 +93,7 @@ export class EventRepository {
   constructor(private readonly database: TypeOrmAdapter) {}
 
   record(rows: readonly { name: string; amount: number }[]): Promise<Event[]> {
-    return this.database.bulkCreate(rows.map((row) => Object.assign(new Event(), row)));
+    return this.database.bulkCreate(Event, rows);
   }
 
   totals(): Promise<EventTotal[]> {
@@ -159,7 +159,7 @@ const app = await NestFactory.createApplicationContext(TestModule, { logger: fal
 app.get(InMemoryTypeOrmAdapter).stubExecute(() => [{ name: 'signup', total: '3' }]);
 const database = app.get<TypeOrmAdapterPort>(TypeOrmAdapterPort);
 
-await database.create(Object.assign(new Event(), { name: 'signup', amount: 3 }));
+await database.create(Event, { name: 'signup', amount: 3 });
 console.log((await database.search(Event)).totalCount);
 console.log(await database.execute('SELECT name, SUM(amount) AS total FROM events GROUP BY name'));
 

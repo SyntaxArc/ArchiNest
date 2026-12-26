@@ -222,7 +222,10 @@ Given('the search count threshold config is {int}', function (this: ScenarioCont
 Given('an author with posts titled {string} exists', async function (this: ScenarioContext, titles: string) {
   const { db } = typeorm(this);
   const author = await db.create(account(`${uniqueName('writer')}@bdd.test`, 0, null, typeorm(this).entities));
-  await db.bulkCreate(titles.split(',').map((title) => Object.assign(new (typeorm(this).entities.Post)(), { title, author })));
+  await db.bulkCreate(
+    typeorm(this).entities.Post,
+    titles.split(',').map((title) => ({ title, author })),
+  );
   this.store('author', author);
 });
 
@@ -481,7 +484,7 @@ When('the constraint failures of the adapter are provoked', async function (this
   await db.create(account(address, 0, null, typeorm(this).entities));
   const duplicate = await captureError(() => db.create(account(address, 0, null, typeorm(this).entities)));
   const author = await db.create(account(`${uniqueName('author')}@bdd.test`, 0, null, typeorm(this).entities));
-  await db.create(Object.assign(new (typeorm(this).entities.Post)(), { title: 'kept', author }));
+  await db.create(typeorm(this).entities.Post, { title: 'kept', author });
   const restricted = await captureError(() => db.delete(accountsOf(this), author.uuid));
   const missing = await captureError(() => db.create(Object.assign(new (typeorm(this).entities.Account)(), { email: null })));
   this.store('failures', { duplicate, restricted, missing });
