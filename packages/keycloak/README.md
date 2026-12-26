@@ -12,7 +12,7 @@ Part of [ArchiNest](https://github.com/SyntaxArc/ArchiNest), a NestJS port of [A
 npm install @archinest/keycloak @archinest/core @nestjs/common @nestjs/core reflect-metadata rxjs
 ```
 
-The adapter is verified against Keycloak 26.8.2.
+The adapter is verified against Keycloak 26.8.4.
 
 ## Configuration
 

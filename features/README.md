@@ -85,7 +85,7 @@ The Prisma features need the generated test client. The runner calls `prisma gen
 | `@needs-starrocks` | StarRocks | `STARROCKS__IMAGE` | `starrocks/allin1-ubuntu:4.2.1` |
 | `@needs-redis` | Redis | `REDIS__IMAGE` | `redis:8.12.2-alpine` |
 | `@needs-redis-cluster` | Redis cluster, three primaries and three replicas in one container on host networking | `REDIS_CLUSTER__IMAGE` | `redis:8.12.2-alpine` |
-| `@needs-keycloak` | Keycloak with the `archinest` realm imported from `packages/keycloak/test/fixtures/realm.json` | `KEYCLOAK__IMAGE` | `quay.io/keycloak/keycloak:26.8.2` |
+| `@needs-keycloak` | Keycloak with the `archinest` realm imported from `packages/keycloak/test/fixtures/realm.json` | `KEYCLOAK__IMAGE` | `quay.io/keycloak/keycloak:26.8.4` |
 | `@needs-envoy` | Envoy in front of the test apps and Keycloak, configured by `packages/keycloak/test/fixtures/envoy.yaml` | `ENVOY__IMAGE` | `envoyproxy/envoy:v1.40.2` |
 | `@needs-otel-collector` | OpenTelemetry collector with the file exporter of `packages/observability/test/collector/collector.yaml` | `OTEL_COLLECTOR__IMAGE` | `otel/opentelemetry-collector-contrib:0.165.0` |
 | `@needs-pushgateway` | Prometheus Pushgateway | `PUSHGATEWAY__IMAGE` | `prom/pushgateway:v1.11.5` |
@@ -95,7 +95,7 @@ The Prisma features need the generated test client. The runner calls `prisma gen
 | `@needs-kafka` | Kafka | `KAFKA__IMAGE` | `apache/kafka:4.4.0` |
 | `@needs-minio` | MinIO | `MINIO__IMAGE` | `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` |
 | `@needs-mailpit`, `@needs-mailpit-plain` | Mailpit SMTP server, two configurations | `MAILPIT__IMAGE` | `axllent/mailpit:v1.35.1` |
-| `@needs-vault` | Vault | `VAULT__IMAGE` | `hashicorp/vault:2.2.2` |
+| `@needs-vault` | Vault | `VAULT__IMAGE` | `hashicorp/vault:2.2.3` |
 
 A tag on the Feature line or on a scenario starts the container before the first scenario that needs it. `ContainerManager` in `test_containers.ts` maps tags to containers, starts each one at most once per worker process, retries a failed start up to three times, and stops everything in `AfterAll`. The `testcontainers` package also removes leftovers on exit through its Ryuk container. Steps reach a running container with `ContainerManager.get('postgres')` and the other names.
 
