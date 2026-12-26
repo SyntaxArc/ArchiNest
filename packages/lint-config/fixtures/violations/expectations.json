@@ -118,5 +118,17 @@
       "eslint(no-restricted-imports)",
       "R5"
     ]
+  ],
+  "src/models/types/type-imports-typeorm.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
+  ],
+  "src/models/entities/user/entity-imports-redis.ts": [
+    [
+      "eslint(no-restricted-imports)",
+      "R5"
+    ]
   ]
 }

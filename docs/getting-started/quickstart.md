@@ -87,12 +87,6 @@ export class User extends SQLiteUpdatableEntity {
 }
 ```
 
-!!! note
-    TypeORM decorators are the shortest way to describe a table. The
-    [architecture lint preset](../tutorials/architecture_linting.md) allows only type imports from TypeORM in `models/`,
-    so a service that uses it describes tables with an `EntitySchema`, as in the
-    [Complete Example](complete_user_example.md#entity).
-
 The DTOs describe what goes over HTTP.
 
 ```ts title="src/models/dtos/user.dto.ts"

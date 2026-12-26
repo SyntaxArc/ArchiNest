@@ -105,9 +105,10 @@ import { RedisPort } from '@archinest/redis';
 
 The restricted imports are Prisma, a generated Prisma client, `pg`, `typeorm`, `ioredis`,
 `@archinest/postgres-prisma`, `@archinest/postgres-typeorm` and `@archinest/redis`. `import type` is allowed
-everywhere. The rule also covers TypeORM decorators in `models/`, so describe entities there with an `EntitySchema`, as
-in the [Complete Example](../getting-started/complete_user_example.md#entity). Packages that are not in the list, such
-as the Kafka or SQLite adapters, are not checked by this rule.
+everywhere. Entities are the exception, as in ArchiPy, where an entity is the ORM class: files under
+`src/models/entities/` may import `typeorm` and `@archinest/postgres-typeorm`, so an entity uses `@Entity()`,
+`@Column()` and the entity base classes. Packages that are not in the list, such as the Kafka or SQLite adapters, are
+not checked by this rule.
 
 ### Logics know nothing about transport (R6)
 

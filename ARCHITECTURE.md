@@ -36,7 +36,7 @@ Nothing points upward. The single permitted cross-domain edge is logic to logic.
 | R2 | `controllers/` imports logics, never repositories | boundaries policy |
 | R3 | `logics/` imports repositories of its own domain only, and other domains' logics | boundaries policy with a captured domain |
 | R4 | `repositories/` imports neither logics nor controllers, nor another domain's repositories | boundaries policy |
-| R5 | Only `repositories/*/adapters` and `configs/` may import Prisma or `@archinest/postgres-prisma` as a value | `no-restricted-imports` with type imports allowed |
+| R5 | Only `repositories/*/adapters` and `configs/` may import Prisma, TypeORM, ioredis or the ArchiNest packages for them as a value; `models/entities/` may import TypeORM, because an entity is the ORM class as in ArchiPy | `no-restricted-imports` with type imports allowed |
 | R6 | `logics/` import no HTTP exceptions or transport types | `no-restricted-imports` |
 | R7 | `helpers/` construct no adapters and perform no I/O | boundaries policy and `no-restricted-imports` |
 | R8 | No `process.env` outside `configs/` | `node/no-process-env` |

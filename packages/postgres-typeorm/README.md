@@ -76,9 +76,8 @@ export class User extends TypeOrmDeletableEntity {
 }
 ```
 
-The [architecture lint preset](https://syntaxarc.github.io/ArchiNest/tutorials/architecture_linting/) allows only type imports from TypeORM in `models/`. If you use
-it, describe the table with an `EntitySchema`, as in the
-[Complete Example](https://syntaxarc.github.io/ArchiNest/getting-started/complete_user_example/#entity).
+Entities live in `src/models/entities/`, as in ArchiPy. The [architecture lint preset](https://syntaxarc.github.io/ArchiNest/tutorials/architecture_linting/)
+allows TypeORM there and nowhere else in `models/`.
 
 `src/configs/app.config.ts`
 
