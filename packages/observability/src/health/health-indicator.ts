@@ -35,6 +35,37 @@ export function healthIndicator(
   return new FunctionHealthIndicator(name, probe);
 }
 
+const PROBES = ['check', 'healthCheck', 'validateHealthiness', 'ping'] as const;
+
+export type AdapterProbes = Partial<Record<(typeof PROBES)[number], (name: string) => unknown>>;
+
+function adapterResult(outcome: unknown, name: string): HealthIndicatorResult {
+  if (typeof outcome === 'boolean') return { status: outcome ? 'up' : 'down' };
+  if (typeof outcome !== 'object' || outcome === null) return { status: 'up' };
+  const report = outcome as Record<string, unknown>;
+  const entry = (typeof report['status'] === 'string' ? report : report[name]) as { status?: unknown; code?: unknown } | undefined;
+  const status = entry?.status === 'up' || entry?.status === 'healthy' ? 'up' : 'down';
+  return typeof entry?.code === 'string' ? { status, details: { code: entry.code } } : { status };
+}
+
+export class AdapterHealthIndicator extends HealthIndicator {
+  private readonly probe: (typeof PROBES)[number];
+
+  constructor(
+    readonly name: string,
+    private readonly adapter: AdapterProbes,
+  ) {
+    super();
+    const probe = PROBES.find((method) => typeof adapter[method] === 'function');
+    if (probe === undefined) throw new TypeError(`The health check ${name} needs an adapter with ${PROBES.join('(), ')}()`);
+    this.probe = probe;
+  }
+
+  async check(): Promise<HealthIndicatorResult> {
+    return adapterResult(await this.adapter[this.probe]?.(this.name), this.name);
+  }
+}
+
 export class MemoryHealthIndicator extends HealthIndicator {
   constructor(
     private readonly maxHeapBytes: number,

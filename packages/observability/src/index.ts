@@ -35,19 +35,20 @@ export { CountCalls, MeasureDuration, countCalls, measureDuration } from './metr
 export type { MeasureDurationOptions, MethodMetricOptions } from './metrics/metric-decorators.js';
 export { DEFAULT_HTTP_METRIC_PREFIX, HttpMetricsInterceptor } from './metrics/http-metrics.interceptor.js';
 export {
+  AdapterHealthIndicator,
   FunctionHealthIndicator,
   HealthIndicator,
   MemoryHealthIndicator,
   TcpHealthIndicator,
   healthIndicator,
 } from './health/health-indicator.js';
-export type { HealthIndicatorResult, HealthStatus } from './health/health-indicator.js';
+export type { AdapterProbes, HealthIndicatorResult, HealthStatus } from './health/health-indicator.js';
 export { HEALTH_REGISTRY, HealthService } from './health/health.service.js';
 export type { HealthCheckEntry, HealthRegistry, HealthReport } from './health/health.service.js';
 export { createHealthController } from './health/health.controller.js';
 export type { HealthControllerOptions } from './health/health.controller.js';
 export { HealthModule } from './health/health.module.js';
-export type { HealthIndicatorSource, HealthModuleOptions } from './health/health.module.js';
+export type { HealthIndicatorSource, HealthModuleOptions, NamedAdapter } from './health/health.module.js';
 export { ObservabilityModule } from './observability.module.js';
 export { OBSERVABILITY_OPTIONS } from './nest/observability.tokens.js';
 export type {

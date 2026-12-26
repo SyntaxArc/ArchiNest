@@ -9,6 +9,14 @@ import type { PrismaClientLike } from '../ports/prisma-client.port.js';
 import { searchPrisma } from '../search/prisma-search.js';
 import type { PrismaDelegateLike, PrismaSearchOptions } from '../search/prisma-search.js';
 
+export interface PostgresHealthDetail {
+  status: 'up' | 'down';
+  latencyMs: number;
+  code?: string;
+}
+
+export type PostgresHealthResult = Record<string, PostgresHealthDetail>;
+
 interface RawQueryable {
   $queryRawUnsafe(query: string, ...values: unknown[]): Promise<Record<string, unknown>[]>;
 }
@@ -59,5 +67,15 @@ export class PostgresAdapter<TClient extends PrismaClientLike = PrismaClientLike
 
   get isInTransaction(): boolean {
     return this.transactionHost.isTransactionActive();
+  }
+
+  async check(key = 'database'): Promise<PostgresHealthResult> {
+    const started = Date.now();
+    try {
+      await this.execute('SELECT 1');
+      return { [key]: { status: 'up', latencyMs: Date.now() - started } };
+    } catch (error) {
+      return { [key]: { status: 'down', latencyMs: Date.now() - started, code: mapPrismaError(error).code } };
+    }
   }
 }

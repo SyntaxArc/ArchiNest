@@ -1,4 +1,5 @@
 export { PostgresAdapter } from './adapters/postgres.adapter.js';
+export type { PostgresHealthDetail, PostgresHealthResult } from './adapters/postgres.adapter.js';
 export { PostgresTransactionRunner } from './adapters/postgres-transaction.runner.js';
 export { PostgresModule } from './postgres.module.js';
 export type { PostgresModuleAsyncOptions, PostgresModuleOptions } from './postgres.module.js';

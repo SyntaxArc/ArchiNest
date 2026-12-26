@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { createServer } from 'node:net';
-import { Injectable, Module } from '@nestjs/common';
+import { Global, Injectable, Module } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, afterEach } from 'vitest';
 import { FunctionHealthIndicator, HealthIndicator, MemoryHealthIndicator, TcpHealthIndicator, healthIndicator } from './health-indicator.js';
@@ -132,6 +132,138 @@ describe('HealthService', () => {
     expect((await service.liveness()).checks['pool']?.details).toEqual({ size: 3 });
     expect((await service.readiness()).checks['pool']?.status).toBe('up');
     expect(created).toHaveLength(1);
+  });
+});
+
+interface StoreReport {
+  status: string;
+  code?: string;
+  message?: string;
+}
+
+@Injectable()
+class StoreAdapter {
+  static healthy = true;
+
+  async check(key = 'store'): Promise<Record<string, StoreReport>> {
+    if (StoreAdapter.healthy) return { [key]: { status: 'up' } };
+    return { [key]: { status: 'down', code: 'DATABASE_UNAVAILABLE', message: 'db.internal:5432 refused the connection' } };
+  }
+}
+
+abstract class StorePort {
+  abstract check(key?: string): Promise<Record<string, StoreReport>>;
+}
+
+@Injectable()
+class SearchAdapter {
+  async ping(): Promise<boolean> {
+    return true;
+  }
+}
+
+@Injectable()
+class WideColumnAdapter {
+  async healthCheck(): Promise<StoreReport> {
+    return { status: 'healthy' };
+  }
+}
+
+@Injectable()
+class QueueProducerAdapter {
+  async validateHealthiness(): Promise<void> {
+    throw new RangeError('the brokers at 10.0.0.5 are away');
+  }
+}
+
+@Injectable()
+class PlainService {}
+
+const ADAPTERS = [StoreAdapter, SearchAdapter, WideColumnAdapter, QueueProducerAdapter, PlainService];
+const ALIASES = [
+  { provide: StorePort, useExisting: StoreAdapter },
+  { provide: 'store:reports', useExisting: StoreAdapter },
+];
+
+@Global()
+@Module({ providers: [...ADAPTERS, ...ALIASES], exports: [...ADAPTERS, StorePort, 'store:reports'] })
+class AdaptersModule {}
+
+async function withAdapters(options: Parameters<typeof HealthModule.register>[0]): Promise<HealthService> {
+  const moduleRef = await Test.createTestingModule({ imports: [AdaptersModule, HealthModule.register(options)] }).compile();
+  return moduleRef.get(HealthService);
+}
+
+describe('adapters as health checks', () => {
+  afterEach(() => {
+    StoreAdapter.healthy = true;
+  });
+
+  it('probes the adapters of the application and names each after its class', async () => {
+    const service = await withAdapters({ readiness: [StoreAdapter, SearchAdapter, WideColumnAdapter] });
+
+    const report = await service.readiness();
+
+    expect(report.status).toBe('up');
+    expect(Object.keys(report.checks)).toEqual(['store', 'search', 'widecolumn']);
+  });
+
+  it('shows the code of an adapter that is down, and not its message', async () => {
+    StoreAdapter.healthy = false;
+    const service = await withAdapters({ readiness: [StoreAdapter] });
+
+    const report = await service.readiness();
+
+    expect(report.status).toBe('down');
+    expect(report.checks['store']).toMatchObject({ status: 'down', details: { code: 'DATABASE_UNAVAILABLE' } });
+    expect(JSON.stringify(report)).not.toContain('db.internal');
+  });
+
+  it('counts a probe that throws as down', async () => {
+    const service = await withAdapters({ readiness: [QueueProducerAdapter] });
+
+    const report = await service.readiness();
+
+    expect(report.checks['queueproducer']).toMatchObject({ status: 'down', error: 'RangeError' });
+    expect(JSON.stringify(report)).not.toContain('10.0.0.5');
+  });
+
+  it('takes a port, and a token with a name of its own', async () => {
+    const service = await withAdapters({ readiness: [StorePort, { name: 'reports', adapter: 'store:reports' }] });
+
+    const report = await service.readiness();
+
+    expect(Object.keys(report.checks)).toEqual(['store', 'reports']);
+    expect(report.status).toBe('up');
+  });
+
+  it('takes an object that has a name and a check', async () => {
+    const service = await serviceFor({ readiness: [{ name: 'queue', check: () => ({ status: 'up', details: { depth: 3 } }) }] });
+
+    const report = await service.readiness();
+
+    expect(report.checks['queue']).toMatchObject({ status: 'up', details: { depth: 3 } });
+  });
+
+  it('reports an indicator class under the name given to it', async () => {
+    const service = await serviceFor({ readiness: [{ name: 'primary', adapter: DatabaseIndicator }] });
+
+    const report = await service.readiness();
+
+    expect(Object.keys(report.checks)).toEqual(['primary']);
+    expect(report.checks['primary']).toMatchObject({ status: 'up', details: { pool: 4 } });
+  });
+
+  it('refuses at start two checks that share a name', async () => {
+    await expect(withAdapters({ readiness: [StoreAdapter, StorePort] })).rejects.toThrow(
+      'Two readiness checks are named store; give one a name of its own with { name, adapter }',
+    );
+  });
+
+  it('refuses at start an adapter that has nothing to probe', async () => {
+    await expect(withAdapters({ readiness: [PlainService] })).rejects.toThrow(
+      'The health check plainservice needs an adapter with check(), healthCheck(), validateHealthiness(), ping()',
+    );
   });
 });
 
