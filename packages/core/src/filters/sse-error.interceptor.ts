@@ -7,6 +7,15 @@ import { resolveLanguage } from './error-body.js';
 import type { ExceptionFilterOptions } from './error-body.js';
 import { exceptionReply } from './exception-reply.js';
 
+interface StreamResponse {
+  headersSent?: boolean;
+  raw?: { headersSent?: boolean };
+}
+
+function hasStarted(response: StreamResponse): boolean {
+  return response.headersSent ?? response.raw?.headersSent ?? false;
+}
+
 export class SseErrorInterceptor implements NestInterceptor {
   constructor(private readonly options: ExceptionFilterOptions = {}) {}
 
@@ -16,7 +25,7 @@ export class SseErrorInterceptor implements NestInterceptor {
     const http = context.switchToHttp();
     return stream.pipe(
       catchError((error: unknown): Observable<MessageEvent> => {
-        if (!http.getResponse<{ headersSent: boolean }>().headersSent) return throwError(() => error);
+        if (!hasStarted(http.getResponse<StreamResponse>())) return throwError(() => error);
         if (this.options.capture !== false) captureException(error);
         const request: unknown = this.options.language === undefined ? undefined : http.getRequest();
         const { body } = exceptionReply(error, resolveLanguage(this.options, request));
