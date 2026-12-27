@@ -54,6 +54,16 @@ function levelsFrom(threshold: LogLevel): Set<NestLogLevel> {
   return new Set(NEST_LEVELS.filter((level) => LEVELS[level].rank >= minimum));
 }
 
+function consoleDestination(): DestinationStream {
+  return pino.multistream(
+    [
+      { level: 'trace', stream: pino.destination(process.stdout.fd) },
+      { level: 'warn', stream: pino.destination(process.stderr.fd) },
+    ],
+    { dedupe: true },
+  );
+}
+
 function prettyDestination(): DestinationStream | undefined {
   try {
     const build = require('pino-pretty') as (options: Record<string, unknown>) => DestinationStream;
@@ -79,7 +89,7 @@ export class StructuredLogger implements LoggerService {
   ) {}
 
   static create(options: StructuredLoggerOptions = {}): StructuredLogger {
-    const destination = options.destination ?? (options.json === false ? prettyDestination() : undefined);
+    const destination = options.destination ?? (options.json === false ? prettyDestination() : undefined) ?? consoleDestination();
     const instance = pino(
       {
         level: 'trace',
