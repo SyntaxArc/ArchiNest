@@ -3,8 +3,8 @@ Feature: OpenTelemetry decorators
   I want tracing and metrics decorators backed by OpenTelemetry
   So that spans and instruments are recorded for observability
 
-  Mirrors ArchiPy otel.feature. The mirrored scenarios come first; each is tagged @needs-otel-collector, starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. The ArchiNest-only scenarios after them (structured logger, redaction, request context, health indicators, span and metric helpers, SDK lifecycle, Nest module wiring and interceptors) run in memory and need no Docker. ArchiNest differences: decorators are TraceSpan, TraceRoot, TraceClass, MeasureDuration and CountCalls; failures use the JavaScript error name as error.type; trace context is a link on TraceRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, Temporal, threads and the Python import machinery have no ArchiNest counterpart and are not ported, and its gRPC scenarios are ported in part, as described below.
-  Not applicable from ArchiPy otel.feature, by reason. gRPC: the active request, duration histogram and RPC span scenarios are the last scenarios of this file, with the span named grpc.<package.Service>/<Method> by the OpenTelemetry gRPC instrumentation; the RPC metric attributes are checked in grpc_helpers.feature; the interceptor list scenarios (2) do not apply because the instrumentation is enabled by name; the interceptor stack and streaming scenarios belong to grpc_helpers.feature and grpc_rate_limit.feature. Server-sent events over FastAPI (4) and FastAPI log records (3) and distributed FastAPI and gRPC traces (4): the Nest scenarios cover the HTTP server, and gRPC traces are in otel_configuration.feature. Temporal replay-safe providers and plugins (9): no Temporal. Python runtime machinery: the threading instrumentor, the logging handler instrumentation, post-fork state, a missing dependency being a no-op, the no-op meter, the init retry back-off (2), shut down provider tracking, the adopted global tracer (3), partial exporter failure, concurrent histogram creation and the instrumentor version range scenarios for httpx2, SQLAlchemy and the Redis search guard (6). Not present in ArchiNest: the metric cardinality limit outline, async cancellation (2), capture_args masking the function's own argument error and a failing metric instrument. The OTLP endpoints and resources are covered in otel_configuration.feature.
+  Mirrors ArchiPy otel.feature. The mirrored scenarios come first; each is tagged @needs-otel-collector, starts the real SDK against the OpenTelemetry collector container and reads what the collector wrote through its file exporter. The ArchiNest-only scenarios after them (structured logger, redaction, request context, health indicators, span and metric helpers, SDK lifecycle, Nest module wiring and interceptors) run in memory and need no Docker. ArchiNest differences: decorators are TraceSpan, TraceRoot, TraceClass, MeasureDuration and CountCalls; error.type is the code of an ArchiNest error and the JavaScript error name of any other failure; trace context is a link on TraceRoot spans; static span attributes are redacted by key like captured arguments. ArchiPy scenarios for FastAPI, Temporal, threads and the Python import machinery have no ArchiNest counterpart and are not ported, and its gRPC scenarios are ported in part, as described below.
+  Not applicable from ArchiPy otel.feature, by reason. gRPC: the active request, duration histogram and RPC span scenarios are the last scenarios of this file, with the span named grpc.<package.Service>/<Method> by the OpenTelemetry gRPC instrumentation; the RPC metric attributes are checked in grpc_helpers.feature; the interceptor list scenarios (2) do not apply because the instrumentation is enabled by name; the interceptor stack and streaming scenarios belong to grpc_helpers.feature and grpc_rate_limit.feature. Server-sent events over FastAPI (4) and FastAPI log records (3) and distributed FastAPI and gRPC traces (4): the Nest scenarios cover the HTTP server, the same routes run on real Express and Fastify applications in packages/observability/test/platforms.spec.ts, and gRPC traces are in otel_configuration.feature. Temporal replay-safe providers and plugins (9): Temporal tracing is in temporal_adapter_apm.feature. Python runtime machinery: the threading instrumentor, the logging handler instrumentation, post-fork state, a missing dependency being a no-op, the no-op meter, the init retry back-off (2), shut down provider tracking, the adopted global tracer (3), partial exporter failure, concurrent histogram creation and the instrumentor version range scenarios for httpx2, SQLAlchemy and the Redis search guard (6). The metric cardinality limit outline, the async cancellation scenarios (2) and the failing metric instrument scenario run in memory near the end of this file. capture_args masking the function's own argument error does not apply: a JavaScript call has no argument errors. The OTLP endpoints and resources are covered in otel_configuration.feature.
 
   @needs-otel-collector
   Scenario: TraceSpan creates a span with the expected name
@@ -989,6 +989,31 @@ Feature: OpenTelemetry decorators
     Given OpenTelemetry is running in memory
     When a plain function wrapped with countCalls "bdd.cancelled.calls" is aborted
     Then the metric "bdd.cancelled.calls" should have a point with status "cancelled"
+
+  Scenario: async cancellation records cancelled metric status
+    Given OpenTelemetry is running in memory
+    When a plain function wrapped with traceSpan "cancel_span" and measureDuration "bdd.cancel.duration" is aborted
+    Then the metric "bdd.cancel.duration" should have a point with status "cancelled"
+
+  Scenario: async cancellation sets span ERROR status
+    Given OpenTelemetry is running in memory
+    When a plain function wrapped with traceSpan "cancel_span" and measureDuration "bdd.cancel.duration" is aborted
+    Then the in-memory span "cancel_span" should have status ERROR
+    And the in-memory span "cancel_span" should have error type "AbortError"
+
+  Scenario: a failing metric instrument does not break the decorated function
+    When I call a plain function wrapped with measureDuration whose histogram fails to record
+    Then the measured function should still return its result
+
+  Scenario Outline: A metric cardinality limit of <limit> folds extra attribute sets into the overflow series
+    Given OpenTelemetry is running in memory with a metric cardinality limit of <limit>
+    When I record <recorded> distinct attribute sets on a counter
+    Then the counter should hold <series> series and <overflow> overflow series
+
+    Examples: Cardinality limits
+      | limit | recorded | series | overflow |
+      | 3     | 6        | 3      | 1        |
+      | 10    | 6        | 6      | 0        |
 
   Scenario: MeasureDuration can record milliseconds
     Given OpenTelemetry is running in memory

@@ -3,8 +3,8 @@ import { Writable } from 'node:stream';
 import { createServer } from 'node:net';
 import type { AddressInfo, Server } from 'node:net';
 import { Given, Then, When } from '@cucumber/cucumber';
-import { context, trace } from '@opentelemetry/api';
-import type { Span } from '@opentelemetry/api';
+import { context, metrics as metricsApi, trace } from '@opentelemetry/api';
+import type { MeterProvider, Span } from '@opentelemetry/api';
 import { InternalError, LogLevel, MetricsExporter, NotFoundError, OtelConfigSection, OtlpProtocol, TracesSampler } from '@archinest/core';
 import { DEFAULT_REQUEST_ID_HEADER, HealthModule, HealthService, MemoryHealthIndicator, Metrics, ObservabilityHealthIndicator, ObservabilityModule, ObservabilityService, RequestContext, StructuredLogger, TcpHealthIndicator, TraceClass, applyStandardEnv, countCalls, measureDuration, traceSpan, createResource, createStructuredLogger, currentRequestContext, errorType, flushObservability, getObservability, healthIndicator, isHandledClientError, isObservabilityStarted, isSensitiveKey, loadObservabilityConfig, parseSentryDsn, pickRequestId, recordSpanError, redactHeaders, redactSensitive, redactUrl, resolveOtlpTarget, resolveService, sentryAuthHeader, sentryOtlpUrl, shutdownObservability, startObservability } from '@archinest/observability';
 import type { HealthIndicator, HealthReport, ObservabilityHandle, ObservabilityStatus, OtlpTarget, Signal, StructuredLoggerOptions } from '@archinest/observability';
@@ -1760,6 +1760,45 @@ When('I call a plain function wrapped with countCalls {string} and measureDurati
 When('a plain function wrapped with countCalls {string} is aborted', async function (this: ScenarioContext, name: string) {
   const aborted = countCalls(() => Promise.reject(new DOMException('stopped', 'AbortError')), { name });
   await assert.rejects(aborted);
+});
+
+When(
+  'a plain function wrapped with traceSpan {string} and measureDuration {string} is aborted',
+  async function (this: ScenarioContext, span: string, duration: string) {
+    const stopped = (): Promise<never> => Promise.reject(new DOMException('stopped', 'AbortError'));
+    await assert.rejects(traceSpan(measureDuration(stopped, { name: duration }), { name: span }));
+  },
+);
+
+When('I call a plain function wrapped with measureDuration whose histogram fails to record', function (this: ScenarioContext) {
+  const broken = (): never => {
+    throw new Error('instrument down');
+  };
+  const instrument = { add: broken, record: broken };
+  const meter = { createCounter: () => instrument, createHistogram: () => instrument };
+  metricsApi.disable();
+  metricsApi.setGlobalMeterProvider({ getMeter: () => meter } as unknown as MeterProvider);
+  this.onCleanup(() => metricsApi.disable());
+  this.store('measured-result', measureDuration(() => 'kept', { name: 'bdd.broken.duration' })());
+});
+
+Then('the measured function should still return its result', function (this: ScenarioContext) {
+  assert.equal(this.require<string>('measured-result'), 'kept');
+});
+
+Given('OpenTelemetry is running in memory with a metric cardinality limit of {int}', function (this: ScenarioContext, limit: number) {
+  startMemory(this, { METRICS_CARDINALITY_LIMIT: limit });
+});
+
+When('I record {int} distinct attribute sets on a counter', function (this: ScenarioContext, count: number) {
+  const counter = metricsApi.getMeter('bdd').createCounter('bdd.cardinality');
+  for (let index = 0; index < count; index += 1) counter.add(1, { tenant: `tenant-${index}` });
+});
+
+Then('the counter should hold {int} series and {int} overflow series', async function (this: ScenarioContext, series: number, overflow: number) {
+  const found = await points(this, 'bdd.cardinality');
+  assert.equal(found.length, series);
+  assert.equal(found.filter((point) => point.attributes['otel.metric.overflow'] === true).length, overflow);
 });
 
 When('I call a plain function wrapped with measureDuration {string} in milliseconds', function (this: ScenarioContext, name: string) {
