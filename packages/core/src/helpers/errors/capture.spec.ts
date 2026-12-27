@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { context, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
@@ -40,5 +41,22 @@ describe('captureException', () => {
 
   it('leaves the span status alone for client errors', () => {
     expect(capturedOnSpan(new NotFoundError()).statuses).toEqual([]);
+  });
+
+  it('hands the logger the error itself', () => {
+    const logged = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const error = new Error('boom');
+
+    captureException(error);
+
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0]?.[1]).toBe(error);
+    logged.mockRestore();
+  });
+
+  it('cuts the span status message to 256 characters', () => {
+    const message = `${'a'.repeat(256)}${'b'.repeat(44)}`;
+
+    expect(capturedOnSpan(new Error(message)).statuses).toEqual([{ code: SpanStatusCode.ERROR, message: 'a'.repeat(256) }]);
   });
 });
