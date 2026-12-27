@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { hostname } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { OtelConfigSection, OtelPushgatewayConfigSection } from '@archinest/core';
 import { Logger } from '@nestjs/common';
@@ -14,6 +15,8 @@ function config(patch: Partial<OtelPushgatewayConfigSection> = {}): OtelConfigSe
 const closers: (() => void)[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   for (const close of closers.splice(0)) close();
 });
 
@@ -38,6 +41,38 @@ describe('pushgatewayGroupUrl', () => {
       'http://gateway:9091/metrics/job/svc/instance/a',
     );
     expect(pushgatewayGroupUrl(config({}))).toMatch(/\/job\/svc\/instance\/.+/);
+  });
+
+  it('labels the instance with the pod name when there is one', () => {
+    vi.stubEnv('POD_NAME', 'pod-7');
+    vi.stubEnv('HOSTNAME', 'box');
+
+    expect(pushgatewayGroupUrl(config())).toBe('http://gateway:9091/metrics/job/svc/instance/pod-7');
+  });
+
+  it('falls back to HOSTNAME without a pod name', () => {
+    vi.stubEnv('POD_NAME', '');
+    vi.stubEnv('HOSTNAME', 'box');
+
+    expect(pushgatewayGroupUrl(config())).toBe('http://gateway:9091/metrics/job/svc/instance/box');
+  });
+
+  it('falls back to the machine host name without either variable', () => {
+    vi.stubEnv('POD_NAME', undefined);
+    vi.stubEnv('HOSTNAME', undefined);
+
+    expect(pushgatewayGroupUrl(config())).toBe(
+      `http://gateway:9091/metrics/job/svc/instance/${encodeURIComponent(hostname())}`,
+    );
+  });
+
+  it('prefers an instance given in the grouping key', () => {
+    vi.stubEnv('POD_NAME', 'pod-7');
+    vi.stubEnv('HOSTNAME', 'box');
+
+    expect(pushgatewayGroupUrl(config({ GROUPING_KEY: { instance: 'chosen' } }))).toBe(
+      'http://gateway:9091/metrics/job/svc/instance/chosen',
+    );
   });
 
   it('encodes values that hold a slash', () => {

@@ -4,12 +4,11 @@ import { diag } from '@opentelemetry/api';
 import { PrometheusSerializer } from '@opentelemetry/exporter-prometheus';
 import { MetricReader } from '@opentelemetry/sdk-metrics';
 import type { OtelConfigSection } from '@archinest/core';
+import { instanceName } from '../sdk/environment.js';
 
 function groupingLabels(config: OtelConfigSection): Map<string, string> {
   const labels = new Map(Object.entries(config.PUSHGATEWAY.GROUPING_KEY));
-  if (!labels.has('instance')) {
-    labels.set('instance', hostname());
-  }
+  if (!labels.has('instance')) labels.set('instance', instanceName() ?? hostname());
   return labels;
 }
 
