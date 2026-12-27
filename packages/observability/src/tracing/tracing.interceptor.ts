@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { SpanKind, context, trace } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
-import { getRPCMetadata } from '@opentelemetry/core';
+import { RPCType, getRPCMetadata } from '@opentelemetry/core';
 import { Observable } from 'rxjs';
 import { RequestContext } from '../context/request-context.js';
 import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
@@ -45,7 +45,10 @@ export class TracingInterceptor implements NestInterceptor {
     const controller = executionContext.getClass().name;
     const handler = executionContext.getHandler().name;
     const functionName = `${controller}.${handler}`;
-    this.enrichParent(getRPCMetadata(context.active())?.span ?? trace.getActiveSpan(), request);
+    const server = getRPCMetadata(context.active());
+    const route = request === undefined ? undefined : routeTemplate(request);
+    if (server?.type === RPCType.HTTP && route !== undefined) server.route = route;
+    this.enrichParent(server?.span ?? trace.getActiveSpan(), route);
     return new Observable((subscriber) => {
       const span = trace
         .getTracer(TRACER_NAME)
@@ -85,7 +88,7 @@ export class TracingInterceptor implements NestInterceptor {
     });
   }
 
-  private enrichParent(parent: Span | undefined, request: RoutedRequest | undefined): void {
+  private enrichParent(parent: Span | undefined, route: string | undefined): void {
     if (parent === undefined) return;
     const requestId = this.requestContext.requestId;
     if (requestId !== undefined) parent.setAttribute('request.id', requestId);
@@ -94,7 +97,6 @@ export class TracingInterceptor implements NestInterceptor {
       parent.setAttribute('enduser.id', actor.id);
       if (actor.type !== undefined) parent.setAttribute('enduser.type', actor.type);
     }
-    const route = request === undefined ? undefined : routeTemplate(request);
     if (route !== undefined) parent.setAttribute('http.route', route);
   }
 }

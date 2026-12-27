@@ -1,7 +1,9 @@
 import 'reflect-metadata';
 import { HttpException } from '@nestjs/common';
 import type { CallHandler, ExecutionContext } from '@nestjs/common';
-import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
+import { SpanKind, SpanStatusCode, context, trace } from '@opentelemetry/api';
+import { RPCType, setRPCMetadata } from '@opentelemetry/core';
+import type { RPCMetadata } from '@opentelemetry/core';
 import { Test } from '@nestjs/testing';
 import { CLS_ID, ClsModule, ClsService } from 'nestjs-cls';
 import { NotFoundError, OtelConfigSection } from '@archinest/core';
@@ -139,6 +141,41 @@ describe('TracingInterceptor', () => {
 
     const enriched = telemetry.spanNamed('GET /users/:id');
     expect(enriched?.attributes).toMatchObject({ 'request.id': 'req-1', 'enduser.id': 'u-5', 'enduser.type': 'service', 'http.route': '/users/:id' });
+  });
+});
+
+describe('TracingInterceptor route on the server span', () => {
+  const shapes: [string, Record<string, unknown>][] = [
+    ['Express', { url: '/users/5', baseUrl: '/users', route: { path: '/:id' } }],
+    ['Fastify', { url: '/users/5', routeOptions: { url: '/users/:id' } }],
+  ];
+
+  it.each(shapes)('names the %s route on the HTTP RPC metadata and its span', async (_name, request) => {
+    const server = trace.getTracer('http').startSpan('server');
+    const active = trace.getTracer('http').startSpan('active');
+    const metadata: RPCMetadata = { type: RPCType.HTTP, span: server };
+    const scope = setRPCMetadata(trace.setSpan(context.active(), active), metadata);
+
+    const stream = context.with(scope, () => interceptor.intercept(httpContext(request), handler(of(1))));
+    await lastValueFrom(stream);
+    server.end();
+    active.end();
+
+    expect(metadata.route).toBe('/users/:id');
+    expect(telemetry.spanNamed('server')?.attributes['http.route']).toBe('/users/:id');
+    expect(telemetry.spanNamed('active')?.attributes['http.route']).toBeUndefined();
+  });
+
+  it('falls back to the active span without RPC metadata', async () => {
+    const active = trace.getTracer('http').startSpan('active');
+
+    const stream = context.with(trace.setSpan(context.active(), active), () =>
+      interceptor.intercept(httpContext({ url: '/things/1', routeOptions: { url: '/things/:id' } }), handler(of(1))),
+    );
+    await lastValueFrom(stream);
+    active.end();
+
+    expect(telemetry.spanNamed('active')?.attributes['http.route']).toBe('/things/:id');
   });
 });
 
