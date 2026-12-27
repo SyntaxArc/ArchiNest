@@ -2,9 +2,27 @@
 
 What ArchiPy has, and whether ArchiNest has it. A ticked item is in the code; an unticked one is still open. Each item names the ArchiPy source it should follow and the ArchiNest package it belongs in.
 
-Compared against ArchiPy 6.3.0 (cff1266, 2026-12-26). The features in `features/` mirror ArchiPy's behave suite for everything below that is done; the description at the top of a feature says which ArchiPy scenarios it leaves out. Feature file names are in brackets.
+Compared against ArchiPy 6.3.0 (cff1266, 2026-12-26), most recently on 2026-12-27. The features in `features/` mirror ArchiPy's behave suite for everything below that is done; the description at the top of a feature says which ArchiPy scenarios it leaves out. Feature file names are in brackets.
 
 Priority: **P1** = used by almost every service built on ArchiPy; **P2** = common; **P3** = niche or needs a new adapter package.
+
+## Fourth comparison: OpenTelemetry and the exporters (2026-12-27)
+
+`@archinest/observability` was read next to ArchiPy's `helpers/utils/_otel` and `otel_utils.py`, setting by setting, and then run on real applications: NestJS on Express, NestJS on Fastify, a Nest application context and a plain Node process. Every exporter setting was checked on the wire against collectors in the test process, over gRPC, HTTP protobuf and HTTP JSON, with TLS, mutual TLS, gzip and timeouts.
+
+- [x] **OTEL-1 P1** Standard `OTEL_*` variables by ArchiPy's rules: only with `USE_STANDARD_ENV`, applied when the configuration loads, never over a setting that was set, lower-case header names with URL-decoded values, the sampler argument only with a ratio sampler from the environment, a warning for a value that cannot be used, and every variable ignored when they are valid alone but not together (`_otel/env.py`)
+- [x] **OTEL-2 P1** `OTEL_SDK_DISABLED` is honoured only with `USE_STANDARD_ENV`, and then it also beats an explicit `IS_ENABLED` (`_otel/env.py`)
+- [x] **OTEL-3 P1** Resource precedence: detectors, then `telemetry.sdk.*`, then `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME`, then `RESOURCE_ATTRIBUTES`, then the named settings. The resource variable is no longer copied into the setting (`_otel/resource.py`)
+- [x] **OTEL-4 P1** Exporters send what the section says. Credentials, timeout, compression and headers are passed explicitly, and the standard exporter variables do not reach an exporter without the switch (`_otel/exporters.py`)
+- [x] **OTEL-5 P2** Per-signal headers are optional: unset falls back to the shared headers, an empty object sends none. The Temporal runtime metrics follow the same rule (`configs/sections/otel.py`)
+- [x] **OTEL-6 P2** Metric status as in ArchiPy: `ok` for a handled client error without `error.type`, `error` and `cancelled` with it. `error.type` is the error code or the class name, and a span status description is cut to 256 characters (`_otel/decorators.py`)
+- [x] **OTEL-7 P2** Shutting down never fails: a last batch that cannot be delivered is a warning, and the exporters are closed after it (`otel_utils.py`)
+- [x] **OTEL-8 P2** The Pushgateway `instance` label is `POD_NAME`, then `HOSTNAME` (`_otel/metrics_export.py`)
+- [x] **OTEL-9 P2** Scenarios of otel_configuration.feature and otel.feature that were left out are mirrored: the sampler of the tracer provider, the batch processor, compression on the wire, a full default batch under the gRPC message limit, values that are invalid together, the queue size that shrinks the batch size, cancellation, a failing metric instrument and the metric cardinality limit
+- [x] **OTEL-10 P1** The same telemetry on Express and Fastify, in an application context and in plain Node, tested on running applications (`packages/observability/test/platforms.spec.ts`), and gRPC, TLS, mutual TLS, gzip and timeouts tested against collectors in the test process (`packages/observability/test/otlp-grpc.spec.ts`)
+- [ ] **OTEL-11 P3** `AppUtils.createHttpApp` creates Express applications only. With Fastify the application is created with `NestFactory` and `FastifyAdapter`
+
+Where ArchiNest differs from ArchiPy on purpose: `/v1/<signal>` is always appended to a shared HTTP endpoint; `OTEL_EXPORTER_OTLP_TIMEOUT` is in milliseconds, as the OpenTelemetry specification says; `http/json` is a third protocol; the HTTP duration metric comes from an interceptor, because the Node HTTP instrumentation does not know the Nest exception filter; an `HttpException` below status 500 is a handled client error like a domain error; the SDK shuts down when the application closes; the `env` resource detector is accepted and adds nothing, because the resource variables are always read.
 
 ## Third comparison and ease of use review (2026-12-26)
 

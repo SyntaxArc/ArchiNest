@@ -51,15 +51,15 @@ export OTEL__TRACES_SAMPLE_RATIO=1
 | `SERVICE_VERSION` | empty | `service.version` |
 | `SERVICE_INSTANCE_ID` | empty | Explicit `service.instance.id` |
 | `RESOURCE_ATTRIBUTES` | `{}` | `key=value` pairs, comma separated |
-| `RESOURCE_DETECTORS` | `service_instance,host,os` | Also `process`, `env` |
+| `RESOURCE_DETECTORS` | `service_instance,host,os` | Also `process`. `env` is accepted and adds nothing, because the resource variables are always read |
 | `OTLP_ENDPOINT` | `http://localhost:4317` | Shared endpoint |
 | `TRACES_ENDPOINT`, `METRICS_ENDPOINT`, `LOGS_ENDPOINT` | empty | Per-signal endpoint, used as given |
 | `PROTOCOL` | `grpc` | `grpc`, `http/protobuf` or `http/json` |
 | `OTLP_HEADERS` | `{}` | `key=value` pairs sent with every export |
-| `TRACES_HEADERS`, `METRICS_HEADERS`, `LOGS_HEADERS` | `{}` | Replace `OTLP_HEADERS` for one signal |
+| `TRACES_HEADERS`, `METRICS_HEADERS`, `LOGS_HEADERS` | unset | Replace `OTLP_HEADERS` for one signal; `{}` sends no headers for it |
 | `OTLP_CERTIFICATE`, `OTLP_CLIENT_CERTIFICATE`, `OTLP_CLIENT_KEY` | empty | TLS files, also as `TRACES_*`, `METRICS_*`, `LOGS_*`; the client pair goes together |
-| `OTLP_INSECURE` | unset | Plaintext gRPC, also per signal |
-| `OTLP_COMPRESSION`, `TIMEOUT` | `none`, `10` | Compression and export timeout in seconds |
+| `OTLP_INSECURE` | unset | `true` sends plaintext gRPC even to an `https://` address, `false` uses TLS; unset follows the URL scheme. Also per signal |
+| `OTLP_COMPRESSION`, `TIMEOUT` | `none`, `10` | `none` or `gzip`, and the export timeout in seconds |
 | `SPAN_BATCH_SCHEDULE_DELAY_MS`, `SPAN_BATCH_EXPORT_TIMEOUT_MS`, `SPAN_BATCH_MAX_QUEUE_SIZE`, `SPAN_BATCH_MAX_EXPORT_BATCH_SIZE` | `5000`, `30000`, `4096`, `512` | Span batch processor |
 | `LOG_BATCH_*` | `1000`, `30000`, `4096`, `512` | The same for log records |
 | `ATTRIBUTE_COUNT_LIMIT`, `ATTRIBUTE_VALUE_LENGTH_LIMIT`, `SPAN_ATTRIBUTE_*`, `SPAN_EVENT_COUNT_LIMIT`, `SPAN_LINK_COUNT_LIMIT` | unset | Span limits |
@@ -71,20 +71,53 @@ export OTEL__TRACES_SAMPLE_RATIO=1
 | `METRICS_EXPORTER` | `otlp` | `otlp`, `pull` (Prometheus scrape server) or `pushgateway` |
 | `PUSHGATEWAY__URL`, `PUSHGATEWAY__JOB` | empty | Pushgateway address, required for `pushgateway`; the job defaults to the service name |
 | `PUSHGATEWAY__INTERVAL_SECONDS`, `PUSHGATEWAY__TIMEOUT_SECONDS` | `60`, `10` | Push interval and request timeout |
-| `PUSHGATEWAY__GROUPING_KEY` | `{}` | Extra `key=value` grouping labels; `instance` defaults to the host name |
+| `PUSHGATEWAY__GROUPING_KEY` | `{}` | Extra `key=value` grouping labels; `instance` defaults to `POD_NAME`, then `HOSTNAME`, then the host name |
 | `PUSHGATEWAY__DELETE_ON_SHUTDOWN` | `true` | Delete the group when the process shuts down |
 | `METRIC_EXPORT_INTERVAL_MS` | `60000` | Periodic OTLP export interval |
 | `METRICS_PULL_HOST`, `METRICS_PULL_PORT` | `0.0.0.0`, `8200` | Scrape server bind address, `/metrics` |
 | `METRICS_DURATION_BUCKETS_S` | 5 ms to 10 s | Boundaries for histograms whose unit is `s` |
-| `LOGS_EXPORTER`, `LOGS_LEVEL` | `console`, `info` | `console` keeps logs on stdout only, `otlp` also exports them |
+| `LOGS_EXPORTER`, `LOGS_LEVEL` | `console`, `info` | `console` keeps logs on the console only, `otlp` also exports them |
 | `INSTRUMENTATIONS` | all but `nestjs` | `http`, `grpc`, `nestjs`, `pg`, `mysql2`, `ioredis`, `redis`, `undici`, `aws-sdk`, `cassandra-driver`, `kafka`, `typeorm`, `prisma` |
 | `EXCLUDED_URLS` | `/health` | Regular expressions matched against the path, skipped by http instrumentation and by the interceptors |
 | `APM_SERVER_URL`, `APM_SECRET_TOKEN`, `APM_API_KEY` | empty | Elastic APM server over OTLP |
 | `SENTRY_DSN` | empty | Sentry OTLP intake derived from the DSN |
 | `REDACT_FIELDS`, `REDACT_CENSOR` | credential names, `***` | Redaction of logs and captured arguments |
-| `USE_STANDARD_ENV` | `false` | Let `OTEL_*` variables fill settings still at their defaults |
+| `USE_STANDARD_ENV` | `false` | Let the standard `OTEL_*` variables fill the settings that were not set |
 
-With an HTTP protocol, `/v1/traces`, `/v1/metrics` and `/v1/logs` are appended to the shared endpoint. The `OTEL_*` variables of the OpenTelemetry specification are ignored unless `OTEL__USE_STANDARD_ENV=true`, and then they fill only the settings that are still at their defaults.
+With an HTTP protocol, `/v1/traces`, `/v1/metrics` and `/v1/logs` are appended to the shared endpoint. A per-signal endpoint is used as given.
+
+### Standard OTEL variables
+
+The `OTEL_*` variables of the OpenTelemetry specification are ignored unless `OTEL__USE_STANDARD_ENV=true`. The exporters do not read them by themselves either, so what is sent is what the `OTEL` section says. With the switch on:
+
+- A variable fills its setting only when the setting was not set through `OTEL__...`, a `.env` file, a secret or code.
+- A value that cannot be used is skipped with a warning and the other variables still apply. Values that are valid alone but not together, such as a queue size below a batch size set in code, are all skipped.
+- `OTEL_EXPORTER_OTLP_TIMEOUT` is in milliseconds, while `OTEL__TIMEOUT` is in seconds.
+- Header names are lower-cased and header values are URL-decoded.
+- `OTEL_TRACES_SAMPLER_ARG` is read only together with a ratio sampler in `OTEL_TRACES_SAMPLER`.
+- `OTEL_SDK_DISABLED=true` turns telemetry off, even with `OTEL__IS_ENABLED=true`.
+
+| Variable | Setting |
+| --- | --- |
+| `OTEL_SERVICE_NAME` | `SERVICE_NAME` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and the other signals | `OTLP_ENDPOINT`, `TRACES_ENDPOINT` and the others |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `PROTOCOL` |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` and the other signals | `OTLP_HEADERS`, `TRACES_HEADERS` and the others |
+| `OTEL_EXPORTER_OTLP_TIMEOUT`, `OTEL_EXPORTER_OTLP_COMPRESSION` | `TIMEOUT`, `OTLP_COMPRESSION` |
+| `OTEL_EXPORTER_OTLP_CERTIFICATE`, `..._CLIENT_CERTIFICATE`, `..._CLIENT_KEY`, `..._INSECURE`, also per signal | The TLS settings |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `TRACES_SAMPLER`, `TRACES_SAMPLE_RATIO` |
+| `OTEL_PROPAGATORS` | `PROPAGATORS` |
+| `OTEL_BSP_SCHEDULE_DELAY`, `OTEL_BSP_EXPORT_TIMEOUT`, `OTEL_BSP_MAX_QUEUE_SIZE`, `OTEL_BSP_MAX_EXPORT_BATCH_SIZE` | `SPAN_BATCH_*` |
+| `OTEL_BLRP_*` | `LOG_BATCH_*` |
+| `OTEL_METRIC_EXPORT_INTERVAL` | `METRIC_EXPORT_INTERVAL_MS` |
+| `OTEL_ATTRIBUTE_COUNT_LIMIT`, `OTEL_ATTRIBUTE_VALUE_LENGTH_LIMIT`, `OTEL_SPAN_*_LIMIT` | The limits of the same name |
+| `OTEL_SDK_DISABLED` | `IS_ENABLED` |
+
+`OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SERVICE_NAME` describe the resource and are read with or without the switch. A setting of the `OTEL` section and `APP_NAME` win over them.
+
+### Resource
+
+Every signal carries the same resource. From the lowest to the highest precedence: `unknown_service` as the name, the detectors, `telemetry.sdk.*`, the two resource variables, `RESOURCE_ATTRIBUTES`, and the named settings `SERVICE_NAME`, `SERVICE_VERSION`, `SERVICE_INSTANCE_ID` and `ENVIRONMENT`. `service.instance.id` is a generated UUID unless it is set.
 
 The `grpc` instrumentation opens a client and a server span per call and carries the trace context in the call metadata with the configured propagators. The spans are named `grpc.<package.Service>/<Method>`. Start the process with `node --import @archinest/observability/register`, so that `@grpc/grpc-js` is instrumented before it is loaded.
 
@@ -92,7 +125,7 @@ The database instrumentations emit only the stable `db.system.name`. Elastic APM
 
 Validation runs when the config loads, so a bad ratio, protocol or URL fails at boot with every issue listed.
 
-Unreachable collectors never break the app: exporters log through the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) and drop the batch.
+Unreachable collectors never break the app: exporters log through the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) and drop the batch. At shutdown the last batch is tried once within `TIMEOUT`. If it cannot be delivered, a warning is logged and the shutdown goes on.
 
 ## Module wiring
 
@@ -133,6 +166,8 @@ export async function bootstrap(): Promise<void> {
   await app.listen(3000);
 }
 ```
+
+The module behaves the same on Express and on Fastify: the server span is named `GET /orders/:id`, the HTTP metrics carry the route and the status that the client received, and logs carry the trace. `AppUtils.createHttpApp` creates an Express application, so a Fastify application is created with `NestFactory` and `FastifyAdapter` as above. Outside Nest, `startObservability`, the function forms of the decorators and `createStructuredLogger` work in any Node process.
 
 ## Backends
 
@@ -175,7 +210,7 @@ Endpoint precedence per signal: per-signal endpoint, then Sentry (traces, logs),
 - `request_id`, `actor_id`, `actor_type` and any `RequestContext.setAttribute` values
 - `err` for errors with `type`, `message`, `stack`, own properties and the `cause` chain
 
-`LOGGING__LEVEL` and `LOGGING__JSON` come from core's section. With `LOGGING__JSON=false` and `pino-pretty` installed the output is human readable; without it the logger stays on JSON.
+`LOGGING__LEVEL` and `LOGGING__JSON` come from core's section. With `LOGGING__JSON=false` and `pino-pretty` installed the output is human readable; without it the logger stays on JSON. JSON lines up to `info` go to stdout, and `warn` and above go to stderr.
 
 ```ts
 import type { StructuredLogger } from '@archinest/observability';
@@ -277,7 +312,7 @@ export class OrderLogic {
 
 The method decorators `@MeasureDuration` and `@CountCalls` name their instruments `class.method.duration` and `class.method.calls` in lower case. Each call carries `status` (`ok`, `error`, or `cancelled` for an `AbortError`) and `error.type` on failure; handled client errors count as `ok`. `MeasureDuration` records seconds with the configured buckets unless `unit: 'ms'` or `buckets` say otherwise.
 
-`HttpMetricsInterceptor` is registered globally and records `app.http.server.request.duration` (seconds) and `app.http.server.active_requests` with `http.request.method`, and on the duration also `http.route` (the template, not the URL), `http.response.status_code` and `error.type`. The names differ from the http instrumentation's own metrics on purpose so the two do not collide in Prometheus. Change the prefix with `httpMetricsPrefix`.
+`HttpMetricsInterceptor` is registered globally and records `app.http.server.request.duration` (seconds) and `app.http.server.active_requests` with `http.request.method`, and on the duration also `http.route` (the template, not the URL), `http.response.status_code` and `error.type`. The status is the one that the client received, so a failed request is recorded when its response ends, with the status that the exception filter chose. `error.type` is set for a status of 500 and above, and for a stream that failed after the response had started; a 4xx response has none. The names differ from the http instrumentation's own metrics on purpose so the two do not collide in Prometheus. Change the prefix with `httpMetricsPrefix`.
 
 ### Pushgateway
 
@@ -289,7 +324,7 @@ export OTEL__PUSHGATEWAY__URL=http://localhost:9091
 export OTEL__PUSHGATEWAY__JOB=nightly-report
 ```
 
-The `instance` label defaults to the host name, so replicas on different hosts do not overwrite each other. Set `OTEL__PUSHGATEWAY__GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless `OTEL__PUSHGATEWAY__DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
+The `instance` label defaults to `POD_NAME`, then `HOSTNAME`, then the host name, so replicas do not overwrite each other. Set `OTEL__PUSHGATEWAY__GROUPING_KEY` when several processes share a host. The group is deleted at shutdown unless `OTEL__PUSHGATEWAY__DELETE_ON_SHUTDOWN=false`, which a batch job needs if Prometheus must still read the result.
 
 ## Health
 
@@ -364,6 +399,8 @@ Substring matching is broad, so `token` also hides `tokens_used`; narrow `REDACT
 | The SDK fails to start | The error is logged, the application runs without telemetry and the start is tried again every 30 seconds |
 | `RequestContext.setActor` or `setAttribute` outside a request context | `Error`; wrap the call in `RequestContext.run` |
 | Collector unreachable | The application keeps running: the batch is dropped and reported on the OpenTelemetry diagnostics channel (`OTEL_LOG_LEVEL=debug`) |
+| The last batch cannot be delivered at shutdown | A warning is logged and the shutdown goes on |
+| A standard `OTEL_*` variable has a value that cannot be used | A warning names the variable, and the setting keeps its value |
 
 ## Testing
 
@@ -396,7 +433,8 @@ OpenTelemetry's global providers are process wide, so stop the SDK between tests
 - Prisma and TypeORM instrumentations are loaded only if the optional packages are installed; `startObservability().instrumentations` lists what was enabled and what was unavailable.
 - The attribute, event and link limits apply to spans, not to log records.
 - `StartObservabilityOptions` takes your own `spanProcessors`, `metricReaders`, `logRecordProcessors` and `instrumentations`.
-- Only the Express adapter is covered by tests.
+- Express and Fastify are both covered by tests that start a real application. `AppUtils.createHttpApp` of `@archinest/core` creates Express applications only.
+- The general attribute limits apply to the attributes of span events and links. The JavaScript SDK has no general length limit, so `ATTRIBUTE_VALUE_LENGTH_LIMIT` applies to span attributes when `SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT` is unset.
 
 ## License
 

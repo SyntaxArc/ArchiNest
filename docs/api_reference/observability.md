@@ -45,6 +45,12 @@ See [Health checks and shutdown](../tutorials/health_checks.md).
 
 --8<-- "observability/sdk.md"
 
+## Re-exports
+
+`applyStandardEnv` is defined in `@archinest/core` and exported here too, for code that builds an `OtelConfigSection` by hand.
+
+--8<-- "observability/re-exports.md"
+
 ## Testing
 
 Collect telemetry in memory and assert on it.
