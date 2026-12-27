@@ -6,7 +6,6 @@
     "moduleResolution": "nodenext",
     "types": ["node"],
     "strict": true,
-    "strictNullChecks": true,
     "noImplicitOverride": true,
     "noUncheckedIndexedAccess": true,
     "noFallthroughCasesInSwitch": true,
@@ -18,9 +17,8 @@
     "isolatedModules": true,
     "forceConsistentCasingInFileNames": true,
     "sourceMap": true,
-    "outDir": "dist",
-    "rootDir": ".",
-    "paths": { "@/*": ["./src/*"] }
+    "rootDir": "src",
+    "outDir": "dist"
   },
-  "include": ["src", "features", "prisma.config.ts", "vitest.config.ts", "vitest.config.features.ts"]
+  "include": ["src"]
 }

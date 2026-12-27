@@ -3,9 +3,6 @@
   "extends": [
     "node_modules/@archinest/lint-config/oxlintrc.base.json"
   ],
-  "ignorePatterns": [
-    "src/generated/**"
-  ],
   "settings": {
     "boundaries/elements": [
       {

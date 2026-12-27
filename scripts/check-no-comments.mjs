@@ -23,6 +23,9 @@ const targets = [
   'scripts',
   'features',
   'test-support',
+  'examples/starter/src',
+  'examples/starter/test',
+  'examples/starter/features',
 ];
 const extensions = new Set(['.ts', '.js', '.mjs']);
 

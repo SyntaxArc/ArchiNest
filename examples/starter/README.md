@@ -1,87 +1,88 @@
 # ArchiNest starter
 
-A NestJS 12 application laid out the way ArchiPy lays out a Python service: layer-first, with one-way imports, a unit of work on logics, and the architecture enforced by the linter. It consumes the core, Prisma, TypeORM, Redis, Keycloak and observability packages, and the lint preset.
+A user service on NestJS 12, laid out the way ArchiPy lays out a Python service. It is the application that the
+[Complete Example](https://syntaxarc.github.io/ArchiNest/getting-started/complete_user_example/) page builds:
+PostgreSQL stores the users through TypeORM, Redis caches reads, a registration runs in one transaction and the
+linter checks the layers.
 
-## Is this for you
+## Layout
 
-Read this before copying the structure.
-
-**This structure is the wrong choice for a single-domain service.** It spreads one domain across six top-level directories, puts a repository and an adapter between a logic and Prisma, and carries three DTO families. That is a deliberate price for enforceable layering across several domains, more than one developer, or teams that move between ArchiPy and NestJS codebases. For one domain and one team, the official NestJS and Prisma recipe, with Prisma types used directly in a service, is simpler and correct.
-
-## What is in it
-
-- A complete `user` domain: entity with a co-located `.prisma` model, the three DTO families, domain errors, adapter, repository, a logic with `@Transactional()` on its write paths, and a versioned controller.
-- A minimal `order` domain that reads user data only through `UserLogic`. `UserModule` exports `UserLogic` and nothing else, so `OrderLogic` cannot inject `UserRepository` at runtime, and the linter rejects the import statically.
-- Prisma 7 wiring: `prisma.config.ts` with `schema: "src/models"`, model files next to their entities, a driver adapter, an initial SQL migration.
-- Enforcement: the lint preset installed and passing, plus `fixtures/violations/`, which must fail. `npm run lint:violations` asserts that, file by file.
-- Tests: Vitest unit tests beside the source, and `features/` acceptance tests against a real Postgres started by Testcontainers.
-
-Layout and rules are in `ARCHITECTURE.md`. Naming and style are in `CONVENTIONS.md`.
-
-## Library dependencies
-
-This application lives in `examples/starter` of the ArchiNest repository. To test the current sources, it consumes the packages not from npm but through `file:` dependencies on the repository root:
-
+```text
+src/
+├── main.ts                          starts the HTTP application
+├── app.module.ts                    config, observability, database, Redis, health probes, user module
+├── configs/
+│   ├── app.config.ts                AppConfig extends BaseConfig
+│   └── containers/user.module.ts    wires the user domain
+├── models/
+│   ├── dtos/user/                   v1/user-domain.dto.ts, user-repository.dto.ts
+│   ├── entities/user.entity.ts
+│   └── errors/user.errors.ts
+├── repositories/user/
+│   ├── adapters/                    user-db.adapter.ts, user-cache.adapter.ts
+│   └── user.repository.ts
+├── logics/user/                     user-registration.logic.ts, user-query.logic.ts
+└── controllers/user/v1/             user.controller.ts
+test/                                unit tests on the in-memory adapters
+features/                            acceptance tests in Gherkin, on PostgreSQL and Redis containers
 ```
-"@archinest/core": "file:../../packages/core"
-"@archinest/postgres-prisma": "file:../../packages/postgres-prisma"
-"@archinest/lint-config": "file:../../packages/lint-config"
-```
 
-In your own project, install the packages from npm with ordinary version ranges, and delete the `overrides` entry and `.npmrc`. Inside this repository:
+A request goes from the controller to a logic, then to the repository, then to an adapter.
+[Project Structure](https://syntaxarc.github.io/ArchiNest/getting-started/project_structure/) explains each layer
+and the import rules.
 
-- Run `npm install && npm run build` at the repository root first.
-- `.npmrc` sets `install-links=true`, so npm copies the packages instead of symlinking them. Symlinks would make the library resolve a second copy of `@nestjs/common` from its own `node_modules`.
-- `overrides` points the library's own `@archinest/core` dependency at the same local copy, so that npm does not download the published one.
-- After rebuilding the library, run `rm -rf node_modules/@archinest && npm install` to refresh the copies. npm does not recopy a package whose version did not change, so a plain `npm install` keeps the stale copies.
+## Run it
 
-## Getting started
+You need Node.js 22 or later, and Docker for the two servers.
 
-Requires Node 22 and, for the acceptance tests, a running Docker daemon.
-
-```
+```bash
 npm install
 cp .env.example .env
-npm run build
-```
-
-Start the local stack, apply the migration and run the app:
-
-```
 docker compose up -d --wait
-npm run db:migrate
+npm run build
 npm start
 ```
 
-`docker-compose.yml` starts Postgres, Redis, Keycloak (realm `archinest` imported from `docker/keycloak/`), an OpenTelemetry collector and Jaeger (UI on `localhost:16686`). Every port is bound to `127.0.0.1` and the credentials are development defaults, so never publish these ports: a dev stack of this project exposed on `0.0.0.0` was taken over by automated attacks within days.
-
-`npm run db:push` syncs the schema straight from `src/models` without a migration, which is handy for throwaway databases. Both commands and the application read `POSTGRES__*` from the environment or `.env`.
-
-Try it. Get a token for a realm user (`alice` / `alice-pass`, or `admin` / `admin-pass`), then call the API with it:
-
-```
-TOKEN=$(curl -s -X POST localhost:3000/v1/auth/token -H 'content-type: application/json' \
-  -d '{"username":"alice","password":"alice-pass"}' | jq -r .accessToken)
-curl -X POST localhost:3000/v1/users -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" \
-  -d '{"email":"ada@example.com","username":"ada_l","password":"correct horse battery"}'
+```bash
+curl -i localhost:3000/v1/users -H 'content-type: application/json' -d '{"username":"ada","email":"ada@example.com"}'
+curl -i localhost:3000/v1/users/USER_UUID
+curl -i 'localhost:3000/v1/users?username=ada'
+curl -i localhost:3000/health/ready
 ```
 
-`/health/live` and `/health/ready` report liveness and the database and Redis checks.
+The first request returns 201 and the user. Sending it again returns 409 with the code `USER_ALREADY_EXISTS`. The
+first read of a user fills Redis, and the next reads come from there for an hour.
 
-## Scripts
+`.env.example` sets `POSTGRES__SYNCHRONIZE=true`, so the application creates the `users` table when it starts. For
+data that you want to keep, turn it off and use
+[migrations](https://syntaxarc.github.io/ArchiNest/tutorials/adapters/postgres_typeorm/#migrations).
 
-| Script | Purpose |
+`docker-compose.yml` binds PostgreSQL and Redis to `127.0.0.1` and uses development passwords. Do not publish these
+ports.
+
+While you work on the code, run `npx tsc --watch` in one terminal and `npm run start:dev` in another. The service
+restarts when the compiled files change.
+
+## Test it
+
+| Command | What it does |
 | --- | --- |
-| `npm run build` | `prisma generate`, then `tsc`, then `tsc-alias` to rewrite the `@/` alias |
-| `npm run lint` | oxlint with type-aware rules and the architecture preset, then the no-comments check |
-| `npm run lint:violations` | Lints `fixtures/violations/` and fails unless every expected rule fires |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Unit tests |
-| `npm run test:features` | Acceptance tests against Testcontainers Postgres |
-| `npm run verify` | All of the above in order |
+| `npm test` | Unit tests in `test/`. They run the real classes on the in-memory database and Redis, without Docker |
+| `npm run test:features` | Acceptance tests in `features/`. They call the HTTP API of the whole application, on PostgreSQL and Redis containers that testcontainers starts |
+| `npm run lint` | oxlint with the [architecture rules](https://syntaxarc.github.io/ArchiNest/tutorials/architecture_linting/) |
+| `npm run typecheck` | TypeScript over the sources and the tests |
+| `npm run verify` | A build, then all of the above |
 
-## Notes
+## Use it for your own service
 
-- Generated Prisma client output goes to `src/generated`, which is git-ignored and excluded from linting. It is written to `generated/client.ts` on purpose so the preset's `**/generated/client*` restriction catches imports of it from the wrong layer.
-- `oxlint` and its plugins are pinned exactly. Its `jsPlugins` API is alpha and outside semver.
-- Source files carry no comments. `npm run lint` enforces it.
+In this repository, the `@archinest/*` packages come from `file:../../packages/*`. In your own project:
+
+1. Replace each `file:` entry in `package.json` with the version of that package on npm, 0.2.0 or later.
+2. Delete the `@archinest/core` line from `overrides` in `package.json`, and delete `.npmrc`.
+3. Copy the `user` folders for your own domain, rename them, and import the new module in `app.module.ts`.
+
+To work on the starter inside this repository:
+
+- Build the packages first, with `npm install && npm run build` at the repository root.
+- After you rebuild a package, run `rm -rf node_modules/@archinest && npm install` here. npm does not copy a package
+  again when its version did not change.

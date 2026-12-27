@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
@@ -13,11 +12,8 @@ export default defineConfig({
       module: { type: 'es6' },
     }),
   ],
-  resolve: {
-    alias: [{ find: /^@\//, replacement: fileURLToPath(new URL('./src/', import.meta.url)) }],
-  },
   test: {
-    include: ['src/**/*.spec.ts'],
+    include: ['test/**/*.spec.ts'],
     environment: 'node',
   },
 });

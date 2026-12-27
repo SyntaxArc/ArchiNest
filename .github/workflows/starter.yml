@@ -45,10 +45,6 @@ jobs:
         working-directory: examples/starter
         run: npm run lint
 
-      - name: Architecture violations must fail lint
-        working-directory: examples/starter
-        run: npm run lint:violations
-
       - name: Typecheck the starter
         working-directory: examples/starter
         run: npm run typecheck
@@ -57,12 +53,7 @@ jobs:
         working-directory: examples/starter
         run: npm test
 
-      # The acceptance tests start Postgres, Redis, Keycloak and the OpenTelemetry collector through testcontainers on the
-      # runner's Docker daemon.
-      - name: Starter acceptance tests (Prisma)
+      # The acceptance tests start PostgreSQL and Redis through testcontainers on the runner's Docker daemon.
+      - name: Starter acceptance tests
         working-directory: examples/starter
         run: npm run test:features
-
-      - name: Starter acceptance tests (TypeORM)
-        working-directory: examples/starter
-        run: npm run test:features:typeorm

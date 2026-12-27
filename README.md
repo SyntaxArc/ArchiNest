@@ -188,4 +188,4 @@ Source files carry no comments. Naming and structure carry the meaning, and `ARC
 
 ## Example application
 
-`examples/starter` is a complete NestJS service built on these packages: users and orders on Prisma or TypeORM, Keycloak authentication, a Redis cache, tracing, metrics and health probes, with the architecture rules enforced by lint. Build the library at the repository root first, then follow `examples/starter/README.md`.
+`examples/starter` is a user service built on these packages, after ArchiPy's user example: PostgreSQL through TypeORM, a Redis cache, a unit of work, health probes and structured logs, with the architecture rules enforced by lint. The [Complete Example](https://syntaxarc.github.io/ArchiNest/getting-started/complete_user_example/) page explains it file by file. Build the library at the repository root first, then follow `examples/starter/README.md`.

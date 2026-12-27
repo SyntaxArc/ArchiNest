@@ -1,40 +1,28 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { CurrentUser, Roles } from '@archinest/keycloak';
-import {
-  CreateUserInputDto,
-  DeleteUserInputDto,
-  GetUserInputDto,
-} from '@/models/dtos/user/v1/user-domain.dto.js';
-import type { CreateUserOutputDto, GetUserOutputDto } from '@/models/dtos/user/v1/user-domain.dto.js';
-import { CreateUserRestInputDto } from '@/models/dtos/user/v1/user-rest.dto.js';
-import { Role } from '@/models/types/auth.types.js';
-import { UserLogic } from '@/logics/user/user.logic.js';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { UserQueryLogic } from '../../../logics/user/user-query.logic.js';
+import { UserRegistrationLogic } from '../../../logics/user/user-registration.logic.js';
+import { UserRegistrationInputDto, UserSearchInputDto } from '../../../models/dtos/user/v1/user-domain.dto.js';
+import type { UserOutputDto, UserSearchOutputDto } from '../../../models/dtos/user/v1/user-domain.dto.js';
 
-@Controller({ path: 'users', version: '1' })
+@Controller('v1/users')
 export class UserV1Controller {
-  constructor(private readonly users: UserLogic) {}
+  constructor(
+    private readonly registration: UserRegistrationLogic,
+    private readonly query: UserQueryLogic,
+  ) {}
 
   @Post()
-  create(@Body() body: CreateUserRestInputDto, @CurrentUser('actorId') actorId: string): Promise<CreateUserOutputDto> {
-    return this.users.createUser(
-      CreateUserInputDto.from({
-        actorId,
-        email: body.email,
-        username: body.username,
-        password: body.password,
-      }),
-    );
+  register(@Body() input: UserRegistrationInputDto): Promise<UserOutputDto> {
+    return this.registration.registerUser(input);
   }
 
   @Get(':uuid')
-  get(@Param('uuid', ParseUUIDPipe) uuid: string): Promise<GetUserOutputDto> {
-    return this.users.getUser(GetUserInputDto.from({ uuid }));
+  get(@Param('uuid', ParseUUIDPipe) uuid: string): Promise<UserOutputDto> {
+    return this.query.getUser(uuid);
   }
 
-  @Delete(':uuid')
-  @Roles(Role.Admin)
-  @HttpCode(204)
-  async remove(@Param('uuid', ParseUUIDPipe) uuid: string, @CurrentUser('actorId') actorId: string): Promise<void> {
-    await this.users.deleteUser(DeleteUserInputDto.from({ actorId, uuid }));
+  @Get()
+  search(@Query() input: UserSearchInputDto): Promise<UserSearchOutputDto> {
+    return this.query.searchUsers(input);
   }
 }

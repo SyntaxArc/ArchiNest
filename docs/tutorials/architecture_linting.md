@@ -174,8 +174,8 @@ constructor(private readonly config: AppConfig) {}
 ```
 
 The preset also turns on oxlint's correctness rules and checks import order. The starter application adds type-aware
-rules with `oxlint --type-aware` (this needs `oxlint-tsgolint`), and keeps a `fixtures/violations/` folder that must fail,
-so a broken preset cannot pass unnoticed.
+rules with `oxlint --type-aware`, which needs `oxlint-tsgolint`. The package itself is tested against a folder of clean
+files that must pass and a folder of violations that must fail, so a broken preset cannot pass unnoticed.
 
 ## Limits
 

@@ -285,7 +285,7 @@ null
 For an application port of your own, supply an object with `overrideProvider`, as in
 [Dependency Injection](dependency_injection.md#overriding-providers-in-tests). The
 [Complete Example](../getting-started/complete_user_example.md#test-without-infrastructure) runs a whole domain on
-mocks, including transaction rollback.
+the in-memory adapters.
 
 The lint preset checks specs like any other source file, so a test that imports `@archinest/redis` as a value belongs
 outside `src/`, or beside an adapter.

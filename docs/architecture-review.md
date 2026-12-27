@@ -60,7 +60,7 @@ Two rules fall out of this tree:
 | 6 | Errors live in the wrong place | all errors in core `models/errors/`, grouped by concern; extras only map | one flat `errors.ts` in core; Keycloak, Redis and TypeORM define their own error classes | Medium |
 | 7 | Core has no `helpers/` | JWT, password, TOTP utils and the tracing, TTL-cache, metrics, retry and timeout decorators live in core | auth utils sit in `@archinest/keycloak`, `@TtlCache` in `@archinest/redis`; code that needs no Keycloak or Redis connection requires installing them | Medium |
 | 8 | No shared SQL base | `adapters/base/sqlalchemy/` shared by every SQL package | `postgres-typeorm` has search, pagination and error mapping; `postgres-prisma` has none, so the two drivers are not interchangeable | Medium |
-| 9 | The starter's `configs/` is overloaded | `configs/` holds config and `containers.py` | Done: `configs/` holds the config and its sections, `configs/containers/` the Nest modules, `configs/health/` the indicators. Was 11 files flat | Low |
+| 9 | The starter's `configs/` is overloaded | `configs/` holds config and `containers.py` | Done: `configs/` holds the config and `configs/containers/` the domain modules; the root module imports the infrastructure. Was 11 files flat | Low |
 
 ## Decisions
 
@@ -140,6 +140,9 @@ Both SQL packages follow the layout standard; `index.ts` of each is unchanged ap
 The error mappers stay in `adapters/` and exported: applications call the driver through `postgres.client`, `manager` and `repository()` outside the adapter. `buildPostgresUrl` is public API and lives in `adapters/`.
 
 ### Step 7 notes
+
+Since 0.2.0 the starter is ArchiPy's user example: one `user` domain on TypeORM and Redis, with the infrastructure
+imported by the root module. The rest of this section describes the starter as it was at this step.
 
 The starter lives in `examples/starter` and uses the refactored APIs: config sections from `@archinest/core`, the composed Keycloak resources (`oidc`, `users`) and the Redis commands of `RedisPort`. `docker-compose.yml` runs Postgres, Redis, Keycloak, an OpenTelemetry collector and Jaeger for local development. Every port is bound to `127.0.0.1` because the credentials are development defaults; never publish them on `0.0.0.0`.
 

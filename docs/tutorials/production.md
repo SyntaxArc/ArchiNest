@@ -49,9 +49,10 @@ export HTTP__TIMEOUT_GRACEFUL_SHUTDOWN=25
 | `POSTGRES__LOCK_TIMEOUT_MS` | Not set | Waiting for a lock |
 | `REDIS__SOCKET_CONNECT_TIMEOUT`, `REDIS__SOCKET_TIMEOUT` | `5`, `5` seconds | Connecting, and one command |
 
-The cache fails open: when Redis is unavailable, `CacheService` logs a warning and reads from PostgreSQL. Each read can
-then take up to the Redis command timeout first, and the database receives the full read load. Size the pool with that
-in mind. Evictions do not fail open, so a delete returns an error while Redis is down.
+The user service reads its cache through `RedisPort`, so a read of one user fails while Redis is unavailable. To
+fail open, read through `CacheService.getOrSet` in the cache adapter, see [Cache](cache.md): it logs a warning and
+loads from PostgreSQL. Each read can then take up to the Redis command timeout first, and the database receives the
+full read load. Size the pool with that in mind.
 
 ## Bound retries
 
@@ -86,7 +87,7 @@ check the cache key and the TTL before you increase the pool size. TypeORM spans
 
 ## Run the probes and drain
 
-Add the probes from [Health Checks and Shutdown](health_checks.md). During a rollout:
+The user service has the probes of [Health Checks and Shutdown](health_checks.md). During a rollout:
 
 1. Remove the replica from the load balancer and wait until it receives no new requests.
 2. Send `SIGTERM`. Nest closes the server, then the database pool and Redis, and flushes telemetry. Some other
@@ -114,7 +115,8 @@ Keep `SYNCHRONIZE` off and run migrations as a separate step before the new vers
 | `found no TransactionRunner` | Module imports | Import the database module |
 | 408 `DATABASE_TIMEOUT_ERROR` | Slow statements and locks | Shorten transactions and check indexes |
 | 503 `DATABASE_CONNECTION_ERROR` | Server limits, network and pool size | Shorten transactions before adding connections |
-| 409 `USER_ALREADY_EXISTS` | The email, including soft-deleted rows | Use another email |
+| 409 `USER_ALREADY_EXISTS` | The username | Use another username |
+| 409 `DATABASE_CONSTRAINT_ERROR` | The email, which is unique too. Two requests that register one username at the same moment end like this as well | Use another email or username |
 | 404 on `/users` | The version prefix | Call `/v1/users` |
 | Error messages are in Persian | `LANGUAGE` | Set `LANGUAGE=EN` |
 | No traces arrive | `OTEL__IS_ENABLED`, endpoint, protocol, sample ratio | Preload `@archinest/observability/register` and set `OTEL_LOG_LEVEL=debug` |

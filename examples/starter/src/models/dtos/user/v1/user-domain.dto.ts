@@ -1,31 +1,34 @@
+import { Type } from 'class-transformer';
+import { IsEmail, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { BaseDto } from '@archinest/core';
 
-export class CreateUserInputDto extends BaseDto {
-  actorId!: string;
-  email!: string;
+export class UserRegistrationInputDto extends BaseDto {
+  @IsString()
+  @Length(3, 32)
   username!: string;
-  password!: string;
-}
 
-export class CreateUserOutputDto extends BaseDto {
-  uuid!: string;
+  @IsEmail()
   email!: string;
+}
+
+export class UserSearchInputDto extends BaseDto {
+  @IsOptional()
+  @IsString()
+  username?: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+}
+
+export class UserOutputDto extends BaseDto {
+  uuid!: string;
   username!: string;
-  createdAt!: Date;
-}
-
-export class GetUserInputDto extends BaseDto {
-  uuid!: string;
-}
-
-export class GetUserOutputDto extends BaseDto {
-  uuid!: string;
   email!: string;
-  username!: string;
-  createdAt!: Date;
 }
 
-export class DeleteUserInputDto extends BaseDto {
-  actorId!: string;
-  uuid!: string;
+export class UserSearchOutputDto extends BaseDto {
+  users!: UserOutputDto[];
 }

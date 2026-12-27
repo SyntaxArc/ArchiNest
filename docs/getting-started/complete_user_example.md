@@ -1,80 +1,111 @@
 ---
 title: Complete Example
-description: A user service built layer by layer with PostgreSQL through TypeORM, a Redis cache, a unit of work and an executed test.
+description: A user service built layer by layer, with PostgreSQL through TypeORM, a Redis cache, a unit of work, health probes and tests.
 ---
 
 # Complete Example
 
-This page builds a user service that creates, reads and deletes users. PostgreSQL stores them through TypeORM, Redis
-caches reads, the logic layer owns the transaction and the controller is versioned. The layout follows
-[Project Structure](project_structure.md). At the end, the same classes run against in-memory infrastructure, so you
-can check the rules without any server.
+This page goes through every layer of an ArchiNest application for a `user` domain, from the entity to the HTTP
+endpoint and `main.ts`. The service registers users, reads one and searches them. PostgreSQL stores them through
+TypeORM, Redis caches reads and the logic layer owns the transaction. The layout follows
+[Project Structure](project_structure.md).
+
+The same application is in the repository as
+[`examples/starter`](https://github.com/SyntaxArc/ArchiNest/tree/master/examples/starter), with its tests and a
+Docker Compose file.
 
 ## Local setup
 
+!!! warning "Before version 0.2.0 is on npm"
+    These pages describe 0.2.0, which is not on npm yet. `npm install` gives 0.1.0, where the configuration and the
+    modules are set up differently; see [Upgrading from 0.1.0](../community/changelog/0/0.2.0.md#upgrading-from-010).
+
+Start a PostgreSQL and a Redis that you can throw away. The password below is for this local demo only, and `app` is
+the database name that the configuration uses when you set none.
+
 ```bash
-npm install @archinest/core @archinest/postgres-typeorm @archinest/redis typeorm pg ioredis \
+mkdir user-service && cd user-service
+npm init -y
+npm pkg set type=module
+npm install @archinest/core @archinest/postgres-typeorm @archinest/redis @archinest/observability typeorm pg \
   @nestjs/common @nestjs/core @nestjs/platform-express class-validator class-transformer reflect-metadata rxjs
 npm install --save-dev typescript@6.0.3 @types/node @nestjs/testing
+docker run --rm -d --name user-demo-db -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=docs -e POSTGRES_DB=app postgres:17-alpine
+docker run --rm -d --name user-demo-redis -p 127.0.0.1:6379:6379 redis:8-alpine
+export POSTGRES__PASSWORD=docs
+export POSTGRES__SYNCHRONIZE=true
 ```
 
-The `package.json` and `tsconfig.json` are those of the [Quickstart](quickstart.md). To run the service you need
-PostgreSQL 13 or later and Redis on localhost. Create a database named `users` and pass its password as
-`POSTGRES__PASSWORD`.
+The `tsconfig.json` is that of the [Quickstart](quickstart.md). Save each block below under the path in its title, and
+keep the two exports in the shell that runs the service.
+
+!!! warning
+    `POSTGRES__SYNCHRONIZE=true` creates the tables at startup. Leave it off and use
+    [migrations](../tutorials/adapters/postgres_typeorm.md#migrations) for data you want to keep.
 
 ## Project layout
 
 ```text
 src/
+├── main.ts
+├── app.module.ts
 ├── configs/
 │   ├── app.config.ts
-│   └── containers/          database.module.ts, caching.module.ts, user.module.ts
+│   └── containers/user.module.ts
 ├── models/
-│   ├── dtos/user/           user-repository.dto.ts, v1/user-domain.dto.ts
-│   ├── entities/user/       user.entity.ts
-│   └── errors/              user.errors.ts
+│   ├── dtos/user/
+│   │   ├── v1/user-domain.dto.ts          versioned, crosses the HTTP boundary
+│   │   └── user-repository.dto.ts         internal, never versioned
+│   ├── entities/user.entity.ts
+│   └── errors/user.errors.ts
 ├── repositories/user/
-│   ├── adapters/            user-postgres.adapter.ts, user-cache.adapter.ts
+│   ├── adapters/
+│   │   ├── user-db.adapter.ts
+│   │   └── user-cache.adapter.ts
 │   └── user.repository.ts
-├── logics/user/             user.logic.ts
-├── controllers/user/v1/     user.controller.ts
-├── app.module.ts
-└── main.ts
+├── logics/user/
+│   ├── user-registration.logic.ts
+│   └── user-query.logic.ts
+└── controllers/user/v1/user.controller.ts
 test/
 └── user-logic.ts
 ```
 
 ## Request lifecycle
 
+Nest injects the logic into the controller, and the repository and adapters into the logic. `@Transactional()` wraps
+the logic call, so a failed registration rolls back before the client gets the error.
+
 ```mermaid
 sequenceDiagram
     participant Client
     participant Controller as UserV1Controller
-    participant Logic as UserLogic
+    participant Logic as UserRegistrationLogic
     participant Repository as UserRepository
-    participant Cache as UserCacheAdapter
-    participant Database as UserPostgresAdapter
+    participant Database as PostgreSQL
 
-    Client->>Controller: GET /v1/users/{uuid}
-    Controller->>Logic: getUser(uuid)
-    Logic->>Repository: findByUuid(uuid)
-    Repository->>Cache: remember(uuid, load)
-    alt cache hit
-        Cache-->>Repository: cached user
-    else cache miss
-        Cache->>Database: findByUuid(uuid)
-        Database-->>Cache: row or null
-        Cache-->>Repository: user or null
+    Client->>Controller: POST /v1/users
+    Controller->>Logic: registerUser(input)
+    Logic->>Database: begin transaction
+    Logic->>Repository: searchUsers(username)
+    Repository->>Database: SELECT
+    alt username is free
+        Logic->>Repository: createUser(command)
+        Repository->>Database: INSERT
+        Logic->>Database: commit
+        Logic-->>Controller: UserOutputDto
+        Controller-->>Client: 201
+    else username is taken
+        Logic->>Database: roll back
+        Logic-->>Controller: UserAlreadyExistsError
+        Controller-->>Client: 409 from the exception filter
     end
-    Repository-->>Logic: UserResponseDto or null
-    Logic-->>Controller: UserOutputDto, or UserNotFoundError
-    Controller-->>Client: 200, or 404 from the exception filter
 ```
 
 ## Configuration
 
-`BaseConfig` already has the `POSTGRES` and `REDIS` sections. Your class sets the defaults of this service, and every field
-can be overridden with a `SECTION__FIELD` environment variable.
+`BaseConfig` already has the `POSTGRES`, `REDIS`, `HTTP` and `OTEL` sections. Your class sets the defaults of this
+service, and every field can be overridden with a `SECTION__FIELD` environment variable or a `.env` file.
 
 ```ts title="src/configs/app.config.ts"
 import { BaseConfig, LanguageType } from '@archinest/core';
@@ -82,76 +113,71 @@ import { BaseConfig, LanguageType } from '@archinest/core';
 export class AppConfig extends BaseConfig {
   override APP_NAME = 'user-service';
   override LANGUAGE = LanguageType.En;
-
-  constructor() {
-    super();
-    this.POSTGRES.DATABASE = 'users';
-    this.POSTGRES.SYNCHRONIZE = true;
-  }
 }
 ```
-
-!!! warning
-    `SYNCHRONIZE` creates the tables at startup. Set `POSTGRES__SYNCHRONIZE=false` and use
-    [migrations](../tutorials/adapters/postgres_typeorm.md#migrations) for data you want to keep.
 
 ## Entity
 
-The [architecture lint preset](../tutorials/architecture_linting.md) lets `models/` import types from TypeORM, but not
-values. So the entity is a plain class with an `EntitySchema` description, and the database module builds the schema.
+An entity is the TypeORM class, as an ArchiPy entity is the SQLAlchemy class. `TypeOrmBaseEntity` gives it a `uuid`
+primary key and `createdAt`.
 
-```ts title="src/models/entities/user/user.entity.ts"
-import type { EntitySchemaOptions } from 'typeorm';
+```ts title="src/models/entities/user.entity.ts"
+import { Column, Entity } from 'typeorm';
+import { TypeOrmBaseEntity } from '@archinest/postgres-typeorm';
 
-export class UserRecord {
-  uuid!: string;
-  email!: string;
+@Entity('users')
+export class User extends TypeOrmBaseEntity {
+  @Column({ type: 'text', unique: true })
   username!: string;
-  createdAt!: Date;
-  updatedAt!: Date;
-  deletedAt!: Date | null;
+
+  @Column({ type: 'text', unique: true })
+  email!: string;
 }
-
-export const userSchema: EntitySchemaOptions<UserRecord> = {
-  name: 'User',
-  target: UserRecord,
-  tableName: 'users',
-  columns: {
-    uuid: { type: 'uuid', primary: true },
-    email: { type: 'text', unique: true },
-    username: { type: 'text' },
-    createdAt: { type: 'timestamptz', createDate: true },
-    updatedAt: { type: 'timestamptz', updateDate: true },
-    deletedAt: { type: 'timestamptz', deleteDate: true, nullable: true },
-  },
-};
 ```
-
-A soft-deleted row keeps its email, so the same email cannot register again.
 
 ## DTOs
 
-Domain DTOs pass between the controller and the logic and are versioned with the controller. Repository DTOs stay
-inside the service and are never versioned.
+There are two groups of DTOs:
+
+| Group | Purpose | Location | Versioned |
+| --- | --- | --- | --- |
+| Domain | Cross the HTTP boundary, between the client and the logic | `dtos/{domain}/v{n}/` | Yes |
+| Repository | Stay inside, between the logic, the repository and the adapters | `dtos/{domain}/` | No |
 
 ```ts title="src/models/dtos/user/v1/user-domain.dto.ts"
-import { IsEmail, IsString, Length } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsEmail, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
 import { BaseDto } from '@archinest/core';
 
-export class CreateUserInputDto extends BaseDto {
-  @IsEmail()
-  email!: string;
-
+export class UserRegistrationInputDto extends BaseDto {
   @IsString()
   @Length(3, 32)
   username!: string;
+
+  @IsEmail()
+  email!: string;
+}
+
+export class UserSearchInputDto extends BaseDto {
+  @IsOptional()
+  @IsString()
+  username?: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
 }
 
 export class UserOutputDto extends BaseDto {
   uuid!: string;
-  email!: string;
   username!: string;
-  createdAt!: Date;
+  email!: string;
+}
+
+export class UserSearchOutputDto extends BaseDto {
+  users!: UserOutputDto[];
 }
 ```
 
@@ -159,169 +185,137 @@ export class UserOutputDto extends BaseDto {
 import { BaseDto } from '@archinest/core';
 
 export class CreateUserCommandDto extends BaseDto {
-  email!: string;
   username!: string;
+  email!: string;
+}
+
+export class SearchUsersQueryDto extends BaseDto {
+  username?: string;
+  limit = 20;
 }
 
 export class UserResponseDto extends BaseDto {
   uuid!: string;
-  email!: string;
   username!: string;
-  createdAt!: Date;
+  email!: string;
 }
 ```
 
 ## Errors
 
-Each domain error has a stable code. The base class sets the HTTP status.
+A domain error extends the base error that has the right HTTP status, and sets its own code and messages.
 
 ```ts title="src/models/errors/user.errors.ts"
 import { AlreadyExistsError, NotFoundError } from '@archinest/core';
-import type { ErrorDetails, ErrorOptions } from '@archinest/core';
 
 export class UserAlreadyExistsError extends AlreadyExistsError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'USER_ALREADY_EXISTS', message: 'User already exists', ...options });
-  }
+  static override readonly code = 'USER_ALREADY_EXISTS';
+  static override readonly messageEn = 'User already exists';
+  static override readonly messageFa = 'کاربر از قبل وجود دارد.';
 }
 
 export class UserNotFoundError extends NotFoundError {
-  constructor(details?: ErrorDetails, options?: ErrorOptions) {
-    super(details, { code: 'USER_NOT_FOUND', message: 'User not found', ...options });
-  }
+  static override readonly code = 'USER_NOT_FOUND';
+  static override readonly messageEn = 'User not found';
+  static override readonly messageFa = 'کاربر یافت نشد.';
 }
 ```
 
 ## Domain adapters
 
-The database adapter depends on `TypeOrmAdapterPort`. The real `TypeOrmAdapter` and the in-memory one both implement
-it. It turns a unique violation into the domain error, which covers two requests that register the same email at once.
+A domain adapter wraps an ArchiNest adapter and holds the queries of one domain. The database adapter depends on
+`TypeOrmAdapterPort`, which the real `TypeOrmAdapter` and the in-memory one both implement.
 
-```ts title="src/repositories/user/adapters/user-postgres.adapter.ts"
-import { randomUUID } from 'node:crypto';
+```ts title="src/repositories/user/adapters/user-db.adapter.ts"
 import { Injectable } from '@nestjs/common';
-import { DatabaseConstraintError, FilterOperationType } from '@archinest/core';
+import { FilterOperationType } from '@archinest/core';
 import { TypeOrmAdapterPort } from '@archinest/postgres-typeorm';
-import { UserRecord } from '../../../models/entities/user/user.entity.js';
-import { UserAlreadyExistsError } from '../../../models/errors/user.errors.js';
+import { UserResponseDto } from '../../../models/dtos/user/user-repository.dto.js';
+import type { CreateUserCommandDto, SearchUsersQueryDto } from '../../../models/dtos/user/user-repository.dto.js';
+import { User } from '../../../models/entities/user.entity.js';
+
+function toResponse(user: User): UserResponseDto {
+  return UserResponseDto.from({ uuid: user.uuid, username: user.username, email: user.email });
+}
 
 @Injectable()
-export class UserPostgresAdapter {
-  constructor(private readonly database: TypeOrmAdapterPort) {}
+export class UserDbAdapter {
+  constructor(private readonly db: TypeOrmAdapterPort) {}
 
-  async insert(email: string, username: string): Promise<UserRecord> {
-    const record = Object.assign(new UserRecord(), {
-      uuid: randomUUID(),
-      email,
-      username,
-      updatedAt: new Date(),
-      deletedAt: null,
-    });
-    try {
-      return await this.database.create(record);
-    } catch (error) {
-      if (error instanceof DatabaseConstraintError) throw new UserAlreadyExistsError({ email }, { cause: error });
-      throw error;
-    }
+  async createUser(command: CreateUserCommandDto): Promise<UserResponseDto> {
+    return toResponse(await this.db.create(User, { username: command.username, email: command.email }));
   }
 
-  async existsByEmail(email: string): Promise<boolean> {
-    const found = await this.database.search(
-      UserRecord,
-      { filters: [{ field: 'email', operation: FilterOperationType.Equal, value: email }] },
-      { withDeleted: true },
-    );
-    return found.items.length > 0;
+  async getUserByUuid(uuid: string): Promise<UserResponseDto | null> {
+    const user = await this.db.getByUuid(User, uuid);
+    return user === null ? null : toResponse(user);
   }
 
-  findByUuid(uuid: string): Promise<UserRecord | null> {
-    return this.database.getByUuid(UserRecord, uuid);
-  }
-
-  softDelete(uuid: string): Promise<boolean> {
-    return this.database.softDelete(UserRecord, uuid);
+  async searchUsers(query: SearchUsersQueryDto): Promise<UserResponseDto[]> {
+    const filters =
+      query.username === undefined ? [] : [{ field: 'username', operation: FilterOperationType.Equal, value: query.username }];
+    const found = await this.db.search(User, { filters, pagination: { page: 1, pageSize: query.limit } });
+    return found.items.map(toResponse);
   }
 }
 ```
 
-The cache adapter stores JSON, so it converts the date to text and back. A missing user is not cached. When Redis is
-down, `getOrSet` logs a warning and calls the loader.
+The cache adapter depends on `RedisPort` and stores a user as JSON for one hour.
 
 ```ts title="src/repositories/user/adapters/user-cache.adapter.ts"
 import { Injectable } from '@nestjs/common';
-import { CacheService } from '@archinest/redis';
+import { RedisPort } from '@archinest/redis';
 import { UserResponseDto } from '../../../models/dtos/user/user-repository.dto.js';
 
-interface CachedUser {
-  uuid: string;
-  email: string;
-  username: string;
-  createdAt: string;
-}
+const USER_TTL_SECONDS = 3600;
 
 @Injectable()
 export class UserCacheAdapter {
-  constructor(private readonly cache: CacheService) {}
+  constructor(private readonly redis: RedisPort) {}
 
-  async remember(uuid: string, load: () => Promise<UserResponseDto | null>): Promise<UserResponseDto | null> {
-    const cached = await this.cache.getOrSet<CachedUser | null>(
-      this.cache.key('user', uuid),
-      async () => {
-        const user = await load();
-        return user === null ? null : { ...user, createdAt: user.createdAt.toISOString() };
-      },
-      { cacheNull: false },
-    );
-    return cached === null ? null : UserResponseDto.from({ ...cached, createdAt: new Date(cached.createdAt) });
+  async getUser(uuid: string): Promise<UserResponseDto | null> {
+    const cached = await this.redis.get(`user:${uuid}`);
+    return cached === null ? null : UserResponseDto.from(JSON.parse(cached) as object);
   }
 
-  async evict(uuid: string): Promise<void> {
-    await this.cache.delete(this.cache.key('user', uuid));
+  async setUser(user: UserResponseDto): Promise<void> {
+    await this.redis.set(`user:${user.uuid}`, JSON.stringify(user), { ex: USER_TTL_SECONDS });
   }
 }
 ```
 
 ## Repository
 
-The repository decides when to use the cache and maps records to response DTOs.
+The repository combines the adapters. A read looks in the cache first and fills it from the database. A search
+always goes to the database.
 
 ```ts title="src/repositories/user/user.repository.ts"
 import { Injectable } from '@nestjs/common';
-import { CreateUserCommandDto, UserResponseDto } from '../../models/dtos/user/user-repository.dto.js';
-import type { UserRecord } from '../../models/entities/user/user.entity.js';
+import type { CreateUserCommandDto, SearchUsersQueryDto, UserResponseDto } from '../../models/dtos/user/user-repository.dto.js';
 import { UserCacheAdapter } from './adapters/user-cache.adapter.js';
-import { UserPostgresAdapter } from './adapters/user-postgres.adapter.js';
-
-function toResponse({ uuid, email, username, createdAt }: UserRecord): UserResponseDto {
-  return UserResponseDto.from({ uuid, email, username, createdAt });
-}
+import { UserDbAdapter } from './adapters/user-db.adapter.js';
 
 @Injectable()
 export class UserRepository {
   constructor(
-    private readonly database: UserPostgresAdapter,
+    private readonly db: UserDbAdapter,
     private readonly cache: UserCacheAdapter,
   ) {}
 
-  async create(command: CreateUserCommandDto): Promise<UserResponseDto> {
-    return toResponse(await this.database.insert(command.email, command.username));
+  createUser(command: CreateUserCommandDto): Promise<UserResponseDto> {
+    return this.db.createUser(command);
   }
 
-  existsByEmail(email: string): Promise<boolean> {
-    return this.database.existsByEmail(email);
+  async getUserByUuid(uuid: string): Promise<UserResponseDto | null> {
+    const cached = await this.cache.getUser(uuid);
+    if (cached !== null) return cached;
+    const user = await this.db.getUserByUuid(uuid);
+    if (user !== null) await this.cache.setUser(user);
+    return user;
   }
 
-  findByUuid(uuid: string): Promise<UserResponseDto | null> {
-    return this.cache.remember(uuid, async () => {
-      const record = await this.database.findByUuid(uuid);
-      return record === null ? null : toResponse(record);
-    });
-  }
-
-  async delete(uuid: string): Promise<boolean> {
-    const deleted = await this.database.softDelete(uuid);
-    await this.cache.evict(uuid);
-    return deleted;
+  searchUsers(query: SearchUsersQueryDto): Promise<UserResponseDto[]> {
+    return this.db.searchUsers(query);
   }
 }
 ```
@@ -330,68 +324,95 @@ export class UserRepository {
 
 The logic holds the rules and the unit of work. `@Transactional()` runs a method in one transaction.
 
-```ts title="src/logics/user/user.logic.ts"
+```ts title="src/logics/user/user-registration.logic.ts"
 import { Injectable } from '@nestjs/common';
 import { Transactional } from '@archinest/core';
-import { CreateUserCommandDto } from '../../models/dtos/user/user-repository.dto.js';
+import { CreateUserCommandDto, SearchUsersQueryDto } from '../../models/dtos/user/user-repository.dto.js';
 import { UserOutputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
-import type { CreateUserInputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
-import { UserAlreadyExistsError, UserNotFoundError } from '../../models/errors/user.errors.js';
+import type { UserRegistrationInputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
+import { UserAlreadyExistsError } from '../../models/errors/user.errors.js';
 import { UserRepository } from '../../repositories/user/user.repository.js';
 
 @Injectable()
-export class UserLogic {
+export class UserRegistrationLogic {
   constructor(private readonly users: UserRepository) {}
 
   @Transactional()
-  async createUser({ email, username }: CreateUserInputDto): Promise<UserOutputDto> {
-    if (await this.users.existsByEmail(email)) throw new UserAlreadyExistsError({ email });
-    const user = await this.users.create(CreateUserCommandDto.from({ email, username }));
-    return UserOutputDto.from(user);
-  }
-
-  async getUser(uuid: string): Promise<UserOutputDto> {
-    const user = await this.users.findByUuid(uuid);
-    if (user === null) throw new UserNotFoundError({ uuid });
-    return UserOutputDto.from(user);
-  }
-
-  @Transactional()
-  async deleteUser(uuid: string): Promise<void> {
-    if (!(await this.users.delete(uuid))) throw new UserNotFoundError({ uuid });
+  async registerUser(input: UserRegistrationInputDto): Promise<UserOutputDto> {
+    const existing = await this.users.searchUsers(SearchUsersQueryDto.from({ username: input.username, limit: 1 }));
+    if (existing.length > 0) throw new UserAlreadyExistsError({ username: input.username });
+    const created = await this.users.createUser(CreateUserCommandDto.from({ username: input.username, email: input.email }));
+    return UserOutputDto.from({ uuid: created.uuid, username: created.username, email: created.email });
   }
 }
 ```
 
-!!! note
-    The cache entry is evicted before the transaction commits. A read that runs in between can cache the old row
-    again, and it stays until its TTL ends. Keep the TTL short, or evict a second time after `deleteUser` returns.
+```ts title="src/logics/user/user-query.logic.ts"
+import { Injectable } from '@nestjs/common';
+import { SearchUsersQueryDto } from '../../models/dtos/user/user-repository.dto.js';
+import type { UserResponseDto } from '../../models/dtos/user/user-repository.dto.js';
+import { UserOutputDto, UserSearchOutputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
+import type { UserSearchInputDto } from '../../models/dtos/user/v1/user-domain.dto.js';
+import { UserNotFoundError } from '../../models/errors/user.errors.js';
+import { UserRepository } from '../../repositories/user/user.repository.js';
+
+function toOutput(user: UserResponseDto): UserOutputDto {
+  return UserOutputDto.from({ uuid: user.uuid, username: user.username, email: user.email });
+}
+
+@Injectable()
+export class UserQueryLogic {
+  constructor(private readonly users: UserRepository) {}
+
+  async getUser(uuid: string): Promise<UserOutputDto> {
+    const user = await this.users.getUserByUuid(uuid);
+    if (user === null) throw new UserNotFoundError({ uuid });
+    return toOutput(user);
+  }
+
+  async searchUsers(input: UserSearchInputDto): Promise<UserSearchOutputDto> {
+    const found = await this.users.searchUsers(SearchUsersQueryDto.from({ username: input.username, limit: input.limit }));
+    return UserSearchOutputDto.from({ users: found.map(toOutput) });
+  }
+}
+```
+
+Two requests that register the same username at the same moment can both pass the check. The unique column then
+stops the second one, which gets 409 with the code `DATABASE_CONSTRAINT_ERROR`.
 
 ## Controller
 
-```ts title="src/controllers/user/v1/user.controller.ts"
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { UserLogic } from '../../../logics/user/user.logic.js';
-import { CreateUserInputDto, UserOutputDto } from '../../../models/dtos/user/v1/user-domain.dto.js';
+The controller is thin: it validates the request into a domain DTO and calls a logic. The version is in the path
+and in the folder name. The exception filter turns the domain errors into responses, so the controller catches
+nothing.
 
-@Controller({ path: 'users', version: '1' })
+```ts title="src/controllers/user/v1/user.controller.ts"
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { UserQueryLogic } from '../../../logics/user/user-query.logic.js';
+import { UserRegistrationLogic } from '../../../logics/user/user-registration.logic.js';
+import { UserRegistrationInputDto, UserSearchInputDto } from '../../../models/dtos/user/v1/user-domain.dto.js';
+import type { UserOutputDto, UserSearchOutputDto } from '../../../models/dtos/user/v1/user-domain.dto.js';
+
+@Controller('v1/users')
 export class UserV1Controller {
-  constructor(private readonly users: UserLogic) {}
+  constructor(
+    private readonly registration: UserRegistrationLogic,
+    private readonly query: UserQueryLogic,
+  ) {}
 
   @Post()
-  create(@Body() input: CreateUserInputDto): Promise<UserOutputDto> {
-    return this.users.createUser(input);
+  register(@Body() input: UserRegistrationInputDto): Promise<UserOutputDto> {
+    return this.registration.registerUser(input);
   }
 
   @Get(':uuid')
   get(@Param('uuid', ParseUUIDPipe) uuid: string): Promise<UserOutputDto> {
-    return this.users.getUser(uuid);
+    return this.query.getUser(uuid);
   }
 
-  @Delete(':uuid')
-  @HttpCode(204)
-  remove(@Param('uuid', ParseUUIDPipe) uuid: string): Promise<void> {
-    return this.users.deleteUser(uuid);
+  @Get()
+  search(@Query() input: UserSearchInputDto): Promise<UserSearchOutputDto> {
+    return this.query.searchUsers(input);
   }
 }
 ```
@@ -399,100 +420,118 @@ export class UserV1Controller {
 This example has no authentication. Protect the routes with [Keycloak](../tutorials/adapters/keycloak.md) before you
 expose them.
 
-## Module wiring
+## Modules
 
-Infrastructure modules live in `configs/containers/`, the only place outside adapters where the lint preset allows
-their value imports. They read the connection settings from the global configuration, so each one names only its options.
-
-```ts title="src/configs/containers/database.module.ts"
-import { EntitySchema } from 'typeorm';
-import { TypeOrmModule } from '@archinest/postgres-typeorm';
-import { userSchema } from '../../models/entities/user/user.entity.js';
-
-export const databaseModule = TypeOrmModule.forRoot({ entities: [new EntitySchema(userSchema)] });
-```
-
-```ts title="src/configs/containers/caching.module.ts"
-import { RedisModule } from '@archinest/redis';
-
-export const cachingModule = RedisModule.forRoot({ cache: { keyPrefix: 'user-service:', defaultTtlSeconds: 60 } });
-```
-
-The domain module exports only its logic, so another domain cannot reach the repository.
+A Nest module is the dependency injection container. The domain module lists the classes of the domain and exports
+only its logics, so another domain cannot inject the repository.
 
 ```ts title="src/configs/containers/user.module.ts"
 import { Module } from '@nestjs/common';
 import { UserV1Controller } from '../../controllers/user/v1/user.controller.js';
-import { UserLogic } from '../../logics/user/user.logic.js';
+import { UserQueryLogic } from '../../logics/user/user-query.logic.js';
+import { UserRegistrationLogic } from '../../logics/user/user-registration.logic.js';
 import { UserCacheAdapter } from '../../repositories/user/adapters/user-cache.adapter.js';
-import { UserPostgresAdapter } from '../../repositories/user/adapters/user-postgres.adapter.js';
+import { UserDbAdapter } from '../../repositories/user/adapters/user-db.adapter.js';
 import { UserRepository } from '../../repositories/user/user.repository.js';
 
 @Module({
-  providers: [UserPostgresAdapter, UserCacheAdapter, UserRepository, UserLogic],
   controllers: [UserV1Controller],
-  exports: [UserLogic],
+  providers: [UserDbAdapter, UserCacheAdapter, UserRepository, UserRegistrationLogic, UserQueryLogic],
+  exports: [UserRegistrationLogic, UserQueryLogic],
 })
 export class UserModule {}
 ```
 
+The root module imports the configuration and the infrastructure. Each infrastructure module reads its settings from
+the global configuration, so only the entities have to be named.
+
 ```ts title="src/app.module.ts"
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@archinest/core';
+import { HealthModule, ObservabilityModule } from '@archinest/observability';
+import { TypeOrmAdapter, TypeOrmModule } from '@archinest/postgres-typeorm';
+import { RedisAdapter, RedisModule } from '@archinest/redis';
 import { AppConfig } from './configs/app.config.js';
-import { cachingModule } from './configs/containers/caching.module.js';
-import { databaseModule } from './configs/containers/database.module.js';
 import { UserModule } from './configs/containers/user.module.js';
+import { User } from './models/entities/user.entity.js';
 
-@Module({ imports: [ConfigModule.forRoot(AppConfig), databaseModule, cachingModule, UserModule] })
+@Module({
+  imports: [
+    ConfigModule.forRoot(AppConfig),
+    ObservabilityModule,
+    TypeOrmModule.forRoot({ entities: [User] }),
+    RedisModule,
+    HealthModule.register({ readiness: [TypeOrmAdapter, RedisAdapter] }),
+    UserModule,
+  ],
+})
 export class AppModule {}
 ```
 
+`ObservabilityModule` adds structured logs, a request id on every response, and traces and metrics when `OTEL` is
+enabled. `HealthModule` adds `/health/live` and `/health/ready`, and readiness checks the two adapters.
+
 ## Entry point
 
-`createHttpApp` adds validation and the exception filter. `listen` also turns on Nest's shutdown hooks, so the
-database and Redis connections close when the process receives a termination signal.
+`createHttpApp` reads the configuration and adds validation, the exception filter and the logger. `listen` also
+turns on Nest's shutdown hooks, so the database and Redis connections close when the process gets a termination
+signal. The first import starts OpenTelemetry, when it is enabled, before any other module loads.
 
 ```ts title="src/main.ts"
+import '@archinest/observability/register';
 import 'reflect-metadata';
-import { VersioningType } from '@nestjs/common';
 import { AppUtils } from '@archinest/core';
 import { AppModule } from './app.module.js';
 
 const app = await AppUtils.createHttpApp(AppModule);
-app.enableVersioning({ type: VersioningType.URI });
 await AppUtils.listen(app);
 ```
 
+Build and start the service:
+
 ```bash
 npx tsc
-POSTGRES__PASSWORD="$DB_PASSWORD" node dist/main.js
-curl -X POST localhost:3000/v1/users -H 'content-type: application/json' \
-  -d '{"email":"ada@example.com","username":"ada"}'
+node dist/main.js
 ```
+
+In another terminal, register a user and expect 201. Put the returned `uuid` in the second request. The first read
+fills Redis. Repeat the first request to see the 409 response.
+
+```bash
+curl -i localhost:3000/v1/users -H 'content-type: application/json' -d '{"username":"ada","email":"ada@example.com"}'
+curl -i localhost:3000/v1/users/USER_UUID
+curl -i 'localhost:3000/v1/users?username=ada'
+curl -i localhost:3000/health/ready
+```
+
+```json title="409 Conflict"
+{"statusCode":409,"code":"USER_ALREADY_EXISTS","message":"User already exists","details":{"username":"ada"}}
+```
+
+Stop the service with Ctrl+C, then run `docker stop user-demo-db user-demo-redis` to discard the two servers.
 
 ## Test without infrastructure
 
-`InMemoryTypeOrmModule` provides `TypeOrmAdapterPort` and a `TransactionRunner` that rolls back on failure.
-`RedisModule.forTesting()` provides an in-memory Redis. The adapters, repository and logic are the production classes.
+`TypeOrmModule.forTesting()` provides an in-memory `TypeOrmAdapterPort` and a `TransactionRunner` that rolls back on
+failure. `RedisModule.forTesting()` provides an in-memory Redis. The module, adapters, repository and logics are the
+production classes.
 
 ```ts title="test/user-logic.ts"
 import 'reflect-metadata';
 import { Test } from '@nestjs/testing';
 import { BaseError } from '@archinest/core';
-import { InMemoryTypeOrmModule } from '@archinest/postgres-typeorm';
+import { TypeOrmModule } from '@archinest/postgres-typeorm';
 import { RedisMock, RedisModule } from '@archinest/redis';
-import { UserLogic } from '../src/logics/user/user.logic.js';
-import { CreateUserInputDto } from '../src/models/dtos/user/v1/user-domain.dto.js';
-import { UserCacheAdapter } from '../src/repositories/user/adapters/user-cache.adapter.js';
-import { UserPostgresAdapter } from '../src/repositories/user/adapters/user-postgres.adapter.js';
-import { UserRepository } from '../src/repositories/user/user.repository.js';
+import { UserModule } from '../src/configs/containers/user.module.js';
+import { UserQueryLogic } from '../src/logics/user/user-query.logic.js';
+import { UserRegistrationLogic } from '../src/logics/user/user-registration.logic.js';
+import { UserRegistrationInputDto } from '../src/models/dtos/user/v1/user-domain.dto.js';
 
 const moduleRef = await Test.createTestingModule({
-  imports: [InMemoryTypeOrmModule.forRoot(), RedisModule.forTesting()],
-  providers: [UserPostgresAdapter, UserCacheAdapter, UserRepository, UserLogic],
+  imports: [TypeOrmModule.forTesting(), RedisModule.forTesting(), UserModule],
 }).compile();
-const logic = moduleRef.get(UserLogic);
+const registration = moduleRef.get(UserRegistrationLogic);
+const query = moduleRef.get(UserQueryLogic);
 const redis = moduleRef.get(RedisMock);
 
 async function report(label: string, work: () => Promise<unknown>): Promise<void> {
@@ -504,28 +543,24 @@ async function report(label: string, work: () => Promise<unknown>): Promise<void
   }
 }
 
-const input = CreateUserInputDto.from({ email: 'ada@example.com', username: 'ada' });
-const created = await logic.createUser(input);
-console.log(`created: ${created.username}`);
+const input = UserRegistrationInputDto.from({ username: 'ada', email: 'ada@example.com' });
+const created = await registration.registerUser(input);
+console.log(`registered: ${created.username}`);
 
-const read = await logic.getUser(created.uuid);
+const read = await query.getUser(created.uuid);
 console.log(`read: ${read.email}, cached keys: ${(await redis.keys('*')).length}`);
 
-await report('second registration', () => logic.createUser(input));
-
-await logic.deleteUser(created.uuid);
-console.log(`deleted, cached keys: ${(await redis.keys('*')).length}`);
-await report('read after delete', () => logic.getUser(created.uuid));
+await report('second registration', () => registration.registerUser(input));
+await report('unknown user', () => query.getUser('0d6f6a26-7c66-4b73-9c3b-6d1f0a8f3a11'));
 
 await moduleRef.close();
 ```
 
 ```text title="Output"
-created: ada
+registered: ada
 read: ada@example.com, cached keys: 1
 second registration: 409 USER_ALREADY_EXISTS
-deleted, cached keys: 0
-read after delete: 404 USER_NOT_FOUND
+unknown user: 404 USER_NOT_FOUND
 ```
 
 `tsconfig.json` compiles only `src`, so give the test its own file and run it:
@@ -544,11 +579,13 @@ node dist-test/test/user-logic.js
 ```
 
 The in-memory adapter runs no SQL, so test queries, constraints and transactions against a real PostgreSQL as well.
-See [BDD Testing](../tutorials/testing_strategy.md).
+The starter does both: `npm test` runs these checks with Vitest, and `npm run test:features` runs Gherkin scenarios
+against the HTTP API on PostgreSQL and Redis containers. See [BDD Testing](../tutorials/testing_strategy.md).
 
 ## See also
 
 - [Operating a User Service](../tutorials/production.md)
+- [Concepts](concepts.md) and [Project Structure](project_structure.md)
 - [Dependency Injection](../tutorials/dependency_injection.md)
 - [PostgreSQL with TypeORM](../tutorials/adapters/postgres_typeorm.md) and [Redis](../tutorials/adapters/redis.md)
-- [Error Handling](../tutorials/error_handling.md)
+- [Error Handling](../tutorials/error_handling.md) and [Health Checks and Shutdown](../tutorials/health_checks.md)
