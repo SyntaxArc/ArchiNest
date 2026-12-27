@@ -1,11 +1,11 @@
-import { metrics } from '@opentelemetry/api';
-import type { Attributes, Counter, Histogram, MeterProvider } from '@opentelemetry/api';
-import { isHandledClientError, errorType } from '../tracing/span-errors.js';
+import { Logger } from '@nestjs/common';
+import type { Attributes } from '@opentelemetry/api';
+import { metricOutcome } from '../tracing/span-errors.js';
 import { OtelConfigSection } from '@archinest/core';
 import { getObservability } from '../sdk/start.js';
 import { settle, wrapFunction, wrapMethod } from '../tracing/method-wrapper.js';
 import type { MethodAround } from '../tracing/method-wrapper.js';
-import { METER_NAME } from './metrics.js';
+import { currentInstrument } from './metrics.js';
 
 export interface MethodMetricOptions {
   name?: string;
@@ -18,25 +18,18 @@ export interface MeasureDurationOptions extends MethodMetricOptions {
   unit?: 's' | 'ms';
 }
 
-function lazy<T>(create: () => T): () => T {
-  let provider: MeterProvider | undefined;
-  let instrument: T | undefined;
-  return () => {
-    const active = metrics.getMeterProvider();
-    if (instrument === undefined || provider !== active) {
-      provider = active;
-      instrument = create();
-    }
-    return instrument;
-  };
-}
+const logger = new Logger('Observability');
 
 const PER_SECOND = { s: 1, ms: 1000 } as const;
 
-function outcome(error: unknown): Attributes {
-  if (error instanceof Error && error.name === 'AbortError') return { status: 'cancelled', 'error.type': error.name };
-  if (isHandledClientError(error)) return { status: 'ok' };
-  return { status: 'error', 'error.type': errorType(error) };
+function safely(record: (extra: Attributes) => void): (extra: Attributes) => void {
+  return (extra) => {
+    try {
+      record(extra);
+    } catch (error) {
+      logger.warn(`Failed to record metric: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
 }
 
 function ownerName(target: object): string {
@@ -47,22 +40,23 @@ function configuredBuckets(): readonly number[] {
   return getObservability()?.config.METRICS_DURATION_BUCKETS_S ?? new OtelConfigSection().METRICS_DURATION_BUCKETS_S;
 }
 
-function recorded(invoke: () => unknown, record: (extra: Attributes) => void): unknown {
+function recorded(invoke: () => unknown, emit: (extra: Attributes) => void): unknown {
+  const record = safely(emit);
   let result: unknown;
   try {
     result = invoke();
   } catch (error) {
-    record(outcome(error));
+    record(metricOutcome(error));
     throw error;
   }
-  return settle(result, () => record({ status: 'ok' }), (error) => record(outcome(error)));
+  return settle(result, () => record({ status: 'ok' }), (error) => record(metricOutcome(error)));
 }
 
 function timing(label: string, options: MeasureDurationOptions): MethodAround {
   const unit = options.unit ?? 's';
   const scale = PER_SECOND[unit];
-  const histogram = lazy<Histogram>(() =>
-    metrics.getMeter(METER_NAME).createHistogram(options.name ?? `${label}.duration`.toLowerCase(), {
+  const histogram = currentInstrument((meter) =>
+    meter.createHistogram(options.name ?? `${label}.duration`.toLowerCase(), {
       unit,
       description: options.description ?? `Duration of ${label}`,
       advice: { explicitBucketBoundaries: [...(options.buckets ?? configuredBuckets().map((bucket) => bucket * scale))] },
@@ -77,8 +71,8 @@ function timing(label: string, options: MeasureDurationOptions): MethodAround {
 }
 
 function counting(label: string, options: MethodMetricOptions): MethodAround {
-  const counter = lazy<Counter>(() =>
-    metrics.getMeter(METER_NAME).createCounter(options.name ?? `${label}.calls`.toLowerCase(), {
+  const counter = currentInstrument((meter) =>
+    meter.createCounter(options.name ?? `${label}.calls`.toLowerCase(), {
       description: options.description ?? `Calls of ${label}`,
     }),
   );

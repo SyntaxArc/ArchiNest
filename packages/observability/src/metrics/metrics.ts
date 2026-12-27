@@ -1,8 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ValueType, metrics } from '@opentelemetry/api';
-import type { Attributes, Counter, Gauge, Histogram, Meter, ObservableGauge, UpDownCounter } from '@opentelemetry/api';
+import type { Attributes, Counter, Gauge, Histogram, Meter, MeterProvider, ObservableGauge, UpDownCounter } from '@opentelemetry/api';
 import { OBSERVABILITY_OPTIONS } from '../nest/observability.tokens.js';
 import type { ResolvedObservabilityOptions } from '../nest/observability.options.js';
+import { metricOutcome } from '../tracing/span-errors.js';
 
 export const METER_NAME = '@archinest/observability';
 
@@ -16,50 +17,63 @@ export interface HistogramOptions extends InstrumentOptions {
   buckets?: readonly number[];
 }
 
+export function currentInstrument<T>(create: (meter: Meter) => T): () => T {
+  let provider: MeterProvider | undefined;
+  let instrument: T | undefined;
+  return () => {
+    const active = metrics.getMeterProvider();
+    if (instrument === undefined || provider !== active) {
+      provider = active;
+      instrument = create(active.getMeter(METER_NAME));
+    }
+    return instrument;
+  };
+}
+
 export class CounterMetric {
-  constructor(private readonly counter: Counter) {}
+  constructor(private readonly counter: () => Counter) {}
 
   add(value = 1, attributes?: Attributes): void {
-    this.counter.add(value, attributes);
+    this.counter().add(value, attributes);
   }
 }
 
 export class UpDownCounterMetric {
-  constructor(private readonly counter: UpDownCounter) {}
+  constructor(private readonly counter: () => UpDownCounter) {}
 
   add(value: number, attributes?: Attributes): void {
-    this.counter.add(value, attributes);
+    this.counter().add(value, attributes);
   }
 
   increment(attributes?: Attributes): void {
-    this.counter.add(1, attributes);
+    this.counter().add(1, attributes);
   }
 
   decrement(attributes?: Attributes): void {
-    this.counter.add(-1, attributes);
+    this.counter().add(-1, attributes);
   }
 }
 
 export class GaugeMetric {
-  constructor(private readonly gauge: Gauge) {}
+  constructor(private readonly gauge: () => Gauge) {}
 
   set(value: number, attributes?: Attributes): void {
-    this.gauge.record(value, attributes);
+    this.gauge().record(value, attributes);
   }
 }
 
 export class HistogramMetric {
-  constructor(private readonly histogram: Histogram) {}
+  constructor(private readonly histogram: () => Histogram) {}
 
   record(value: number, attributes?: Attributes): void {
-    this.histogram.record(value, attributes);
+    this.histogram().record(value, attributes);
   }
 
   startTimer(attributes?: Attributes): (extra?: Attributes) => number {
     const started = performance.now();
     return (extra) => {
       const seconds = (performance.now() - started) / 1000;
-      this.histogram.record(seconds, { ...attributes, ...extra });
+      this.histogram().record(seconds, { ...attributes, ...extra });
       return seconds;
     };
   }
@@ -71,7 +85,7 @@ export class HistogramMetric {
       stop({ status: 'ok' });
       return result;
     } catch (error) {
-      stop({ status: 'error', 'error.type': error instanceof Error ? error.name : typeof error });
+      stop(metricOutcome(error));
       throw error;
     }
   }
@@ -79,37 +93,35 @@ export class HistogramMetric {
 
 @Injectable()
 export class Metrics {
-  private readonly meter: Meter;
   private readonly defaultBuckets: readonly number[] | undefined;
   private readonly cache = new Map<string, unknown>();
 
   constructor(@Inject(OBSERVABILITY_OPTIONS) options: ResolvedObservabilityOptions) {
-    this.meter = metrics.getMeter(METER_NAME);
     const configured = options.config.METRICS_DURATION_BUCKETS_S.map(Number);
     this.defaultBuckets = configured.length > 0 ? configured : undefined;
   }
 
   counter(name: string, options: InstrumentOptions = {}): CounterMetric {
-    return this.cached(`counter:${name}`, () => new CounterMetric(this.meter.createCounter(name, options)));
+    return this.cached(`counter:${name}`, () => new CounterMetric(currentInstrument((meter) => meter.createCounter(name, options))));
   }
 
   upDownCounter(name: string, options: InstrumentOptions = {}): UpDownCounterMetric {
-    return this.cached(`updown:${name}`, () => new UpDownCounterMetric(this.meter.createUpDownCounter(name, options)));
+    return this.cached(
+      `updown:${name}`,
+      () => new UpDownCounterMetric(currentInstrument((meter) => meter.createUpDownCounter(name, options))),
+    );
   }
 
   gauge(name: string, options: InstrumentOptions = {}): GaugeMetric {
-    return this.cached(`gauge:${name}`, () => new GaugeMetric(this.meter.createGauge(name, options)));
+    return this.cached(`gauge:${name}`, () => new GaugeMetric(currentInstrument((meter) => meter.createGauge(name, options))));
   }
 
   histogram(name: string, options: HistogramOptions = {}): HistogramMetric {
     return this.cached(`histogram:${name}`, () => {
       const { buckets, ...rest } = options;
       const boundaries = buckets ?? (rest.unit === 's' ? this.defaultBuckets : undefined);
-      const instrument = this.meter.createHistogram(name, {
-        ...rest,
-        ...(boundaries === undefined ? {} : { advice: { explicitBucketBoundaries: [...boundaries] } }),
-      });
-      return new HistogramMetric(instrument);
+      const settings = { ...rest, ...(boundaries === undefined ? {} : { advice: { explicitBucketBoundaries: [...boundaries] } }) };
+      return new HistogramMetric(currentInstrument((meter) => meter.createHistogram(name, settings)));
     });
   }
 
@@ -119,7 +131,7 @@ export class Metrics {
     options: InstrumentOptions = {},
   ): ObservableGauge {
     return this.cached(`observable:${name}`, () => {
-      const gauge = this.meter.createObservableGauge(name, options);
+      const gauge = metrics.getMeter(METER_NAME).createObservableGauge(name, options);
       gauge.addCallback((result) => {
         const observed = observe();
         if (typeof observed === 'number') result.observe(observed);

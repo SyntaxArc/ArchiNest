@@ -194,7 +194,7 @@ describe('ObservabilityModule request flow', () => {
       duration!.dataPoints.map((point) => [point.attributes['http.response.status_code'], point.attributes]),
     );
     expect(byStatus[200]).toMatchObject({ 'http.request.method': 'GET', 'http.route': '/orders/:id' });
-    expect(byStatus[404]).toMatchObject({ 'error.type': 'NOT_FOUND' });
+    expect(byStatus[404]).not.toHaveProperty(['error.type']);
     expect(byStatus[500]).toMatchObject({ 'error.type': 'INTERNAL_ERROR' });
     const active = await harness.telemetry.metric('app.http.server.active_requests');
     expect(active?.dataPoints[0]?.value).toBe(0);
