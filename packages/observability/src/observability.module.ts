@@ -1,8 +1,8 @@
-import { Global, Module, RequestMethod } from '@nestjs/common';
+import { Global, Logger, Module, RequestMethod } from '@nestjs/common';
 import type { DynamicModule, MiddlewareConsumer, ModuleMetadata, NestModule, Provider } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ClsModule } from 'nestjs-cls';
-import { APPLICATION_LOGGER, GLOBAL_CONFIG, LogsExporter, resolveConfig } from '@archinest/core';
+import { APPLICATION_LOGGER, GLOBAL_CONFIG, LogsExporter, applyStandardEnv, resolveConfig } from '@archinest/core';
 import type { BaseConfig } from '@archinest/core';
 import { RequestContext } from './context/request-context.js';
 import { RequestContextMiddleware } from './context/request-context.middleware.js';
@@ -20,14 +20,28 @@ import type {
 import { ObservabilityHealthIndicator } from './nest/observability.health.js';
 import { ObservabilityService } from './nest/observability.service.js';
 import { resolveService } from './sdk/building-blocks/resource.js';
+import { isObservabilityStarted, startObservability } from './sdk/start.js';
 import { TracingInterceptor } from './tracing/tracing.interceptor.js';
 
 const MODULE_OPTIONS = Symbol('ARCHINEST_OBSERVABILITY_MODULE_OPTIONS');
 
-function resolveOptions(options: ObservabilityModuleOptions, config?: BaseConfig): ResolvedObservabilityOptions {
-  if (options.config !== undefined) return { ...options, config: options.config };
+const logger = new Logger('Observability');
+
+function withConfig(options: ObservabilityModuleOptions, config?: BaseConfig): ResolvedObservabilityOptions {
+  if (options.config !== undefined) return { ...options, config: applyStandardEnv(options.config) };
   const global = resolveConfig(config);
   return { ...options, config: global.OTEL, logging: options.logging ?? global.LOGGING };
+}
+
+function resolveOptions(options: ObservabilityModuleOptions, config?: BaseConfig): ResolvedObservabilityOptions {
+  const resolved = withConfig(options, config);
+  if (resolved.config.IS_ENABLED && resolved.startSdk !== false && !isObservabilityStarted()) {
+    logger.warn(
+      "OpenTelemetry SDK was not started before the application; starting it now. Modules imported earlier (http, pg, ioredis) are not instrumented. Import '@archinest/observability/register' first.",
+    );
+    startObservability(resolved.config);
+  }
+  return resolved;
 }
 
 function buildLogger(options: ResolvedObservabilityOptions): StructuredLogger {

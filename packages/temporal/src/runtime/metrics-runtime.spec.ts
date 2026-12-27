@@ -1,7 +1,8 @@
 import { Logger } from '@nestjs/common';
+import { OtelConfigSection, TemporalConfigSection } from '@archinest/core';
 import { Runtime } from '@temporalio/worker';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TemporalRuntimeManager } from './metrics-runtime.js';
+import { metricsSettings, TemporalRuntimeManager } from './metrics-runtime.js';
 
 describe('TemporalRuntimeManager', () => {
   afterEach(() => {
@@ -73,5 +74,29 @@ describe('TemporalRuntimeManager', () => {
     manager.getRuntime();
 
     expect(Reflect.get(Runtime, 'defaultOptions')).toEqual({});
+  });
+});
+
+describe('metricsSettings', () => {
+  const headersFor = (metricsHeaders: Record<string, string> | undefined): Record<string, string> | undefined => {
+    const config = new TemporalConfigSection();
+    config.ENABLE_METRICS = true;
+    const otel = new OtelConfigSection();
+    otel.IS_ENABLED = true;
+    otel.OTLP_HEADERS = { shared: '1' };
+    otel.METRICS_HEADERS = metricsHeaders;
+    return metricsSettings(config, otel).headers;
+  };
+
+  it('sends the metrics headers when they are defined', () => {
+    expect(headersFor({ tenant: 'org' })).toEqual({ tenant: 'org' });
+  });
+
+  it('sends no headers when the metrics headers are empty', () => {
+    expect(headersFor({})).toEqual({});
+  });
+
+  it('falls back to the shared headers when the metrics headers are undefined', () => {
+    expect(headersFor(undefined)).toEqual({ shared: '1' });
   });
 });

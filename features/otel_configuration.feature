@@ -4,11 +4,11 @@ Feature: OpenTelemetry configuration
   So that sampling, endpoints, resources and propagation follow my configuration
 
   Mirrors ArchiPy otel_configuration.feature. The FastAPI propagation scenarios are replaced by scenarios that send traceparent and B3 headers to a Nest route. The gRPC propagation scenarios run a separate Node process that starts the SDK through the register entry and exports over OTLP to a receiver in this process.
-  ArchiNest validates and resolves the settings without building a tracer provider, so the scenarios check the validated config, the OTLP target and the resource instead of sampler descriptions and batch processors. The batch processor options, the TLS options of the exporters and the metric views are covered by unit tests.
-  Not applicable from ArchiPy: gzip and message size on the wire (3), the async variants of the gRPC propagation scenarios (ArchiNest has one asynchronous server and client), the b3 install hint (the propagator is a dependency) and swapped-in runtimes (3). The Pushgateway scenarios, including the grouping key, are in otel.feature.
-  The standard OTEL environment variables are read only when USE_STANDARD_ENV is true, and an explicitly set field wins over the variable. OTEL_EXPORTER_OTLP_TIMEOUT is in milliseconds, as the OpenTelemetry specification says.
+  The scenarios that build a tracer provider or an exporter start the real SDK from the config: the sampler, the batch processor and the span limits are read from the tracer provider it installed, and compression and headers are read from what a collector in this process received over gRPC or HTTP.
+  Not applicable from ArchiPy: the async variants of the gRPC propagation scenarios (ArchiNest has one asynchronous server and client), the b3 install hint (the propagator is a dependency) and swapped-in runtimes (3). The TLS options of the exporters (2) are checked against real TLS collectors in packages/observability/test/otlp-grpc.spec.ts. The Pushgateway scenarios, including the grouping key, are in otel.feature.
+  Differences from ArchiPy: OTEL_EXPORTER_OTLP_TIMEOUT is in milliseconds, as the OpenTelemetry specification says; sampler descriptions use the JavaScript SDK wording; the JavaScript SDK has no general attribute length limit, so the general limits apply to event and link attributes; a configuration resolves when it loads or when the SDK starts, not when the object is built.
 
-  Scenario Outline: The configured sampler is accepted
+  Scenario Outline: The configured sampler is the one the tracer provider uses
     Given an OpenTelemetry config built from:
       """
       {
@@ -16,17 +16,17 @@ Feature: OpenTelemetry configuration
         "TRACES_SAMPLE_RATIO": 0.25
       }
       """
-    When the OpenTelemetry config is validated
-    Then the OpenTelemetry config is valid
+    When the tracer provider is built from the config
+    Then the sampler description contains "<description>"
 
     Examples:
-      | sampler                  |
-      | always_on                |
-      | always_off               |
-      | traceidratio             |
-      | parentbased_always_on    |
-      | parentbased_always_off   |
-      | parentbased_traceidratio |
+      | sampler                  | description                              |
+      | always_on                | AlwaysOnSampler                          |
+      | always_off               | AlwaysOffSampler                         |
+      | traceidratio             | TraceIdRatioBased{0.25}                  |
+      | parentbased_always_on    | ParentBased{root=AlwaysOnSampler         |
+      | parentbased_always_off   | ParentBased{root=AlwaysOffSampler        |
+      | parentbased_traceidratio | ParentBased{root=TraceIdRatioBased{0.25} |
 
   Scenario: An unknown sampler is rejected
     Given an OpenTelemetry config built from:
@@ -43,9 +43,30 @@ Feature: OpenTelemetry configuration
       """
       {}
       """
+    When the tracer provider is built from the config
+    Then the sampler description contains "ParentBased{root=TraceIdRatioBased{0.1}"
+
+  Scenario: OpenTelemetry stays off until it is enabled
+    Given an OpenTelemetry config built from:
+      """
+      {}
+      """
     Then the effective setting "TRACES_SAMPLER" is "parentbased_traceidratio"
     And the effective setting "TRACES_SAMPLE_RATIO" is 0.1
     And the effective setting "IS_ENABLED" is false
+
+  Scenario: The span batch settings reach the batch processor
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "SPAN_BATCH_MAX_QUEUE_SIZE": 100,
+        "SPAN_BATCH_MAX_EXPORT_BATCH_SIZE": 20,
+        "SPAN_BATCH_SCHEDULE_DELAY_MS": 250,
+        "SPAN_BATCH_EXPORT_TIMEOUT_MS": 900
+      }
+      """
+    When the tracer provider is built from the config
+    Then the span batch processor holds queue 100, batch 20, delay 250 and timeout 900
 
   Scenario Outline: A sample ratio of <ratio> is <outcome>
     Given an OpenTelemetry config built from:
@@ -65,12 +86,37 @@ Feature: OpenTelemetry configuration
       | 1.5   | invalid |
       | -0.1  | invalid |
 
-  Scenario: Exporters do not compress by default
+  Scenario Outline: OTLP compression reaches the <protocol> exporters
     Given an OpenTelemetry config built from:
       """
-      {}
+      {
+        "PROTOCOL": "<protocol>",
+        "OTLP_COMPRESSION": "gzip"
+      }
       """
-    Then the effective setting "OTLP_COMPRESSION" is "none"
+    When the OTLP exporters are created from the config
+    Then every OTLP exporter compresses with gzip
+
+    Examples:
+      | protocol      |
+      | grpc          |
+      | http/protobuf |
+      | http/json     |
+
+  Scenario Outline: The <protocol> exporters do not compress by default
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "PROTOCOL": "<protocol>"
+      }
+      """
+    When the OTLP exporters are created from the config
+    Then no OTLP exporter compresses
+
+    Examples:
+      | protocol      |
+      | grpc          |
+      | http/protobuf |
 
   Scenario Outline: OTLP compression <compression> is <outcome>
     Given an OpenTelemetry config built from:
@@ -289,26 +335,30 @@ Feature: OpenTelemetry configuration
       | OTEL_EXPORTER_OTLP_ENDPOINT    | http://collector:4318 |
       | OTEL_EXPORTER_OTLP_PROTOCOL    | http/protobuf         |
       | OTEL_EXPORTER_OTLP_HEADERS     | a=b,c=d               |
-      | OTEL_EXPORTER_OTLP_TIMEOUT     | 3                     |
+      | OTEL_EXPORTER_OTLP_TIMEOUT     | 3000                  |
       | OTEL_EXPORTER_OTLP_COMPRESSION | gzip                  |
       | OTEL_TRACES_SAMPLER            | traceidratio          |
       | OTEL_TRACES_SAMPLER_ARG        | 0.5                   |
       | OTEL_PROPAGATORS               | tracecontext          |
+      | OTEL_BSP_MAX_QUEUE_SIZE        | 2000                  |
+      | OTEL_BLRP_SCHEDULE_DELAY       | 250                   |
       | OTEL_METRIC_EXPORT_INTERVAL    | 15000                 |
       | OTEL_SERVICE_NAME              | env-service           |
     When the standard environment is applied
     Then the effective setting "OTLP_ENDPOINT" is "http://collector:4318"
     And the effective setting "PROTOCOL" is "http/protobuf"
     And the effective setting "OTLP_HEADERS" is {"a": "b", "c": "d"}
-    And the effective setting "TIMEOUT" is 0.003
+    And the effective setting "TIMEOUT" is 3
     And the effective setting "OTLP_COMPRESSION" is "gzip"
     And the effective setting "TRACES_SAMPLER" is "traceidratio"
     And the effective setting "TRACES_SAMPLE_RATIO" is 0.5
     And the effective setting "PROPAGATORS" is ["tracecontext"]
+    And the effective setting "SPAN_BATCH_MAX_QUEUE_SIZE" is 2000
+    And the effective setting "LOG_BATCH_SCHEDULE_DELAY_MS" is 250
     And the effective setting "METRIC_EXPORT_INTERVAL_MS" is 15000
     And the effective setting "SERVICE_NAME" is "env-service"
 
-  Scenario: Per-signal endpoints and resource attributes come from the standard variables
+  Scenario: Per-signal endpoints come from the standard variables and the resource variable stays with the resource
     Given an OpenTelemetry config built from:
       """
       {
@@ -325,7 +375,25 @@ Feature: OpenTelemetry configuration
     Then the effective setting "TRACES_ENDPOINT" is "http://traces:4318"
     And the effective setting "METRICS_ENDPOINT" is "http://metrics:4318"
     And the effective setting "LOGS_ENDPOINT" is "http://logs:4318"
-    And the effective setting "RESOURCE_ATTRIBUTES" is {"team": "core", "tier": "backend"}
+    And the effective setting "RESOURCE_ATTRIBUTES" is {}
+
+  Scenario: The resource reads the standard resource variables whether or not the config asks for the others
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "RESOURCE_ATTRIBUTES": {
+          "tier": "pinned"
+        }
+      }
+      """
+    And the process environment:
+      | name                     | value                  |
+      | OTEL_RESOURCE_ATTRIBUTES | team=core,tier=backend |
+      | OTEL_SERVICE_NAME        | env-service            |
+    When the resource is created from the config
+    Then the resource attribute "team" is "core"
+    And the resource attribute "tier" is "pinned"
+    And the resource attribute "service.name" is "env-service"
 
   Scenario: The standard variables are ignored unless the config asks for them
     Given the OpenTelemetry environment variables:
@@ -353,15 +421,35 @@ Feature: OpenTelemetry configuration
       | name                           | value         |
       | OTEL_EXPORTER_OTLP_COMPRESSION | zstd          |
       | OTEL_TRACES_SAMPLER            | jaeger_remote |
+      | OTEL_BSP_MAX_QUEUE_SIZE        | many          |
+      | OTEL_BSP_SCHEDULE_DELAY        | 750           |
       | OTEL_EXPORTER_OTLP_TIMEOUT     | many          |
       | OTEL_TRACES_SAMPLER_ARG        | 7             |
       | OTEL_METRIC_EXPORT_INTERVAL    | 750           |
     When the standard environment is applied
     Then the effective setting "OTLP_COMPRESSION" is "none"
     And the effective setting "TRACES_SAMPLER" is "parentbased_traceidratio"
+    And the effective setting "SPAN_BATCH_MAX_QUEUE_SIZE" is 4096
+    And the effective setting "SPAN_BATCH_SCHEDULE_DELAY_MS" is 750
     And the effective setting "TIMEOUT" is 10
     And the effective setting "TRACES_SAMPLE_RATIO" is 0.1
     And the effective setting "METRIC_EXPORT_INTERVAL_MS" is 750
+
+  Scenario: Values that are valid alone but invalid together are all ignored
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "USE_STANDARD_ENV": true,
+        "SPAN_BATCH_MAX_EXPORT_BATCH_SIZE": 500
+      }
+      """
+    And the standard OTEL environment:
+      | name                    | value |
+      | OTEL_BSP_MAX_QUEUE_SIZE | 10    |
+      | OTEL_BSP_SCHEDULE_DELAY | 750   |
+    When the standard environment is applied
+    Then the effective setting "SPAN_BATCH_MAX_QUEUE_SIZE" is 4096
+    And the effective setting "SPAN_BATCH_SCHEDULE_DELAY_MS" is 5000
 
   Scenario: An explicitly set field wins over the standard variable
     Given an OpenTelemetry config built from:
@@ -369,36 +457,56 @@ Feature: OpenTelemetry configuration
       {
         "USE_STANDARD_ENV": true,
         "SERVICE_NAME": "explicit",
-        "OTLP_ENDPOINT": "http://explicit:4317"
+        "TRACES_SAMPLE_RATIO": 0.3
       }
       """
     And the standard OTEL environment:
-      | name                        | value                 |
-      | OTEL_SERVICE_NAME           | from-env              |
-      | OTEL_EXPORTER_OTLP_ENDPOINT | http://collector:4318 |
+      | name                    | value        |
+      | OTEL_SERVICE_NAME       | env-service  |
+      | OTEL_TRACES_SAMPLER     | traceidratio |
+      | OTEL_TRACES_SAMPLER_ARG | 0.9          |
     When the standard environment is applied
     Then the effective setting "SERVICE_NAME" is "explicit"
-    And the effective setting "OTLP_ENDPOINT" is "http://explicit:4317"
+    And the effective setting "TRACES_SAMPLE_RATIO" is 0.3
+    And the effective setting "TRACES_SAMPLER" is "traceidratio"
 
-  Scenario Outline: OTEL_SDK_DISABLED set to <value> leaves the enabled flag at <enabled>
+  Scenario Outline: OTEL_TRACES_SAMPLER_ARG with the sampler <sampler> from the environment leaves the ratio at <ratio>
     Given an OpenTelemetry config built from:
       """
       {
-        "USE_STANDARD_ENV": true,
-        "IS_ENABLED": true
+        "USE_STANDARD_ENV": true
       }
+      """
+    And the standard OTEL environment:
+      | name                    | value     |
+      | OTEL_TRACES_SAMPLER     | <sampler> |
+      | OTEL_TRACES_SAMPLER_ARG | 0.5       |
+    When the standard environment is applied
+    Then the effective setting "TRACES_SAMPLE_RATIO" is <ratio>
+
+    Examples:
+      | sampler                  | ratio |
+      | traceidratio             | 0.5   |
+      | parentbased_traceidratio | 0.5   |
+      | always_on                | 0.1   |
+      | parentbased_always_off   | 0.1   |
+
+  Scenario Outline: OTEL_SDK_DISABLED switches OpenTelemetry off only for a config that reads the standard variables
+    Given an OpenTelemetry config built from:
+      """
+      {"IS_ENABLED": true, "USE_STANDARD_ENV": <reads>}
       """
     And the standard OTEL environment:
       | name              | value   |
       | OTEL_SDK_DISABLED | <value> |
-    When the standard environment is applied
-    Then the effective setting "IS_ENABLED" is <enabled>
+    Then the OpenTelemetry SDK is <state>
 
     Examples:
-      | value | enabled |
-      | true  | false   |
-      | TRUE  | false   |
-      | false | true    |
+      | reads | value | state    |
+      | true  | true  | disabled |
+      | true  | True  | disabled |
+      | true  | false | enabled  |
+      | false | true  | enabled  |
 
   @needs-otel-collector
   Scenario Outline: A trace sent as <header> continues through a Nest route with the propagators <propagators>
@@ -492,10 +600,7 @@ Feature: OpenTelemetry configuration
       | OTEL_EXPORTER_OTLP_TIMEOUT          | 2500             | TIMEOUT                   | 2.5              |
       | OTEL_EXPORTER_OTLP_TIMEOUT          | soon             | TIMEOUT                   | 10               |
       | OTEL_TRACES_SAMPLER                 | always_off       | TRACES_SAMPLER            | always_off       |
-      | OTEL_TRACES_SAMPLER_ARG             | 0.5              | TRACES_SAMPLE_RATIO       | 0.5              |
-      | OTEL_TRACES_SAMPLER_ARG             | 2                | TRACES_SAMPLE_RATIO       | 0.1              |
       | OTEL_PROPAGATORS                    | b3,baggage       | PROPAGATORS               | b3,baggage       |
-      | OTEL_RESOURCE_ATTRIBUTES            | team=core,tier=1 | RESOURCE_ATTRIBUTES       | team=core,tier=1 |
       | OTEL_METRIC_EXPORT_INTERVAL         | 5000             | METRIC_EXPORT_INTERVAL_MS | 5000             |
       | OTEL_SDK_DISABLED                   | true             | IS_ENABLED                | false            |
 
@@ -705,20 +810,39 @@ Feature: OpenTelemetry configuration
       }
       """
     And the standard OTEL environment:
-      | name                               | value                                   |
-      | OTEL_EXPORTER_OTLP_PROTOCOL        | http/protobuf                           |
-      | OTEL_EXPORTER_OTLP_HEADERS         | Authorization=Bearer shared             |
-      | OTEL_EXPORTER_OTLP_METRICS_HEADERS | Authorization=Basic abc,Tenant-ID=org   |
+      | name                               | value                                                   |
+      | OTEL_EXPORTER_OTLP_PROTOCOL        | http/protobuf                                           |
+      | OTEL_EXPORTER_OTLP_HEADERS         | Authorization=Bearer shared                             |
+      | OTEL_EXPORTER_OTLP_METRICS_HEADERS | Authorization=Basic abc,X-Scope-OrgID=org,Tenant-ID=org |
     When the standard environment is applied
-    Then the <signal> signal is sent the headers <headers>
+    Then the effective setting "METRICS_HEADERS" is {"authorization": "Basic abc", "x-scope-orgid": "org", "tenant-id": "org"}
+    And the effective setting "TRACES_HEADERS" is null
+    And the <signal> exporter built from the effective config sends the headers <headers>
 
     Examples:
-      | signal  | headers                                               |
-      | traces  | {"Authorization": "Bearer shared"}                    |
-      | logs    | {"Authorization": "Bearer shared"}                    |
-      | metrics | {"Authorization": "Basic abc", "Tenant-ID": "org"}    |
+      | signal  | headers                                                                    |
+      | traces  | {"Authorization": "Bearer shared"}                                         |
+      | logs    | {"Authorization": "Bearer shared"}                                         |
+      | metrics | {"Authorization": "Basic abc", "X-Scope-OrgID": "org", "Tenant-ID": "org"} |
 
-  Scenario: Span and attribute limits come from the standard variables
+  Scenario: Every per-signal header variable maps to its own setting
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "USE_STANDARD_ENV": true
+      }
+      """
+    And the standard OTEL environment:
+      | name                              | value                  |
+      | OTEL_EXPORTER_OTLP_TRACES_HEADERS | Authorization=Bearer t |
+      | OTEL_EXPORTER_OTLP_LOGS_HEADERS   | Authorization=Bearer l |
+    When the standard environment is applied
+    Then the effective setting "TRACES_HEADERS" is {"authorization": "Bearer t"}
+    And the effective setting "LOGS_HEADERS" is {"authorization": "Bearer l"}
+    And the effective setting "METRICS_HEADERS" is null
+    And the effective setting "OTLP_HEADERS" is {}
+
+  Scenario: Span and attribute limits from the standard variables reach the tracer provider
     Given an OpenTelemetry config built from:
       """
       {
@@ -735,20 +859,23 @@ Feature: OpenTelemetry configuration
       | OTEL_SPAN_LINK_COUNT_LIMIT             | 5     |
     When the standard environment is applied
     Then the effective setting "ATTRIBUTE_COUNT_LIMIT" is 40
+    And the effective setting "ATTRIBUTE_VALUE_LENGTH_LIMIT" is 200
     And the effective setting "SPAN_ATTRIBUTE_COUNT_LIMIT" is 30
-    And the effective setting "SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT" is 100
-    And the effective setting "SPAN_EVENT_COUNT_LIMIT" is 10
     And the effective setting "SPAN_LINK_COUNT_LIMIT" is 5
+    When the tracer provider is built from the effective config
+    Then the span limits are span attributes 30, span attribute length 100, event and link attributes 40, events 10 and links 5
 
   Scenario: A span with more attributes and longer values than the limits is capped
     Given an OpenTelemetry config built from:
       """
       {
+        "TRACES_SAMPLER": "always_on",
         "SPAN_ATTRIBUTE_COUNT_LIMIT": 2,
         "SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT": 4
       }
       """
-    When a span with 5 attributes holding "abcdefgh" is recorded with the config
+    When the tracer provider is built from the config
+    And a span is recorded with 5 attributes holding the value "abcdefgh"
     Then the recorded span keeps 2 attributes with the value "abcd"
 
   Scenario: The standard TLS variables map to shared and per-signal settings
@@ -796,10 +923,62 @@ Feature: OpenTelemetry configuration
       }
       """
 
-  Scenario: A queue size from the environment shrinks the unset batch size too
+  Scenario Outline: Lowering only the <signal> queue size shrinks the unset batch size with it
     Given the OpenTelemetry environment variables:
-      | name                            | value |
-      | OTEL__SPAN_BATCH_MAX_QUEUE_SIZE | 100   |
+      | name                | value |
+      | OTEL__<queue_field> | 100   |
     When the OpenTelemetry configuration is loaded from the environment
-    Then the effective setting "SPAN_BATCH_MAX_EXPORT_BATCH_SIZE" is 100
-    And the effective setting "LOG_BATCH_MAX_EXPORT_BATCH_SIZE" is 512
+    Then the effective setting "<batch_field>" is 100
+    And the effective setting "<other_batch_field>" is 512
+
+    Examples:
+      | signal | queue_field               | batch_field                      | other_batch_field                |
+      | span   | SPAN_BATCH_MAX_QUEUE_SIZE | SPAN_BATCH_MAX_EXPORT_BATCH_SIZE | LOG_BATCH_MAX_EXPORT_BATCH_SIZE  |
+      | log    | LOG_BATCH_MAX_QUEUE_SIZE  | LOG_BATCH_MAX_EXPORT_BATCH_SIZE  | SPAN_BATCH_MAX_EXPORT_BATCH_SIZE |
+
+  Scenario: A queue size from the standard environment shrinks the unset batch size too
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "USE_STANDARD_ENV": true
+      }
+      """
+    And the standard OTEL environment:
+      | name                    | value |
+      | OTEL_BSP_MAX_QUEUE_SIZE | 100   |
+    When the standard environment is applied
+    Then the effective setting "SPAN_BATCH_MAX_QUEUE_SIZE" is 100
+    And the effective setting "SPAN_BATCH_MAX_EXPORT_BATCH_SIZE" is 100
+
+  Scenario Outline: The <setting> OTLP export is <state> on the wire
+    Given an OpenTelemetry config built from:
+      """
+      {
+        "PROTOCOL": "http/protobuf",
+        "OTLP_COMPRESSION": "<setting>"
+      }
+      """
+    When the HTTP span exporter of the config sends one span to a local collector
+    Then the collector received a valid trace request <state>
+
+    Examples:
+      | setting | state        |
+      | gzip    | gzip-encoded |
+      | none    | unencoded    |
+
+  Scenario: gRPC gzip compression shrinks what crosses the wire
+    Given an OpenTelemetry config built from:
+      """
+      {}
+      """
+    When the gRPC span exporter of the config sends 200 spans to a local collector with compression "none"
+    And the gRPC span exporter of the config sends 200 spans to a local collector with compression "gzip"
+    Then the gzip export sent less than 0.7 of the bytes of the uncompressed export
+
+  Scenario: A full default batch of error spans stays under the gRPC message limit
+    Given an OpenTelemetry config built from:
+      """
+      {}
+      """
+    Then a full default batch of spans with 25 attributes and a 4000 character stack trace each encodes to under 4 MiB
+    And gzip makes that batch at least 1.5 times smaller

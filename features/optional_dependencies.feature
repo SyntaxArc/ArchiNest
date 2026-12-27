@@ -18,11 +18,11 @@ Feature: Optional dependencies
     And the core package should not depend on "<driver>"
 
     Examples:
-      | package          | driver                  |
-      | redis            | ioredis                 |
-      | postgres-typeorm | typeorm                 |
-      | postgres-prisma  | @prisma/client          |
-      | observability    | @opentelemetry/sdk-node |
+      | package          | driver                   |
+      | redis            | ioredis                  |
+      | postgres-typeorm | typeorm                  |
+      | postgres-prisma  | @prisma/client           |
+      | observability    | @opentelemetry/sdk-trace |
 
   Scenario Outline: The observability package treats <name> as an optional peer dependency
     Then the observability package should declare "<name>" as an optional peer dependency

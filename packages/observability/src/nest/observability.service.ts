@@ -1,9 +1,9 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { OnApplicationShutdown } from '@nestjs/common';
 import { OBSERVABILITY_OPTIONS } from './observability.tokens.js';
 import type { ResolvedObservabilityOptions } from './observability.options.js';
 import { resolveService } from '../sdk/building-blocks/resource.js';
-import { getObservability, isObservabilityStarted, shutdownObservability, startObservability } from '../sdk/start.js';
+import { getObservability, shutdownObservability } from '../sdk/start.js';
 
 export interface ObservabilityStatus {
   enabled: boolean;
@@ -14,19 +14,8 @@ export interface ObservabilityStatus {
 }
 
 @Injectable()
-export class ObservabilityService implements OnModuleInit, OnApplicationShutdown {
-  private readonly logger = new Logger('Observability');
-
+export class ObservabilityService implements OnApplicationShutdown {
   constructor(@Inject(OBSERVABILITY_OPTIONS) private readonly options: ResolvedObservabilityOptions) {}
-
-  onModuleInit(): void {
-    const { config, startSdk } = this.options;
-    if (!config.IS_ENABLED || startSdk === false || isObservabilityStarted()) return;
-    this.logger.warn(
-      "OpenTelemetry SDK was not started before the application; starting it now. Modules imported earlier (http, pg, ioredis) are not instrumented. Import '@archinest/observability/register' first.",
-    );
-    startObservability(config);
-  }
 
   async onApplicationShutdown(): Promise<void> {
     await shutdownObservability();

@@ -1,40 +1,38 @@
+import { isRecord } from '../config-tree.js';
 import { LogLevel, normalizeLogLevel } from './logging.section.js';
-import { atLeast, defineNormalized, defineNumberList, defineOptionalBoolean, defineOptionalNumber, hideFields, setTogether } from './section-fields.js';
+import {
+  atLeast,
+  defineNormalized,
+  defineNumberList,
+  defineOptionalBoolean,
+  defineOptionalNumber,
+  defineOptionalRecord,
+  hideFields,
+  setTogether,
+} from './section-fields.js';
+import {
+  INSTRUMENTATION_NAMES,
+  LogsExporter,
+  MetricsExporter,
+  OtlpCompression,
+  OtlpProtocol,
+  PROPAGATOR_NAMES,
+  RESOURCE_DETECTOR_NAMES,
+  TracesSampler,
+} from './otel.enums.js';
+import { fillFromStandardEnv } from './otel-standard-env.js';
+import type { StandardEnv } from './otel-standard-env.js';
 
-export enum OtlpProtocol {
-  Grpc = 'grpc',
-  HttpProtobuf = 'http/protobuf',
-  HttpJson = 'http/json',
-}
-
-export enum OtlpCompression {
-  None = 'none',
-  Gzip = 'gzip',
-}
-
-export enum TracesSampler {
-  AlwaysOn = 'always_on',
-  AlwaysOff = 'always_off',
-  TraceIdRatio = 'traceidratio',
-  ParentBasedAlwaysOn = 'parentbased_always_on',
-  ParentBasedAlwaysOff = 'parentbased_always_off',
-  ParentBasedTraceIdRatio = 'parentbased_traceidratio',
-}
-
-export enum MetricsExporter {
-  Otlp = 'otlp',
-  Pull = 'pull',
-  Pushgateway = 'pushgateway',
-}
-
-export enum LogsExporter {
-  Console = 'console',
-  Otlp = 'otlp',
-}
-
-export const PROPAGATOR_NAMES = ['tracecontext', 'baggage', 'b3', 'b3multi', 'none'] as const;
-export const INSTRUMENTATION_NAMES = ['http', 'grpc', 'nestjs', 'pg', 'mysql2', 'ioredis', 'redis', 'undici', 'aws-sdk', 'cassandra-driver', 'kafka', 'typeorm', 'prisma'] as const;
-export const RESOURCE_DETECTOR_NAMES = ['service_instance', 'host', 'os', 'process', 'env'] as const;
+export {
+  INSTRUMENTATION_NAMES,
+  LogsExporter,
+  MetricsExporter,
+  OtlpCompression,
+  OtlpProtocol,
+  PROPAGATOR_NAMES,
+  RESOURCE_DETECTOR_NAMES,
+  TracesSampler,
+} from './otel.enums.js';
 
 export const DEFAULT_REDACT_FIELDS: readonly string[] = [
   'password',
@@ -71,6 +69,9 @@ function isRegex(value: string): boolean {
 
 const DEFAULT_DURATION_BUCKETS_S = [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10];
 const MAX_GROUPING_LABELS = 16;
+
+const DEFAULT_BATCH_SIZE = 512;
+const SIGNAL_HEADERS = ['TRACES_HEADERS', 'METRICS_HEADERS', 'LOGS_HEADERS'] as const;
 
 const OPTIONAL_LIMITS = [
   'ATTRIBUTE_COUNT_LIMIT',
@@ -120,9 +121,9 @@ export class OtelConfigSection {
   LOGS_ENDPOINT = '';
   PROTOCOL: OtlpProtocol = OtlpProtocol.Grpc;
   OTLP_HEADERS: Record<string, string> = {};
-  TRACES_HEADERS: Record<string, string> = {};
-  METRICS_HEADERS: Record<string, string> = {};
-  LOGS_HEADERS: Record<string, string> = {};
+  declare TRACES_HEADERS: Record<string, string> | undefined;
+  declare METRICS_HEADERS: Record<string, string> | undefined;
+  declare LOGS_HEADERS: Record<string, string> | undefined;
   OTLP_CERTIFICATE = '';
   OTLP_CLIENT_CERTIFICATE = '';
   OTLP_CLIENT_KEY = '';
@@ -149,11 +150,11 @@ export class OtelConfigSection {
   SPAN_BATCH_SCHEDULE_DELAY_MS = 5000;
   SPAN_BATCH_EXPORT_TIMEOUT_MS = 30_000;
   SPAN_BATCH_MAX_QUEUE_SIZE = 4096;
-  SPAN_BATCH_MAX_EXPORT_BATCH_SIZE = 512;
+  SPAN_BATCH_MAX_EXPORT_BATCH_SIZE = DEFAULT_BATCH_SIZE;
   LOG_BATCH_SCHEDULE_DELAY_MS = 1000;
   LOG_BATCH_EXPORT_TIMEOUT_MS = 30_000;
   LOG_BATCH_MAX_QUEUE_SIZE = 4096;
-  LOG_BATCH_MAX_EXPORT_BATCH_SIZE = 512;
+  LOG_BATCH_MAX_EXPORT_BATCH_SIZE = DEFAULT_BATCH_SIZE;
 
   declare ATTRIBUTE_COUNT_LIMIT: number | undefined;
   declare ATTRIBUTE_VALUE_LENGTH_LIMIT: number | undefined;
@@ -190,23 +191,18 @@ export class OtelConfigSection {
   constructor() {
     for (const field of OPTIONAL_LIMITS) defineOptionalNumber(this, field);
     for (const field of ['OTLP_INSECURE', 'TRACES_INSECURE', 'METRICS_INSECURE', 'LOGS_INSECURE'] as const) defineOptionalBoolean(this, field);
+    for (const field of SIGNAL_HEADERS) defineOptionalRecord(this, field, false);
     defineNumberList(this, 'METRICS_DURATION_BUCKETS_S');
     defineNormalized(this, 'LOGS_LEVEL', normalizeLogLevel);
-    hideFields(this, [
-      'OTLP_HEADERS',
-      'TRACES_HEADERS',
-      'METRICS_HEADERS',
-      'LOGS_HEADERS',
-      'APM_SECRET_TOKEN',
-      'APM_API_KEY',
-      'SENTRY_DSN',
-    ]);
+    hideFields(this, ['OTLP_HEADERS', 'APM_SECRET_TOKEN', 'APM_API_KEY', 'SENTRY_DSN']);
   }
 
-  resolve(isAssigned: (field: string) => boolean = () => false): void {
+  resolve(isAssigned: (field: string) => boolean = () => false, env?: StandardEnv): void {
+    const filled = env === undefined ? new Set<string>() : fillFromStandardEnv(this, env, isAssigned);
     for (const kind of ['SPAN', 'LOG'] as const) {
       const batch = `${kind}_BATCH_MAX_EXPORT_BATCH_SIZE` as const;
-      if (!isAssigned(batch)) this[batch] = Math.min(this[batch], this[`${kind}_BATCH_MAX_QUEUE_SIZE`]);
+      const isUntouched = !isAssigned(batch) && !filled.has(batch) && this[batch] === DEFAULT_BATCH_SIZE;
+      if (isUntouched) this[batch] = Math.min(this[batch], this[`${kind}_BATCH_MAX_QUEUE_SIZE`]);
     }
   }
 
@@ -217,6 +213,9 @@ export class OtelConfigSection {
       ...this.endpointIssues(),
       ...['OTLP', 'TRACES', 'METRICS', 'LOGS'].flatMap((signal) =>
         setTogether('OTEL', this, `${signal}_CLIENT_CERTIFICATE`, `${signal}_CLIENT_KEY`),
+      ),
+      ...SIGNAL_HEADERS.filter((field) => this[field] !== undefined && !isRecord(this[field])).map(
+        (field) => `OTEL__${field} must be a JSON object or a list of key=value pairs`,
       ),
     ];
   }

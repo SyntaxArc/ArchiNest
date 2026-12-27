@@ -167,3 +167,47 @@ describe('validation', () => {
     expect(target.DEEP.INNER).toEqual({ VALUE: 42, FLAG: true, LIST: ['x', 'y'] });
   });
 });
+
+describe('standard OTEL_* variables', () => {
+  const standard = { OTEL__USE_STANDARD_ENV: 'true' };
+
+  it('applies them at load only when OTEL__USE_STANDARD_ENV is on', () => {
+    const env = { OTEL_SERVICE_NAME: 'std', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' };
+
+    expect(load(env).OTEL).toMatchObject({ SERVICE_NAME: '', PROTOCOL: 'grpc' });
+    expect(load({ ...env, ...standard }).OTEL).toMatchObject({ SERVICE_NAME: 'std', PROTOCOL: 'http/protobuf' });
+  });
+
+  it('keeps an explicit value that equals the default', () => {
+    const config = load({ ...standard, OTEL__PROTOCOL: 'grpc', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf' });
+
+    expect(config.OTEL.PROTOCOL).toBe('grpc');
+  });
+
+  it('keeps a value assigned by a whole section given as JSON', () => {
+    const config = load({ OTEL: '{"USE_STANDARD_ENV":true,"TIMEOUT":10}', OTEL_EXPORTER_OTLP_TIMEOUT: '2000' });
+
+    expect(config.OTEL.TIMEOUT).toBe(10);
+  });
+
+  it('keeps an explicit empty set of signal headers', () => {
+    const config = load({ ...standard, OTEL__TRACES_HEADERS: '{}', OTEL_EXPORTER_OTLP_TRACES_HEADERS: 'a=1' });
+
+    expect(config.OTEL.TRACES_HEADERS).toEqual({});
+  });
+
+  it('prefers OTEL__SERVICE_NAME, then OTEL_SERVICE_NAME, then APP_NAME', () => {
+    const env = { APP_NAME: 'app', OTEL_SERVICE_NAME: 'std' };
+
+    expect(load(env).OTEL.SERVICE_NAME).toBe('app');
+    expect(load({ ...env, ...standard }).OTEL.SERVICE_NAME).toBe('std');
+    expect(load({ ...env, ...standard, OTEL__SERVICE_NAME: 'own' }).OTEL.SERVICE_NAME).toBe('own');
+  });
+
+  it('shrinks an untouched batch size and leaves an assigned one to validation', () => {
+    expect(load({ OTEL__SPAN_BATCH_MAX_QUEUE_SIZE: '100' }).OTEL.SPAN_BATCH_MAX_EXPORT_BATCH_SIZE).toBe(100);
+    expect(
+      issuesOf(() => load({ OTEL__SPAN_BATCH_MAX_QUEUE_SIZE: '100', OTEL__SPAN_BATCH_MAX_EXPORT_BATCH_SIZE: '512' })),
+    ).toEqual(['OTEL__SPAN_BATCH_MAX_EXPORT_BATCH_SIZE must not exceed OTEL__SPAN_BATCH_MAX_QUEUE_SIZE']);
+  });
+});

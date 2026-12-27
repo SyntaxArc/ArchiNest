@@ -1470,7 +1470,7 @@ When('I resolve the {word} target', function (this: ScenarioContext, signal: Sig
 });
 
 When('I apply the standard environment variable {string} with the value {string}', function (this: ScenarioContext, name: string, value: string) {
-  applyStandardEnv(section(this), { [name]: value });
+  applyStandardEnv(Object.assign(section(this), { USE_STANDARD_ENV: true }), { [name]: value });
 });
 
 When('I load the observability config from {string}', async function (this: ScenarioContext, pairs: string) {

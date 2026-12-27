@@ -1,6 +1,12 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { credentials } from '@grpc/grpc-js';
 import { ROOT_CONTEXT, SpanKind, TraceFlags, isSpanContextValid, trace } from '@opentelemetry/api';
+import type { TextMapPropagator } from '@opentelemetry/api';
+import type { Resource } from '@opentelemetry/resources';
 import { SamplingDecision } from '@opentelemetry/sdk-trace';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OtelConfigSection, OtlpCompression, OtlpProtocol, TracesSampler } from '@archinest/core';
 import { createLogExporter, createMetricExporter, createSpanExporter } from './exporters.js';
 import { compileExcludedUrls, createInstrumentations, isExcludedUrl } from './instrumentations.js';
@@ -15,6 +21,24 @@ function config(overrides: Partial<OtelConfigSection> = {}): OtelConfigSection {
 }
 
 const traceId = '0af7651916cd43dd8448eb211c80319c';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+function injected(propagator: TextMapPropagator | null): Record<string, string> {
+  const carrier: Record<string, string> = {};
+  const withSpan = trace.setSpanContext(ROOT_CONTEXT, { traceId, spanId: '00f067aa0ba902b7', traceFlags: TraceFlags.SAMPLED });
+  propagator?.inject(withSpan, carrier, { set: (target, key, value) => void (target[key] = value) });
+  return carrier;
+}
+
+async function attributesOf(overrides: Partial<OtelConfigSection> = {}): Promise<Resource['attributes']> {
+  const resource = createResource(config({ RESOURCE_DETECTORS: [], ...overrides }));
+  await resource.waitForAsyncAttributes?.();
+  return resource.attributes;
+}
 
 function decide(sampler: ReturnType<typeof createSampler>, parentSampled?: boolean): SamplingDecision {
   const parent =
@@ -92,6 +116,27 @@ describe('createPropagator', () => {
     expect(createPropagator(config({ PROPAGATORS: ['none'] }))).toBeNull();
     expect(createPropagator(config({ PROPAGATORS: [] }))).toBeNull();
   });
+
+  it('skips none and still applies the other formats', () => {
+    const propagator = createPropagator(config({ PROPAGATORS: ['b3', 'none'] }));
+
+    expect(propagator?.fields()).toEqual(['b3']);
+  });
+
+  it('declares the fields of the configured formats', () => {
+    expect(createPropagator(config({ PROPAGATORS: ['tracecontext', 'baggage'] }))?.fields()).toEqual(
+      expect.arrayContaining(['traceparent', 'tracestate', 'baggage']),
+    );
+    expect(createPropagator(config({ PROPAGATORS: ['b3multi'] }))?.fields()).toEqual(
+      expect.arrayContaining(['x-b3-traceid', 'x-b3-spanid', 'x-b3-sampled']),
+    );
+  });
+
+  it('injects only the B3 header when B3 is the only format', () => {
+    const carrier = injected(createPropagator(config({ PROPAGATORS: ['b3'] })));
+
+    expect(carrier).toEqual({ b3: `${traceId}-00f067aa0ba902b7-1` });
+  });
 });
 
 describe('resource', () => {
@@ -135,6 +180,92 @@ describe('resource', () => {
   });
 });
 
+describe('resource sources', () => {
+  beforeEach(() => {
+    vi.stubEnv('OTEL_SERVICE_NAME', undefined);
+    vi.stubEnv('OTEL_RESOURCE_ATTRIBUTES', undefined);
+  });
+
+  it('always describes the SDK', async () => {
+    const attributes = await attributesOf();
+
+    expect(attributes['telemetry.sdk.language']).toBe('nodejs');
+    expect(attributes['telemetry.sdk.name']).toBe('opentelemetry');
+    expect(attributes['telemetry.sdk.version']).toMatch(/.+/);
+  });
+
+  it('calls the service unknown_service when nothing names it', async () => {
+    expect((await attributesOf())['service.name']).toBe('unknown_service');
+  });
+
+  it('reads the standard resource variables even with the standard settings off', async () => {
+    vi.stubEnv('OTEL_RESOURCE_ATTRIBUTES', 'team=core,service.name=from-attrs');
+
+    expect(await attributesOf({ USE_STANDARD_ENV: false })).toMatchObject({ team: 'core', 'service.name': 'from-attrs' });
+
+    vi.stubEnv('OTEL_SERVICE_NAME', 'std');
+
+    expect((await attributesOf({ USE_STANDARD_ENV: false }))['service.name']).toBe('std');
+  });
+
+  it('puts the variables above the detectors', async () => {
+    vi.stubEnv('OTEL_RESOURCE_ATTRIBUTES', 'host.name=from-env,service.instance.id=env-instance');
+
+    expect(await attributesOf({ RESOURCE_DETECTORS: ['host', 'service_instance'] })).toMatchObject({
+      'host.name': 'from-env',
+      'service.instance.id': 'env-instance',
+    });
+  });
+
+  it('puts the resource attributes setting above the variables and explicit settings above both', async () => {
+    vi.stubEnv('OTEL_RESOURCE_ATTRIBUTES', 'team=env,zone=a,service.name=x');
+    const RESOURCE_ATTRIBUTES = { 'service.name': 'from-settings', team: 'settings', k: 'v' };
+
+    expect(await attributesOf({ RESOURCE_ATTRIBUTES })).toMatchObject({
+      'service.name': 'from-settings',
+      team: 'settings',
+      zone: 'a',
+      k: 'v',
+    });
+    expect((await attributesOf({ RESOURCE_ATTRIBUTES, SERVICE_NAME: 'explicit' }))['service.name']).toBe('explicit');
+  });
+
+  it('lets every explicit setting beat the resource attributes setting', async () => {
+    const attributes = await attributesOf({
+      RESOURCE_ATTRIBUTES: {
+        'service.version': 'old',
+        'service.instance.id': 'old',
+        'deployment.environment.name': 'old',
+      },
+      SERVICE_VERSION: '3.1.0',
+      SERVICE_INSTANCE_ID: 'pod-2',
+      ENVIRONMENT: 'staging',
+    });
+
+    expect(attributes).toMatchObject({
+      'service.version': '3.1.0',
+      'service.instance.id': 'pod-2',
+      'deployment.environment.name': 'staging',
+    });
+  });
+
+  it('generates a UUID instance id unless one is set', async () => {
+    const RESOURCE_DETECTORS = ['service_instance'];
+
+    expect((await attributesOf({ RESOURCE_DETECTORS }))['service.instance.id']).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect((await attributesOf({ RESOURCE_DETECTORS, SERVICE_INSTANCE_ID: 'pod-1' }))['service.instance.id']).toBe('pod-1');
+  });
+
+  it('accepts the env detector name, which adds nothing, and tolerates duplicates', async () => {
+    vi.stubEnv('OTEL_RESOURCE_ATTRIBUTES', 'team=core');
+
+    expect(await attributesOf({ RESOURCE_DETECTORS: ['env'] })).toEqual(await attributesOf());
+    expect((await attributesOf({ RESOURCE_DETECTORS: ['host', 'env', 'host'] }))['host.name']).toBeTypeOf('string');
+  });
+});
+
 describe('exporters', () => {
   const protocols = [OtlpProtocol.Grpc, OtlpProtocol.HttpProtobuf, OtlpProtocol.HttpJson];
 
@@ -154,7 +285,136 @@ describe('exporters', () => {
     expect(typeof spans.export).toBe('function');
     expect(typeof metrics.export).toBe('function');
     expect(typeof logs.export).toBe('function');
+    for (const exporter of [spans, metrics, logs]) expect(typeof exporter.shutdown).toBe('function');
     await Promise.all([spans.shutdown(), metrics.shutdown(), logs.shutdown()]);
+  });
+});
+
+describe('exporter credentials', () => {
+  const factories = {
+    traces: createSpanExporter,
+    metrics: createMetricExporter,
+    logs: createLogExporter,
+  } as const;
+  const signals = ['traces', 'metrics', 'logs'] as const;
+
+  async function build(settings: OtelConfigSection, signal: (typeof signals)[number]): Promise<void> {
+    await factories[signal](resolveOtlpTarget(settings, signal)!, settings).shutdown();
+  }
+
+  function spies() {
+    const channel = credentials.createInsecure();
+    return {
+      insecure: vi.spyOn(credentials, 'createInsecure'),
+      ssl: vi.spyOn(credentials, 'createSsl').mockReturnValue(channel),
+    };
+  }
+
+  describe.each(signals)('of %s', (signal) => {
+    it('are insecure for an http endpoint', async () => {
+      const { insecure, ssl } = spies();
+
+      await build(config({ OTLP_ENDPOINT: 'http://127.0.0.1:4317' }), signal);
+
+      expect(insecure).toHaveBeenCalled();
+      expect(ssl).not.toHaveBeenCalled();
+    });
+
+    it('use TLS with the system roots for an https endpoint', async () => {
+      const { insecure, ssl } = spies();
+
+      await build(config({ OTLP_ENDPOINT: 'https://127.0.0.1:4317' }), signal);
+
+      expect(ssl).toHaveBeenCalledWith(null, null, null);
+      expect(insecure).not.toHaveBeenCalled();
+    });
+  });
+
+  it('follow the insecure flag over the URL scheme', async () => {
+    const { insecure, ssl } = spies();
+
+    await build(config({ OTLP_ENDPOINT: 'https://127.0.0.1:4317', OTLP_INSECURE: true }), 'traces');
+
+    expect(insecure).toHaveBeenCalled();
+    expect(ssl).not.toHaveBeenCalled();
+
+    insecure.mockClear();
+    await build(config({ OTLP_ENDPOINT: 'http://127.0.0.1:4317', OTLP_INSECURE: false }), 'traces');
+
+    expect(ssl).toHaveBeenCalledOnce();
+    expect(insecure).not.toHaveBeenCalled();
+  });
+
+  it('let the flag of a signal win over the shared one', async () => {
+    const { insecure, ssl } = spies();
+    const settings = config({ OTLP_INSECURE: true, TRACES_INSECURE: false });
+
+    await build(settings, 'traces');
+
+    expect(ssl).toHaveBeenCalledOnce();
+    expect(insecure).not.toHaveBeenCalled();
+
+    ssl.mockClear();
+    await build(settings, 'metrics');
+
+    expect(insecure).toHaveBeenCalled();
+    expect(ssl).not.toHaveBeenCalled();
+  });
+
+  describe('from certificate files', () => {
+    let directory: string;
+
+    beforeEach(() => {
+      directory = mkdtempSync(join(tmpdir(), 'otlp-tls-'));
+      for (const name of ['ca', 'cert', 'key', 'metrics-ca']) writeFileSync(join(directory, name), `${name} contents`);
+    });
+
+    afterEach(() => {
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    const contents = (name: string): Buffer => Buffer.from(`${name} contents`);
+    const withFiles = (): OtelConfigSection =>
+      config({
+        OTLP_ENDPOINT: 'https://127.0.0.1:4317',
+        OTLP_CERTIFICATE: join(directory, 'ca'),
+        OTLP_CLIENT_CERTIFICATE: join(directory, 'cert'),
+        OTLP_CLIENT_KEY: join(directory, 'key'),
+        METRICS_CERTIFICATE: join(directory, 'metrics-ca'),
+      });
+
+    it('pass the CA, client key and client certificate', async () => {
+      const { ssl } = spies();
+
+      await build(withFiles(), 'traces');
+
+      expect(ssl).toHaveBeenCalledWith(contents('ca'), contents('key'), contents('cert'));
+    });
+
+    it('take the CA of a signal for that signal only', async () => {
+      const { ssl } = spies();
+      const settings = withFiles();
+
+      await build(settings, 'metrics');
+      await build(settings, 'logs');
+
+      expect(ssl.mock.calls).toEqual([
+        [contents('metrics-ca'), contents('key'), contents('cert')],
+        [contents('ca'), contents('key'), contents('cert')],
+      ]);
+    });
+  });
+
+  it.each([OtlpProtocol.Grpc, OtlpProtocol.HttpProtobuf])('fail on a missing certificate file for %s', (protocol) => {
+    const settings = config({
+      PROTOCOL: protocol,
+      OTLP_ENDPOINT: 'https://127.0.0.1:4317',
+      OTLP_CERTIFICATE: '/nowhere/ca.pem',
+    });
+
+    for (const signal of signals) {
+      expect(() => factories[signal](resolveOtlpTarget(settings, signal)!, settings)).toThrow(/ENOENT/);
+    }
   });
 });
 

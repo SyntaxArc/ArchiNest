@@ -16,7 +16,8 @@
         "**/configs/config-sources.ts",
         "**/configs/environment-proxy.ts",
         "**/observability/src/register.ts",
-        "**/observability/src/sdk/load-config.ts",
+        "**/observability/src/sdk/environment.ts",
+        "**/configs/sections/otel-standard-env.ts",
         "**/minio/src/internal/environment.ts",
         "**/configs/vault/vault.http.ts"
       ],

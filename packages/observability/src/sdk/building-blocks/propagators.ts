@@ -4,10 +4,8 @@ import { B3InjectEncoding, B3Propagator } from '@opentelemetry/propagator-b3';
 import type { OtelConfigSection } from '@archinest/core';
 
 export function createPropagator(config: OtelConfigSection): TextMapPropagator | null {
-  const names = [...new Set(config.PROPAGATORS)];
-  if (names.includes('none')) return null;
   const propagators: TextMapPropagator[] = [];
-  for (const name of names) {
+  for (const name of new Set(config.PROPAGATORS)) {
     switch (name) {
       case 'tracecontext':
         propagators.push(new W3CTraceContextPropagator());

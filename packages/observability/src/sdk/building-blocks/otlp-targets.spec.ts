@@ -45,6 +45,45 @@ describe('resolveOtlpTarget', () => {
     expect(target?.headers).toEqual({ 'x-team': 'core', authorization: 'Basic abc==' });
   });
 
+  it('gives every signal the shared headers while it has none of its own', () => {
+    const settings = config({ OTLP_HEADERS: { x: 'shared' } });
+
+    expect(settings.TRACES_HEADERS).toBeUndefined();
+    expect(settings.METRICS_HEADERS).toBeUndefined();
+    expect(settings.LOGS_HEADERS).toBeUndefined();
+    for (const signal of ['traces', 'metrics', 'logs'] as const) {
+      expect(resolveOtlpTarget(settings, signal)?.headers).toEqual({ x: 'shared' });
+    }
+  });
+
+  it('sends no headers for a signal whose headers are empty', () => {
+    const settings = config({ OTLP_HEADERS: { x: 'shared' }, TRACES_HEADERS: {} });
+
+    expect(resolveOtlpTarget(settings, 'traces')?.headers).toEqual({});
+    expect(resolveOtlpTarget(settings, 'metrics')?.headers).toEqual({ x: 'shared' });
+    expect(resolveOtlpTarget(settings, 'logs')?.headers).toEqual({ x: 'shared' });
+  });
+
+  it('replaces the shared headers of one signal without merging them', () => {
+    const settings = config({ OTLP_HEADERS: { x: 'shared' }, METRICS_HEADERS: { a: '1' } });
+
+    expect(resolveOtlpTarget(settings, 'metrics')?.headers).toEqual({ a: '1' });
+    expect(resolveOtlpTarget(settings, 'traces')?.headers).toEqual({ x: 'shared' });
+    expect(resolveOtlpTarget(settings, 'logs')?.headers).toEqual({ x: 'shared' });
+  });
+
+  it('returns a copy of the configured headers', () => {
+    const settings = config({ OTLP_HEADERS: { x: 'shared' }, LOGS_HEADERS: { a: '1' } });
+    const traces = resolveOtlpTarget(settings, 'traces')!;
+    const logs = resolveOtlpTarget(settings, 'logs')!;
+
+    traces.headers['added'] = 'value';
+    logs.headers['added'] = 'value';
+
+    expect(settings.OTLP_HEADERS).toEqual({ x: 'shared' });
+    expect(settings.LOGS_HEADERS).toEqual({ a: '1' });
+  });
+
   it('points at an Elastic APM server with a bearer secret token', () => {
     const target = resolveOtlpTarget(
       config({ APM_SERVER_URL: 'https://apm.example:8200', APM_SECRET_TOKEN: 's3cret' }),

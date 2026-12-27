@@ -95,10 +95,10 @@ function settingsOf(root: ConfigNode, env: EnvSource): [string, string][] {
   return settings.sort(([a], [b]) => a.localeCompare(b));
 }
 
-function resolveSections(root: ConfigNode, assigned: ReadonlySet<string>): void {
+function resolveSections(root: ConfigNode, assigned: ReadonlySet<string>, env: EnvSource): void {
   for (const [key, section] of Object.entries(root)) {
     if (!isNode(section) || typeof section['resolve'] !== 'function') continue;
-    section['resolve']((field: string) => assigned.has(`${key}${ENV_DELIMITER}${field}`));
+    section['resolve']((field: string) => assigned.has(`${key}${ENV_DELIMITER}${field}`), env);
   }
 }
 
@@ -107,7 +107,7 @@ export function loadEnv<T extends object>(target: T, env: EnvSource): T {
   const root = target as ConfigNode;
   const settings = settingsOf(root, env);
   for (const [name, raw] of settings) assign(root, name.split(ENV_DELIMITER), raw, name, issues);
-  resolveSections(root, new Set(settings.map(([name]) => name)));
+  resolveSections(root, new Set(settings.map(([name]) => name)), env);
   collectIssues(root, issues);
   if (issues.length > 0) throw new ConfigError(issues);
   return target;

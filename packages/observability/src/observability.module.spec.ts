@@ -13,9 +13,10 @@ import {
   LogLevel,
   LoggingConfigSection,
   OtelConfigSection,
+  OtlpProtocol,
 } from '@archinest/core';
 import { ClsModule } from 'nestjs-cls';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequestContext } from './context/request-context.js';
 import { HealthModule } from './health/health.module.js';
 import { healthIndicator } from './health/health-indicator.js';
@@ -27,7 +28,7 @@ import { ObservabilityHealthIndicator } from './nest/observability.health.js';
 import { ObservabilityService } from './nest/observability.service.js';
 import { InMemoryTelemetry } from './testing/index.js';
 import { TraceSpan } from './tracing/trace.decorators.js';
-import { shutdownObservability } from './sdk/start.js';
+import { isObservabilityStarted, shutdownObservability } from './sdk/start.js';
 
 @Injectable()
 class OrderLogic {
@@ -131,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await harness?.app.close();
   await shutdownObservability();
 });
@@ -299,6 +301,50 @@ describe('ObservabilityModule wiring', () => {
 
     expect(app.get(ObservabilityService).status().started).toBe(false);
     await app.close();
+  });
+});
+
+describe('ObservabilityModule starting the SDK by itself', () => {
+  async function compile(patch: Partial<OtelConfigSection> = {}, options: { startSdk?: boolean } = {}): Promise<string[]> {
+    const warnings: string[] = [];
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation((message: unknown) => void warnings.push(String(message)));
+    const config = Object.assign(new OtelConfigSection(), {
+      IS_ENABLED: true,
+      PROTOCOL: OtlpProtocol.HttpJson,
+      OTLP_ENDPOINT: 'http://127.0.0.1:9',
+      INSTRUMENTATIONS: [],
+      RESOURCE_DETECTORS: [],
+      SYSTEM_METRICS_ENABLED: false,
+      METRIC_EXPORT_INTERVAL_MS: 3600000,
+      ...patch,
+    });
+    await Test.createTestingModule({ imports: [ObservabilityModule.forRoot({ config, ...options })] }).compile();
+    return warnings;
+  }
+
+  const lateStart = expect.stringContaining('OpenTelemetry SDK was not started before the application') as unknown as string;
+
+  it('starts it with a warning when it is not running', async () => {
+    expect(isObservabilityStarted()).toBe(false);
+
+    const warnings = await compile();
+
+    expect(isObservabilityStarted()).toBe(true);
+    expect(warnings).toContainEqual(lateStart);
+  });
+
+  it('does not start it when startSdk is false', async () => {
+    const warnings = await compile({}, { startSdk: false });
+
+    expect(isObservabilityStarted()).toBe(false);
+    expect(warnings).not.toContainEqual(lateStart);
+  });
+
+  it('does not start it when observability is off', async () => {
+    const warnings = await compile({ IS_ENABLED: false });
+
+    expect(isObservabilityStarted()).toBe(false);
+    expect(warnings).not.toContainEqual(lateStart);
   });
 });
 

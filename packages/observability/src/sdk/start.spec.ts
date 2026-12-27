@@ -1,8 +1,9 @@
 import { metrics, trace } from '@opentelemetry/api';
 import { Logger } from '@nestjs/common';
+import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol } from '@archinest/core';
-import { InMemoryTelemetry } from '../testing/index.js';
+import { InMemoryTelemetry, ManualMetricReader } from '../testing/index.js';
 import {
   flushObservability,
   getObservability,
@@ -10,10 +11,22 @@ import {
   shutdownObservability,
   startObservability,
 } from './start.js';
+import type { StartObservabilityOptions } from './start.js';
 
 afterEach(async () => {
   await shutdownObservability();
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
+
+function section(overrides: Partial<OtelConfigSection> = {}): OtelConfigSection {
+  return Object.assign(new OtelConfigSection(), { IS_ENABLED: true, RESOURCE_DETECTORS: [], ...overrides });
+}
+
+function bare(): StartObservabilityOptions {
+  return { instrumentations: false, spanProcessors: [], metricReaders: [], logRecordProcessors: [] };
+}
 
 describe('startObservability', () => {
   it('does nothing while the master switch is off', () => {
@@ -145,6 +158,96 @@ describe('startObservability', () => {
     expect(isObservabilityStarted()).toBe(true);
     errors.mockRestore();
     vi.useRealTimers();
+  });
+});
+
+describe('shutdownObservability', () => {
+  it('resolves and warns when a processor cannot export the last telemetry', async () => {
+    const warnings = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const failing: SpanProcessor = {
+      onStart: () => {},
+      onEnd: () => {},
+      forceFlush: async () => {},
+      shutdown: async () => {
+        throw new Error('collector gone');
+      },
+    };
+    startObservability(section(), { ...bare(), spanProcessors: [failing] });
+
+    await expect(shutdownObservability()).resolves.toBeUndefined();
+
+    expect(warnings).toHaveBeenCalledWith(
+      expect.stringMatching(/OpenTelemetry could not export the last telemetry.*collector gone/),
+    );
+  });
+
+  it('resets the globals', async () => {
+    new InMemoryTelemetry().start();
+    expect(trace.getTracer('x').startSpan('before').isRecording()).toBe(true);
+
+    await shutdownObservability();
+
+    expect(isObservabilityStarted()).toBe(false);
+    expect(trace.getTracer('x').startSpan('after').isRecording()).toBe(false);
+  });
+});
+
+describe('providers', () => {
+  it('are not created for a signal without processors', async () => {
+    const reader = new ManualMetricReader();
+    startObservability(section({ SYSTEM_METRICS_ENABLED: false }), { ...bare(), metricReaders: [reader] });
+
+    metrics.getMeter('test').createCounter('hits').add(1);
+    const { resourceMetrics } = await reader.collect();
+
+    expect(trace.getTracer('x').startSpan('noop').isRecording()).toBe(false);
+    expect(resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics.map((item) => item.descriptor.name))).toEqual(['hits']);
+  });
+});
+
+describe('standard environment variables', () => {
+  it('ignores OTEL_SDK_DISABLED unless the standard variables are enabled', () => {
+    vi.stubEnv('OTEL_SDK_DISABLED', 'true');
+
+    expect(startObservability(section({ USE_STANDARD_ENV: false }), bare()).started).toBe(true);
+  });
+
+  it('does not start when OTEL_SDK_DISABLED is honoured', () => {
+    vi.stubEnv('OTEL_SDK_DISABLED', 'true');
+
+    expect(startObservability(section({ USE_STANDARD_ENV: true }), bare()).started).toBe(false);
+    expect(isObservabilityStarted()).toBe(false);
+  });
+
+  it('fills a section built in code', () => {
+    vi.stubEnv('OTEL_SERVICE_NAME', 'std-name');
+    vi.stubEnv('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf');
+
+    const handle = startObservability(section({ USE_STANDARD_ENV: true }), bare());
+
+    expect(handle.config.SERVICE_NAME).toBe('std-name');
+    expect(handle.config.PROTOCOL).toBe(OtlpProtocol.HttpProtobuf);
+  });
+
+  it('keeps a value set on the section', () => {
+    vi.stubEnv('OTEL_SERVICE_NAME', 'std-name');
+
+    const handle = startObservability(section({ USE_STANDARD_ENV: true, SERVICE_NAME: 'explicit' }), bare());
+
+    expect(handle.config.SERVICE_NAME).toBe('explicit');
+  });
+});
+
+describe('exporter set-up', () => {
+  it('logs a failure instead of throwing', () => {
+    const errors = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const config = section({ OTLP_ENDPOINT: 'https://localhost:4317', OTLP_CERTIFICATE: '/nonexistent/ca.pem' });
+
+    const handle = startObservability(config, { instrumentations: false });
+
+    expect(handle.started).toBe(false);
+    expect(isObservabilityStarted()).toBe(false);
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('OpenTelemetry SDK failed to start'), expect.any(String));
   });
 });
 

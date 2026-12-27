@@ -12,7 +12,7 @@ export {
 } from './sdk/start.js';
 export type { ObservabilityHandle, StartObservabilityOptions } from './sdk/start.js';
 export { loadObservabilityConfig } from './sdk/load-config.js';
-export { applyStandardEnv } from './sdk/standard-env.js';
+export { applyStandardEnv } from '@archinest/core';
 export { parseSentryDsn, resolveOtlpTarget, sentryAuthHeader, sentryOtlpUrl } from './sdk/building-blocks/otlp-targets.js';
 export type { OtlpTarget, SentryDsnParts, Signal } from './sdk/building-blocks/otlp-targets.js';
 export { createResource, resolveService } from './sdk/building-blocks/resource.js';

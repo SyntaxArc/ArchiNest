@@ -1,8 +1,7 @@
 import { Logger } from '@nestjs/common';
-import { context, diag, logs, metrics, propagation, trace } from '@opentelemetry/api';
+import { diag } from '@opentelemetry/api';
 import type { Instrumentation } from '@opentelemetry/instrumentation';
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
-import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
@@ -10,7 +9,7 @@ import type { IMetricReader } from '@opentelemetry/sdk-metrics';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import type { Resource } from '@opentelemetry/resources';
-import { LogsExporter, MetricsExporter } from '@archinest/core';
+import { LogsExporter, MetricsExporter, applyStandardEnv } from '@archinest/core';
 import type { OtelConfigSection } from '@archinest/core';
 import { PushgatewayMetricReader } from '../metrics/pushgateway.reader.js';
 import { registerSystemMetrics } from '../metrics/system-metrics.js';
@@ -23,6 +22,8 @@ import type { OtlpTarget } from './building-blocks/otlp-targets.js';
 import { patchPreloadedBuiltins } from './building-blocks/preloaded.js';
 import { batchOptions, metricViews, spanLimits } from './building-blocks/limits.js';
 import { createPropagator } from './building-blocks/propagators.js';
+import { disableGlobals, installProviders } from './building-blocks/providers.js';
+import type { Closable } from './building-blocks/providers.js';
 import { createResource } from './building-blocks/resource.js';
 import { createSampler } from './building-blocks/sampler.js';
 
@@ -38,7 +39,7 @@ export interface ObservabilityHandle {
   readonly started: boolean;
   readonly config: OtelConfigSection;
   readonly resource: Resource | undefined;
-  readonly targets: Readonly<Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>>;
+  readonly targets: Readonly<Targets>;
   readonly instrumentations: InstrumentationReport;
   readonly logsExportEnabled: boolean;
   forceFlush(): Promise<void>;
@@ -75,21 +76,23 @@ export function isObservabilityStarted(): boolean {
   return current !== undefined;
 }
 
-function buildSpanProcessors(
-  config: OtelConfigSection,
-  targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>,
-): SpanProcessor[] {
+type Targets = Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>;
+
+function kept<T extends Closable>(exporters: Closable[], exporter: T): T {
+  exporters.push(exporter);
+  return exporter;
+}
+
+function buildSpanProcessors(config: OtelConfigSection, targets: Targets, exporters: Closable[]): SpanProcessor[] {
   if (!config.TRACES_ENABLED) return [];
   const target = resolveOtlpTarget(config, 'traces');
   if (target === undefined) return [];
   targets.traces = target;
-  return [new BatchSpanProcessor({ exporter: createSpanExporter(target, config), ...batchOptions(config, 'SPAN') })];
+  const exporter = kept(exporters, createSpanExporter(target, config));
+  return [new BatchSpanProcessor({ exporter, ...batchOptions(config, 'SPAN') })];
 }
 
-function buildMetricReaders(
-  config: OtelConfigSection,
-  targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>,
-): IMetricReader[] {
+function buildMetricReaders(config: OtelConfigSection, targets: Targets, exporters: Closable[]): IMetricReader[] {
   if (!config.METRICS_ENABLED) return [];
   if (config.METRICS_EXPORTER === MetricsExporter.Pull) {
     const exporter = new PrometheusExporter({ host: config.METRICS_PULL_HOST, port: config.METRICS_PULL_PORT }, (error) => {
@@ -103,30 +106,20 @@ function buildMetricReaders(
   targets.metrics = target;
   return [
     new PeriodicExportingMetricReader({
-      exporter: createMetricExporter(target, config),
+      exporter: kept(exporters, createMetricExporter(target, config)),
       exportIntervalMillis: config.METRIC_EXPORT_INTERVAL_MS,
       exportTimeoutMillis: Math.min(Math.round(config.TIMEOUT * 1000), config.METRIC_EXPORT_INTERVAL_MS),
     }),
   ];
 }
 
-function buildLogProcessors(
-  config: OtelConfigSection,
-  targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>>,
-): LogRecordProcessor[] {
+function buildLogProcessors(config: OtelConfigSection, targets: Targets, exporters: Closable[]): LogRecordProcessor[] {
   if (!config.LOGS_ENABLED || config.LOGS_EXPORTER !== LogsExporter.Otlp) return [];
   const target = resolveOtlpTarget(config, 'logs');
   if (target === undefined) return [];
   targets.logs = target;
-  return [new BatchLogRecordProcessor({ exporter: createLogExporter(target, config), ...batchOptions(config, 'LOG') })];
-}
-
-function disableGlobals(): void {
-  trace.disable();
-  metrics.disable();
-  logs.disable();
-  propagation.disable();
-  context.disable();
+  const exporter = kept(exporters, createLogExporter(target, config));
+  return [new BatchLogRecordProcessor({ exporter, ...batchOptions(config, 'LOG') })];
 }
 
 export function startObservability(
@@ -135,13 +128,15 @@ export function startObservability(
 ): ObservabilityHandle {
   if (current !== undefined) return current;
   cancelRetry();
+  applyStandardEnv(config);
   if (!config.IS_ENABLED) return NOT_STARTED(config);
   try {
-    const targets: Partial<Record<'traces' | 'metrics' | 'logs', OtlpTarget>> = {};
-    const exporting = options.spanProcessors ?? buildSpanProcessors(config, targets);
+    const targets: Targets = {};
+    const exporters: Closable[] = [];
+    const exporting = options.spanProcessors ?? buildSpanProcessors(config, targets, exporters);
     const spanProcessors = exporting.length === 0 ? exporting : [new DatabaseSystemSpanProcessor(), ...exporting];
-    const metricReaders = options.metricReaders ?? buildMetricReaders(config, targets);
-    const logRecordProcessors = options.logRecordProcessors ?? buildLogProcessors(config, targets);
+    const metricReaders = options.metricReaders ?? buildMetricReaders(config, targets, exporters);
+    const logRecordProcessors = options.logRecordProcessors ?? buildLogProcessors(config, targets, exporters);
     const created =
       options.instrumentations === false
         ? { instrumentations: [], report: { enabled: [], unavailable: [] } }
@@ -149,20 +144,20 @@ export function startObservability(
           ? { instrumentations: options.instrumentations, report: { enabled: options.instrumentations.map((item) => item.instrumentationName), unavailable: [] } }
           : createInstrumentations(config);
     const resource = options.resource ?? createResource(config);
-    const sdk = new NodeSDK({
-      resource,
-      autoDetectResources: false,
-      sampler: createSampler(config),
-      textMapPropagator: createPropagator(config),
-      spanLimits: spanLimits(config),
-      views: metricViews(config),
-      spanProcessors,
-      metricReaders,
-      logRecordProcessors,
-      instrumentations: created.instrumentations,
-    });
+    let shutdownProviders: () => Promise<void>;
     try {
-      sdk.start();
+      shutdownProviders = installProviders({
+        resource,
+        sampler: createSampler(config),
+        propagator: createPropagator(config),
+        spanLimits: spanLimits(config),
+        views: metricViews(config),
+        spanProcessors,
+        metricReaders,
+        logRecordProcessors,
+        instrumentations: created.instrumentations,
+        exporters,
+      });
     } catch (error) {
       disableGlobals();
       throw error;
@@ -189,7 +184,7 @@ export function startObservability(
         if (current !== handle) return;
         current = undefined;
         try {
-          await sdk.shutdown();
+          await shutdownProviders();
         } finally {
           for (const instrumentation of created.instrumentations) instrumentation.disable();
           disableGlobals();

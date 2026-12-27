@@ -17,6 +17,7 @@ import type { PushMetricExporter } from '@opentelemetry/sdk-metrics';
 import type { SpanExporter } from '@opentelemetry/sdk-trace';
 import { OtlpCompression, OtlpProtocol } from '@archinest/core';
 import type { OtelConfigSection } from '@archinest/core';
+import { withoutExporterHeaders } from '../environment.js';
 import { SIGNAL_PREFIXES } from './otlp-targets.js';
 import type { OtlpTarget } from './otlp-targets.js';
 
@@ -51,63 +52,63 @@ function tlsFiles(target: OtlpTarget, config: OtelConfigSection): TlsFiles {
   return { ca: readPem(path('CERTIFICATE')), cert: readPem(path('CLIENT_CERTIFICATE')), key: readPem(path('CLIENT_KEY')) };
 }
 
-function grpcCredentials(target: OtlpTarget, config: OtelConfigSection): ChannelCredentials | undefined {
-  const insecure = config[`${SIGNAL_PREFIXES[target.signal]}_INSECURE`] ?? config.OTLP_INSECURE;
-  if (insecure === true) return credentials.createInsecure();
+function grpcCredentials(target: OtlpTarget, config: OtelConfigSection): ChannelCredentials {
+  const insecure = config[`${SIGNAL_PREFIXES[target.signal]}_INSECURE`] ?? config.OTLP_INSECURE ?? !target.url.startsWith('https:');
+  if (insecure) return credentials.createInsecure();
   const { ca, cert, key } = tlsFiles(target, config);
-  if (insecure === undefined && ca === undefined && key === undefined) return undefined;
   return credentials.createSsl(ca ?? null, key ?? null, cert ?? null);
 }
 
-function grpcOptions(target: OtlpTarget, config: OtelConfigSection): ExporterOptions & { metadata: Metadata; credentials?: ChannelCredentials } {
+function grpcOptions(target: OtlpTarget, config: OtelConfigSection): ExporterOptions & { metadata: Metadata; credentials: ChannelCredentials } {
   const metadata = new Metadata();
   for (const [key, value] of Object.entries(target.headers)) metadata.set(key.toLowerCase(), value);
-  const channel = grpcCredentials(target, config);
-  return { ...baseOptions(target, config), metadata, ...(channel === undefined ? {} : { credentials: channel }) };
+  return { ...baseOptions(target, config), metadata, credentials: grpcCredentials(target, config) };
 }
 
 function httpOptions(
   target: OtlpTarget,
   config: OtelConfigSection,
-): ExporterOptions & { headers: Record<string, string>; httpAgentOptions?: AgentOptions } {
+): ExporterOptions & { headers: Record<string, string>; httpAgentOptions: AgentOptions } {
   const files = tlsFiles(target, config);
   const agent = Object.fromEntries(Object.entries(files).filter(([, value]) => value !== undefined));
-  return {
-    ...baseOptions(target, config),
-    headers: target.headers,
-    ...(Object.keys(agent).length === 0 ? {} : { httpAgentOptions: { keepAlive: true, ...agent } }),
-  };
+  return { ...baseOptions(target, config), headers: target.headers, httpAgentOptions: { keepAlive: true, ...agent } };
 }
 
 export function createSpanExporter(target: OtlpTarget, config: OtelConfigSection): SpanExporter {
-  switch (target.protocol) {
-    case OtlpProtocol.Grpc:
-      return new GrpcTraceExporter(grpcOptions(target, config));
-    case OtlpProtocol.HttpJson:
-      return new HttpTraceExporter(httpOptions(target, config));
-    case OtlpProtocol.HttpProtobuf:
-      return new ProtoTraceExporter(httpOptions(target, config));
-  }
+  return withoutExporterHeaders(() => {
+    switch (target.protocol) {
+      case OtlpProtocol.Grpc:
+        return new GrpcTraceExporter(grpcOptions(target, config));
+      case OtlpProtocol.HttpJson:
+        return new HttpTraceExporter(httpOptions(target, config));
+      case OtlpProtocol.HttpProtobuf:
+        return new ProtoTraceExporter(httpOptions(target, config));
+    }
+  });
 }
 
 export function createMetricExporter(target: OtlpTarget, config: OtelConfigSection): PushMetricExporter {
-  switch (target.protocol) {
-    case OtlpProtocol.Grpc:
-      return new GrpcMetricExporter(grpcOptions(target, config));
-    case OtlpProtocol.HttpJson:
-      return new HttpMetricExporter(httpOptions(target, config));
-    case OtlpProtocol.HttpProtobuf:
-      return new ProtoMetricExporter(httpOptions(target, config));
-  }
+  return withoutExporterHeaders(() => {
+    switch (target.protocol) {
+      case OtlpProtocol.Grpc:
+        return new GrpcMetricExporter(grpcOptions(target, config));
+      case OtlpProtocol.HttpJson:
+        return new HttpMetricExporter(httpOptions(target, config));
+      case OtlpProtocol.HttpProtobuf:
+        return new ProtoMetricExporter(httpOptions(target, config));
+    }
+  });
 }
 
 export function createLogExporter(target: OtlpTarget, config: OtelConfigSection): LogRecordExporter {
-  switch (target.protocol) {
-    case OtlpProtocol.Grpc:
-      return new GrpcLogExporter(grpcOptions(target, config));
-    case OtlpProtocol.HttpJson:
-      return new HttpLogExporter(httpOptions(target, config));
-    case OtlpProtocol.HttpProtobuf:
-      return new ProtoLogExporter(httpOptions(target, config));
-  }
+  return withoutExporterHeaders(() => {
+    switch (target.protocol) {
+      case OtlpProtocol.Grpc:
+        return new GrpcLogExporter(grpcOptions(target, config));
+      case OtlpProtocol.HttpJson:
+        return new HttpLogExporter(httpOptions(target, config));
+      case OtlpProtocol.HttpProtobuf:
+        return new ProtoLogExporter(httpOptions(target, config));
+    }
+  });
 }

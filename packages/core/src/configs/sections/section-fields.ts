@@ -1,3 +1,5 @@
+import { parseObject, parsePairs } from '../config-tree.js';
+
 const TRUE_WORDS: readonly string[] = ['true', '1', 'yes', 'on'];
 const FALSE_WORDS: readonly string[] = ['false', '0', 'no', 'off'];
 
@@ -36,6 +38,22 @@ export function defineOptionalNumber<T extends object>(target: T, field: keyof T
       else current = value.trim() === '' ? undefined : Number(value);
     },
     enumerable: true,
+    configurable: true,
+  });
+}
+
+function parseRecord(value: string): unknown {
+  return parseObject(value) ?? parsePairs(value) ?? value;
+}
+
+export function defineOptionalRecord<T extends object>(target: T, field: keyof T & string, enumerable = true): void {
+  let current: unknown = target[field];
+  Object.defineProperty(target, field, {
+    get: () => current,
+    set: (value: unknown) => {
+      current = typeof value === 'string' ? parseRecord(value) : value;
+    },
+    enumerable,
     configurable: true,
   });
 }

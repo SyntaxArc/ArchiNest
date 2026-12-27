@@ -56,6 +56,8 @@ export {
   TracesSampler,
   isSentryDsn,
 } from './otel.section.js';
+export { applyStandardEnv } from './otel-standard-env.js';
+export type { StandardEnv } from './otel-standard-env.js';
 export { MinioConfigSection } from './minio.section.js';
 export type {
   MinioAddressingStyle,

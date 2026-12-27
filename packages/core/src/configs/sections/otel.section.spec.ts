@@ -5,6 +5,8 @@ import { LogsExporter, MetricsExporter, OtelConfigSection, OtlpProtocol, TracesS
 
 class AppConfig extends BaseConfig {}
 
+const SIGNAL_HEADERS = ['TRACES_HEADERS', 'METRICS_HEADERS', 'LOGS_HEADERS'] as const;
+
 describe('OtelConfigSection', () => {
   it('is disabled by default and mirrors the documented defaults', () => {
     const section = new OtelConfigSection();
@@ -114,5 +116,62 @@ describe('OtelConfigSection', () => {
 
     section.SENTRY_DSN = 'https://abc@o1.ingest.sentry.io/42';
     expect(section.validate()).toEqual([]);
+  });
+
+  it.each(SIGNAL_HEADERS)('leaves %s undefined by default', (field) => {
+    expect(new OtelConfigSection()[field]).toBeUndefined();
+  });
+
+  it.each(SIGNAL_HEADERS)('reads %s from a JSON object or a list of pairs', (field) => {
+    const section = new OtelConfigSection();
+
+    Object.assign(section, { [field]: '{"a":"1","b":"2"}' });
+    expect(section[field]).toEqual({ a: '1', b: '2' });
+    Object.assign(section, { [field]: 'a=1,b=2' });
+    expect(section[field]).toEqual({ a: '1', b: '2' });
+    Object.assign(section, { [field]: {} });
+    expect(section[field]).toEqual({});
+    expect(section.validate()).toEqual([]);
+  });
+
+  it.each(SIGNAL_HEADERS)('keeps an explicitly empty OTEL__%s through a load', (field) => {
+    expect(AppConfig.load({ env: { [`OTEL__${field}`]: '{}' } }).OTEL[field]).toEqual({});
+  });
+
+  it.each(SIGNAL_HEADERS)('rejects an unparseable %s', (field) => {
+    const section = new OtelConfigSection();
+    Object.assign(section, { [field]: 'broken' });
+
+    expect(section.validate()).toEqual([`OTEL__${field} must be a JSON object or a list of key=value pairs`]);
+    expect(() => AppConfig.load({ env: { [`OTEL__${field}`]: 'broken' } })).toThrow(
+      `OTEL__${field} must be a JSON object or a list of key=value pairs`,
+    );
+  });
+
+  it.each(['OTLP_HEADERS', ...SIGNAL_HEADERS] as const)('hides %s from keys and JSON', (field) => {
+    const section = new OtelConfigSection();
+    Object.assign(section, { [field]: { authorization: 'very-secret' } });
+
+    expect(section[field]).toEqual({ authorization: 'very-secret' });
+    expect(Object.keys(section)).not.toContain(field);
+    expect(JSON.stringify(section)).not.toContain('very-secret');
+  });
+
+  it.each(['SPAN', 'LOG'] as const)('shrinks an untouched %s batch size to a smaller queue size on resolve', (kind) => {
+    const section = new OtelConfigSection();
+    section[`${kind}_BATCH_MAX_QUEUE_SIZE`] = 100;
+
+    section.resolve();
+
+    expect(section[`${kind}_BATCH_MAX_EXPORT_BATCH_SIZE`]).toBe(100);
+  });
+
+  it.each(['SPAN', 'LOG'] as const)('leaves an assigned %s batch size alone on resolve', (kind) => {
+    const section = new OtelConfigSection();
+    section[`${kind}_BATCH_MAX_QUEUE_SIZE`] = 100;
+
+    section.resolve((field) => field === `${kind}_BATCH_MAX_EXPORT_BATCH_SIZE`);
+
+    expect(section[`${kind}_BATCH_MAX_EXPORT_BATCH_SIZE`]).toBe(512);
   });
 });

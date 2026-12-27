@@ -66,8 +66,7 @@ function apmHeaders(config: OtelConfigSection): Record<string, string> {
 }
 
 function signalHeaders(config: OtelConfigSection, signal: Signal): Record<string, string> {
-  const specific = config[`${SIGNAL_PREFIXES[signal]}_HEADERS`];
-  return { ...(Object.keys(specific).length > 0 ? specific : config.OTLP_HEADERS) };
+  return { ...(config[`${SIGNAL_PREFIXES[signal]}_HEADERS`] ?? config.OTLP_HEADERS) };
 }
 
 function signalEndpoint(config: OtelConfigSection, signal: Signal): string {
