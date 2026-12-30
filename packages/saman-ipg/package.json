@@ -46,7 +46,7 @@
   },
   "dependencies": {
     "@archinest/core": "0.2.0",
-    "http-proxy-agent": "9.1.0",
+    "http-proxy-agent": "9.1.1",
     "https-proxy-agent": "9.1.0"
   },
   "peerDependencies": {
